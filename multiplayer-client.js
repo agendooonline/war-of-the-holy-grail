@@ -353,7 +353,7 @@
     ws.onopen = () => {
       const p = game.player, d = derived(p), user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
-      send({ type: 'join', token: serverToken, account: user ? user.login : '', name: p.name, classId: p.classId, level: p.level, x: p.x, y: p.y, hp: p.hp, maxHp: d.maxHp, facing: p.facing || 0, petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y, petFacing: pet?.facing || 0, petMoving: !!pet?.moving, petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
+      send({ type: 'join', token: serverToken, account: user ? user.login : '', name: p.name, classId: p.classId, level: p.level, x: p.x, y: p.y, hp: p.hp, maxHp: d.maxHp, facing: p.facing || 0, moveAngle: p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0, petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y, petFacing: pet?.facing || 0, petMoving: !!pet?.moving, petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
     };
     ws.onmessage = e => { try { onMessage(JSON.parse(e.data)); } catch {} };
     ws.onclose = () => { myId = null; party = null; partyTarget = null; remotes.clear(); renderPanel(); if (game) setTimeout(() => { joinedFor = null; connect(); }, 3000); };
@@ -401,7 +401,7 @@
       }
     }
     for (const p of remotes.values()) {
-      p.x += (p.tx - p.x) * .25; p.y += (p.ty - p.y) * .25;
+      const rdx=p.tx-p.x,rdy=p.ty-p.y;if(Math.hypot(rdx,rdy)>520){p.x=p.tx;p.y=p.ty}else{p.x+=rdx*.34;p.y+=rdy*.34}
       const inParty = party && party.members.some(m => m.id === p.id);
       const offscreen = p.x < cam.x + 40 || p.y < cam.y + 40 || p.x > cam.x + canvas.width - 40 || p.y > cam.y + canvas.height - 40;
       if (offscreen) {
@@ -422,7 +422,7 @@
         continue;
       }
       // Aura de nível máximo é pública no mapa: todo remoto na tela passa por drawPlayer, esteja ou não na party/guild.
-      const fake = { ...game.player, name: p.name, classId: p.classId, level: p.level, x: p.x, y: p.y, hp: p.hp, radius: 23, facing: p.facing, aimAngle: p.facing };
+      const fake = { ...game.player, name: p.name, classId: p.classId, level: p.level, x: p.x, y: p.y, hp: p.hp, radius: 23, facing: p.facing, moveAngle: p.moveAngle ?? p.facing, aimAngle: p.aimAngle ?? p.facing, moving: !!p.moving, remoteAnim: { attacking: !!p.attacking, dashing: !!p.dashing, moving: !!p.moving } };
       if (p.petType && typeof drawPet === 'function') drawPet({ type: p.petType, x: p.petX ?? p.x - 54, y: p.petY ?? p.y + 34, facing: p.petFacing || p.facing, moving: p.petMoving, attackAnimUntil: p.petAttacking ? Date.now() + 180 : 0, seed: 1 }, fake);
       drawPlayer(fake);
       if (inParty) { const low = p.maxHp && p.hp / p.maxHp < .32; ctx.strokeStyle = low && Math.floor(Date.now() / 280) % 2 ? 'rgba(239,68,68,.95)' : 'rgba(74,222,128,.9)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(p.x, p.y + 30, 34, 12, 0, 0, Math.PI * 2); ctx.stroke(); }
@@ -434,7 +434,7 @@
     const now = Date.now(); if (now - lastSend < 100) return; lastSend = now;
     const p = game.player, d = derived(p);
     const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
-    send({ type: 'state', x: p.x, y: p.y, hp: p.hp, maxHp: d.maxHp, level: p.level, facing: p.facing || 0, moving: !!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD), dashing: game.dashTime > 0, attacking: game.attackAnim > 0, petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y, petFacing: pet?.facing || 0, petMoving: !!pet?.moving, petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
+    send({ type: 'state', x: p.x, y: p.y, hp: p.hp, maxHp: d.maxHp, level: p.level, facing: p.facing || 0, moveAngle: p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0, moving: !!(keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD), dashing: game.dashTime > 0, attacking: game.attackAnim > 0, petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y, petFacing: pet?.facing || 0, petMoving: !!pet?.moving, petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
     if (now - lastMonsterSync > 500) {
       lastMonsterSync = now;
       for (const m of game.monsters) if (!m.dead && m.netId && (m.state === 'chase' || m.state === 'alert') && Math.hypot(m.x - p.x, m.y - p.y) < 900)

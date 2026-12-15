@@ -179,7 +179,7 @@ export function createGameServer(options = {}) {
         classId: ['warrior', 'archer', 'mage', 'priest'].includes(msg.classId) ? msg.classId : 'warrior',
         level: clamp(Math.round(num(msg.level, 1)), 1, 50),
         x: num(msg.x), y: num(msg.y), hp: num(msg.hp, 1), maxHp: Math.max(1, num(msg.maxHp, 1)),
-        facing: num(msg.facing), moving: false, dashing: false, attacking: false, ...petState(msg),
+        facing: num(msg.facing), moveAngle: num(msg.moveAngle, num(msg.facing)), aimAngle: num(msg.aimAngle, num(msg.facing)), moving: false, dashing: false, attacking: false, ...petState(msg),
       };
       send(c, { type: 'welcome', id: c.id, players: [...clients.values()].map(publicPlayer).filter(Boolean),
         monsters: [...monsters.entries()].map(([netId, m]) => ({ netId, hp: m.hp, maxHp: m.maxHp, dead: Date.now() < m.deadUntil })) });
@@ -192,7 +192,7 @@ export function createGameServer(options = {}) {
         x: num(msg.x, c.player.x), y: num(msg.y, c.player.y),
         hp: num(msg.hp, c.player.hp), maxHp: Math.max(1, num(msg.maxHp, c.player.maxHp)),
         level: clamp(Math.round(num(msg.level, c.player.level)), 1, 50),
-        facing: num(msg.facing, c.player.facing), moving: !!msg.moving, dashing: !!msg.dashing, attacking: !!msg.attacking, ...petState(msg),
+        facing: num(msg.facing, c.player.facing), moveAngle: num(msg.moveAngle, c.player.moveAngle ?? c.player.facing), aimAngle: num(msg.aimAngle, c.player.aimAngle ?? c.player.facing), moving: !!msg.moving, dashing: !!msg.dashing, attacking: !!msg.attacking, ...petState(msg),
       });
       broadcast({ type: 'playerState', player: publicPlayer(c) }, c.id);
       const party = partyOf(c); if (party) sendParty(party);
