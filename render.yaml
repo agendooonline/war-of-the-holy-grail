@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: war-of-the-holy-grail
+    runtime: node
+    plan: free
+    buildCommand: echo "War of the Holy Grail: sem etapa de build"
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Banco externo gratuito para a conta nao se perder quando o Render Free dormir.
+      # Preencha no painel do Render. Nunca coloque os valores neste arquivo.
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

@@ -1,0 +1,1 @@
+{"description":"War of the Holy Grail - prototipo browser multiplayer de teste","engines":{"node":">=20"},"name":"war-of-the-holy-grail","private":true,"scripts":{"start":"node server.mjs","test":"node account-save-test.mjs && node multiplayer-test.mjs && node hosting-test.mjs && node balance-test.mjs"},"type":"module","version":"0.1.0"}
