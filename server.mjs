@@ -19,7 +19,7 @@
 //   profileSaved, chat, info, error, authError.
 // Regras duras: sem moeda; monstro so da XP/drop raro; permadeath apaga so o
 // personagem; bau/anuncios/guild/pets/memorial ficam na conta; 6 biomas (sexto
-// e o do Boss); velocidade 340; dash cd 15s; parede de nivel; pets so de mob
+// e o do Boss); velocidade base 340 (Destreza ate 408); dash cd 15s; parede de nivel; pets so de mob
 // comum (50.000 abates, +1% XP cada); 12 sockets; mochila 40; bau 20+.
 //
 // Banco (mescla sistemas + banco, envelope unico v2 na mesma chave externa):
@@ -58,6 +58,26 @@ const CITY_CENTER = { x: 7500, y: 7500 };
 const CENTRAL_ISLAND = { x: 7500, y: 7500, r: 1550 };
 const BIOME_ISLAND_RADIUS = 2150, BIOME_CENTER_DISTANCE = 4700;
 const PLAYER_SPEED = 340, DASH_SPEED = 980, DASH_MS = 240, DASH_CD_MS = 15000;
+// Mestre Kaito *** (Chefe do Mapa 1, integrado): base 340, estagio final 585 (nem player full Destreza a 408 foge). Sem marca de fase.
+const KAITO_BASE_SPEED = 340, KAITO_FINAL_SPEED = 585;
+// Destreza acelera o movimento, identico ao cliente: bonus suave, teto +20% (408).
+// x = Destreza acima dos 5 iniciais; t=min(x,200)/200; bonus=20%*(2t-t*t). Dex 5=340, 105=391, 205+=408.
+function dexMoveBonus(dex) { const t = Math.min(Math.max((dex || 5) - 5, 0), 200) / 200; return .20 * (2 * t - t * t); }
+function moveSpeedForDex(dex) { return PLAYER_SPEED * (1 + dexMoveBonus(dex)); }
+// Teto de velocidade de ataque do MAPA LIBERADO no servidor (mundo unico):
+// mapa N teto 5*N x. Abriu p/ o servidor, libera p/ todos na hora.
+function attackSpeedCapForMap(map) { return 5 * Math.max(1, Math.floor(map || 1)); }
+function attackSpeedMultiplier(dex, map = 1) { return Math.min(1 + Math.max(0, (dex || 5) - 5) * 0.012, attackSpeedCapForMap(map)); }
+// Mesmo modelo de movimento do cliente (index.html): aceleracao, freio, boost
+// de curva/reversao e integracao trapezoidal. Servidor autoritativo andando
+// instantaneo fazia a correcao puxar o jogador na partida e na parada.
+const PLAYER_ACCEL = 5400, PLAYER_BRAKE = 6400, PLAYER_RADIUS = 23;
+// Solidos deterministicos da cidade, espelho do cliente: casas e os 4 NPCs.
+// (Decor de bioma e aleatorio no cliente e continua so local.)
+const CITY_HOUSES = [[-430,-430],[-150,-455],[150,-455],[430,-430],[-455,-150],[455,-150],[-455,150],[455,150],[-430,390],[-150,430],[150,430],[430,390]]
+  .map(([dx, dy]) => ({ x: CITY_CENTER.x + dx - 70, y: CITY_CENTER.y + dy - 55, w: 140, h: 110 }));
+const CITY_NPCS = [[-260,-120],[260,-120],[-260,150],[260,150]]
+  .map(([dx, dy]) => ({ x: CITY_CENTER.x + dx, y: CITY_CENTER.y + dy }));
 const MAX_LEVEL = 50, INVENTORY_CAP = 40, CHEST_BASE_CAP = 20, PARTY_CAP = 10, DOME_CAP = 150;
 const PET_KILL_GOAL = 50000, PET_XP_PER = 0.01;
 const BIOMES = [
@@ -96,32 +116,126 @@ const inCity = p => !!p && p.x > WORLD.city.x && p.x < WORLD.city.x + WORLD.city
 const inDome = p => !!p && Math.hypot(p.x - BOSS_DOME.x, p.y - BOSS_DOME.y) <= BOSS_DOME.r;
 
 const CLASSES = {
-  warrior: { name: 'Guerreiro', range: 92, rate: 0.62, damage: 24, main: 'forca', eff: 1.4 },
-  archer: { name: 'Arqueira', range: 560, rate: 0.48, damage: 20, main: 'destreza', eff: 1.35 },
-  mage: { name: 'Mago', range: 520, rate: 0.72, damage: 27, main: 'inteligencia', eff: 1.45 },
-  priest: { name: 'Sacerdote', range: 500, rate: 0.66, damage: 21, main: 'fe', eff: 1.3 },
+  warrior: { name: 'Guerreiro', range: 128, rate: 0.62, damage: 24, main: 'forca', eff: 1.4, projectile: 0, projectileR: 0 },
+  archer: { name: 'Arqueira', range: 560, rate: 0.48, damage: 20, main: 'destreza', eff: 1.35, projectile: 760, projectileR: 6 },
+  mage: { name: 'Mago', range: 520, rate: 0.72, damage: 27, main: 'inteligencia', eff: 1.45, projectile: 620, projectileR: 10 },
+  priest: { name: 'Sacerdote', range: 500, rate: 0.66, damage: 21, main: 'fe', eff: 1.3, projectile: 640, projectileR: 6 },
 };
+// Combate: mesmos números do cliente (index.html). Básico ranged é projétil
+// manual nos dois lados; melee usa o mesmo cone de 1.15 rad.
+const MELEE_CONE = 1.15, PROJECTILE_RANGE_BONUS = 140, PROJECTILE_SPAWN_OFFSET = 24, TELEGRAPH_MIN_MS = 550;
 const SKILLS = {
-  warrior: [{ name: 'Corte em Arco', mana: 12, cd: 4, mult: 1.9, range: 190, cone: 1.35 }, { name: 'Investida', mana: 16, cd: 8, mult: 1.45, range: 170, radius: 140, charge: 230 }, { name: 'Grito de Provocação', mana: 20, cd: 12, mult: 0.75, range: 340, radius: 340, tank: true }],
-  archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 4, mult: 2.1, range: 700 }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700 }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700 }],
-  mage: [{ name: 'Bola de Fogo', mana: 18, cd: 5, mult: 2.0, range: 700, explode: 120 }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 620, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220 }],
+  warrior: [{ name: 'Corte em Arco', mana: 12, cd: 5, mult: 1.65, range: 190, cone: 1.35 }, { name: 'Investida', mana: 16, cd: 8, mult: 1.45, range: 170, radius: 140, charge: 230 }, { name: 'Grito de Provocação', mana: 20, cd: 12, mult: 0.75, range: 340, radius: 340, tank: true }],
+  archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700 }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700 }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700 }],
+  mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120 }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 620, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220 }],
   priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, heal: 0.34 }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150 }],
 };
 const skillUnlock = (i, accelerated) => accelerated ? [1, 3, 6][i] : [1, 20, 40][i];
 const MONSTER_TYPES = {
-  goblin: { name: 'Goblin Saqueador', hp: 330, damage: 30, speed: 184, range: 62, xp: 30, radius: 22, attackCd: 1.3, windup: 0.5, defense: 4, aggro: 250 },
-  wolf: { name: 'Lobo da Floresta', hp: 275, damage: 34, speed: 268, range: 58, xp: 33, radius: 21, attackCd: 1.05, windup: 0.38, defense: 2, aggro: 310 },
-  cultist: { name: 'Cultista Sombrio', hp: 300, damage: 38, speed: 138, range: 410, xp: 44, radius: 22, attackCd: 1.9, windup: 0.7, ranged: true, defense: 3, aggro: 275 },
-  spider: { name: 'Aranha Venenosa', hp: 260, damage: 32, speed: 248, range: 56, xp: 36, radius: 20, attackCd: 1.0, windup: 0.36, defense: 2, aggro: 275 },
-  brute: { name: 'Brutamontes', hp: 470, damage: 40, speed: 126, range: 72, xp: 52, radius: 30, attackCd: 1.65, windup: 0.65, defense: 7, aggro: 265 },
-  shaman: { name: 'Xamã Sombrio', hp: 285, damage: 41, speed: 144, range: 430, xp: 50, radius: 22, attackCd: 2.0, windup: 0.75, ranged: true, defense: 3, aggro: 275 },
-  ogre: { name: 'Chefe do Mapa: Ogro Rei', hp: 2600, damage: 58, speed: 136, range: 124, xp: 900, radius: 52, attackCd: 2.25, windup: 0.95, boss: true, defense: 18, aggro: 620 },
+  goblin: { name: 'Goblin Saqueador', hp: 330, damage: 30, speed: 184, range: 62, xp: 30, radius: 22, attackCd: 1.3, windup: 0.5, defense: 4, aggro: 150 },
+  wolf: { name: 'Lobo da Floresta', hp: 275, damage: 34, speed: 268, range: 58, xp: 33, radius: 21, attackCd: 1.05, windup: 0.38, defense: 2, aggro: 180 },
+  cultist: { name: 'Cultista Sombrio', hp: 300, damage: 38, speed: 138, range: 410, xp: 44, radius: 22, attackCd: 1.9, windup: 0.7, ranged: true, defense: 3, aggro: 160 },
+  spider: { name: 'Aranha Venenosa', hp: 260, damage: 32, speed: 248, range: 56, xp: 36, radius: 20, attackCd: 1.0, windup: 0.36, defense: 2, aggro: 160 },
+  brute: { name: 'Brutamontes', hp: 470, damage: 40, speed: 126, range: 72, xp: 52, radius: 30, attackCd: 1.65, windup: 0.65, defense: 7, aggro: 140 },
+  shaman: { name: 'Xamã Sombrio', hp: 285, damage: 41, speed: 144, range: 430, xp: 50, radius: 22, attackCd: 2.0, windup: 0.75, ranged: true, defense: 3, aggro: 160 },
+  ogre: { name: 'Mestre Kaito ***', hp: 2600, damage: 58, speed: 340, range: 150, xp: 900, radius: 58, attackCd: 1.65, windup: 0.82, boss: true, defense: 18, aggro: 620 },
 };
-function monsterStats(type, level, elite = false) {
+// Calor invisivel da batalha do Mestre Kaito, mesma curva do cliente:
+// velocidade 340 -> 585 px/s, ataque ate 1,9x, dano ate 1,62x no estagio
+// final. Sem marca, nome ou porcentagem de fase na interface.
+const BOSS_HEAT_TIERS = [
+  { tier: 1, speedMult: 1, attackMult: 1, damageMult: 1, patternMult: 1, telegraphMult: 1 },
+  { tier: 2, speedMult: 1.12, attackMult: 1.15, damageMult: 1.08, patternMult: 0.9, telegraphMult: 0.95 },
+  { tier: 3, speedMult: 1.28, attackMult: 1.35, damageMult: 1.2, patternMult: 0.8, telegraphMult: 0.9 },
+  { tier: 4, speedMult: 1.48, attackMult: 1.6, damageMult: 1.38, patternMult: 0.7, telegraphMult: 0.85 },
+  { tier: 5, speedMult: 1.72, attackMult: 1.9, damageMult: 1.62, patternMult: 0.62, telegraphMult: 0.8 },
+];
+const BOSS_PATTERN_SETS = ['Correção do mestre', 'Duelo em meio à guerra', 'Última lição'];
+function bossHeatTier(m) { const h = Math.max(0, Math.min(100, m?.heat || 0)); return BOSS_HEAT_TIERS[h >= 82 ? 4 : h >= 60 ? 3 : h >= 38 ? 2 : h >= 18 ? 1 : 0]; }
+function applyBossHeat(m, delta = 0) {
+  if (!m?.boss) return null;
+  m.heat = Math.max(0, Math.min(100, (m.heat || 0) + delta));
+  const info = bossHeatTier(m); m.heatTier = info.tier;
+  m.speed = (m.baseSpeed || 340) * info.speedMult;
+  m.attackCd = (m.baseAttackCd || 1.65) / info.attackMult;
+  m.damage = (m.baseDamage || m.damage) * info.damageMult;
+  m.windup = Math.max(0.72, (m.baseWindup || 0.82) * info.telegraphMult);
+  return info;
+}
+
+const SPAWN_PER_BIOME = 130;
+const SPAWN_CATEGORY_QUOTA = { common: 114, elite: 10, mini: 4, boss: 2 };
+// Marcelo 2026-12-15: mob comum do mesmo nivel custa 12 a 15 hits basicos
+// desde o inicio. HP nasce do dano esperado do jogador (build de referencia
+// 60% atributo principal + equipamento normal parcial), nao de um numero solto:
+// conforme atributo e item sobem de nivel, o HP do mob sobe junto e o custo
+// em hits se mantem. Elite 35 a 40 hits na media (minimo 30), mini 60 a 65
+// na media, Boss de bioma e Chefe do Mapa acima disso. Detalhe e
+// tabela em BALANCEAMENTO-HITS.md, prova em hits-balance-test.mjs.
+// Marcelo 2026-12-15 (depois do teste com skills): +15% de HP em TODOS os
+// mobs, porque as pessoas vao usar skill. Dano do mob cai 5% para a luta
+// 15% mais longa nao virar morte certa (custo total ainda sobe ~9%).
+const MONSTER_HIT_TARGET = { goblin: 13.6, wolf: 12.9, cultist: 13.3, spider: 12.6, brute: 14.6, shaman: 13.1, ogre: 104 };
+const MONSTER_HP_MULT = 1.15;
+const MONSTER_CATEGORIES = {
+  common: { stars: 0, hp: 1, damage: 1, xp: 1, defense: 0, radius: 1, speed: 1, respawn: [15, 35] },
+  elite: { stars: 1, hp: 2.78, damage: 1.05, xp: 3, defense: 3, radius: 1.08, speed: 1.05, attackCdMult: 1.4, aggroMult: 0.8, respawn: [120, 240] },
+  mini: { stars: 2, hp: 4.76, damage: 1.15, xp: 7, defense: 5, radius: 1.14, speed: 1.02, attackCdMult: 1.7, aggroMult: 0.75, respawn: [480, 900] },
+  boss: { stars: 3, hp: 4.95, damage: 0.9, xp: 15, defense: 6, radius: 1.2, speed: 0.98, attackCdMult: 1.55, aggroMult: 0.85, respawn: [1500, 2700] },
+  mapBoss: { stars: 3, hp: 1, damage: 1, xp: 1, defense: 0, radius: 1, speed: 1, respawn: [86400, 86400] },
+};
+// Dano basico medio esperado por hit, media das 4 classes na build de
+// referencia, sem equipamento: 34,73 no nivel 1 e +4,125 por nivel.
+const referenceHitDamage = level => 34.73 + 4.125 * (Math.max(1, level) - 1);
+// Equipamento normal parcial (set incompleto, sem arma perfeita): multiplica
+// o dano basico esperado. Nivel 1 sem item = 1, nivel 10 = 1,17, nivel 50 =
+// 1,47, mapas seguintes sobem devagar com raridade, fortificacao e gemas.
+const referenceGearFactor = level => 1 + 0.55 * (1 - Math.exp(-(Math.max(1, level) - 1) / 25)) + 0.08 * Math.log1p(Math.max(0, level - 50) / 50);
+// Critico medio esperado das 4 classes na build de referencia (Arqueira sobe
+// com Destreza ate o teto de 60, as outras ficam em 6,75).
+function referenceCritFactor(level) {
+  const mainAttr = 5 + Math.round(0.6 * (5 + 5 * (Math.max(1, level) - 1)));
+  const avgCrit = (3 * 6.75 + Math.min(60, 5 + 0.35 * mainAttr)) / 4;
+  return 1 + avgCrit / 100 * 0.75;
+}
+const monsterCategoryOf = (type, category, elite = false) =>
+  MONSTER_TYPES[type]?.boss ? 'mapBoss' : (MONSTER_CATEGORIES[category] && category !== 'mapBoss' ? category : elite ? 'elite' : 'common');
+const monsterStars = category => MONSTER_CATEGORIES[category]?.stars || 0;
+const monsterDisplayName = (baseName, category) => {
+  const clean = String(baseName || 'Monstro').replace(/\s*\*+\s*$/, '').replace(/^👑\s*Elite:\s*/i, '');
+  const stars = monsterStars(category);
+  return clean + (stars ? ' ' + '*'.repeat(stars) : '');
+};
+const categoryLevelFor = (biome, baseLevel, category) =>
+  category === 'boss' ? biome.maxLevel + 10 : category === 'mini' ? biome.maxLevel + 2 : category === 'elite' ? biome.maxLevel + 1 : baseLevel;
+function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
+  const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
+  const diff = monsterLevel - playerLevel;
+  if (category !== 'boss') return levelDiffModifiers(diff);
+  // Boss *** de bioma e encontro de party: nivel exibido e teto+10, mas a
+  // parede comum nao pode torna-lo imune a party do teto do bioma. Dano
+  // causado usa no maximo diff+2; dano recebido usa no maximo diff 0.
+  // Mob comum/elite/mini seguem a parede integral, sem afrouxar.
+  const dealt = levelDiffModifiers(Math.min(diff, 2));
+  const taken = levelDiffModifiers(Math.min(diff, 0));
+  return { ...dealt, damageTaken: taken.damageTaken, effectiveDiff: Math.min(diff, 2) };
+}
+function monsterStats(type, level, categoryOrElite = false) {
   const base = MONSTER_TYPES[type], l = Math.max(1, level);
-  const s = { hp: Math.round(base.hp * (1 + (l - 1) * 0.16)), damage: base.damage * (1 + (l - 1) * 0.135), xp: Math.round(base.xp * (1 + (l - 1) * 0.45)), defense: base.defense + (l - 1) * (base.boss ? 1.1 : 0.9) };
-  if (elite) { s.hp = Math.round(s.hp * 2.2); s.damage *= 1.35; s.xp = Math.round(s.xp * 3); s.defense += 4; }
-  return s;
+  const category = monsterCategoryOf(type, typeof categoryOrElite === 'string' ? categoryOrElite : null, categoryOrElite === true);
+  const cat = MONSTER_CATEGORIES[category];
+  const defense = base.defense + (l - 1) * (base.boss ? 1.1 : 0.9) + cat.defense;
+  // HP = hits alvo x dano esperado por hit ja descontando defesa do mob,
+  // chance de acerto do mesmo nivel (96%) e critico medio. Assim o custo em
+  // hits fica estavel conforme o dano do jogador cresce com nivel e item.
+  const expectedHit = referenceHitDamage(l) * referenceGearFactor(l) * referenceCritFactor(l) * 0.96 * (100 / (100 + defense));
+  const hp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT);
+  // Dano do mob: escala 16% por nivel acompanhando HP e defesa do jogador,
+  // com base 20% menor porque a luta agora dura mais hits. O custo total de
+  // HP por abate sobe, sem cada mob comum custar metade da vida jogando bem.
+  const damage = base.damage * 0.76 * (1 + (l - 1) * 0.16) * cat.damage;
+  const xp = Math.round(base.xp * (1 + (l - 1) * 0.45) * cat.xp);
+  return { hp, damage, xp, defense };
 }
 function levelDiffModifiers(diff) {
   if (diff <= -4) return { damageDealt: 1.35, hitChance: 1, damageTaken: 0.5, xp: 0.03, drop: 0.25 };
@@ -176,7 +290,8 @@ function itemMatchesWant(item, want) {
   if (want.kind === 'specific') return item.kind === want.value;
   return false;
 }
-const xpForLevel = level => Math.round(100 * Math.pow(level, 1.35));
+// Marcelo 2026-12-15: triplo e depois x4, total x12 para upar, igual ao cliente.
+const xpForLevel = level => Math.round(1200 * Math.pow(level, 1.35));
 const attrBudget = level => 5 * ATTRS.length + 5 + 5 * (clamp(level, 1, MAX_LEVEL) - 1);
 
 function gemBonus(gem) {
@@ -194,7 +309,7 @@ function itemEffectiveStats(item) {
   for (const k of ['damage', 'defense', 'hp', 'mana', 'main', 'crit']) out[k] = Math.round(((item[k] || 0) * mult + gems[k]) * 10) / 10;
   return out;
 }
-function derived(char) {
+function derived(char, unlockedMap = 1) {
   const a = char.attrs, cls = CLASSES[char.classId] || CLASSES.warrior;
   const e = { damage: 0, defense: 0, hp: 0, mana: 0, main: 0, crit: 0 };
   for (const item of Object.values(char.equipment || {})) if (item) { const s = itemEffectiveStats(item); for (const k in e) e[k] += s[k] || 0; }
@@ -205,7 +320,9 @@ function derived(char) {
     damage: cls.damage + mainValue * cls.eff + e.damage,
     defense: a.defesa * 0.75 + e.defense,
     crit: clamp(5 + a.destreza * 0.35 + e.crit, 5, 60),
-    rate: cls.rate / (1 + Math.max(0, a.destreza - 5) * 0.012),
+    rate: cls.rate / attackSpeedMultiplier(a.destreza, unlockedMap),
+    attackSpeedMult: attackSpeedMultiplier(a.destreza, unlockedMap), attackSpeedCap: attackSpeedCapForMap(unlockedMap), unlockedMap,
+    moveSpeed: moveSpeedForDex(a.destreza), moveBonusPct: dexMoveBonus(a.destreza) * 100,
   };
 }
 
@@ -295,6 +412,7 @@ function makeSpecialItem(kind, level, rng) {
     elixir_damage: { name: '⚗️ Elixir de Dano', desc: '+20% de dano por 60 segundos.', rarity: 'uncommon' },
     food: { name: '🍖 Banquete de Caçador', desc: 'Recupera 55% do HP fora de combate.', rarity: 'uncommon' },
     pliers: { name: '🗜️ Alicate Imperfeito', desc: 'Remove gema de socket com 40% de sucesso.', rarity: 'rare' },
+    visual_guardian: { kind: 'visual_boss', name: 'Manto do Último Guardião', desc: 'Item visual exclusivo do Mestre Kaito. Vendável entre jogadores.', rarity: 'mythic', stackable: false, locked: true },
     visual_boss: { name: '👑 Coroa Carmesim do Primeiro Abate', desc: 'Item visual exclusivo da primeira derrota do Chefe do Mapa. Vendável entre jogadores.', rarity: 'mythic', stackable: false, locked: true },
   };
   if (kind === 'gem') {
@@ -450,7 +568,7 @@ const storePayloadOf = (src, storeRevision) => clone({
   schemaVersion: STORE_SCHEMA_VERSION, storeRevision,
   accounts: src.accounts, guilds: src.guilds, market: src.market,
   memorial: src.memorial, tombstones: src.tombstones, items: src.items,
-  stackTotals: src.stackTotals, pendingDrops: src.pendingDrops, boss: src.boss,
+  stackTotals: src.stackTotals, pendingDrops: src.pendingDrops, boss: src.boss, world: src.world,
 });
 const storeChecksum = payload => crypto.createHash('sha256').update(canonicalJson(payload)).digest('hex');
 // Formula antiga da frente de banco: checksum so sobre accounts sanitizadas.
@@ -550,60 +668,148 @@ function encodeFrame(text) {
 }
 const encodeControl = (opcode, payload = Buffer.alloc(0)) => Buffer.concat([Buffer.from([0x80 | opcode, payload.length]), payload]);
 
+
+// ---------- Spawn misturado e respawn aleatorio ----------
+// Catalogo inicial deterministico (mesmo netId cliente/servidor), mas sem
+// faixa de nivel: posicao, nivel, tipo e categoria sao embaralhados.
+function spawnSeededRng(seedText) {
+  let h = 2166136261;
+  for (const ch of String(seedText)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); }
+  return () => { h += 0x6D2B79F5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function spawnShuffle(list, rng) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function spawnPointValid(biome, x, y) {
+  if (!isWalkable(x, y, 45)) return false;
+  if (Math.hypot(x - biome.x, y - biome.y) > biome.r - 70) return false;
+  if (Math.hypot(x - biome.landing.x, y - biome.landing.y) < 560) return false;
+  if (biome.bossBiome && Math.hypot(x - BOSS_HOME.x, y - BOSS_HOME.y) < BOSS_DOME.r + 180) return false;
+  if (biome.bossBiome) {
+    const ax = biome.landing.x, ay = biome.landing.y, bx = BOSS_HOME.x, by = BOSS_HOME.y;
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    if (Math.hypot(x - (ax + dx * t), y - (ay + dy * t)) < 420) return false;
+  }
+  return true;
+}
+function spawnPlanForBiome(biome) {
+  const rng = spawnSeededRng('wohg-spawn-v2:' + biome.id);
+  const minSep = Math.sqrt(Math.PI * biome.r * biome.r / SPAWN_PER_BIOME) * 0.70;
+  const positions = [];
+  for (let i = 0; i < SPAWN_PER_BIOME; i++) {
+    const baseAngle = i * 2.399963229728653 + rng() * 0.35;
+    const baseRadius = biome.r * 0.94 * Math.sqrt((i + 0.5) / SPAWN_PER_BIOME);
+    let best = null;
+    for (let attempt = 0; attempt < 110; attempt++) {
+      let x, y;
+      if (attempt < 64) {
+        const jitter = minSep * (attempt < 24 ? 0.34 : 0.72);
+        const r = clamp(baseRadius + (rng() - 0.5) * jitter * 2, 0, biome.r * 0.95);
+        const a = baseAngle + (rng() - 0.5) * (jitter / Math.max(180, r));
+        x = biome.x + Math.cos(a) * r; y = biome.y + Math.sin(a) * r;
+      } else {
+        const r = biome.r * 0.94 * Math.sqrt(rng()), a = rng() * Math.PI * 2;
+        x = biome.x + Math.cos(a) * r; y = biome.y + Math.sin(a) * r;
+      }
+      if (!spawnPointValid(biome, x, y)) continue;
+      const nearest = positions.length ? Math.min(...positions.map(p => Math.hypot(p.x - x, p.y - y))) : 9999;
+      const score = nearest + rng() * 28;
+      if (!best || score > best.score) best = { x, y, nearest, score };
+      if (nearest >= minSep) break;
+    }
+    if (!best) throw new Error('sem ponto de spawn em ' + biome.id);
+    positions.push(best);
+  }
+  const levelDeck = spawnShuffle(Array.from({ length: SPAWN_PER_BIOME }, (_, i) =>
+    biome.minLevel + (i % (biome.maxLevel - biome.minLevel + 1))), rng);
+  const typeDeck = spawnShuffle(Array.from({ length: SPAWN_PER_BIOME }, (_, i) => biome.types[i % biome.types.length]), rng);
+  const categoryDeck = spawnShuffle([
+    ...Array(SPAWN_CATEGORY_QUOTA.common).fill('common'),
+    ...Array(SPAWN_CATEGORY_QUOTA.elite).fill('elite'),
+    ...Array(SPAWN_CATEGORY_QUOTA.mini).fill('mini'),
+    ...Array(SPAWN_CATEGORY_QUOTA.boss).fill('boss'),
+  ], rng);
+  return positions.map((p, i) => ({ x: p.x, y: p.y, level: categoryLevelFor(biome, levelDeck[i], categoryDeck[i]), type: typeDeck[i], category: categoryDeck[i] }));
+}
+function rollMonsterCategory(rng, counts = {}) {
+  const roll = rng();
+  let category = roll < 0.015 ? 'boss' : roll < 0.046 ? 'mini' : roll < 0.123 ? 'elite' : 'common';
+  const cap = { elite: SPAWN_CATEGORY_QUOTA.elite, mini: SPAWN_CATEGORY_QUOTA.mini, boss: SPAWN_CATEGORY_QUOTA.boss };
+  while (category !== 'common' && (counts[category] || 0) >= cap[category])
+    category = category === 'boss' ? 'mini' : category === 'mini' ? 'elite' : 'common';
+  return category;
+}
+function rollRespawnIdentity(biome, siblings, rng, exclude = null) {
+  const counts = {};
+  for (const m of siblings || []) if (m !== exclude && !m.boss) counts[m.category || 'common'] = (counts[m.category || 'common'] || 0) + 1;
+  const category = rollMonsterCategory(rng, counts);
+  const baseLevel = biome.minLevel + Math.floor(rng() * (biome.maxLevel - biome.minLevel + 1));
+  return {
+    type: biome.types[Math.floor(rng() * biome.types.length)],
+    level: categoryLevelFor(biome, baseLevel, category),
+    category,
+  };
+}
+function respawnDelayMs(category, rng, options = {}) {
+  if (category === 'mapBoss') return options.bossRespawnMs ?? 24 * 60 * 60 * 1000;
+  if (category === 'common' && Number.isFinite(options.monsterRespawnMs))
+    return Math.round(options.monsterRespawnMs * (0.75 + rng() * 0.5));
+  if (category !== 'common' && Number.isFinite(options.eliteRespawnMs))
+    return Math.round(options.eliteRespawnMs * (category === 'elite' ? 1 : category === 'mini' ? 4 : 12) * (0.75 + rng() * 0.5));
+  const [min, max] = MONSTER_CATEGORIES[category].respawn;
+  return Math.round((min + rng() * (max - min)) * 1000);
+}
+function chooseRespawnPoint(biome, siblings, players, avoid, rng, exclude = null) {
+  let best = null;
+  const others = (siblings || []).filter(m => m !== exclude && !m.boss);
+  for (let attempt = 0; attempt < 160; attempt++) {
+    const r = biome.r * 0.94 * Math.sqrt(rng()), a = rng() * Math.PI * 2;
+    const x = biome.x + Math.cos(a) * r, y = biome.y + Math.sin(a) * r;
+    if (!spawnPointValid(biome, x, y)) continue;
+    let playerDist = 9999;
+    if (players) for (const pl of players) { const d = Math.hypot(pl.x - x, pl.y - y); if (d < playerDist) playerDist = d; }
+    const deathDist = avoid ? Math.hypot(avoid.x - x, avoid.y - y) : 9999;
+    let nearestMob = 9999, crowded = 0;
+    for (const m of others) { const d = Math.hypot(m.x - x, m.y - y); if (d < nearestMob) nearestMob = d; if (d < 450) crowded++; }
+    const score = Math.min(playerDist, 1700) * 1.45 + Math.min(deathDist, 1700) * 1.15 +
+      Math.min(nearestMob, 520) * 1.25 - crowded * 95 + rng() * 170;
+    if (!best || score > best.score) best = { x, y, playerDist, deathDist, nearestMob, score };
+    if (playerDist >= 950 && deathDist >= 950 && nearestMob >= 210) break;
+  }
+  return best;
+}
+
 // Catalogo deterministico de monstros: mesma ordem/posicao do initialMonsters()
 // do cliente, entao netId m0..mN aponta para o mesmo monstro nos dois lados.
 function buildMonsterCatalog(bossHpMultiplier = 1) {
   const monsters = new Map();
   const list = [];
-  const bossPos = BOSS_HOME;
-  const push = (type, x, y, level, elite = false) => {
-    const biome = islandAt(x, y) || BOSS_BIOME;
-    const stats = monsterStats(type, level, elite);
+  const push = (type, x, y, level, category = 'common', biomeOverride = null) => {
+    const biome = biomeOverride || islandAt(x, y) || BOSS_BIOME;
+    const cat = monsterCategoryOf(type, category);
+    const stats = monsterStats(type, level, cat);
     const base = MONSTER_TYPES[type];
+    const baseName = base.boss ? base.name : (biome.names[type] || base.name);
     const m = {
-      netId: 'm' + list.length, type, biome: biome.id,
-      name: (elite ? '👑 Elite: ' : '') + (base.boss ? base.name : (biome.names[type] || base.name)),
-      level, elite, boss: !!base.boss, x, y, homeX: x, homeY: y,
+      netId: 'm' + list.length, type, biome: biome.id, baseName,
+      name: monsterDisplayName(baseName, cat), category: cat, stars: monsterStars(cat),
+      level, elite: cat !== 'common' && cat !== 'mapBoss', boss: !!base.boss, x, y, homeX: x, homeY: y,
       hp: Math.round(stats.hp * (base.boss ? bossHpMultiplier : 1)), maxHp: Math.round(stats.hp * (base.boss ? bossHpMultiplier : 1)),
       damage: stats.damage, defense: stats.defense, xp: stats.xp,
-      speed: base.speed * (elite ? 1.05 : 1), range: base.range, radius: base.radius * (elite ? 1.18 : 1),
-      attackCd: base.attackCd, windup: base.windup, ranged: !!base.ranged, aggro: base.aggro + level * 2,
-      deadUntil: 0, killerId: null, targetId: null, nextAttackAt: 0, pendingAttack: null,
+      speed: base.speed * MONSTER_CATEGORIES[cat].speed, range: base.range, radius: base.radius * MONSTER_CATEGORIES[cat].radius,
+      attackCd: base.attackCd * (MONSTER_CATEGORIES[cat].attackCdMult || 1), windup: base.windup, ranged: !!base.ranged, aggro: (base.aggro + level * 1.2) * (MONSTER_CATEGORIES[cat].aggroMult || 1),
+      deadUntil: 0, killerId: null, targetId: null, nextAttackAt: 0, pendingAttack: null, heat: 0, heatTier: 1, baseSpeed: base.speed, baseAttackCd: base.attackCd, baseDamage: stats.damage, baseWindup: base.windup,
+      pendingSpawn: null, deathX: null, deathY: null, respawnRetries: 0, threat: new Map(), tauntUntil: 0, tauntTargetId: null,
       contribAccount: new Map(), contribParty: new Map(), participants: new Map(), lastDamageAt: 0, state: 'idle',
     };
     list.push(m); monsters.set(m.netId, m);
     return m;
   };
-  let groupIndex = 0;
-  for (const biome of BIOMES.filter(b => !b.bossBiome)) {
-    for (let lvl = biome.minLevel; lvl <= biome.maxLevel; lvl++) {
-      const a = -1650 + (lvl - biome.minLevel) * 390;
-      const width = Math.sqrt(Math.max(0, BIOME_ISLAND_RADIUS * BIOME_ISLAND_RADIUS - a * a));
-      const fractions = (lvl - biome.minLevel) % 2 === 0 ? [-0.62, 0, 0.62] : [-0.31, 0.31];
-      fractions.forEach((frac, fi) => {
-        const b = frac * width;
-        const x = biome.x + biome.ux * a + biome.vx * b, y = biome.y + biome.uy * a + biome.vy * b;
-        if (!isWalkable(x, y, 40)) return;
-        if (Math.hypot(x - bossPos.x, y - bossPos.y) < 950) return;
-        if (Math.hypot(x - biome.landing.x, y - biome.landing.y) < 430) return;
-        const type = biome.types[(lvl + fi + groupIndex) % biome.types.length];
-        const elite = groupIndex % 13 === 6;
-        push(type, x, y, lvl, elite);
-        if (!elite && (lvl + fi) % 6 === 0) {
-          const x2 = x + biome.vx * 155, y2 = y + biome.vy * 155;
-          if (isWalkable(x2, y2, 40) && Math.hypot(x2 - bossPos.x, y2 - bossPos.y) >= 950 && list.every(o => Math.hypot(o.x - x2, o.y - y2) > 620 || Math.hypot(o.x - x, o.y - y) < 1))
-            push(biome.types[(lvl + fi + 1) % biome.types.length], x2, y2, lvl, false);
-        }
-        groupIndex++;
-      });
-    }
-  }
-  [[-950, -620], [-950, 620], [-420, -980], [-420, 980], [180, -1050], [180, 1050]].forEach(([a, b], i) => {
-    const x = BOSS_BIOME.x + BOSS_BIOME.ux * a + BOSS_BIOME.vx * b, y = BOSS_BIOME.y + BOSS_BIOME.uy * a + BOSS_BIOME.vy * b;
-    if (isWalkable(x, y, 40) && Math.hypot(x - bossPos.x, y - bossPos.y) > 900)
-      push(BOSS_BIOME.types[i % BOSS_BIOME.types.length], x, y, 50, i === 2 || i === 3);
-  });
-  push('ogre', bossPos.x, bossPos.y, 50, false);
+  for (const biome of BIOMES)
+    for (const plan of spawnPlanForBiome(biome)) push(plan.type, plan.x, plan.y, plan.level, plan.category, biome);
+  push('ogre', BOSS_HOME.x, BOSS_HOME.y, 50, 'mapBoss', BOSS_BIOME);
   return monsters;
 }
 
@@ -624,7 +830,7 @@ export function createGameServer(options = {}) {
   const bossRespawnMs = options.bossRespawnMs ?? 24 * 60 * 60 * 1000; // regra: Boss volta 24h depois
   const tickMs = options.tickMs ?? 100;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {} }, memorial: [], tombstones: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [] } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {} }, memorial: [], tombstones: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [] }, world: { unlockedMap: 1 } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -641,6 +847,16 @@ export function createGameServer(options = {}) {
   const monsters = buildMonsterCatalog(options.bossHpMultiplier ?? 1);
   let nextId = 1;
   const bossState = { domeEnteredAt: new Map(), active: false };
+  // Mapa liberado do servidor (mundo unico, persistente): teto de ataque
+  // 5x*mapa p/ todos. Primeira morte do Map Boss chama unlockNextMap().
+  function unlockNextMap() {
+    if (!isObj(store.world)) store.world = { unlockedMap: 1 };
+    store.world.unlockedMap = Math.max(1, Math.floor(store.world.unlockedMap || 1)) + 1;
+    const unlockedMap = store.world.unlockedMap;
+    broadcast({ type: 'mapUnlocked', unlockedMap, attackSpeedCap: attackSpeedCapForMap(unlockedMap) });
+    saveSoon();
+    return unlockedMap;
+  }
 
   // ----- registro de itens / ledger de stacks -----
   function registerItem(accountKey, item, source = 'server', opts = {}) {
@@ -780,6 +996,7 @@ export function createGameServer(options = {}) {
       s.boss = isObj(raw.boss)
         ? { firstKillAt: Number.isFinite(raw.boss.firstKillAt) ? raw.boss.firstKillAt : null, tribute: Array.isArray(raw.boss.tribute) ? raw.boss.tribute.filter(isObj) : [] }
         : { firstKillAt: null, tribute: [] };
+      s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1) };
       store = s;
       for (const [key, account] of Object.entries(s.accounts)) {
         if (!isObj(account.profile)) account.profile = emptyProfile();
@@ -905,7 +1122,7 @@ export function createGameServer(options = {}) {
       checksum: storeChecksum(storePayloadOf(store, nextRevision)),
       accounts: store.accounts, guilds: store.guilds, market: store.market,
       memorial: store.memorial, tombstones: store.tombstones, items: store.items,
-      stackTotals: store.stackTotals, pendingDrops: store.pendingDrops, boss: store.boss,
+      stackTotals: store.stackTotals, pendingDrops: store.pendingDrops, boss: store.boss, world: store.world,
     };
     return JSON.stringify(envelope, null, 2);
   }
@@ -1095,8 +1312,22 @@ export function createGameServer(options = {}) {
   }
 
 
-  function send(c, msg) { if (c && c.socket && !c.socket.destroyed) { try { c.socket.write(encodeFrame(JSON.stringify(msg))); } catch { /* socket morto */ } } }
-  function broadcast(msg, exceptId = null) { for (const c of clients.values()) if (c.id !== exceptId && c.player) send(c, msg); }
+  function sendFrame(c, frame) { if (c && c.socket && !c.socket.destroyed) { try { c.socket.write(frame); } catch { /* socket morto */ } } }
+  function send(c, msg) { sendFrame(c, encodeFrame(JSON.stringify(msg))); }
+  // Broadcast/nearby serializam e montam o frame uma unica vez para todos
+  // os destinatarios (antes: JSON.stringify + encodeFrame por jogador).
+  function broadcast(msg, exceptId = null) {
+    const frame = encodeFrame(JSON.stringify(msg));
+    for (const c of clients.values()) if (c.id !== exceptId && c.player) sendFrame(c, frame);
+  }
+  function sendNearby(x, y, msg, radius = 2600) {
+    const frame = encodeFrame(JSON.stringify(msg)), r2 = radius * radius;
+    for (const c of clients.values()) {
+      if (!c.player) continue;
+      const dx = c.player.x - x, dy = c.player.y - y;
+      if (dx * dx + dy * dy <= r2) sendFrame(c, frame);
+    }
+  }
   function notifyProfile(accountKey, reason) {
     const account = store.accounts[accountKey]; if (!account) return;
     const msg = { type: 'profileSaved', revision: account.revision || 0, reason, profile: publicProfile(accountKey) };
@@ -1290,7 +1521,7 @@ export function createGameServer(options = {}) {
       inc.potHp = Math.min(inc.potHp, old.potHp); inc.potMp = Math.min(inc.potMp, old.potMp);
       // hp/mana/posicao: online manda o servidor; offline, regen plausivel
       const online = [...clients.values()].find(c => c.accountKey === accountKey && c.slotIndex === slot && c.player);
-      const d = derived(inc);
+      const d = derived(inc, store.world?.unlockedMap || 1);
       if (online) {
         inc.hp = online.player.hp; inc.mana = online.player.mana; inc.x = online.player.x; inc.y = online.player.y;
       } else {
@@ -1774,9 +2005,110 @@ export function createGameServer(options = {}) {
     for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', revision: account.revision, reason });
   }
   function tryMoveEntity(p, dx, dy) {
+    // Mesmo deslize do cliente: eixos separados e, na margem curva, projecao
+    // tangente com a normal analitica da forma limitante (ilha ou ponte).
+    const sx = p.x, sy = p.y;
     if (isWalkable(p.x + dx, p.y, 12)) p.x += dx;
     if (isWalkable(p.x, p.y + dy, 12)) p.y += dy;
+    const want = Math.hypot(dx, dy), got = Math.hypot(p.x - sx, p.y - sy);
+    if (want > .01 && got < want * .85) {
+      let nx = 0, ny = 0, bestSlack = 1e9;
+      for (const isl of [CENTRAL_ISLAND, ...BIOMES]) {
+        const ddx = sx - isl.x, ddy = sy - isl.y, d = Math.hypot(ddx, ddy) || 1, slack = isl.r - 12 - d;
+        if (slack < bestSlack) { bestSlack = slack; nx = ddx / d; ny = ddy / d; }
+      }
+      for (const br of BRIDGES) {
+        const ddx = sx - CITY_CENTER.x, ddy = sy - CITY_CENTER.y;
+        const proj = ddx * br.ux + ddy * br.uy, perp = ddx * br.vx + ddy * br.vy;
+        if (proj >= br.from && proj <= br.to) {
+          const slack = br.halfWidth - 12 - Math.abs(perp);
+          if (slack < bestSlack) { bestSlack = slack; const sgn = perp >= 0 ? 1 : -1; nx = br.vx * sgn; ny = br.vy * sgn; }
+        }
+      }
+      if (bestSlack < 60) {
+        const into = dx * nx + dy * ny;
+        if (into > 0) {
+          const tx = dx - into * nx, ty = dy - into * ny;
+          if (Math.hypot(tx, ty) > want * .18) {
+            let placed = false;
+            for (const sc of [1, .6, .35, .18]) {
+              if (isWalkable(sx + tx * sc, sy + ty * sc, 12)) { p.x = sx + tx * sc; p.y = sy + ty * sc; placed = true; break; }
+            }
+            if (!placed || Math.hypot(p.x - sx, p.y - sy) < got) {
+              p.x = sx + (isWalkable(sx + dx, sy, 12) ? dx : 0); p.y = sy;
+              if (isWalkable(p.x, sy + dy, 12)) p.y = sy + dy;
+            }
+          }
+        }
+      }
+    }
     p.x = clamp(p.x, 30, WORLD.w - 30); p.y = clamp(p.y, 30, WORLD.h - 30);
+  }
+  function collideCitySolids(c) {
+    // Casas e NPCs solidos tambem no servidor, com a mesma projecao de
+    // velocidade do cliente: desliza em vez de a correcao arrastar p/ dentro.
+    const p = c.player;
+    if (Math.abs(p.x - CITY_CENTER.x) > 800 || Math.abs(p.y - CITY_CENTER.y) > 800) return;
+    const killInto = (nx, ny) => {
+      const into = (c.moveVx || 0) * nx + (c.moveVy || 0) * ny;
+      if (into < 0) { c.moveVx -= into * nx; c.moveVy -= into * ny; }
+    };
+    for (const n of CITY_NPCS) {
+      const ddx = p.x - n.x, ddy = p.y - n.y, d = Math.hypot(ddx, ddy), min = PLAYER_RADIUS + 21;
+      if (d < min) { const nx = d > .01 ? ddx / d : 1, ny = d > .01 ? ddy / d : 0; p.x = n.x + nx * min; p.y = n.y + ny * min; killInto(nx, ny); }
+    }
+    for (const h of CITY_HOUSES) {
+      const cx = clamp(p.x, h.x, h.x + h.w), cy = clamp(p.y, h.y, h.y + h.h);
+      const ddx = p.x - cx, ddy = p.y - cy, d = Math.hypot(ddx, ddy);
+      if (d >= PLAYER_RADIUS) continue;
+      if (d > .01) { p.x = cx + ddx / d * PLAYER_RADIUS; p.y = cy + ddy / d * PLAYER_RADIUS; killInto(ddx / d, ddy / d); }
+      else {
+        const left = p.x - h.x, right = h.x + h.w - p.x, top = p.y - h.y, bottom = h.y + h.h - p.y;
+        const m = Math.min(left, right, top, bottom);
+        if (m === left) { p.x = h.x - PLAYER_RADIUS; killInto(-1, 0); }
+        else if (m === right) { p.x = h.x + h.w + PLAYER_RADIUS; killInto(1, 0); }
+        else if (m === top) { p.y = h.y - PLAYER_RADIUS; killInto(0, -1); }
+        else { p.y = h.y + h.h + PLAYER_RADIUS; killInto(0, 1); }
+      }
+    }
+  }
+  function stepPlayerMovement(c, dx, dy, dt, now) {
+    // Integra o intervalo entre mensagens em subpassos de ate 1/90s, cortando
+    // na fronteira do dash: dash que comeca/termina no meio do intervalo nao
+    // vira velocidade errada no intervalo inteiro.
+    let remaining = dt, cursor = now - dt * 1000;
+    c.moveVx = c.moveVx || 0; c.moveVy = c.moveVy || 0;
+    while (remaining > 0) {
+      let step = Math.min(remaining, 1 / 90);
+      const dashing = cursor >= (c.dashStartAt || 0) && cursor < (c.dashUntil || 0);
+      if (dashing) step = Math.min(step, Math.max(0, (c.dashUntil - cursor) / 1000));
+      else if (cursor < (c.dashStartAt || 0)) step = Math.min(step, Math.max(0, (c.dashStartAt - cursor) / 1000));
+      if (step <= 0) { cursor = dashing ? c.dashUntil : c.dashStartAt; continue; }
+      if (dashing) {
+        const dexSpeed = moveSpeedForDex(c.player.attrs?.destreza);
+        c.moveVx = Math.cos(c.dashAngle) * dexSpeed;
+        c.moveVy = Math.sin(c.dashAngle) * dexSpeed;
+        tryMoveEntity(c.player, Math.cos(c.dashAngle) * DASH_SPEED * step, Math.sin(c.dashAngle) * DASH_SPEED * step);
+      } else {
+        const dexSpeed = moveSpeedForDex(c.player.attrs?.destreza);
+        const tx = dx * dexSpeed, ty = dy * dexSpeed;
+        const oldVx = c.moveVx, oldVy = c.moveVy, curSpeed = Math.hypot(oldVx, oldVy);
+        const accelScale = dexSpeed / PLAYER_SPEED; // tempos de resposta iguais em qualquer Destreza
+        let rate = PLAYER_BRAKE * accelScale;
+        if (dx || dy) {
+          const misalign = curSpeed > 1 ? clamp(1 - (oldVx * tx + oldVy * ty) / (curSpeed * dexSpeed), 0, 2) : 0;
+          rate = PLAYER_ACCEL * accelScale * (1 + .45 * misalign);
+        }
+        const dvx = tx - c.moveVx, dvy = ty - c.moveVy, dv = Math.hypot(dvx, dvy);
+        if (dv > 0) { const k = Math.min(1, rate * step / dv); c.moveVx += dvx * k; c.moveVy += dvy * k; }
+        const stepVx = (oldVx + c.moveVx) / 2, stepVy = (oldVy + c.moveVy) / 2;
+        if (Math.hypot(stepVx, stepVy) > 2) tryMoveEntity(c.player, stepVx * step, stepVy * step);
+      }
+      collideCitySolids(c);
+      remaining -= step; cursor += step * 1000;
+    }
+    c.player.dashing = now < (c.dashUntil || 0);
+    c.player.moving = c.player.dashing || !!(dx || dy) || Math.hypot(c.moveVx, c.moveVy) > 20;
   }
   function applyPetState(c, msg) {
     const pets = store.accounts[c.accountKey]?.server.pets;
@@ -1801,7 +2133,7 @@ export function createGameServer(options = {}) {
     const seq = Number.isInteger(msg.seq) ? msg.seq : null;
     if (seq !== null && c.lastSeq !== undefined && seq <= c.lastSeq) return;
     if (seq !== null) c.lastSeq = seq;
-    const dt = clamp(now - (c.lastMoveAt || now - 100), 0, 350) / 1000;
+    const dt = clamp(now - (c.lastMoveAt || now - 50), 0, 150) / 1000; // teto 150ms: pausa/aba oculta nao vira salto no primeiro move
     c.lastMoveAt = now;
     let dx = clamp(num(msg.dx ?? msg.move?.x), -1, 1), dy = clamp(num(msg.dy ?? msg.move?.y), -1, 1);
     const len = Math.hypot(dx, dy);
@@ -1814,14 +2146,7 @@ export function createGameServer(options = {}) {
     if (Number.isFinite(+msg.aimAngle)) c.player.aimAngle = +msg.aimAngle;
     const dashWanted = msg.dash === true || msg.dash?.active === true || msg.dashing === true;
     if (dashWanted) startDash(c, Number.isFinite(+msg.dashAngle) ? +msg.dashAngle : Number.isFinite(+msg.dash?.angle) ? +msg.dash.angle : (len > 0 ? Math.atan2(dy, dx) : c.player.aimAngle));
-    if (now < c.dashUntil) {
-      tryMoveEntity(c.player, Math.cos(c.dashAngle) * DASH_SPEED * dt, Math.sin(c.dashAngle) * DASH_SPEED * dt);
-      c.player.dashing = true; c.player.moving = true;
-    } else {
-      c.player.dashing = false;
-      c.player.moving = len > 0;
-      if (len > 0) tryMoveEntity(c.player, dx * PLAYER_SPEED * dt, dy * PLAYER_SPEED * dt);
-    }
+    stepPlayerMovement(c, len > 0 ? dx : 0, len > 0 ? dy : 0, dt, now);
     c.player.attacking = now < (c.attackAnimUntil || 0);
     applyPetState(c, msg);
     send(c, { type: 'correction', seq, ackSeq: seq, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0 });
@@ -1831,6 +2156,7 @@ export function createGameServer(options = {}) {
     const now = Date.now();
     if (now < (c.dashReadyAt || 0)) return false;
     c.dashAngle = angle;
+    c.dashStartAt = now;
     c.dashUntil = now + DASH_MS;
     c.dashReadyAt = now + DASH_CD_MS;
     c.player.dashing = true;
@@ -1838,10 +2164,10 @@ export function createGameServer(options = {}) {
   }
   function handleLegacyState(c, msg) {
     // Compatibilidade: x/y sao posicao DESEJADA. Servidor anda no maximo
-    // 340 px/s (+ dash com cooldown) na direcao dela. hp/level sao ignorados.
+    // velocidade do personagem conforme Destreza, teto 408 (+ dash com cooldown) na direcao dela. hp/level sao ignorados.
     const now = Date.now();
     if (!rateAllow(c, 'move', 40, 1000)) return;
-    const dt = clamp(now - (c.lastMoveAt || now - 100), 0, 350) / 1000;
+    const dt = clamp(now - (c.lastMoveAt || now - 50), 0, 150) / 1000; // teto 150ms: pausa/aba oculta nao vira salto no primeiro move
     c.lastMoveAt = now;
     if (Number.isFinite(+msg.facing)) c.player.facing = +msg.facing;
     if (Number.isFinite(+msg.moveAngle)) c.player.moveAngle = +msg.moveAngle;
@@ -1851,11 +2177,14 @@ export function createGameServer(options = {}) {
     const dx = desiredX - c.player.x, dy = desiredY - c.player.y;
     const dist = Math.hypot(dx, dy);
     if (msg.dashing && dist > 10) startDash(c, Math.atan2(dy, dx));
-    const speed = now < c.dashUntil ? DASH_SPEED : PLAYER_SPEED;
+    const dexSpeed = moveSpeedForDex(c.player.attrs?.destreza);
+    const speed = now < c.dashUntil ? DASH_SPEED : dexSpeed;
     const maxDist = speed * dt + 6; // folga de rede pequena
     if (dist > 0.5) {
       const step = Math.min(dist, maxDist);
       tryMoveEntity(c.player, dx / dist * step, dy / dist * step);
+      if (dt > 0) { c.moveVx = clamp(dx / dist * step / dt, -dexSpeed, dexSpeed); c.moveVy = clamp(dy / dist * step / dt, -dexSpeed, dexSpeed); }
+      collideCitySolids(c);
       c.player.moving = true;
     } else c.player.moving = !!msg.moving;
     c.player.dashing = now < c.dashUntil;
@@ -1865,7 +2194,7 @@ export function createGameServer(options = {}) {
     send(c, { type: 'correction', seq: Number.isInteger(msg.seq) ? msg.seq : null, ackSeq: Number.isInteger(msg.seq) ? msg.seq : null, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, ...(dist > maxDist + 120 ? { reason: 'teleporte recusado: velocidade maxima 340' } : {}) });
     broadcastState(c);
   }
-  const monsterPublic = m => ({ netId: m.netId, type: m.type, name: m.name, biome: m.biome, level: m.level, elite: m.elite, boss: m.boss, x: Math.round(m.x), y: Math.round(m.y), homeX: Math.round(m.homeX), homeY: Math.round(m.homeY), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, xp: m.xp, dead: Date.now() < m.deadUntil, deadUntil: m.deadUntil || 0 });
+  const monsterPublic = m => ({ netId: m.netId, type: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, elite: m.elite, boss: m.boss, x: Math.round(m.x), y: Math.round(m.y), homeX: Math.round(m.homeX), homeY: Math.round(m.homeY), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, damage: Math.round(m.damage), defense: Math.round(m.defense), speed: Math.round(m.speed), range: m.range, radius: Math.round(m.radius), xp: m.xp, dead: Date.now() < m.deadUntil, deadUntil: m.deadUntil || 0, respawnSeconds: m.deadUntil ? Math.max(0, (m.deadUntil - Date.now()) / 1000) : 0 });
   const dropPublic = d => ({ dropId: d.id, type: d.type, label: d.label, item: d.item ? clone(d.item) : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest });
 
   // ---------- Combate, XP, morte, drops, duelo ----------
@@ -1885,7 +2214,7 @@ export function createGameServer(options = {}) {
         char.level++; levelsGained++;
       }
       if (char.level >= MAX_LEVEL) char.xp = 0;
-      const d = derived(char);
+      const d = derived(char, store.world?.unlockedMap || 1);
       c.player.level = char.level; c.player.maxHp = d.maxHp; c.player.maxMana = d.maxMana;
       if (levelsGained > 0) { c.player.hp = d.maxHp; c.player.mana = d.maxMana; refreshGuildMember(c.accountKey, c.slotIndex); }
       char.hp = Math.round(c.player.hp); char.mana = Math.round(c.player.mana);
@@ -1921,7 +2250,7 @@ export function createGameServer(options = {}) {
     account.server.deaths = (account.server.deaths || 0) + 1;
     account.profile.characters[c.slotIndex] = null; // permadeath: so o personagem apaga
     const boss = [...monsters.values()].find(m => m.boss);
-    if (boss?.participants.has(c.accountKey)) boss.participants.get(c.accountKey).alive = false;
+    if (boss?.participants.has(c.accountKey)) { applyBossHeat(boss, 12); boss.participants.get(c.accountKey).alive = false; }
     const deadName = char.name, deadId = c.id;
     leaveParty(c);
     if (c.duelId) { const duel = duels.get(c.duelId); if (duel) endDuel(duel, duel.a === c.id ? duel.b : duel.a, 'morte'); }
@@ -1938,9 +2267,9 @@ export function createGameServer(options = {}) {
     if (!c.player || c.dead) return false;
     if (inCity(c.player) && !opts.duel) return false;
     const char = storedChar(c); if (!char) return false;
-    const d = derived(char);
+    const d = derived(char, store.world?.unlockedMap || 1);
     let amount = rawAmount;
-    if (sourceLevel !== null) amount *= levelDiffModifiers(sourceLevel - char.level).damageTaken;
+    if (sourceLevel !== null) amount *= monsterCombatModifiers(opts.category, sourceLevel, char.level).damageTaken;
     amount *= 100 / (100 + d.defense * 2.2);
     const now = Date.now();
     if (now < (c.tankUntil || 0) && char.classId === 'warrior') amount *= 0.62;
@@ -1979,7 +2308,9 @@ export function createGameServer(options = {}) {
   function killMonster(m, killer) {
     const now = Date.now();
     m.hp = 0;
-    m.deadUntil = now + (m.boss ? bossRespawnMs : m.elite ? (options.eliteRespawnMs ?? 120000) : (options.monsterRespawnMs ?? 20000));
+    m.deathX = m.x; m.deathY = m.y; m.respawnRetries = 0;
+    m.pendingSpawn = m.boss ? null : rollRespawnIdentity(BIOMES.find(b => b.id === m.biome) || BOSS_BIOME, [...monsters.values()].filter(o => o.biome === m.biome), rng, m);
+    m.deadUntil = now + respawnDelayMs(m.boss ? 'mapBoss' : m.pendingSpawn.category, rng, { ...options, bossRespawnMs });
     m.killerId = killer.id;
     m.targetId = null; m.pendingAttack = null;
     const party = partyOf(killer);
@@ -2078,30 +2409,36 @@ export function createGameServer(options = {}) {
         store.boss.tribute = [...m.participants.entries()].map(([accountKey, p]) => ({ accountKey, name: p.name, classId: p.classId, level: p.level, alive: !!p.alive, at: new Date(now).toISOString() }));
         for (const [accountKey, p] of m.participants.entries()) {
           if (!p.alive) continue;
-          const visual = makeSpecialItem('visual_boss', 50, rng);
+          const visual = makeSpecialItem('visual_guardian', 50, rng);
           registerItem(accountKey, visual, 'boss-first-kill');
           deliverOrOverflow(accountKey, visual, 1);
           store.accounts[accountKey].server.bossVisualGranted = true;
           bumpRevision(accountKey, 'boss-first-kill');
           notifyAccount(accountKey, { type: 'reward', reward: { rewardId: 'boss-visual:' + store.accounts[accountKey].id + ':' + now, visualItem: clone(visual) } });
         }
-        broadcast({ type: 'bossFirstKill', tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest), at: now });
+        const unlockedMap = unlockNextMap(); // abre o proximo mapa p/ o servidor inteiro
+        broadcast({ type: 'bossFirstKill', tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest), at: now, unlockedMap, attackSpeedCap: attackSpeedCapForMap(unlockedMap) });
       }
     }
     const contributionTotal = [...m.contribAccount.values()].reduce((s, x) => s + x, 0) || 1;
     const contribution = [...m.contribParty.entries()].map(([key, v]) => ({ partyId: key.startsWith('party') ? key : null, damage: Math.round(v.damage), percent: Math.round(v.damage / contributionTotal * 1000) / 10, eligible: v.damage / contributionTotal >= 0.05 }));
     for (const p of parties.values()) if (p.target?.netId === m.netId) { p.target = null; sendParty(p); }
-    broadcast({ type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, drops, bossChestFor, contribution, deadUntil: m.deadUntil });
+    broadcast({ type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, category: m.category, stars: m.stars, drops, bossChestFor, contribution, deadUntil: m.deadUntil, respawnAt: m.deadUntil, respawnSeconds: Math.max(0, (m.deadUntil - now) / 1000) });
     m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear();
     recomputeLedger();
     saveSoon();
+  }
+  function threatMultiplier(char) {
+    if (char.classId !== 'warrior') return 1;
+    const tankAttrs = (char.attrs?.defesa || 5) + (char.attrs?.vitalidade || 5);
+    return Math.min(5, 1 + Math.max(0, tankAttrs - 10) / 12.5);
   }
   function applyMonsterDamage(c, m, { mult = 1, pet = false } = {}) {
     const now = Date.now();
     if (Date.now() < m.deadUntil) { send(c, { type: 'monsterDead', netId: m.netId, killerId: m.killerId, alreadyDead: true, xp: m.xp, x: Math.round(m.x), y: Math.round(m.y) }); return; }
     const char = storedChar(c); if (!char) return;
-    const d = derived(char);
-    const mod = levelDiffModifiers(m.level - char.level);
+    const d = derived(char, store.world?.unlockedMap || 1);
+    const mod = monsterCombatModifiers(m, m.level, char.level);
     c.lastCombatAt = now; c.lastAttackAt = now;
     m.lastDamageAt = now;
     if (!m.targetId) m.targetId = c.id;
@@ -2116,6 +2453,7 @@ export function createGameServer(options = {}) {
     amount *= mod.damageDealt * (100 / (100 + m.defense));
     amount = pet ? amount : Math.max(1, amount);
     m.hp -= amount;
+    if (m.category === 'boss' || m.boss) m.threat.set(c.id, (m.threat.get(c.id) || 0) + amount * (pet ? 0.2 : threatMultiplier(char)));
     m.contribAccount.set(c.accountKey, (m.contribAccount.get(c.accountKey) || 0) + amount);
     const partyKey = c.partyId || ('solo:' + c.accountKey);
     const contrib = m.contribParty.get(partyKey) || { damage: 0, accounts: new Set() };
@@ -2161,9 +2499,17 @@ export function createGameServer(options = {}) {
     } else if (skillIndex >= 0) {
       if (!useSkillGate(c, skillIndex)) return;
     } else {
-      const d = derived(char);
-      if (now < (c.attackReadyAt || 0)) return;
-      c.attackReadyAt = now + d.rate * 1000 * 0.85;
+      const d = derived(char, store.world?.unlockedMap || 1);
+      if (now < (c.attackReadyAt || 0)) {
+        // Chegou até 150ms cedo (jitter/frame): enfileira para o instante
+        // exato da cadência em vez de aceitar 15% mais rápido ou perder o golpe.
+        if ((c.attackReadyAt - now) <= 150 && !c.pendingBasic) {
+          c.pendingBasic = setTimeout(() => { c.pendingBasic = null; handleAttack(c, msg); }, c.attackReadyAt - now);
+          if (c.pendingBasic.unref) c.pendingBasic.unref();
+        }
+        return;
+      }
+      c.attackReadyAt = now + d.rate * 1000;
       c.attackAnimUntil = now + 340;
     }
     c.lastAttackAt = now;
@@ -2178,11 +2524,36 @@ export function createGameServer(options = {}) {
       if (Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > range) return send(c, { type: 'error', message: 'Alvo fora de alcance.' });
       if (Number.isFinite(+msg.aimAngle) && Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > 80 && angleDiff(+msg.aimAngle, Math.atan2(target.player.y - c.player.y, target.player.x - c.player.x)) > 0.8)
         return send(c, { type: 'error', message: 'Mira fora do alvo.' });
-      const d = derived(char);
+      const d = derived(char, store.world?.unlockedMap || 1);
       const crit = rng() * 100 < d.crit;
       const amount = d.damage * mult * (0.9 + rng() * 0.22) * (crit ? 1.75 : 1) * (now < (c.buffUntil || 0) ? 1.35 : 1);
       c.lastCombatAt = now; c.lastAttackAt = now;
       damagePlayer(target, amount, 'duelo com ' + char.name, null, { duel: true });
+      return;
+    }
+    // Compensação limitada de latência: origem do golpe pode avançar até
+    // 60px em direção à posição prevista e caminhável do cliente. Não é
+    // teleporte: posição autoritativa continua sendo a base e o teto.
+    const origin = { x: c.player.x, y: c.player.y };
+    if (Number.isFinite(+msg.predicted?.x) && Number.isFinite(+msg.predicted?.y)) {
+      const px = +msg.predicted.x, py = +msg.predicted.y, pd = Math.hypot(px - origin.x, py - origin.y);
+      if (pd > 1 && isWalkable(px, py, 8)) { const step = Math.min(60, pd); origin.x += (px - origin.x) / pd * step; origin.y += (py - origin.y) / pd * step; }
+    }
+    if (!pet && skillIndex < 0 && char.classId !== 'warrior' && !playerTargetId) {
+      // Mira manual de verdade: o servidor simula o mesmo projétil do solo
+      // (velocidade, raio, alcance range+140, nasce 24px à frente). Pode
+      // errar alvo andando, acertar outro mob no caminho e não é hitscan.
+      if (inCity(c.player)) return send(c, { type: 'error', message: 'Cidade segura.' });
+      const cls = CLASSES[char.classId];
+      const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : (c.player.aimAngle || 0);
+      c.player.aimAngle = aim; c.player.facing = aim;
+      spawnServerProjectile({
+        kind: 'player', owner: c, r: cls.projectileR,
+        x: origin.x + Math.cos(aim) * PROJECTILE_SPAWN_OFFSET,
+        y: origin.y + Math.sin(aim) * PROJECTILE_SPAWN_OFFSET,
+        vx: Math.cos(aim) * cls.projectile, vy: Math.sin(aim) * cls.projectile,
+        life: (cls.range + PROJECTILE_RANGE_BONUS) / cls.projectile,
+      });
       return;
     }
     let m = netId ? monsters.get(netId) : null;
@@ -2190,26 +2561,35 @@ export function createGameServer(options = {}) {
       // ataque basico sem alvo marcado: servidor escolhe o monstro vivo mais
       // perto dentro do alcance e do cone de mira (mira manual pode errar)
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
-      const maxRange = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + 190;
-      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : (char.classId === 'warrior' ? 1.2 : 0.65);
+      const maxRange = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + (char.classId === 'warrior' && skillIndex < 0 ? 25 : 190);
+      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : (char.classId === 'warrior' ? MELEE_CONE : 0.65);
       m = [...monsters.values()]
-        .filter(o => Date.now() >= o.deadUntil && Math.hypot(o.x - c.player.x, o.y - c.player.y) <= maxRange + o.radius)
-        .filter(o => Math.hypot(o.x - c.player.x, o.y - c.player.y) <= 80 || angleDiff(aim, Math.atan2(o.y - c.player.y, o.x - c.player.x)) <= cone)
-        .sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y))[0] || null;
+        .filter(o => Date.now() >= o.deadUntil && Math.hypot(o.x - origin.x, o.y - origin.y) <= maxRange + o.radius)
+        .filter(o => Math.hypot(o.x - origin.x, o.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= cone)
+        .sort((a, b) => Math.hypot(a.x - origin.x, a.y - origin.y) - Math.hypot(b.x - origin.x, b.y - origin.y))[0] || null;
       if (!m) return; // golpe no ar: sem erro, sem dano
     }
     if (!m) return send(c, { type: 'error', message: 'Monstro não encontrado.' });
     if (Date.now() < m.deadUntil) { send(c, { type: 'monsterDead', netId: m.netId, killerId: m.killerId, alreadyDead: true, xp: m.xp, x: Math.round(m.x), y: Math.round(m.y) }); return; }
     const gate = domeGate(c, m);
     if (gate) return send(c, { type: 'error', message: gate });
-    const dist = Math.hypot(m.x - c.player.x, m.y - c.player.y);
-    const range = pet ? 640 : (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + m.radius + (char.classId === 'warrior' && skillIndex < 0 ? 50 : 140);
-    if (!pet && Number.isFinite(+msg.aimAngle) && dist > 40) {
-      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : (char.classId === 'warrior' ? 1.2 : 0.65);
-      if (angleDiff(+msg.aimAngle, Math.atan2(m.y - c.player.y, m.x - c.player.x)) > cone) return send(c, { type: 'error', message: 'Mira fora do alvo: ataque pode errar.' });
+    if (inDome(c.player) && !m.boss) return send(c, { type: 'error', message: 'Dentro do domo, lute com o chefe do mapa.' });
+    const dist = Math.hypot(m.x - origin.x, m.y - origin.y);
+    const range = pet ? 640 : (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + m.radius + (char.classId === 'warrior' && skillIndex < 0 ? 25 : 140);
+    if (!pet && Number.isFinite(+msg.aimAngle) && dist > 50) {
+      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : (char.classId === 'warrior' ? MELEE_CONE : 0.65);
+      if (angleDiff(+msg.aimAngle, Math.atan2(m.y - origin.y, m.x - origin.x)) > cone) return send(c, { type: 'error', message: 'Mira fora do alvo: ataque pode errar.' });
     }
     if (dist > range) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
     if (skillIndex >= 0) applySkillEffects(c, skillIndex);
+    if (!pet && skillIndex < 0 && char.classId === 'warrior') {
+      const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
+      const arcTargets = [...monsters.values()].filter(o => Date.now() >= o.deadUntil && !domeGate(c, o) && !(inDome(c.player) && !o.boss) &&
+        Math.hypot(o.x - origin.x, o.y - origin.y) <= CLASSES.warrior.range + o.radius + 25 &&
+        (Math.hypot(o.x - origin.x, o.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= MELEE_CONE));
+      for (const target of arcTargets.length ? arcTargets : [m]) applyMonsterDamage(c, target, { mult, pet });
+      return;
+    }
     applyMonsterDamage(c, m, { mult, pet });
   }
   function useSkillGate(c, skillIndex) {
@@ -2229,13 +2609,24 @@ export function createGameServer(options = {}) {
   }
   function applySkillEffects(c, skillIndex) {
     const char = storedChar(c), skill = SKILLS[char.classId][skillIndex], now = Date.now();
-    if (skill.tank) c.tankUntil = now + 4500;
+    if (skill.tank) {
+      c.tankUntil = now + 4500;
+      for (const m of monsters.values()) {
+        if (Date.now() < m.deadUntil || Math.hypot(m.x - c.player.x, m.y - c.player.y) > 340) continue;
+        m.targetId = c.id; m.tauntTargetId = c.id; m.tauntUntil = now + 6000;
+        if (m.category === 'boss' || m.boss) m.threat.set(c.id, (m.threat.get(c.id) || 0) + 250 + (char.attrs?.defesa || 5) * 8);
+      }
+    }
     if (skill.buff) c.buffUntil = now + 8000;
     if (skill.heal) {
       const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && Math.hypot(o.player.x - c.player.x, o.player.y - c.player.y) <= 300) : [c];
       if (!targets.includes(c)) targets.push(c);
       for (const t of targets) {
-        t.player.hp = Math.min(t.player.maxHp, t.player.hp + t.player.maxHp * skill.heal);
+        const healed = Math.min(t.player.maxHp - t.player.hp, t.player.maxHp * skill.heal);
+        t.player.hp += healed;
+        for (const m of monsters.values())
+          if ((m.category === 'boss' || m.boss) && Date.now() >= m.deadUntil && Math.hypot(m.x - c.player.x, m.y - c.player.y) <= 700)
+            m.threat.set(c.id, (m.threat.get(c.id) || 0) + healed * 0.22);
         send(t, { type: 'vitals', hp: Math.round(t.player.hp), maxHp: t.player.maxHp, mana: Math.round(t.player.mana), maxMana: t.player.maxMana, healed: true });
         broadcastState(t);
       }
@@ -2249,21 +2640,27 @@ export function createGameServer(options = {}) {
     const skill = SKILLS[char.classId][skillIndex];
     const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
     c.player.aimAngle = aim; c.player.facing = aim;
-    if (skill.charge) tryMoveEntity(c.player, Math.cos(aim) * skill.charge, Math.sin(aim) * skill.charge);
+    if (skill.charge) { tryMoveEntity(c.player, Math.cos(aim) * skill.charge, Math.sin(aim) * skill.charge); collideCitySolids(c); }
     applySkillEffects(c, skillIndex);
-    const pointX = clamp(num(msg.x, c.player.x + Math.cos(aim) * 300), 30, WORLD.w - 30);
-    const pointY = clamp(num(msg.y, c.player.y + Math.sin(aim) * 300), 30, WORLD.h - 30);
+    const marked = msg.netId || msg.targetId ? monsters.get(msg.netId || msg.targetId) : null;
+    const fallbackX = marked && Date.now() >= marked.deadUntil ? marked.x : c.player.x + Math.cos(aim) * 300;
+    const fallbackY = marked && Date.now() >= marked.deadUntil ? marked.y : c.player.y + Math.sin(aim) * 300;
+    let pointX = clamp(num(msg.x, fallbackX), 30, WORLD.w - 30);
+    let pointY = clamp(num(msg.y, fallbackY), 30, WORLD.h - 30);
+    const pointDist = Math.hypot(pointX - c.player.x, pointY - c.player.y), pointMax = skill.range + 160;
+    if (pointDist > pointMax) { pointX = c.player.x + (pointX - c.player.x) / pointDist * pointMax; pointY = c.player.y + (pointY - c.player.y) / pointDist * pointMax; }
     let targets = [...monsters.values()].filter(m => Date.now() >= m.deadUntil);
     if (skill.radius) targets = targets.filter(m => Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.radius + m.radius);
     else if (skill.explode) targets = targets.filter(m => Math.hypot(m.x - pointX, m.y - pointY) <= skill.explode + m.radius && Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.range + 160);
     else if (skill.chain) targets = targets.filter(m => Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.range).sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y)).slice(0, skill.chain);
-    else targets = targets.filter(m => Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.range + m.radius && angleDiff(aim, Math.atan2(m.y - c.player.y, m.x - c.player.x)) <= (skill.cone || 0.8));
+    else targets = targets.filter(m => Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.range + m.radius && (Math.hypot(m.x - c.player.x, m.y - c.player.y) <= 50 || angleDiff(aim, Math.atan2(m.y - c.player.y, m.x - c.player.x)) <= (skill.cone || 0.8)));
     let hit = 0;
     for (const m of targets) {
       if (domeGate(c, m)) continue;
       applyMonsterDamage(c, m, { mult: skill.mult * (skill.chain ? Math.max(0.5, 1 - hit * 0.11) : 1) });
       hit++;
     }
+    if (!hit && !skill.heal && !skill.buff && !skill.tank) send(c, { type: 'error', message: 'Skill não acertou nenhum alvo.' });
     broadcastState(c);
   }
 
@@ -2299,7 +2696,7 @@ export function createGameServer(options = {}) {
         broadcast({ type: 'playerLeft', id: other.id, reason: 'sessionReplaced' });
       }
     }
-    const d = derived(char);
+    const d = derived(char, store.world?.unlockedMap || 1);
     c.accountKey = accountKey;
     c.slotIndex = slot;
     c.dead = false;
@@ -2320,7 +2717,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id,
+      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1),
       player: publicPlayer(c), self: publicPlayer(c),
       players: [...clients.values()].map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].map(monsterPublic),
@@ -2723,7 +3120,74 @@ export function createGameServer(options = {}) {
     }
   }
 
+
+  function applyMonsterSpawn(m, plan, point) {
+    const biome = BIOMES.find(b => b.id === m.biome) || BOSS_BIOME;
+    const base = MONSTER_TYPES[plan.type];
+    const stats = monsterStats(plan.type, plan.level, plan.category);
+    m.type = plan.type; m.level = plan.level; m.category = plan.category; m.stars = monsterStars(plan.category);
+    m.elite = plan.category !== 'common'; m.boss = false;
+    m.baseName = biome.names[plan.type] || base.name;
+    m.name = monsterDisplayName(m.baseName, plan.category);
+    m.x = point.x; m.y = point.y; m.homeX = point.x; m.homeY = point.y;
+    m.hp = stats.hp; m.maxHp = stats.hp; m.damage = stats.damage; m.defense = stats.defense; m.xp = stats.xp;
+    m.speed = base.speed * MONSTER_CATEGORIES[plan.category].speed;
+    m.range = base.range; m.radius = base.radius * MONSTER_CATEGORIES[plan.category].radius;
+    m.attackCd = base.attackCd * (MONSTER_CATEGORIES[plan.category].attackCdMult || 1); m.windup = base.windup; m.ranged = !!base.ranged;
+    m.aggro = (base.aggro + plan.level * 1.2) * (MONSTER_CATEGORIES[plan.category].aggroMult || 1);
+    m.deadUntil = 0; m.killerId = null; m.targetId = null; m.pendingAttack = null;
+    m.pendingSpawn = null; m.deathX = null; m.deathY = null; m.respawnRetries = 0; m.state = 'idle';
+    m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear(); m.threat = new Map(); m.tauntUntil = 0; m.tauntTargetId = null;
+  }
   // ---------- Tick autoritativo: monstros, regen, expiracoes, fantasma ----------
+  // Projéteis autoritativos: mesmo modelo do solo (segmento do passo, raio,
+  // vida = alcance/velocidade). Passo curto de 25ms para o acerto não ficar
+  // quantizado no tick de monstros de 100ms.
+  const serverProjectiles = [];
+  let lastProjectileAt = Date.now();
+  function spawnServerProjectile(pr) { serverProjectiles.push(pr); }
+  function segmentDist(px, py, x1, y1, x2, y2) {
+    const vx = x2 - x1, vy = y2 - y1, len2 = vx * vx + vy * vy || 1;
+    const t = clamp(((px - x1) * vx + (py - y1) * vy) / len2, 0, 1);
+    return Math.hypot(px - (x1 + vx * t), py - (y1 + vy * t));
+  }
+  function stepServerProjectiles() {
+    const now = Date.now();
+    const dt = clamp((now - lastProjectileAt) / 1000, 0, 0.05);
+    lastProjectileAt = now;
+    if (!serverProjectiles.length) return;
+    for (const pr of serverProjectiles) {
+      const prevX = pr.x, prevY = pr.y;
+      pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
+      if (pr.kind === 'player') {
+        for (const m of monsters.values()) {
+          if (now < m.deadUntil) continue;
+          if (segmentDist(m.x, m.y, prevX, prevY, pr.x, pr.y) < pr.r + m.radius) {
+            pr.life = 0;
+            const c = pr.owner;
+            // Domo igual ao solo: sem dano fora da regra, projétil consome.
+            if (c?.player && !domeGate(c, m) && !(inDome(c.player) && !m.boss)) applyMonsterDamage(c, m, { mult: 1 });
+            break;
+          }
+        }
+      } else if (pr.kind === 'enemy') {
+        for (const c of clients.values()) {
+          if (!c.player || c.dead || inCity(c.player)) continue;
+          if (segmentDist(c.player.x, c.player.y, prevX, prevY, pr.x, pr.y) < pr.r + 23) {
+            pr.life = 0;
+            damagePlayer(c, pr.damage, pr.source, pr.sourceLevel, { boss: pr.boss, category: pr.category });
+            break;
+          }
+        }
+      }
+    }
+    for (let i = serverProjectiles.length - 1; i >= 0; i--) {
+      const pr = serverProjectiles[i];
+      if (pr.life <= 0 || pr.x < 0 || pr.y < 0 || pr.x > WORLD.w || pr.y > WORLD.h) serverProjectiles.splice(i, 1);
+    }
+  }
+  const projectileTimer = setInterval(() => { try { stepServerProjectiles(); } catch (err) { console.error('Erro em projéteis:', err); } }, 25);
+  if (projectileTimer.unref) projectileTimer.unref();
   let lastTickAt = Date.now(), tickCount = 0;
   function tick() {
     const now = Date.now();
@@ -2759,30 +3223,80 @@ export function createGameServer(options = {}) {
     }
     // monstros
     const aggroCount = new Map();
-    for (const m of monsters.values()) if (m.targetId && !m.boss && !m.elite) aggroCount.set(m.targetId, (aggroCount.get(m.targetId) || 0) + 1);
+    for (const m of monsters.values()) if (m.targetId && !m.boss) aggroCount.set(m.targetId, (aggroCount.get(m.targetId) || 0) + 1);
     for (const m of monsters.values()) {
       // morte no meio do tick zera player: revalida a lista viva
       for (let i = players.length - 1; i >= 0; i--) if (!players[i].player || players[i].dead) players.splice(i, 1);
       if (m.deadUntil && now >= m.deadUntil) {
-        m.deadUntil = 0; m.hp = m.maxHp; m.x = m.homeX; m.y = m.homeY; m.killerId = null; m.targetId = null;
-        broadcast({ type: 'monsterRespawn', netId: m.netId, hp: m.hp, maxHp: m.maxHp, x: Math.round(m.x), y: Math.round(m.y) });
+        if (m.boss) {
+          m.deadUntil = 0; m.hp = m.maxHp; m.x = BOSS_HOME.x; m.y = BOSS_HOME.y; m.homeX = m.x; m.homeY = m.y; m.heat = 0; applyBossHeat(m, 0); m.threat?.clear(); m.tauntUntil = 0; m.tauntTargetId = null; m.pendingAttack = null;
+          m.killerId = null; m.targetId = null; m.state = 'idle';
+          sendNearby(m.x, m.y, { type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m), ...monsterPublic(m) }, 3200);
+        } else {
+          const biome = BIOMES.find(b => b.id === m.biome) || BOSS_BIOME;
+          const siblings = [...monsters.values()].filter(o => o.biome === m.biome);
+          const plan = m.pendingSpawn || rollRespawnIdentity(biome, siblings, rng, m);
+          const avoid = { x: m.deathX ?? m.x, y: m.deathY ?? m.y };
+          const point = chooseRespawnPoint(biome, siblings, players.map(c => c.player), avoid, rng, m);
+          if (!point || (point.playerDist < 650 && (m.respawnRetries || 0) < 6)) {
+            m.pendingSpawn = plan; m.respawnRetries = (m.respawnRetries || 0) + 1; m.deadUntil = now + 2500;
+            continue;
+          }
+          applyMonsterSpawn(m, plan, point);
+          sendNearby(m.x, m.y, { type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m), ...monsterPublic(m) }, 3200);
+        }
       }
       if (now < m.deadUntil) continue;
+      let anyPlayerNear = false;
+      for (const c of players) {
+        const dx = c.player.x - m.x; if (dx > 2000 || dx < -2000) continue;
+        const dy = c.player.y - m.y; if (dy > 2000 || dy < -2000) continue;
+        if (dx * dx + dy * dy <= 4000000) { anyPlayerNear = true; break; }
+      }
+      if (!m.boss && !m.targetId && !anyPlayerNear) { m.state = 'idle'; m.pendingAttack = null; continue; }
       let target = m.targetId ? clients.get(m.targetId) : null;
-      if (target && (!target.player || target.dead || inCity(target.player) || Math.hypot(target.player.x - m.homeX, target.player.y - m.homeY) > (m.boss ? BOSS_DOME.r + 200 : 1100))) target = null;
+      if (target && (!target.player || target.dead || inCity(target.player) || (!m.boss && inDome(target.player)) || Math.hypot(target.player.x - m.homeX, target.player.y - m.homeY) > (m.boss ? BOSS_DOME.r + 200 : 1100))) target = null;
+      if (m.category === 'boss' || m.boss) {
+        // Ameaca/provocacao valem para Boss de bioma e para o Chefe do Mapa:
+        // sem isso o Kaito rapido persegue quem nao e o tanque e a party
+        // melee nao alcanca. No domo, candidato valido e quem esta dentro.
+        const domeOk = c => m.boss ? inDome(c.player) : !inDome(c.player);
+        const tauntTarget = now < (m.tauntUntil || 0) ? clients.get(m.tauntTargetId) : null;
+        if (tauntTarget?.player && !tauntTarget.dead && !inCity(tauntTarget.player) && domeOk(tauntTarget)) target = tauntTarget;
+        else if (m.threat?.size) {
+          let best = null, bestThreat = -1;
+          for (const [id, threat] of m.threat) {
+            const cand = clients.get(id);
+            if (!cand?.player || cand.dead || inCity(cand.player) || !domeOk(cand) || Math.hypot(cand.player.x - m.homeX, cand.player.y - m.homeY) > 1100) continue;
+            if (threat > bestThreat) { best = cand; bestThreat = threat; }
+          }
+          if (best) target = best;
+        }
+      }
       if (m.boss) {
         const inside = players.filter(c => inDome(c.player) && now - (bossState.domeEnteredAt.get(c.accountKey) || now) >= BOSS_DOME.countdownMs);
+        if (inside.length) applyBossHeat(m, dt * 0.55);
         if (!inside.length) {
           target = null;
           if (m.hp < m.maxHp && now - m.lastDamageAt > 3000) {
-            m.hp = m.maxHp; m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear();
+            m.hp = m.maxHp; m.heat = 0; applyBossHeat(m, 0); m.threat?.clear(); m.tauntUntil = 0; m.tauntTargetId = null; m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear();
             broadcast({ type: 'monsterHp', netId: m.netId, hp: m.hp, maxHp: m.maxHp, x: Math.round(m.x), y: Math.round(m.y), reset: true });
           }
-        } else if (!target || !inside.includes(target)) target = inside.sort((a, b) => Math.hypot(a.player.x - m.x, a.player.y - m.y) - Math.hypot(b.player.x - m.x, b.player.y - m.y))[0];
+        } else if (!target || !inside.includes(target)) {
+          let bestD2 = Infinity;
+          for (const c of inside) { const dx = c.player.x - m.x, dy = c.player.y - m.y, d2 = dx * dx + dy * dy; if (d2 < bestD2) { bestD2 = d2; target = c; } }
+        }
       } else if (!target) {
-        const candidates = players.filter(c => !inCity(c.player) && Math.hypot(c.player.x - m.x, c.player.y - m.y) <= m.aggro && (m.elite || (aggroCount.get(c.id) || 0) < 3));
-        if (candidates.length) target = candidates.sort((a, b) => Math.hypot(a.player.x - m.x, a.player.y - m.y) - Math.hypot(b.player.x - m.x, b.player.y - m.y))[0];
+        if (m.level > 10) {
+          let bestD2 = Infinity;
+          for (const c of players) {
+            if (inCity(c.player) || inDome(c.player) || (aggroCount.get(c.id) || 0) >= 3) continue;
+            const dx = c.player.x - m.x, dy = c.player.y - m.y, d2 = dx * dx + dy * dy;
+            if (d2 <= m.aggro * m.aggro && d2 < bestD2) { bestD2 = d2; target = c; }
+          }
+        }
       }
+      if (target && target.id !== m.targetId) aggroCount.set(target.id, (aggroCount.get(target.id) || 0) + 1);
       m.targetId = target ? target.id : null;
       if (!target) {
         m.state = 'idle'; m.pendingAttack = null;
@@ -2793,20 +3307,35 @@ export function createGameServer(options = {}) {
           m.y += (m.homeY - m.y) / homeDist * step;
           if (homeDist - step <= 4 && m.hp < m.maxHp && !m.boss) { m.hp = m.maxHp; m.contribAccount.clear(); m.contribParty.clear(); }
         }
+        if (tickCount % 5 === 0 && (homeDist > 4 || m.hp < m.maxHp)) sendNearby(m.x, m.y, { type: 'monsterSync', netId: m.netId, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp }, 2600);
         continue;
       }
       m.state = 'chase';
       const dist = Math.hypot(target.player.x - m.x, target.player.y - m.y);
       if (m.pendingAttack) {
         if (now >= m.pendingAttack.at) {
-          const victim = clients.get(m.pendingAttack.targetId);
+          const pending = m.pendingAttack;
+          const victim = clients.get(pending.targetId);
           m.pendingAttack = null;
-          if (victim?.player && Math.hypot(victim.player.x - m.x, victim.player.y - m.y) <= (m.range + m.radius + 30) * 1.35)
-            damagePlayer(victim, m.damage * (0.9 + rng() * 0.2), m.name, m.level, { boss: m.boss });
+          if (m.ranged) {
+            // Igual ao solo: linha de aviso, depois projétil desviável a 470px/s.
+            const a = Math.atan2(pending.y - m.y, pending.x - m.x);
+            const pr = { kind: 'enemy', x: m.x, y: m.y, vx: Math.cos(a) * 470, vy: Math.sin(a) * 470, r: 10, life: 1.6,
+              damage: m.damage * (0.9 + rng() * 0.2), source: m.name, sourceLevel: m.level, boss: m.boss, category: m.category };
+            spawnServerProjectile(pr);
+            sendNearby(m.x, m.y, { type: 'enemyProjectile', x: Math.round(pr.x), y: Math.round(pr.y), vx: Math.round(pr.vx), vy: Math.round(pr.vy), r: pr.r, lifeMs: 1600 }, 2600);
+          } else if (victim?.player && Math.hypot(victim.player.x - pending.x, victim.player.y - pending.y) <= (m.boss ? 175 : 88)) {
+            // Círculo do telegraph é o snapshot: sair dele desvia, igual ao solo.
+            if (m.boss) applyBossHeat(m, 2);
+            damagePlayer(victim, m.damage * (0.9 + rng() * 0.2), m.name, m.level, { boss: m.boss, category: m.category });
+          }
         }
       } else if (dist <= m.range + m.radius + 10 && now >= m.nextAttackAt) {
         m.nextAttackAt = now + m.attackCd * 1000;
-        m.pendingAttack = { targetId: target.id, at: now + m.windup * 1000 };
+        const durationMs = Math.max(m.boss ? 720 : TELEGRAPH_MIN_MS, m.windup * 1000);
+        m.pendingAttack = { targetId: target.id, at: now + durationMs, x: target.player.x, y: target.player.y };
+        sendNearby(m.x, m.y, { type: 'monsterTelegraph', netId: m.netId, x: Math.round(target.player.x), y: Math.round(target.player.y),
+          mx: Math.round(m.x), my: Math.round(m.y), ranged: !!m.ranged, r: m.boss ? 175 : 88, durationMs }, 2600);
       } else if (dist > (m.ranged ? m.range * 0.8 : m.range * 0.85)) {
         const step = m.speed * dt;
         const nx = m.x + (target.player.x - m.x) / dist * step;
@@ -2820,7 +3349,10 @@ export function createGameServer(options = {}) {
           if (isWalkable(m.x, ny, 10) && !cityBox(m.x, ny)) m.y = ny;
         }
       }
-      if (tickCount % 5 === 0) broadcast({ type: 'monsterSync', netId: m.netId, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp });
+      if (tickCount % 5 === 0 && (m.state === 'chase' || m.state === 'alert' || m.state === 'return' || m.hp < m.maxHp)) {
+        const pub = monsterPublic(m);
+        sendNearby(m.x, m.y, { type: 'monsterSync', netId: m.netId, monster: pub, ...pub, state: m.state }, 2600);
+      }
     }
     // expiracoes leves
     if (tickCount % 50 === 0) {
@@ -2851,7 +3383,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: [...clients.values()].filter(c => c.player).length, savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
+    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: [...clients.values()].filter(c => c.player).length, savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
     if (url.pathname.startsWith('/api/')) {
       try {
         await ready;
@@ -2906,7 +3438,7 @@ export function createGameServer(options = {}) {
           return json(404, { ok: false, reason: 'Rota administrativa não encontrada.' });
         }
         if (storageError) return json(503, { ok: false, reason: 'Banco de contas indisponível no momento. Tente de novo em instantes.' });
-        if (req.method === 'GET' && url.pathname === '/api/world/monsters') return json(200, { ok: true, monsters: [...monsters.values()].map(monsterPublic), bossDome: BOSS_DOME, bossFirstKillAt: store.boss.firstKillAt, tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest) });
+        if (req.method === 'GET' && url.pathname === '/api/world/monsters') return json(200, { ok: true, monsters: [...monsters.values()].map(monsterPublic), bossDome: BOSS_DOME, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), bossFirstKillAt: store.boss.firstKillAt, tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest) });
         if (req.method === 'GET' && url.pathname === '/api/memorial') return json(200, { ok: true, memorial: store.memorial.slice(-200).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at })) });
         if (req.method === 'GET' && url.pathname === '/api/guilds') return json(200, { ok: true, guilds: Object.values(store.guilds).map(guildSummary) });
         if (req.method === 'GET' && url.pathname === '/api/market/listings') return json(200, { ok: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic) });
@@ -3050,7 +3582,9 @@ export function createGameServer(options = {}) {
     const baseName = path.basename(full);
     const dataResolved = path.resolve(dataFile);
     if (!(full === ROOT || full.startsWith(ROOT + path.sep)) || full === dataResolved || full.startsWith(dataResolved + '.backup-') || full.startsWith(dataResolved + '.tmp-') || baseName.startsWith('.') || baseName.startsWith('server-data.json') || baseName === 'wohg-backup.json' || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); return res.end('Não encontrado'); }
-    res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    // Atlas/arte externa em assets/ pode ficar em cache curto; HTML e codigo seguem no-cache.
+    const cacheControl = url.pathname.startsWith('/assets/') ? 'public, max-age=3600' : 'no-cache';
+    res.writeHead(200, { 'content-type': MIME[path.extname(full)] || 'application/octet-stream', 'cache-control': cacheControl });
     fs.createReadStream(full).pipe(res);
   });
   server.on('close', () => clearInterval(tickTimer));
@@ -3123,6 +3657,8 @@ export function createGameServer(options = {}) {
     get tombstones() { return store.tombstones; },
     snapshotStore,
     saveStore,
+    unlockNextMap,
+    getUnlockedMap: () => store.world?.unlockedMap || 1,
     getStoreState: () => ({ schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt, recovered: storageRecovered, migrated: storageMigrated, savedAccounts: Object.keys(store.accounts).length, storageOk: !storageError }),
   };
 }

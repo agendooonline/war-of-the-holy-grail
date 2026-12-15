@@ -35,15 +35,16 @@
   let pendingDeath = null, applyingServerDeath = false, lastChatAt = 0, rateLimitedUntil = 0;
   let lastPanelSignature = '', lastToastKey = '', lastToastAt = 0, syncRequestedFor = null, serverProtocol = 1;
   let suppressMonsterIntentUntil = 0, suppressMonsterIntentKind = null;
+  const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
   try { serverToken = localStorage.getItem('wohg-server-token-v1'); } catch {}
 
   const style = document.createElement('style');
   style.textContent = `
-  #mpPanel{position:fixed;left:10px;top:58px;z-index:40;width:230px;max-height:calc(100dvh - 76px);overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.95),rgba(28,17,9,.95));border:2px solid #c9a45c;border-radius:14px;padding:10px 12px;font-family:Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+  #mpPanel{position:fixed;right:12px;top:196px;z-index:40;width:min(340px,92vw);max-height:calc(100dvh - 212px); /* UX_CLINICAL_20261215 */overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.95),rgba(28,17,9,.95));border:2px solid #c9a45c;border-radius:14px;padding:10px 12px;font-family:Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
   #mpPanel h3{margin:0 0 6px;font-size:15px;color:#ffd978}#mpPanel h4{margin:12px 0 5px;font-size:13px;color:#ffd978}
   #mpPanel .mpRow{display:flex;justify-content:space-between;gap:6px;align-items:center;margin:4px 0;font-size:13px}
   #mpPanel .mpBtns{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-  #mpPanel button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:8px;padding:3px 8px;cursor:pointer;font-family:Georgia,serif}
+  #mpPanel button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 12px;min-height:40px;cursor:pointer;font-family:Georgia,serif}
   #mpPanel button:disabled{opacity:.45;cursor:not-allowed}
   #mpPanel input,#mpPanel select{max-width:100%;box-sizing:border-box;background:#1c1109;color:#fff7d6;border:1px solid #c9a45c;border-radius:8px;padding:5px}
   #mpPanel .mpSmall{font-size:11px;opacity:.92;line-height:1.35}
@@ -51,17 +52,17 @@
   #mpPanel .mpForm{display:grid;gap:6px;margin:6px 0}
   .mpHp{height:7px;background:rgba(0,0,0,.65);border-radius:5px;overflow:hidden;margin:2px 0 6px}.mpHp i{display:block;height:100%;background:#22c55e}
   .mpHp.duel i{background:#ef4444}
-  #mpChat{position:fixed;left:10px;bottom:150px;z-index:40;width:min(300px,72vw);color:#fff7d6;font-family:Georgia,serif;pointer-events:none}
+  #mpChatLog{pointer-events:none!important} #mpChat{position:fixed;left:12px;bottom:118px;z-index:40;width:min(340px,86vw);color:#fff7d6;font-family:Georgia,serif;pointer-events:auto}
   #mpChatLog{opacity:0;transition:opacity .4s;max-height:110px;overflow:auto;background:rgba(20,12,6,.72);border:1px solid rgba(201,164,92,.75);border-radius:12px;padding:8px 10px;font-size:13px;text-shadow:0 1px 2px #000}
   #mpChatLog.show,#mpChat:focus-within #mpChatLog{opacity:1}
-  #mpChat input{opacity:0;pointer-events:none;transition:opacity .25s;width:100%;box-sizing:border-box;margin-top:6px;background:rgba(28,17,9,.94);color:#fff7d6;border:1px solid #c9a45c;border-radius:10px;padding:8px}
-  #mpChat:focus-within input{opacity:1;pointer-events:auto}
+  #mpChat input{opacity:.88;pointer-events:auto;min-height:44px;transition:opacity .25s;width:100%;box-sizing:border-box;margin-top:6px;background:rgba(28,17,9,.94);color:#fff7d6;border:1px solid #c9a45c;border-radius:10px;padding:8px}
+  #mpChat:focus-within input{opacity:1;pointer-events:auto;outline:3px solid #ffe9ad;outline-offset:2px}
   #mpToggle{font-size:14px}
   .mpPartyCompact{margin-top:6px;font-size:12px}.mpPartyCompact .mpRow{margin:2px 0}
   #mpInvite{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:60;max-width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.97),rgba(42,25,11,.97));border:2px solid #ffd978;border-radius:16px;padding:14px 18px;font-family:Georgia,serif;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center}
   #mpInvite button{margin:8px 5px 0;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 16px;cursor:pointer;font-family:Georgia,serif}
-  #mpDuelBanner{position:fixed;left:50%;top:58px;transform:translateX(-50%);z-index:45;color:#fff7d6;background:linear-gradient(180deg,rgba(127,29,29,.95),rgba(69,10,10,.95));border:2px solid #fca5a5;border-radius:999px;padding:7px 16px;font-family:Georgia,serif;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;text-align:center}
-  @media(max-width:760px){#mpChat{bottom:140px;width:62vw}#mpPanel{max-width:86vw}}`;
+  #mpDuelBanner{position:fixed;left:50%;top:152px;transform:translateX(-50%);z-index:45;color:#fff7d6;background:linear-gradient(180deg,rgba(127,29,29,.95),rgba(69,10,10,.95));border:2px solid #fca5a5;border-radius:999px;padding:7px 16px;font-family:Georgia,serif;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;text-align:center}
+  @media(max-width:760px){#mpChat{bottom:104px;width:72vw}#mpPanel{top:150px;max-width:92vw;max-height:calc(100dvh - 166px)}}`;
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
   const chat = document.createElement('div'); chat.id = 'mpChat'; chat.style.display = 'none';
@@ -981,7 +982,7 @@
       restorePanelFields(fields);
       return;
     }
-    panel.style.width = '318px';
+    panel.style.width = 'min(340px,92vw)';
     const perms = guildPermissions();
     const g = guildState || game.guild;
     let html = '<div class="mpRow"><h3>🌐 Online (' + (online.length + (myId ? 1 : 0)) + ')</h3><button id="mpToggle" aria-expanded="true" title="Recolher">–</button></div>' +
@@ -1126,13 +1127,13 @@
     const guildInviteBtn = document.getElementById('mpGuildInviteBtn');
     if (guildInviteBtn) guildInviteBtn.onclick = () => inviteToGuild(null, document.getElementById('mpGuildInviteName').value);
     const leaveGuildBtn = document.getElementById('mpLeaveGuild');
-    if (leaveGuildBtn) leaveGuildBtn.onclick = () => guildAction('guildLeave', {});
+    if (leaveGuildBtn) leaveGuildBtn.onclick = () => window.uxConfirm ? uxConfirm('Sair da guild?','Você perde o cargo e precisa de novo convite para voltar.','Sair',() => guildAction('guildLeave', {})) : guildAction('guildLeave', {});
     const dissolveBtn = document.getElementById('mpDissolveGuild');
-    if (dissolveBtn) dissolveBtn.onclick = () => guildAction('guildDissolve', {});
-    panel.querySelectorAll('[data-guild-kick]').forEach(b => b.onclick = () => guildAction('guildKick', { targetId: b.dataset.guildKick, targetAccountId: b.dataset.guildKick }));
+    if (dissolveBtn) dissolveBtn.onclick = () => window.uxConfirm ? uxConfirm('Dissolver guild?','A guild acaba para todos os membros. Isso não tem volta.','Dissolver',() => guildAction('guildDissolve', {})) : guildAction('guildDissolve', {});
+    panel.querySelectorAll('[data-guild-kick]').forEach(b => b.onclick = () => window.uxConfirm ? uxConfirm('Expulsar membro?','Ele sai da guild na hora e precisa de novo convite para voltar.','Expulsar',() => guildAction('guildKick', { targetId: b.dataset.guildKick, targetAccountId: b.dataset.guildKick })) : guildAction('guildKick', { targetId: b.dataset.guildKick, targetAccountId: b.dataset.guildKick }));
     panel.querySelectorAll('[data-guild-promote]').forEach(b => b.onclick = () => guildAction('guildPromote', { targetId: b.dataset.guildPromote, targetAccountId: b.dataset.guildPromote }));
     panel.querySelectorAll('[data-guild-demote]').forEach(b => b.onclick = () => guildAction('guildDemote', { targetId: b.dataset.guildDemote, targetAccountId: b.dataset.guildDemote }));
-    panel.querySelectorAll('[data-guild-transfer]').forEach(b => b.onclick = () => guildAction('guildTransfer', { targetId: b.dataset.guildTransfer, targetAccountId: b.dataset.guildTransfer }));
+    panel.querySelectorAll('[data-guild-transfer]').forEach(b => b.onclick = () => window.uxConfirm ? uxConfirm('Passar a liderança?','Você deixa de ser líder na hora.','Passar liderança',() => guildAction('guildTransfer', { targetId: b.dataset.guildTransfer, targetAccountId: b.dataset.guildTransfer })) : guildAction('guildTransfer', { targetId: b.dataset.guildTransfer, targetAccountId: b.dataset.guildTransfer }));
     const cancelDuelBtn = document.getElementById('mpCancelDuel');
     if (cancelDuelBtn) cancelDuelBtn.onclick = cancelDuel;
     panel.querySelectorAll('[data-market-cancel]').forEach(b => b.onclick = () => {
@@ -1267,7 +1268,7 @@
       if (distTo > 620 || msg.teleport) {
         game.player.x = x; game.player.y = y; correction = null;
         if (typeof updateCamera === 'function') updateCamera(0, true);
-      } else if (distTo > 4) correction = { x, y, at: Date.now() };
+      } else if (distTo > 5) correction = { x, y, at: Date.now() };
     }
     applyAuthoritativeVitals(msg);
   }
@@ -1295,6 +1296,40 @@
     if (typeof updateHud === 'function') updateHud();
   }
   function monsterByNetId(netId) { return game && game.monsters.find(m => m.netId === netId); }
+  function applyMonsterPublic(sm, replace = false) {
+    if (!game || !sm?.netId) return null;
+    const idx = game.monsters.findIndex(m => m.netId === sm.netId);
+    if (idx < 0) return null;
+    const old = game.monsters[idx];
+    const identityChanged = old.type !== sm.type || old.level !== sm.level || old.category !== sm.category || old.name !== sm.name;
+    let m = old;
+    if ((replace || identityChanged) && typeof spawnMonster === 'function' && sm.type) {
+      m = spawnMonster(sm.type, sm.x ?? old.x, sm.y ?? old.y, sm.level ?? old.level,
+        { category: sm.category, elite: !!sm.elite, name: sm.baseName || sm.name });
+      m.id = old.id; m.netId = sm.netId;
+      game.monsters[idx] = m;
+    }
+    m.type = sm.type || m.type; m.baseName = sm.baseName || m.baseName; m.name = sm.name || m.name;
+    m.biome = sm.biome || m.biome; m.level = sm.level ?? m.level;
+    m.category = sm.category || m.category; m.stars = sm.stars ?? m.stars;
+    m.elite = !!sm.elite; m.boss = !!sm.boss; m.mapBoss = !!sm.boss;
+    if (Number.isFinite(+sm.x)) m.x = +sm.x;
+    if (Number.isFinite(+sm.y)) m.y = +sm.y;
+    if (Number.isFinite(+sm.homeX)) m.homeX = +sm.homeX;
+    if (Number.isFinite(+sm.homeY)) m.homeY = +sm.homeY;
+    if (Number.isFinite(+sm.hp)) m.hp = +sm.hp;
+    if (Number.isFinite(+sm.maxHp)) { m.maxHp = +sm.maxHp; m.baseMaxHp = +sm.maxHp; }
+    if (Number.isFinite(+sm.damage)) m.damage = +sm.damage;
+    if (Number.isFinite(+sm.defense)) m.defense = +sm.defense;
+    if (Number.isFinite(+sm.speed)) m.speed = +sm.speed;
+    if (Number.isFinite(+sm.range)) m.range = +sm.range;
+    if (Number.isFinite(+sm.radius)) m.radius = +sm.radius;
+    if (Number.isFinite(+sm.xp)) m.xp = +sm.xp;
+    if (sm.state) m.state = sm.state;
+    if (sm.dead) { m.dead = true; m.respawn = num(sm.respawnSeconds, m.respawn || 20); }
+    else if (+sm.hp > 0) { m.dead = false; m.respawn = 0; }
+    return m;
+  }
   function markMonsterDeadVisual(m, msg) {
     if (!game || !m) return;
     const wasDead = m.dead;
@@ -1302,7 +1337,7 @@
     const respawnSeconds = num(msg.respawnSeconds, msg.respawnAt ? Math.max(1, (msg.respawnAt - Date.now()) / 1000) : (m.boss ? 300 : m.elite ? 120 : 20));
     m.respawn = respawnSeconds;
     if (!wasDead) {
-      game.mobCorpses.push({ type: m.type, x: m.x, y: m.y, biome: m.biome, elite: m.elite, boss: m.boss,
+      game.mobCorpses.push({ type: m.type, x: m.x, y: m.y, biome: m.biome, elite: m.elite, boss: m.boss, angle: m.faceAngle ?? m.moveAngle ?? 0, deathStartedAt: Date.now(),
         flip: Math.cos(Math.atan2(game.player.y - m.y, game.player.x - m.x)) < 0, until: Date.now() + (m.boss ? 6000 : 2600) });
       if (typeof burst === 'function') burst(m.x, m.y, '#fbbf24', m.boss ? 70 : 24);
       if (typeof sfx === 'function') sfx(m.boss ? 'bossDown' : 'kill');
@@ -1367,12 +1402,10 @@
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
       connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false;
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
+      if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       remotes.clear();
       for (const p of msg.players || []) if (p.id !== myId) remotes.set(p.id, { ...p, tx: p.x, ty: p.y, hpKnown: p.maxHp > 1 });
-      for (const sm of msg.monsters || []) {
-        const m = monsterByNetId(sm.netId);
-        if (m) { if (Number.isFinite(+sm.hp)) m.hp = +sm.hp; if (sm.dead) { m.dead = true; m.respawn = num(sm.respawnSeconds, 20); } else if (+sm.hp > 0) m.dead = false; }
-      }
+      for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
       if (msg.self || msg.you || msg.player) applyCorrection(msg.self || msg.you || msg.player);
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
       if (msg.profile?.guild !== undefined && msg.guild === undefined) applyGuildState(msg.profile.guild);
@@ -1399,6 +1432,10 @@
         renderPanel();
       }
     } else if (msg.type === 'playerLeft') { remotes.delete(msg.id); renderPanel(); }
+    else if (msg.type === 'mapUnlocked' || msg.type === 'bossFirstKill') {
+      if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
+      if (msg.type === 'mapUnlocked') toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + (msg.attackSpeedCap || 5 * msg.unlockedMap) + 'x.', 6000);
+    }
     else if (msg.type === 'selfState' || msg.type === 'moveCorrection' || msg.type === 'playerCorrection' ||
              msg.type === 'positionCorrection' || msg.type === 'authoritativeState' || msg.type === 'correction') applyCorrection(msg);
     else if (msg.type === 'vitals') { applyAuthoritativeVitals(msg); if (Number.isFinite(+msg.x)) applyCorrection(msg); }
@@ -1561,6 +1598,19 @@
       if (msg.playerId && msg.playerId !== myId) logSystem((msg.name || 'Um jogador') + ' morreu. Personagem apagado.');
       else dieFromServer(msg);
     }
+    else if (msg.type === 'monsterTelegraph') {
+      const m = monsterByNetId(msg.netId);
+      if (m && game && Array.isArray(game.telegraphs)) {
+        const duration = Math.max(.2, (msg.durationMs || 550) / 1000);
+        game.telegraphs.push(msg.ranged
+          ? { shape: 'line', x: msg.mx, y: msg.my, x2: msg.x, y2: msg.y, line: true, width: 42, timer: duration, duration, monster: m, color: '192,132,252', patternId: 'onlineShot', label: 'TIRO', damageMult: 0, snapshotX: msg.x, snapshotY: msg.y, threatened: false }
+          : { shape: 'circle', x: msg.x, y: msg.y, r: msg.r || 88, timer: duration, duration, monster: m, color: '239,68,68', patternId: 'onlineStrike', label: 'GOLPE', damageMult: 0, snapshotX: msg.x, snapshotY: msg.y, threatened: false });
+        m.attackStartedAt = Date.now(); m.attackImpactAt = Date.now() + duration * 1000; m.attackAnimUntil = m.attackImpactAt + 340;
+      }
+    }
+    else if (msg.type === 'enemyProjectile') {
+      if (game && Array.isArray(game.enemyProjectiles)) game.enemyProjectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, r: msg.r || 10, life: (msg.lifeMs || 1600) / 1000, damage: 0, visualOnly: true, color: '#c084fc' });
+    }
     else if (msg.type === 'monsterHp' || msg.type === 'monsterState') {
       const m = monsterByNetId(msg.netId);
       if (m && !m.dead) {
@@ -1569,20 +1619,34 @@
         if (Number.isFinite(+msg.x)) m.x += (+msg.x - m.x) * .35;
         if (Number.isFinite(+msg.y)) m.y += (+msg.y - m.y) * .35;
         if (msg.state) m.state = msg.state;
-        m.lastHitAt = Date.now();
+        m.lastHitAt = Date.now(); m.hurtUntil = Date.now() + 180;
+        if (typeof addText === 'function' && game?.player) {
+          const diff = (m.level || 0) - (game.player.level || 0);
+          if (msg.miss || +msg.damage === 0) addText(m.x, m.y - m.radius - 14, diff > 0 ? 'NÍVEL ALTO: RESISTIU' : 'ERROU', diff > 0 ? '#fb923c' : '#d1d5db', 14, 1.05);
+          else if (Number.isFinite(+msg.damage) && +msg.damage > 0) {
+            if (diff > 0 && Date.now() - (game.lastLevelWallTextAt || 0) > 1600) { game.lastLevelWallTextAt = Date.now(); addText(m.x, m.y - m.radius - 40, 'NÍVEL ALTO: DANO REDUZIDO', '#fb923c', 12, 1.1); }
+            addText(m.x + (Math.random() * 24 - 12), m.y - m.radius - 14, (msg.pet ? '🐾 ' : '') + (msg.crit ? 'CRÍTICO ' : '') + Math.round(+msg.damage), msg.pet ? '#bef264' : msg.crit ? '#fde047' : diff > 0 ? '#fb923c' : '#ffffff', msg.crit ? 21 : 15, msg.crit ? 1.35 : 1.05);
+            if (typeof burst === 'function') burst(m.x, m.y, msg.crit ? '#fde047' : m.color, msg.crit ? 22 : 9);
+            if (typeof sfx === 'function') sfx(msg.crit ? 'crit' : 'hit');
+          }
+        }
       }
       if (msg.contribution) applyContribution(msg.contribution);
     }
     else if (msg.type === 'monsterSync') {
-      const m = monsterByNetId(msg.netId);
-      if (m && !m.dead && Number.isFinite(+msg.x) && Number.isFinite(+msg.y)) {
-        m.x += (+msg.x - m.x) * .3; m.y += (+msg.y - m.y) * .3;
+      const before = monsterByNetId(msg.netId);
+      const oldX = before?.x, oldY = before?.y;
+      const m = applyMonsterPublic(msg.monster || msg);
+      if (m && !m.dead && Number.isFinite(oldX) && Number.isFinite(oldY)) {
+        const gap = Math.hypot(m.x - oldX, m.y - oldY);
+        const k = gap > 220 ? 1 : .65;
+        m.x = oldX + (m.x - oldX) * k; m.y = oldY + (m.y - oldY) * k;
       }
     }
     else if (msg.type === 'monsterDead') applyMonsterDead(msg);
     else if (msg.type === 'monsterRespawn') {
-      const m = monsterByNetId(msg.netId);
-      if (m) { m.dead = false; m.hp = num(msg.hp, m.maxHp); if (Number.isFinite(+msg.x)) m.x = +msg.x; if (Number.isFinite(+msg.y)) m.y = +msg.y; }
+      const m = applyMonsterPublic(msg.monster || msg, true);
+      if (m) { m.dead = false; m.respawn = 0; m.state = 'idle'; }
     }
     else if (msg.type === 'rateLimit' || msg.type === 'rateLimited') {
       const retryMs = num(msg.retryAfterMs, num(msg.retryAfter, 2) * 1000);
@@ -1629,7 +1693,7 @@
       // HP/nivel nao vao como verdade. Servidor deve carregar personagem pela conta e slot.
       send({ type: 'join', token: serverToken, account: user ? user.login : '', slotIndex: p.slotIndex,
         name: p.name, classId: p.classId, predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
-        facing: p.facing || 0, moveAngle: p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0,
+        facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing||0):p.facing||0, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.moveAngle ?? p.facing ?? 0):p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0,
         petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y,
         petFacing: pet?.facing || 0, petMoving: !!pet?.moving,
         petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
@@ -1678,7 +1742,7 @@
     }
     if (!m.netId) m.netId = 'm' + game.monsters.indexOf(m);
     const kind = opts.pet ? 'pet' : opts.skill ? 'skill' : 'basic';
-    if (serverProtocol >= 2 && (kind === 'pet' || (Date.now() < suppressMonsterIntentUntil && suppressMonsterIntentKind === kind))) {
+    if (serverProtocol >= 2 && (kind === 'pet' || (Date.now() < (suppressMonsterIntentUntilByKind?.[kind] || 0)))) {
       m.state = 'chase'; m.lastHitAt = Date.now(); m.hurtUntil = Date.now() + 180;
       return;
     }
@@ -1773,9 +1837,9 @@
   basicAttack = function () {
     if (!activeDuel && serverProtocol >= 2 && isOnline()) {
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
-      send({ type: 'attack', seq: ++seq, netId: target?.netId || null, targetId: target?.netId || null,
+      const sent = send({ type: 'attack', seq: ++seq, netId: target?.netId || null, targetId: target?.netId || null,
         kind: 'basic', aimAngle: aimAngleNow(), predicted: { x: game.player.x, y: game.player.y } });
-      suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + 900;
+      if (sent) { suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + 2000; suppressMonsterIntentUntilByKind.basic = Date.now() + 2000; }
       return originalBasicAttack();
     }
     if (!activeDuel) return originalBasicAttack();
@@ -1791,11 +1855,18 @@
   const originalUseSkill = useSkill;
   useSkill = function (i) {
     if (!activeDuel && serverProtocol >= 2 && isOnline()) {
+      if (!game || game.paused) return;
+      const p = game.player, skill = SKILLS[p.classId]?.[i];
+      if (!skill) return;
+      const unlock = typeof skillUnlockLevel === 'function' ? skillUnlockLevel(i, p.accelerated) : 1;
+      if (p.level < unlock || game.skillCds[i] > 0 || p.mana < skill.mana) return originalUseSkill(i);
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
-      send({ type: 'skill', seq: ++seq, skillIndex: i, index: i, netId: target?.netId || null,
+      const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
+      const sent = send({ type: 'skill', seq: ++seq, skillIndex: i, index: i, netId: target?.netId || null,
         targetId: target?.netId || null, kind: 'skill', aimAngle: aimAngleNow(),
+        x: cursor.x, y: cursor.y,
         predicted: { x: game.player.x, y: game.player.y } });
-      suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 1600;
+      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 2200; suppressMonsterIntentUntilByKind.skill = Date.now() + 2200; }
       return originalUseSkill(i);
     }
     if (!activeDuel) return originalUseSkill(i);
@@ -1804,7 +1875,7 @@
     const unlock = typeof skillUnlockLevel === 'function' ? skillUnlockLevel(i, p.accelerated) : 1;
     if (p.level < unlock) return toastSafe(skill.name + ' libera no nível ' + unlock + '.');
     if (game.skillCds[i] > 0) return;
-    if (p.mana < skill.mana) return toastSafe('Mana insuficiente.');
+    if (p.mana < skill.mana) return (typeof deniedFeedback==='function'?deniedFeedback('mana','skill'+i):toastSafe('Mana insuficiente.'));
     if (!duelAimOk()) { toastSafe('Mire no duelista para usar a habilidade nele.'); return; }
     p.mana -= skill.mana; game.skillCds[i] = skill.cd;
     const ang = aimAngleNow(); p.facing = ang; p.aimAngle = ang;
@@ -1974,10 +2045,28 @@
         ctx.beginPath(); ctx.ellipse(marked.x, marked.y + marked.radius * .72, marked.radius + 24, Math.max(14, marked.radius * .42), 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       }
     }
+    const partyIds = party ? new Set(party.members.map(m => m.id)) : null;
+    const remoteNow = performance.now();
+    const remoteDt = Math.min(.1, Math.max(0, (remoteNow - (draw._remoteAt || remoteNow)) / 1000));
+    draw._remoteAt = remoteNow;
     for (const p of remotes.values()) {
-      const rdx = p.tx - p.x, rdy = p.ty - p.y;
-      if (Math.hypot(rdx, rdy) > 520) { p.x = p.tx; p.y = p.ty; } else { p.x += rdx * .34; p.y += rdy * .34; }
-      const inParty = party && party.members.some(m => m.id === p.id);
+      // Interpolacao exponencial por dt real: a 60 e 144 Hz o remoto converge
+      // igual (antes .34/frame convergia 2,4x mais rapido a 144 Hz), com
+      // extrapolacao curta pela velocidade estimada p/ nao arrastar atras.
+      if (p._ltx !== p.tx || p._lty !== p.ty) {
+        const msgDt = Math.max(.02, (remoteNow - (p._tAt || remoteNow)) / 1000);
+        p._vx = ((p.tx - (p._ltx ?? p.tx)) / msgDt) * .6 + (p._vx || 0) * .4;
+        p._vy = ((p.ty - (p._lty ?? p.ty)) / msgDt) * .6 + (p._vy || 0) * .4;
+        const vlen = Math.hypot(p._vx, p._vy), vmax = 1100;
+        if (vlen > vmax) { p._vx *= vmax / vlen; p._vy *= vmax / vlen; }
+        p._ltx = p.tx; p._lty = p.ty; p._tAt = remoteNow;
+      }
+      const age = Math.min(.09, Math.max(0, (remoteNow - (p._tAt || remoteNow)) / 1000));
+      const gx = p.tx + (p._vx || 0) * age, gy = p.ty + (p._vy || 0) * age;
+      const rdx = gx - p.x, rdy = gy - p.y;
+      if (rdx * rdx + rdy * rdy > 270400) { p.x = p.tx; p.y = p.ty; }
+      else if (remoteDt > 0) { const rk = 1 - Math.exp(-remoteDt * 14); p.x += rdx * rk; p.y += rdy * rk; }
+      const inParty = !!(partyIds && partyIds.has(p.id));
       const isDuelOpponent = activeDuel && p.id === activeDuel.opponentId;
       const offscreen = p.x < cam.x + 40 || p.y < cam.y + 40 || p.x > cam.x + canvas.width - 40 || p.y > cam.y + canvas.height - 40;
       if (offscreen) {
@@ -1998,10 +2087,20 @@
         }
         continue;
       }
-      const fake = { ...game.player, name: p.name, classId: p.classId, level: p.level, x: p.x, y: p.y, hp: p.hp,
-        radius: 23, facing: p.facing, moveAngle: p.moveAngle ?? p.facing, aimAngle: p.aimAngle ?? p.facing,
-        moving: !!p.moving, guildName: p.guildName || null,
-        remoteAnim: { attacking: !!p.attacking, dashing: !!p.dashing, moving: !!p.moving } };
+      // Objeto de desenho reutilizado por remoto (antes: spread do jogador
+      // local alocando um objeto novo por remoto a cada frame).
+      const fake = p._drawFake || (p._drawFake = { remoteAnim: {} });
+      fake.name = p.name; fake.classId = p.classId; fake.level = p.level;
+      fake.x = p.x; fake.y = p.y; fake.hp = p.hp; fake.radius = 23;
+      fake.facing = p.facing; fake.moveAngle = p.moveAngle ?? p.facing;
+      fake.aimAngle = p.aimAngle ?? p.facing; fake.moving = !!p.moving;
+      fake.guildName = p.guildName || null;
+      fake.attrs = p.attrs || game.player.attrs; fake.equipment = game.player.equipment;
+      fake.inventory = game.player.inventory;
+      fake.buffUntil = game.player.buffUntil; fake.elixirUntil = game.player.elixirUntil;
+      fake.remoteAnim.attacking = !!p.attacking;
+      fake.remoteAnim.dashing = !!p.dashing;
+      fake.remoteAnim.moving = !!p.moving;
       if (p.petType && typeof drawPet === 'function') {
         drawPet({ type: p.petType, x: p.petX ?? p.x - 54, y: p.petY ?? p.y + 34, facing: p.petFacing || p.facing,
           moving: p.petMoving, attackAnimUntil: p.petAttacking ? Date.now() + 180 : 0, seed: 1 }, fake);
@@ -2031,12 +2130,19 @@
 
   setInterval(() => {
     if (game && correction) {
+      // Correcao suave por tempo real (nao por tick): decaimento exponencial
+      // 9/s com teto de 300px/s (420 se o erro e grande). Nao passa do alvo,
+      // nao briga com a previsao local e nao depende da taxa do timer.
       const p = game.player;
+      const nowMs = Date.now();
+      const cdt = Math.min(.12, Math.max(0, (nowMs - (correction.lastAt || nowMs)) / 1000));
+      correction.lastAt = nowMs;
       const dx = correction.x - p.x, dy = correction.y - p.y;
       const distTo = Math.hypot(dx, dy);
-      if (distTo < 3 || Date.now() - correction.at > 1800) correction = null;
-      else {
-        const step = Math.min(distTo, Math.max(10, distTo * .28));
+      if (distTo < 3 || nowMs - correction.at > 1800) correction = null;
+      else if (cdt > 0) {
+        const cap = distTo > 160 ? 420 : 300;
+        const step = Math.min(distTo, distTo * (1 - Math.exp(-cdt * 9)), cap * cdt);
         const nx = p.x + dx / distTo * step, ny = p.y + dy / distTo * step;
         if (typeof isWalkable !== 'function' || isWalkable(nx, ny, 8)) { p.x = nx; p.y = ny; }
         else correction = null;
@@ -2046,15 +2152,15 @@
       if (!game && ws && !intentionalClose) { try { ws.close(); } catch {} }
       return;
     }
-    const now = Date.now(); if (now - lastSend < (now < rateLimitedUntil ? 320 : 100)) return; lastSend = now;
+    const now = Date.now(); if (now - lastSend < (now < rateLimitedUntil ? 320 : 50)) return; lastSend = now;
     const p = game.player;
     const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
     const move = moveVector();
-    const speed = typeof PLAYER_MOVE_SPEED !== 'undefined' ? PLAYER_MOVE_SPEED : 340;
+    const speed = typeof moveSpeedForDex === 'function' ? moveSpeedForDex(game.player.attrs?.destreza) : 340;
     const payload = {
       seq: ++seq, clientTime: now,
-      move, speed, moveAngle: Math.atan2(move.y, move.x) || p.moveAngle || p.facing || 0,
-      aimAngle: aimAngleNow(), facing: p.facing || 0,
+      move, speed, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(Math.atan2(move.y, move.x) || p.moveAngle || p.facing || 0):Math.atan2(move.y, move.x) || p.moveAngle || p.facing || 0,
+      aimAngle: aimAngleNow(), facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing || 0):p.facing || 0,
       dash: { active: game.dashTime > 0, angle: game.dashDir || 0 },
       dashing: game.dashTime > 0, attacking: game.attackAnim > 0, moving: !!(move.x || move.y),
       predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
@@ -2062,7 +2168,7 @@
       petFacing: pet?.facing || 0, petMoving: !!pet?.moving,
       petAttacking: !!pet && Date.now() < pet.attackAnimUntil,
     };
-    if (move.x || move.y) payload.moveAngle = Math.atan2(move.y, move.x);
+    if (move.x || move.y) payload.moveAngle = typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(Math.atan2(move.y, move.x)):Math.atan2(move.y, move.x);
     if (serverProtocol >= 2 || hasCap('authoritativeMovement') || hasCap('moveIntent')) {
       send({ type: 'move', ...payload, dx: move.x, dy: move.y, dash: game.dashTime > 0, dashAngle: game.dashDir || 0 });
     } else send({ type: 'state', ...payload });
@@ -2074,7 +2180,7 @@
         }
       }
     }
-  }, 60);
+  }, 25);
 
   document.addEventListener('keydown', e => {
     const input = document.getElementById('mpChatInput');
