@@ -38,7 +38,41 @@
   let lastPanelRenderAt = 0, panelRenderTimer = null, lastHudUpdateAt = 0, hudUpdateTimer = null;
   let chatUnread = 0;
   const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
-  try { serverToken = localStorage.getItem('wohg-server-token-v1'); } catch {}
+  // Lembrar login: guarda SO o token de sessao (30 dias) e o nome de login
+  // neste aparelho. Senha nunca vai para localStorage/sessionStorage.
+  // Desmarcado na tela de entrada: token fica so na aba (sessionStorage).
+  const REMEMBER_KEY = 'wohg-remember-session-v1';
+  const LEGACY_TOKEN_KEY = 'wohg-server-token-v1';
+  let rememberedLogin = '', rememberedInLocal = true, serverSessionExpiresAt = null;
+  function clearRememberedSession() {
+    rememberedLogin = ''; serverSessionExpiresAt = null;
+    try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(LEGACY_TOKEN_KEY); } catch {}
+    try { sessionStorage.removeItem(REMEMBER_KEY); } catch {}
+  }
+  function saveRememberedSession(token, expiresAt, login, remember = true) {
+    rememberedInLocal = !!remember;
+    rememberedLogin = String(login || rememberedLogin || '');
+    serverSessionExpiresAt = Number.isFinite(expiresAt) ? expiresAt : null;
+    const payload = JSON.stringify({ token, expiresAt: serverSessionExpiresAt, login: rememberedLogin });
+    try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(LEGACY_TOKEN_KEY); } catch {}
+    try { sessionStorage.removeItem(REMEMBER_KEY); } catch {}
+    try { (remember ? localStorage : sessionStorage).setItem(REMEMBER_KEY, payload); } catch {}
+  }
+  (function loadRememberedSession() {
+    for (const [storage, inLocal] of [[localStorage, true], [sessionStorage, false]]) {
+      try {
+        const raw = JSON.parse(storage.getItem(REMEMBER_KEY) || 'null');
+        if (raw && typeof raw.token === 'string' && raw.token) {
+          if (Number.isFinite(raw.expiresAt) && raw.expiresAt <= Date.now()) { storage.removeItem(REMEMBER_KEY); continue; }
+          serverToken = raw.token; rememberedInLocal = inLocal;
+          rememberedLogin = typeof raw.login === 'string' ? raw.login : '';
+          serverSessionExpiresAt = Number.isFinite(raw.expiresAt) ? raw.expiresAt : null;
+          return;
+        }
+      } catch {}
+    }
+    try { serverToken = localStorage.getItem(LEGACY_TOKEN_KEY); } catch {} // migra no /me
+  })();
 
   const style = document.createElement('style');
   style.textContent = `
@@ -299,13 +333,13 @@
     let result;
     try {
       result = await api(mode === 'create' ? '/api/auth/register' : '/api/auth/login', {
-        method: 'POST', body: JSON.stringify({ login, password, confirmPassword }),
+        method: 'POST', body: JSON.stringify({ login, password, confirmPassword, remember: !document.getElementById('authRemember') || document.getElementById('authRemember').checked }),
       }, null);
     } catch { return { ok: false, reason: 'Servidor não respondeu. Confira se ele está rodando e tente de novo.' }; }
     if (!result.data.ok) return { ok: false, reason: result.data.reason || 'Login ou senha incorretos.' };
     serverToken = result.data.token; serverRevision = result.data.revision || 0;
     if (result.data.protocol >= 2) { serverProtocol = result.data.protocol; capabilities.add('authoritative'); }
-    try { localStorage.setItem('wohg-server-token-v1', serverToken); } catch {}
+    saveRememberedSession(serverToken, result.data.sessionExpiresAt, result.data.user?.login || login, !document.getElementById('authRemember') || document.getElementById('authRemember').checked);
     mirrorServerSession(result.data.user);
     let migrated = false;
     if (!profileHasData(result.data.profile) && profileHasData(migration)) {
@@ -325,7 +359,7 @@
     clearTimeout(reconnectTimer);
     if (ws) { try { ws.close(); } catch {} ws = null; }
     myId = null; party = null; partyTarget = null; activeDuel = null; remotes.clear(); renderPanel();
-    try { localStorage.removeItem('wohg-server-token-v1'); } catch {}
+    clearRememberedSession();
     if (token) syncProfileNow(token).finally(() => api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {}));
     return originalLogoutLocalAccount();
   };
@@ -355,21 +389,47 @@
     ];
     let node;
     while ((node = walker.nextNode())) for (const [from, to] of replacements) node.nodeValue = node.nodeValue.replace(from, to);
+    const loginInput = document.getElementById('authLogin');
+    if (loginInput) {
+      if (!loginInput.value && rememberedLogin) loginInput.value = rememberedLogin;
+      if (!document.getElementById('authRemember')) {
+        const label = document.createElement('label');
+        label.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:14px;cursor:pointer;color:#f3d9a4;font-weight:700;min-height:44px';
+        label.innerHTML = '<input id="authRemember" type="checkbox" checked style="width:22px;height:22px;accent-color:#d9ad55"> Lembrar login neste aparelho por 30 dias';
+        const actions = panelEl.querySelector('.authActions');
+        if (actions) panelEl.insertBefore(label, actions); else panelEl.appendChild(label);
+      }
+    } else if (rememberedInLocal && serverToken && !panelEl.querySelector('[data-remember-note]')) {
+      const note = document.createElement('div');
+      note.setAttribute('data-remember-note', '1');
+      note.className = 'small';
+      note.style.marginTop = '8px';
+      note.textContent = 'Login lembrado neste aparelho. Ao sair da conta, ele é apagado.';
+      panelEl.appendChild(note);
+    }
   };
   (async () => {
     if (!(await probeServer())) return;
     if (!game) buildClassChoices();
-    if (!serverToken) return;
+    if (!serverToken) {
+      // Espelho de conta do servidor sem token nao e login: pede entrada.
+      const mirror = currentAuthUser();
+      const store = loadAuthStore();
+      const record = mirror && Object.values(store.users).find(u => u.id === mirror.id);
+      if (record && record.algo === 'server-scrypt') { originalLogoutLocalAccount(); if (!game) buildClassChoices(); }
+      return;
+    }
     try {
       const { status, data } = await api('/api/auth/me', { method: 'GET' });
       if (status === 200 && data.ok) {
         serverRevision = data.revision || 0;
         if (data.protocol >= 2) { serverProtocol = data.protocol; capabilities.add('authoritative'); }
+        saveRememberedSession(serverToken, data.sessionExpiresAt, data.user?.login, rememberedInLocal);
         mirrorServerSession(data.user);
         if (!game) { applyServerProfile(data.profile); buildClassChoices(); }
         syncStatus = 'Conta salva no servidor';
       } else {
-        serverToken = null; try { localStorage.removeItem('wohg-server-token-v1'); } catch {}
+        serverToken = null; clearRememberedSession();
         originalLogoutLocalAccount(); if (!game) buildClassChoices();
       }
     } catch {}

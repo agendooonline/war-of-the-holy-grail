@@ -1319,7 +1319,7 @@ export function createGameServer(options = {}) {
       (b.parsed.storeRevision - a.parsed.storeRevision) ||
       ((b.parsed.lastBackupAt || b.parsed.raw.updatedAt || 0) - (a.parsed.lastBackupAt || a.parsed.raw.updatedAt || 0)));
   }
-  const ready = (async () => {
+  const storeReady = (async () => {
     try {
       let mainText = null;
       if (storageMode === 'external') {
@@ -1370,21 +1370,81 @@ export function createGameServer(options = {}) {
     return !storageError;
   })();
 
+  // Lembrar login entre recarregamentos E deploys: sessao persistente em
+  // chave/arquivo PROPRIO (fora do banco principal, p/ login nao mexer na
+  // revisao do perfil nem gerar conflito CAS). Guarda SO o hash do token;
+  // token cru so no aparelho da pessoa, senha nunca e guardada.
   const sessions = new Map(); // hash do token -> { accountKey, createdAt, expiresAt }
+  const sessionsFile = dataFile + '.sessions.json';
+  const externalSessionsKey = externalKeyName + ':sessions:v1';
   const tokenHash = token => crypto.createHash('sha256').update(String(token || '')).digest('hex');
-  function createSession(accountKey) {
-    const token = crypto.randomBytes(32).toString('hex');
+  let sessionsQueue = Promise.resolve();
+  function persistSessions() {
+    const text = JSON.stringify({ version: 1, sessions: Object.fromEntries(sessions) });
+    const run = async () => {
+      if (storageMode === 'external') await externalCommand(['SET', externalSessionsKey, text]);
+      else writeLocalAtomic(sessionsFile, text);
+    };
+    sessionsQueue = sessionsQueue.then(run, run);
+    return sessionsQueue.catch(err => console.error('Falha ao salvar sessoes lembradas:', err && err.message ? err.message : err));
+  }
+  async function loadSessions() {
+    try {
+      const text = storageMode === 'external'
+        ? await externalGet(externalSessionsKey)
+        : (fs.existsSync(sessionsFile) ? fs.readFileSync(sessionsFile, 'utf8') : null);
+      if (!text) return;
+      const raw = JSON.parse(String(text));
+      if (!isObj(raw) || !isObj(raw.sessions)) return;
+      const now = Date.now();
+      const valid = Object.entries(raw.sessions)
+        .filter(([hash, sess]) => /^[0-9a-f]{64}$/.test(hash) && isObj(sess) && store.accounts[sess.accountKey] &&
+          Number.isFinite(sess.createdAt) && Number.isFinite(sess.expiresAt) && sess.expiresAt > now &&
+          sess.expiresAt - sess.createdAt <= 31 * 24 * 60 * 60 * 1000)
+        .sort((a, b) => b[1].createdAt - a[1].createdAt);
+      const perAccount = {};
+      for (const [hash, sess] of valid) {
+        perAccount[sess.accountKey] = (perAccount[sess.accountKey] || 0) + 1;
+        if (perAccount[sess.accountKey] > 10 || sessions.size >= 10000) continue;
+        sessions.set(hash, { accountKey: sess.accountKey, createdAt: sess.createdAt, expiresAt: sess.expiresAt });
+      }
+    } catch (err) {
+      sessions.clear(); // sessao ilegivel nao bloqueia conta: pede login de novo
+      console.error('Sessoes lembradas ilegiveis, comecando sem elas:', err && err.message ? err.message : err);
+    }
+  }
+  const ready = (async () => { const ok = await storeReady; if (ok) await loadSessions(); return ok; })();
+  function pruneSessions(now = Date.now()) {
+    for (const [hash, sess] of sessions) {
+      if (!store.accounts[sess.accountKey] || !Number.isFinite(sess.expiresAt) || sess.expiresAt <= now) sessions.delete(hash);
+    }
+  }
+  // Teto de 10 aparelhos por conta: o login mais antigo cai.
+  async function createSession(accountKey) {
     const now = Date.now();
-    if (sessions.size > 10000) for (const [k, s] of sessions) if (s.expiresAt && s.expiresAt < now) sessions.delete(k);
+    pruneSessions(now);
+    const mine = [...sessions.entries()]
+      .filter(([, sess]) => sess.accountKey === accountKey)
+      .sort((a, b) => a[1].createdAt - b[1].createdAt);
+    while (mine.length >= 10) sessions.delete(mine.shift()[0]);
+    const token = crypto.randomBytes(32).toString('hex');
     sessions.set(tokenHash(token), { accountKey, createdAt: now, expiresAt: now + sessionTtlMs });
+    await persistSessions();
     return token;
   }
+  function sessionFromToken(token) {
+    if (!token) return null;
+    const hash = tokenHash(token);
+    const sess = sessions.get(hash);
+    if (!sess) return null;
+    if (!Number.isFinite(sess.expiresAt) || sess.expiresAt <= Date.now() || !store.accounts[sess.accountKey]) {
+      sessions.delete(hash); persistSessions(); return null;
+    }
+    return sess;
+  }
   function accountKeyFromToken(token) {
-    const key = tokenHash(token);
-    const s = sessions.get(key);
-    if (!s) return null;
-    if (s.expiresAt && s.expiresAt < Date.now()) { sessions.delete(key); return null; }
-    return store.accounts[s.accountKey] ? s.accountKey : null;
+    const sess = sessionFromToken(token);
+    return sess ? sess.accountKey : null;
   }
   function isAdmin(req) {
     if (adminToken.length < 32) return false; // sem token forte no host, admin nao existe
@@ -1395,7 +1455,7 @@ export function createGameServer(options = {}) {
   }
   function authPayload(accountKey, token) {
     const account = store.accounts[accountKey];
-    return { ok: true, token, user: { id: account.id, login: account.login }, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES };
+    return { ok: true, token, sessionExpiresAt: sessionFromToken(token)?.expiresAt || null, rememberDays: Math.round(sessionTtlMs / 86400000), user: { id: account.id, login: account.login }, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES };
   }
 
 
@@ -3661,7 +3721,7 @@ export function createGameServer(options = {}) {
               }
             });
             if (parsed.migrated) storageMigrated = true;
-            sessions.clear();
+            sessions.clear(); await persistSessions(); // restaurar banco nao ressuscita login lembrado
             for (const client of clients.values()) {
               client.player = null; client.dead = true; // nao grava personagem velho por cima do import
               send(client, { type: 'authError', message: 'Banco restaurado pelo administrador. Entre de novo.' });
@@ -3695,7 +3755,7 @@ export function createGameServer(options = {}) {
               if (result.conflict && store.accounts[valid.key]) return json(409, { ok: false, reason: 'Esse login já existe. Entre com sua senha ou escolha outro login.' });
               return json(result.status === 409 && !result.conflict ? 409 : 503, { ok: false, reason: result.conflict ? 'Não consegui salvar a conta no banco. Tente de novo.' : result.reason });
             }
-            return json(201, authPayload(valid.key, createSession(valid.key)));
+            return json(201, authPayload(valid.key, await createSession(valid.key)));
           }
           const account = store.accounts[valid.key];
           if (!account) hashServerPassword(body.password, '0'.repeat(32)); // mesmo custo do login errado
@@ -3706,13 +3766,17 @@ export function createGameServer(options = {}) {
             return json(401, { ok: false, reason: 'Login ou senha incorretos.' });
           }
           authFailures.delete(failKey);
-          return json(200, authPayload(valid.key, createSession(valid.key)));
+          return json(200, authPayload(valid.key, await createSession(valid.key)));
         }
         const accountKey = accountKeyFromToken(bearer());
         if (!accountKey) return json(401, { ok: false, reason: 'Sessão expirada. Entre de novo com login e senha.' });
         const account = store.accounts[accountKey];
-        if (req.method === 'GET' && url.pathname === '/api/auth/me') return json(200, { ok: true, user: { id: account.id, login: account.login }, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES });
-        if (req.method === 'POST' && url.pathname === '/api/auth/logout') { sessions.delete(tokenHash(bearer())); return json(200, { ok: true }); }
+        if (req.method === 'GET' && url.pathname === '/api/auth/me') return json(200, { ok: true, sessionExpiresAt: sessionFromToken(bearer())?.expiresAt || null, rememberDays: Math.round(sessionTtlMs / 86400000), user: { id: account.id, login: account.login }, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES });
+        if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+          sessions.delete(tokenHash(bearer()));
+          await persistSessions();
+          return json(200, { ok: true });
+        }
         if (req.method === 'GET' && url.pathname === '/api/profile') return json(200, { ok: true, profile: publicProfile(accountKey), revision: account.revision || 0 });
         if (req.method === 'PUT' && url.pathname === '/api/profile') {
           const body = await readBody();
