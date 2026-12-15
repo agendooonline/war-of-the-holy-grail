@@ -2027,9 +2027,10 @@ export function createGameServer(options = {}) {
     if (m.boss) {
       const totalDamage = [...m.contribAccount.values()].reduce((s, v) => s + v, 0) || 1;
       const eligibleAccounts = new Map(); // accountKey -> % da party
+      const ineligibleParties = []; // party/solo abaixo de 5%: avisa, sem bau
       for (const [partyKey, contrib] of m.contribParty.entries()) {
         const pct = contrib.damage / totalDamage * 100;
-        if (contrib.damage / totalDamage < 0.05) continue;
+        if (contrib.damage / totalDamage < 0.05) { ineligibleParties.push({ partyKey, contrib, pct }); continue; }
         // membros vivos da party qualificada, nao so quem bateu
         const party = parties.get(partyKey);
         if (party) {
@@ -2056,6 +2057,21 @@ export function createGameServer(options = {}) {
         bossChestFor.push(member.id);
         send(member, { type: 'bossChest', bossChest: { chestId: chest.id, eligible: true, claimed: false, contributionPct: Math.round(partyPct * 10) / 10, items: chest.item ? [clone(chest.item)] : [], label: 'Baú do Chefe' } });
       }
+      // Quem bateu mas ficou abaixo de 5% recebe aviso claro, sem bau e sem
+      // drop reservado. Membro vivo da party ve a % final da party.
+      const notifiedIneligible = new Set();
+      for (const { partyKey, contrib, pct } of ineligibleParties) {
+        const party = parties.get(partyKey);
+        const memberIds = party ? [...party.members] : [];
+        const targets = memberIds.length
+          ? memberIds.map(id => clients.get(id)).filter(o => o?.player && !o.dead)
+          : [...contrib.accounts].map(accountKey => [...clients.values()].find(o => o.accountKey === accountKey && o.player && !o.dead)).filter(Boolean);
+        for (const member of targets) {
+          if (eligibleAccounts.has(member.accountKey) || notifiedIneligible.has(member.accountKey)) continue;
+          notifiedIneligible.add(member.accountKey);
+          send(member, { type: 'bossChest', bossChest: { chestId: null, eligible: false, claimed: false, contributionPct: Math.round(pct * 10) / 10, requiredPct: 5, items: [], label: 'Baú do Chefe' } });
+        }
+      }
       // primeira derrota: tributo publico + visual exclusivo para vivos
       if (!store.boss.firstKillAt) {
         store.boss.firstKillAt = now;
@@ -2072,7 +2088,8 @@ export function createGameServer(options = {}) {
         broadcast({ type: 'bossFirstKill', tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest), at: now });
       }
     }
-    const contribution = [...m.contribParty.entries()].map(([key, v]) => ({ partyId: key.startsWith('party') ? key : null, damage: Math.round(v.damage), percent: Math.round(v.damage / ([...m.contribAccount.values()].reduce((s, x) => s + x, 0) || 1) * 1000) / 10 }));
+    const contributionTotal = [...m.contribAccount.values()].reduce((s, x) => s + x, 0) || 1;
+    const contribution = [...m.contribParty.entries()].map(([key, v]) => ({ partyId: key.startsWith('party') ? key : null, damage: Math.round(v.damage), percent: Math.round(v.damage / contributionTotal * 1000) / 10, eligible: v.damage / contributionTotal >= 0.05 }));
     for (const p of parties.values()) if (p.target?.netId === m.netId) { p.target = null; sendParty(p); }
     broadcast({ type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, drops, bossChestFor, contribution, deadUntil: m.deadUntil });
     m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear();
@@ -2358,6 +2375,7 @@ export function createGameServer(options = {}) {
     else {
       const m = monsters.get(netId);
       if (!m) return send(c, { type: 'error', message: 'Alvo não existe no servidor.' });
+      if (Date.now() < m.deadUntil) return send(c, { type: 'error', message: 'Alvo já morreu. Marque outro.' });
       party.target = { netId, name: m.name, level: m.level, markedBy: c.player.name, at: Date.now() };
     }
     sendParty(party);

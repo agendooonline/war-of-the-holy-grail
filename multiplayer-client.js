@@ -61,11 +61,6 @@
   #mpInvite{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:60;max-width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.97),rgba(42,25,11,.97));border:2px solid #ffd978;border-radius:16px;padding:14px 18px;font-family:Georgia,serif;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center}
   #mpInvite button{margin:8px 5px 0;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 16px;cursor:pointer;font-family:Georgia,serif}
   #mpDuelBanner{position:fixed;left:50%;top:58px;transform:translateX(-50%);z-index:45;color:#fff7d6;background:linear-gradient(180deg,rgba(127,29,29,.95),rgba(69,10,10,.95));border:2px solid #fca5a5;border-radius:999px;padding:7px 16px;font-family:Georgia,serif;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;text-align:center}
-  #mpWake{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,rgba(88,52,20,.92),rgba(10,15,28,.97) 68%);color:#fff7d6;font-family:Georgia,serif;text-align:center;padding:24px}
-  #mpWake .mpWakeCard{max-width:620px}#mpWake .mpWakeGrail{font-size:58px;filter:drop-shadow(0 0 18px rgba(250,204,21,.75));animation:grailFloat 1.6s ease-in-out infinite}
-  #mpWake h2{margin:10px 0 8px;font-size:clamp(24px,5vw,40px);color:#ffd978}#mpWake p{line-height:1.5}
-  #mpWake .mpWakeTrack{height:28px;border:3px solid #8a6a3b;border-radius:999px;background:#171006;overflow:hidden;box-shadow:inset 0 3px 8px #000}
-  #mpWake .mpWakeFill{height:100%;width:8%;border-radius:999px;background:linear-gradient(180deg,#fff3c4,#f2c96d 42%,#b45309);transition:width .5s ease}
   @media(max-width:760px){#mpChat{bottom:140px;width:62vw}#mpPanel{max-width:86vw}}`;
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
@@ -119,19 +114,10 @@
     if (document.getElementById('mpWake')) return;
     wakeStartedAt = Date.now();
     const box = document.createElement('div'); box.id = 'mpWake';
-    box.innerHTML = '<div class="mpWakeCard"><div class="mpWakeGrail">🏆</div><h2>Acordando o servidor de teste...</h2>' +
-      '<p>No host grátis, o servidor dorme depois de um tempo sem ninguém jogando. ' +
-      'Ele pode levar cerca de 1 minuto para acordar. Não feche a página.</p>' +
-      '<div class="mpWakeTrack"><div class="mpWakeFill" id="mpWakeFill"></div></div>' +
-      '<p id="mpWakeStatus">Chamando o servidor...</p></div>';
+    box.setAttribute('role','status');
+    box.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:rgba(24,17,10,.96);border:1px solid #d9ad55;border-radius:999px;padding:9px 16px;color:#fff7d6;font:700 14px Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.5);pointer-events:none';
+    box.textContent = 'Acordando o servidor... sua conta continua salva.';
     document.body.appendChild(box);
-    wakeTimer = setInterval(() => {
-      const seconds = Math.floor((Date.now() - wakeStartedAt) / 1000);
-      const fill = document.getElementById('mpWakeFill');
-      const label = document.getElementById('mpWakeStatus');
-      if (fill) fill.style.width = Math.min(92, 8 + seconds * 1.4) + '%';
-      if (label) label.textContent = 'Acordando há ' + seconds + 's. Sua conta e seu personagem continuam salvos.';
-    }, 500);
   }
   function hideWakeLoading() {
     clearInterval(wakeTimer); wakeTimer = null;
@@ -143,7 +129,7 @@
     if (probePromise) return probePromise;
     probePromise = (async () => {
       const startedAt = Date.now();
-      const wakeDelay = setTimeout(showWakeLoading, 900);
+      const wakeDelay = setTimeout(showWakeLoading, 2500);
       try {
         while (Date.now() - startedAt < 80000) {
           try {
@@ -653,7 +639,7 @@
       label: chest.label || 'Baú do Chefe',
     };
     if (bossChest.eligible && !bossChest.claimed) toastSafe('🏆 Baú do Chefe liberado para você. Abra no painel Online.', 7000);
-    else if (!bossChest.eligible) toastSafe('Baú do Chefe: contribuição da party abaixo do mínimo.', 5200);
+    else if (!bossChest.eligible) toastSafe('Baú do Chefe: party com ' + bossChest.contributionPct.toFixed(1) + '% de 5% mínimos.', 5200);
     renderPanel();
   }
 
