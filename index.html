@@ -2237,6 +2237,11 @@ const AGGRO_PROFILES={
  ogre:{baseRadius:520,radiusPerLevel:3,maxRadius:650,leash:820,alertRadius:240,giveUpSeconds:6,alertSeconds:.5,pack:true,label:'área de agressão de chefe'}
 };
 const MAX_COMMON_AGGRO=3;
+// Marcelo 2026-12-15: monstro ate nivel 20 NAO agra por proximidade (nem por
+// grito de aliado). So entra em combate se o jogador atacar ele primeiro.
+// Proximidade so agra de nivel 21 para cima. Online quem manda e o servidor;
+// offline vale a mesma regra aqui.
+const PROXIMITY_AGGRO_MIN_LEVEL=21;
 const aggressionCache=new Map();
 function aggressionRadius(type,level,category='common'){
  const p=AGGRO_PROFILES[type]||AGGRO_PROFILES.goblin;
@@ -2252,7 +2257,7 @@ function aggressionFor(type,level,category='common'){
 function hasStatuses(m){if(!m.statuses)return false;for(const k in m.statuses)return true;return false}
 function pointInCity(point){const c=WORLD.city;return point.x>c.x&&point.x<c.x+c.w&&point.y>c.y&&point.y<c.y+c.h}
 function canDetectMonster(m,player){
- if(!m||m.dead||!player||m.level<11||pointInCity(player)||pointInBossDome(player))return false;
+ if(!m||m.dead||!player||m.level<PROXIMITY_AGGRO_MIN_LEVEL||pointInCity(player)||pointInBossDome(player))return false;
  const dx=m.x-player.x,dy=m.y-player.y,r=aggressionRadius(m.type,m.level,m.category);
  return dx*dx+dy*dy<=r*r;
 }
@@ -2265,7 +2270,7 @@ function monsterDecision(m,player,dt=0,now=Date.now()){
    return homeDistance<=14?{action:'reset',reason:'voltou ao ponto inicial',aggro,distance:d,homeDistance}:{action:'return',reason:'retornando',aggro,distance:d,homeDistance};
  }
  if(homeDistance>aggro.leash)return{action:'return',reason:'leash',aggro,distance:d,homeDistance};
- const detected=(m.level>=11&&d<=aggro.radius)||now<(m.tauntUntil||0)||m.state==='chase'||m.state==='alert';
+ const detected=(m.level>=PROXIMITY_AGGRO_MIN_LEVEL&&d<=aggro.radius)||now<(m.tauntUntil||0)||m.state==='chase'||m.state==='alert';
  if(!detected)return{action:'idle',reason:'fora do raio',aggro,distance:d,homeDistance};
  if(m.state==='idle')return{action:'alert',reason:'percebeu o jogador',aggro,distance:d,homeDistance};
  if(m.state==='alert'&&(m.alertTimer||0)>dt)return{action:'alert',reason:'alertando',aggro,distance:d,homeDistance};
@@ -2277,6 +2282,12 @@ function monsterDecision(m,player,dt=0,now=Date.now()){
 
 const SPAWN_PER_BIOME=130;
 const SPAWN_CATEGORY_QUOTA={common:114,elite:10,mini:4,boss:2};
+// Deck de niveis dos 114 comuns por offset do nivel minimo do bioma
+// (Marcelo 2026-12-15, reforco): 39 = 30% de 130 no nivel minimo (floresta:
+// 39 lvl1, perto da saida e espalhados pela metade rasa), 20+16 = 36 nos
+// dois niveis baixos seguintes, resto caindo ate 2 no nivel maximo.
+// Soma 114, deck identico ao do servidor (spawn v3).
+const SPAWN_LEVEL_WEIGHTS=[39,20,16,9,8,7,6,4,3,2];
 // Marcelo 2026-12-15: mob comum do mesmo nível custa 12 a 15 hits básicos
 // desde o início. HP nasce do dano esperado do jogador (build de referência
 // 60% atributo principal + equipamento normal parcial), não de número solto:
@@ -2342,13 +2353,26 @@ function spawnShuffle(list,rng){const a=[...list];for(let i=a.length-1;i>0;i--){
 function spawnPointValid(biome,x,y){
  if(!isWalkable(x,y,45))return false;
  if(Math.hypot(x-biome.x,y-biome.y)>biome.r-70)return false;
- if(Math.hypot(x-biome.landing.x,y-biome.landing.y)<560)return false;
+ if(Math.hypot(x-biome.landing.x,y-biome.landing.y)<340)return false;
  if(biome.bossBiome&&typeof BOSS_HOME!=='undefined'&&Math.hypot(x-BOSS_HOME.x,y-BOSS_HOME.y)<800)return false;
  if(biome.bossBiome&&typeof BOSS_HOME!=='undefined'){const ax=biome.landing.x,ay=biome.landing.y,bx=BOSS_HOME.x,by=BOSS_HOME.y,dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));if(Math.hypot(x-(ax+dx*t),y-(ay+dy*t))<420)return false}
  return true;
 }
+// Profundidade no bioma: 0 na borda do landing, ~0,46 no centro, 1 no fundo.
+function spawnDepthNorm(biome,x,y){return clamp(((x-biome.landing.x)*biome.ux+(y-biome.landing.y)*biome.uy)/(2*biome.r),0,1)}
+function gradientLevelForDepth(biome,depth,rng=Math.random){
+ // Quantil do deck SPAWN_LEVEL_WEIGHTS: profundidade vira nivel na mesma
+ // proporcao do spawn inicial (perto do landing = nivel minimo).
+ const t=clamp(depth+(rng()-.5)*.24,0,1);
+ const total=SPAWN_LEVEL_WEIGHTS.reduce((s,w)=>s+w,0);let acc=0;
+ for(let offset=0;offset<SPAWN_LEVEL_WEIGHTS.length;offset++){
+  acc+=SPAWN_LEVEL_WEIGHTS[offset]/total;
+  if(t<acc||offset===SPAWN_LEVEL_WEIGHTS.length-1)return Math.min(biome.maxLevel,biome.minLevel+offset);
+ }
+ return biome.maxLevel;
+}
 function spawnPlanForBiome(biome){
- const rng=spawnSeededRng('wohg-spawn-v2:'+biome.id);
+ const rng=spawnSeededRng('wohg-spawn-v3:'+biome.id);
  const minSep=Math.sqrt(Math.PI*biome.r*biome.r/SPAWN_PER_BIOME)*.70,positions=[];
  for(let i=0;i<SPAWN_PER_BIOME;i++){
   const baseAngle=i*2.399963229728653+rng()*.35;
@@ -2356,7 +2380,12 @@ function spawnPlanForBiome(biome){
   let best=null;
   for(let attempt=0;attempt<110;attempt++){
    let x,y;
-   if(attempt<64){
+   if(i<8&&attempt<64){
+    // Entrada do bioma: primeiros mobs a 360-800px do landing, para dentro,
+    // para o jogador nivel baixo achar alvo do nivel dele logo apos a ponte.
+    const dist=360+i*55+(rng()-.5)*160,lat=(rng()-.5)*760;
+    x=biome.landing.x+biome.ux*dist+biome.vx*lat;y=biome.landing.y+biome.uy*dist+biome.vy*lat;
+   }else if(attempt<64){
     const jitter=minSep*(attempt<24?.34:.72);
     const r=clamp(baseRadius+(rng()-.5)*jitter*2,0,biome.r*.95);
     const a=baseAngle+(rng()-.5)*(jitter/Math.max(180,r));
@@ -2374,10 +2403,45 @@ function spawnPlanForBiome(biome){
   if(!best)throw new Error('sem ponto de spawn em '+biome.id);
   positions.push(best);
  }
- const levelDeck=spawnShuffle(Array.from({length:SPAWN_PER_BIOME},(_,i)=>biome.minLevel+(i%(biome.maxLevel-biome.minLevel+1))),rng);
+ // Gradiente de entrada: nivel baixo perto do landing da ponte, alto no
+ // fundo do bioma. Ordena por profundidade (projecao no eixo landing->fundo)
+ // com ruido para manter mistura de niveis vizinhos; 130/bioma e cotas de
+ // categoria iguais, so muda QUEM nasce onde. Elite/mini/boss so do meio
+ // para o fundo, espalhados, nunca na entrada.
+ const depthOf=p=>spawnDepthNorm(biome,p.x,p.y);
+ const byDepth=positions.map((p,i)=>({i,depth:depthOf(p),key:depthOf(p)+(rng()-.5)*.22})).sort((a,b)=>a.key-b.key);
+ const categoryOf=new Array(SPAWN_PER_BIOME).fill('common');
+ const deepPool=byDepth.filter(e=>e.depth>=.35);
+ const specialCount=SPAWN_CATEGORY_QUOTA.elite+SPAWN_CATEGORY_QUOTA.mini+SPAWN_CATEGORY_QUOTA.boss;
+ const specialPicks=[];
+ for(let k=0;k<specialCount&&deepPool.length;k++)specialPicks.push(deepPool[Math.min(deepPool.length-1,Math.floor((k+.5)*deepPool.length/specialCount))]);
+ const specialCats=spawnShuffle([...Array(SPAWN_CATEGORY_QUOTA.elite).fill('elite'),...Array(SPAWN_CATEGORY_QUOTA.mini).fill('mini')],rng);
+ specialPicks.forEach((e,k)=>{categoryOf[e.i]=k>=specialPicks.length-SPAWN_CATEGORY_QUOTA.boss?'boss':specialCats[k]});
+ const commonOrder=byDepth.filter(e=>categoryOf[e.i]==='common');
+ const commonLevels=[];
+ SPAWN_LEVEL_WEIGHTS.forEach((count,offset)=>{const lvl=Math.min(biome.maxLevel,biome.minLevel+offset);for(let k=0;k<count;k++)commonLevels.push(lvl)});
+ while(commonLevels.length<commonOrder.length)commonLevels.push(biome.maxLevel);
+ commonLevels.length=commonOrder.length;commonLevels.sort((a,b)=>a-b);
+ const levelOf=new Array(SPAWN_PER_BIOME);
+ commonOrder.forEach((e,rank)=>{levelOf[e.i]=commonLevels[rank]});
+ // Zona de entrada limpa (igual servidor): ate 1200px do landing so comum
+ // de nivel minimo; especial so alem de 1500px. Troca deterministica com
+ // posicoes mais fundas preserva deck, cotas e total.
+ const landingDist=positions.map(p=>Math.hypot(p.x-biome.landing.x,p.y-biome.landing.y));
+ for(let i=0;i<SPAWN_PER_BIOME;i++){
+  if(landingDist[i]<=1500&&categoryOf[i]!=='common'){
+   let j=-1;for(let k=0;k<SPAWN_PER_BIOME;k++)if(landingDist[k]>1500&&categoryOf[k]==='common'&&(j<0||landingDist[k]>landingDist[j]))j=k;
+   if(j>=0){categoryOf[j]=categoryOf[i];categoryOf[i]='common';levelOf[i]=biome.minLevel}
+  }
+ }
+ for(let i=0;i<SPAWN_PER_BIOME;i++){
+  if(landingDist[i]<=1200&&categoryOf[i]==='common'&&levelOf[i]>biome.minLevel){
+   let j=-1;for(let k=0;k<SPAWN_PER_BIOME;k++)if(landingDist[k]>1200&&categoryOf[k]==='common'&&levelOf[k]===biome.minLevel&&(j<0||landingDist[k]>landingDist[j]))j=k;
+   if(j>=0){levelOf[j]=levelOf[i];levelOf[i]=biome.minLevel}
+  }
+ }
  const typeDeck=spawnShuffle(Array.from({length:SPAWN_PER_BIOME},(_,i)=>biome.types[i%biome.types.length]),rng);
- const categoryDeck=spawnShuffle([...Array(SPAWN_CATEGORY_QUOTA.common).fill('common'),...Array(SPAWN_CATEGORY_QUOTA.elite).fill('elite'),...Array(SPAWN_CATEGORY_QUOTA.mini).fill('mini'),...Array(SPAWN_CATEGORY_QUOTA.boss).fill('boss')],rng);
- return positions.map((p,i)=>({x:p.x,y:p.y,level:categoryLevelFor(biome,levelDeck[i],categoryDeck[i]),type:typeDeck[i],category:categoryDeck[i]}));
+ return positions.map((p,i)=>({x:p.x,y:p.y,level:categoryLevelFor(biome,levelOf[i]??biome.minLevel,categoryOf[i]),type:typeDeck[i],category:categoryOf[i]}));
 }
 function rollMonsterCategory(rng=Math.random,counts={}){
  const roll=rng();let category=roll<.015?'boss':roll<.046?'mini':roll<.123?'elite':'common';
@@ -2385,9 +2449,13 @@ function rollMonsterCategory(rng=Math.random,counts={}){
  while(category!=='common'&&(counts[category]||0)>=cap[category])category=category==='boss'?'mini':category==='mini'?'elite':'common';
  return category;
 }
-function rollRespawnIdentity(biome,siblings,rng=Math.random,exclude=null){
+function rollRespawnIdentity(biome,siblings,rng=Math.random,exclude=null,depth=null){
  const counts={};for(const m of siblings||[])if(m!==exclude&&!m.boss)counts[m.category||'common']=(counts[m.category||'common']||0)+1;
- const category=rollMonsterCategory(rng,counts);const baseLevel=biome.minLevel+Math.floor(rng()*(biome.maxLevel-biome.minLevel+1));return{type:biome.types[Math.floor(rng()*biome.types.length)],level:categoryLevelFor(biome,baseLevel,category),category};
+ let category=rollMonsterCategory(rng,counts);
+ // Respawn respeita o gradiente: perto do landing so comum de nivel baixo.
+ if(depth!==null&&depth<.35)category='common';
+ const baseLevel=depth===null?biome.minLevel+Math.floor(rng()*(biome.maxLevel-biome.minLevel+1)):gradientLevelForDepth(biome,depth,rng);
+ return{type:biome.types[Math.floor(rng()*biome.types.length)],level:categoryLevelFor(biome,baseLevel,category),category};
 }
 function respawnDelaySeconds(category,rng=Math.random){const range=MONSTER_CATEGORIES[category].respawn;return range[0]+rng()*(range[1]-range[0])}
 function chooseRespawnPoint(biome,siblings,players,avoid,rng=Math.random,exclude=null){
@@ -2659,6 +2727,11 @@ function addDamageText(m,amount,crit=false,opts={}){if(!game||(game.settings&&!g
  if(old){old.dmgTotal=(old.dmgTotal||0)+amount;old.dmgAt=now;old.popAt=now;old.crit=old.crit||crit;old.x=m.x;old.y=Math.min(old.y,m.y-m.radius-12);old.life=Math.max(old.life,.85);old.size=old.crit?21:15;old.color=opts.pet?'#bef264':old.crit?'#fde047':old.color;old.text=(opts.pet?'🐾 ':'')+(old.crit?'CRÍTICO ':'')+Math.round(old.dmgTotal);return}
  const diff=m.level-game.player.level;game.texts.push({x:m.x+rand(-10,10),y:m.y-m.radius-12,text:(opts.pet?'🐾 ':'')+(crit?'CRÍTICO ':'')+Math.round(amount),color:opts.pet?'#bef264':crit?'#fde047':diff>0?'#fb923c':'#fff',size:crit?21:14,life:crit?1.35:1.05,maxLife:crit?1.35:1.05,bornAt:now,popAt:now,crit,dmgFor:key,dmgTotal:amount,dmgAt:now});while(game.texts.length>64){const i=game.texts.findIndex(t=>!t.crit);game.texts.splice(i<0?0:i,1)}}
 // VFX proporcional a ocupacao do orcamento de particulas: tela cheia nao vira sopa.
+// Marcelo 2026-12-15: servidor gratuito, jogo pesado. Interacoes decorativas
+// animadas desligadas por enquanto (fonte jorrando, passaros, particulas
+// decorativas, clima, atmosfera, postFX pesado). Arte NAO apagada: tudo
+// continua desenhado parado. Reativar no plano pago: DECORATIVE_FX=true.
+const DECORATIVE_FX=false;
 function fxScale(min=.3){if(!game)return 1;const budget=typeof effectiveParticleBudget==='function'?effectiveParticleBudget():380;return clamp(1.15-game.particles.length/Math.max(1,budget),min,1)}
 function fxCount(n,min=4){return Math.max(min,Math.round(n*fxScale()))}
 function ringFx(x,y,color,maxR=90){if(game)game.rings.push({x,y,color,r:12,maxR,life:.55})}
@@ -3292,7 +3365,7 @@ function alertAllies(source,reason='grito'){
  for(const m of game.monsters)if(!m.dead&&!m.boss&&(m.state==='chase'||m.state==='alert'))active++;
  const slots=Math.max(0,MAX_COMMON_AGGRO-active),top=[];
  if(slots>0)for(const other of game.monsters){
-  if(other===source||other.dead||other.boss||other.level<11||other.state==='chase'||other.state==='alert'||other.state==='return')continue;
+  if(other===source||other.dead||other.boss||other.level<PROXIMITY_AGGRO_MIN_LEVEL||other.state==='chase'||other.state==='alert'||other.state==='return')continue;
   const dx=other.x-source.x,dy=other.y-source.y,d2=dx*dx+dy*dy;
   if(d2>aggro.alertRadius*aggro.alertRadius)continue;
   let i=top.length;while(i>0&&top[i-1].d2>d2)i--;
@@ -3592,7 +3665,7 @@ function updatePlayer(dt){
  const cursor=screenToWorld();if(Math.hypot(cursor.x-p.x,cursor.y-p.y)>14)p.aimAngle=angleTo(p,cursor);if(mouse.down||game.attackAnim>0)p.facing=p.aimAngle;
  const prevX=p.x,prevY=p.y;
  game.playerStillFor=(dx||dy||game.dashTime>0)?0:(game.playerStillFor||0)+dt;
- if((dx||dy)&&Math.random()<dt*30)game.particles.push({x:p.x-dx/len*16+rand(-10,10),y:p.y+24,vx:-dx/len*rand(38,92)+rand(-14,14),vy:rand(-6,20),life:.42,color:'rgba(226,204,160,.72)',r:rand(3,7)});
+ if(DECORATIVE_FX&&(dx||dy)&&Math.random()<dt*30)game.particles.push({x:p.x-dx/len*16+rand(-10,10),y:p.y+24,vx:-dx/len*rand(38,92)+rand(-14,14),vy:rand(-6,20),life:.42,color:'rgba(226,204,160,.72)',r:rand(3,7)});
  if(game.dashTime>0)game.trail.push({x:p.x,y:p.y,angle:game.dashDir,life:.34,classId:p.classId,runPhase:Date.now()/82});
  if(game.dashTime>0){
    game.dashTime-=dt;game.moveVx=Math.cos(game.dashDir)*dexSpeed;game.moveVy=Math.sin(game.dashDir)*dexSpeed;tryMove(p,Math.cos(game.dashDir)*DASH_SPEED*dt,Math.sin(game.dashDir)*DASH_SPEED*dt);
@@ -3639,6 +3712,7 @@ function updatePlayer(dt){
  if(outCombat||inCity(p)){const mult=inCity(p)?5:1;p.hp=clamp(p.hp+d.maxHp*.007*mult*cityRegenMult*dt,0,d.maxHp);p.mana=clamp(p.mana+d.maxMana*.018*mult*cityRegenMult*dt,0,d.maxMana)}
 }
 function monsterAttack(m){
+ if(isOnlineMode())return; // ataque online vem do servidor (telegraph/dano)
  const p=game.player;
  if((m.elite||m.boss)&&!m.patternState&&Date.now()>=(m.guardUntil||0)){
   if((m.patternCd||0)<=0&&startMonsterPattern(m))return;
@@ -3668,10 +3742,15 @@ function resetMonster(m){
  }
  const biome=BIOMES.find(b=>b.id===m.biome)||BIOMES[0];
  const siblings=game?game.monsters.filter(o=>o.biome===m.biome):[];
- const plan=m.pendingSpawn||rollRespawnIdentity(biome,siblings,Math.random,m);
- const point=chooseRespawnPoint(biome,siblings,game?[game.player]:[],{x:m.deathX??m.x,y:m.deathY??m.y},Math.random,m);
+ let plan=m.pendingSpawn||null;
+ let point=plan&&Number.isFinite(plan.x)?{x:plan.x,y:plan.y,playerDist:game?Math.hypot(game.player.x-plan.x,game.player.y-plan.y):9999}:null;
+ if(!point)point=chooseRespawnPoint(biome,siblings,game?[game.player]:[],{x:m.deathX??m.x,y:m.deathY??m.y},Math.random,m);
+ if(!plan&&point)plan=rollRespawnIdentity(biome,siblings,Math.random,m,spawnDepthNorm(biome,point.x,point.y));
+ if(plan&&point){const ld=Math.hypot(point.x-biome.landing.x,point.y-biome.landing.y);
+  if(ld<=1500&&plan.category!=='common')plan={...plan,category:'common',level:gradientLevelForDepth(biome,spawnDepthNorm(biome,point.x,point.y))};
+  if(ld<=1200)plan={...plan,category:'common',level:biome.minLevel};}
  if(!point||(point.playerDist<650&&(m.respawnRetries||0)<6)){
-  m.pendingSpawn=plan;m.respawnRetries=(m.respawnRetries||0)+1;m.respawn=2.5;m.dead=true;return false;
+  m.pendingSpawn=plan&&point?{...plan,x:point.x,y:point.y}:plan;m.respawnRetries=(m.respawnRetries||0)+1;m.respawn=2.5;m.dead=true;return false;
  }
  const fresh=spawnMonster(plan.type,point.x,point.y,plan.level,{category:plan.category});
  const keep={id:m.id,netId:m.netId,summonedBy:m.summonedBy,despawnAt:m.despawnAt,noDrop:m.noDrop,noXp:m.noXp};
@@ -3680,6 +3759,28 @@ function resetMonster(m){
 }
 function updateMonsters(dt){
  const p=game.player,now=Date.now();
+ if(isOnlineMode()){
+  // Online o servidor manda: nada de perseguir, atacar, patrulhar, curar ou
+  // renascer localmente (isso divergia do servidor e o dano parecia zero).
+  // Cliente so interpola ate o alvo do servidor e anima o visual.
+  for(const m of game.monsters){
+   if(m.dead){m.respawn=Math.max(0,(m.respawn||0)-dt);m.netMoving=false;continue}
+   if(m.statuses)for(const kind in m.statuses)if(m.statuses[kind].until<=now)delete m.statuses[kind];
+   if(m.knockX||m.knockY){m.knockX*=.72;m.knockY*=.72;if(Math.abs(m.knockX)<.2)m.knockX=0;if(Math.abs(m.knockY)<.2)m.knockY=0}
+   const tx=Number.isFinite(m.netX)?m.netX:m.x,ty=Number.isFinite(m.netY)?m.netY:m.y;
+   const dx=tx-m.x,dy=ty-m.y,dist=Math.hypot(dx,dy);
+   if(dist>620){m.x=tx;m.y=ty;m.netMoving=false;continue}
+   if(dist>2){
+    const cap=Math.max(420,(m.speed||200)*1.6);
+    const step=Math.min(dist,dist*(1-Math.exp(-dt*10)),cap*dt);
+    m.x+=dx/dist*step;m.y+=dy/dist*step;
+    m.moveAngle=Math.atan2(dy,dx);
+    if(!(now<(m.attackAnimUntil||0))&&!(now<(m.guardUntil||0)))m.faceAngle=m.moveAngle;
+    m.netMoving=step>dt*18;
+   }else m.netMoving=false;
+  }
+  return;
+ }
  let activeAggroCount=0;
  for(const m of game.monsters)if(!m.dead&&!m.boss&&(m.state==='chase'||m.state==='alert'))activeAggroCount++;
  const aggroSlots=Math.max(0,MAX_COMMON_AGGRO-activeAggroCount);
@@ -3687,7 +3788,7 @@ function updateMonsters(dt){
  if(aggroSlots>0&&!pointInCity(p)&&!pointInBossDome(p)){
   const top=[];
   for(const m of game.monsters){
-   if(m.dead||m.boss||m.level<11||m.state!=='idle')continue;
+   if(m.dead||m.boss||m.level<PROXIMITY_AGGRO_MIN_LEVEL||m.state!=='idle')continue;
    const radius=aggressionRadius(m.type,m.level,m.category),dx=m.x-p.x;
    if(dx>radius||dx<-radius)continue;
    const dy=m.y-p.y;if(dy>radius||dy<-radius)continue;
@@ -3779,7 +3880,7 @@ function updateProjectiles(dt){
    }
  }
  compactInPlace(game.projectiles,pr=>pr.life>0&&pr.x>0&&pr.y>0&&pr.x<WORLD.w&&pr.y<WORLD.h);
- for(const pr of game.enemyProjectiles){pr.x+=pr.vx*dt;pr.y+=pr.vy*dt;pr.life-=dt;if(!pr.visualOnly&&dist(pr,p)<pr.r+p.radius){damagePlayer(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);pr.life=0;if(!game)return}}
+ for(const pr of game.enemyProjectiles){pr.x+=pr.vx*dt;pr.y+=pr.vy*dt;pr.life-=dt;if(!pr.visualOnly&&!isOnlineMode()&&dist(pr,p)<pr.r+p.radius){damagePlayer(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);pr.life=0;if(!game)return}}
  compactInPlace(game.enemyProjectiles,pr=>pr.life>0);
  for(const t of game.telegraphs){
    t.timer-=dt;
@@ -3802,6 +3903,7 @@ function updateFx(dt){trimFxArrays();
 }
 function updateDome(dt){
  const boss=game.monsters.find(m=>m.boss);if(!boss||boss.dead){game.dome.inside=false;game.dome.active=false;return}
+ if(isOnlineMode()){game.dome.inside=pointInBossDome(game.player);return}
  const before=game.dome;game.dome=domeTransition(before,pointInBossDome(game.player),dt);
  if(game.dome.event==='entered')toast(raidParticipants()<=1?'🔴 Conteúdo de raid: no nível 50 precisa tanque, Mago, Arqueira e Sacerdote. Solo nível 60 a 80 só com muita habilidade e bons itens, risco alto; nível 100 tem folga. Saia em 10s ou lute e arrisque apagar o personagem.':'🔴 Domo de raid: tanque segura, dano foca guarda e adds, Sacerdote cura e limpa. Morte apaga o personagem.',6500);
  if(game.dome.event==='left_countdown'){toast('Você saiu do domo antes da contagem. O Chefe não atacou.');boss.state='idle';boss.hp=boss.maxHp;game.telegraphs=game.telegraphs.filter(t=>t.monster!==boss)}
@@ -4200,6 +4302,7 @@ function drawWeatherAndNight(){
   halo.addColorStop(0,`rgba(255,214,120,${.20*phase.darkness*2.2})`);halo.addColorStop(1,'rgba(255,214,120,0)');
   ctx.fillStyle=halo;ctx.fillRect(0,0,canvas.width,canvas.height)}
  if(phase.id==='sunset'||phase.id==='dawn'){const warm=ctx.createLinearGradient(0,0,0,canvas.height);warm.addColorStop(0,'rgba(251,146,60,.13)');warm.addColorStop(1,'rgba(124,45,18,.10)');ctx.fillStyle=warm;ctx.fillRect(0,0,canvas.width,canvas.height)}
+ if(!DECORATIVE_FX)return; // clima/atmo/vagalumes decorativos desligados
  drawBiomeAtmosphere();
  if(game.settings.quality!=='low'){const vg=ctx.createRadialGradient(canvas.width/2,canvas.height/2,Math.min(canvas.width,canvas.height)*.42,canvas.width/2,canvas.height/2,Math.max(canvas.width,canvas.height)*.78);vg.addColorStop(0,'rgba(255,214,120,0)');vg.addColorStop(1,phase.id==='night'?'rgba(4,8,28,.34)':'rgba(92,52,10,.20)');ctx.fillStyle=vg;ctx.fillRect(0,0,canvas.width,canvas.height)}
  if(game.settings.quality==='low')return;
@@ -4271,14 +4374,14 @@ function drawMobFrame(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 }
 function monsterMoveAngle(m,p){
  if(Date.now()<(m.attackAnimUntil||0)||Date.now()<(m.guardUntil||0)||m.patternState)return m.faceAngle??angleTo(m,p);
- if(m.state==='chase'||m.state==='return')return Number.isFinite(m.moveAngle)?m.moveAngle:angleTo(m,p);
+ if(m.state==='chase'||m.state==='return'||m.netMoving)return Number.isFinite(m.moveAngle)?m.moveAngle:angleTo(m,p);
  return m.faceAngle??m.moveAngle??0;
 }
 function monsterSpritePose(m,p){
  const now=Date.now(),angle=monsterMoveAngle(m,p||game.player);
  if(now<(m.hurtUntil||0))return{frame:4,flip:Math.cos(angle)<0,direction:mobSpritePose(angle).direction};
  if(now<(m.attackAnimUntil||0))return mobSpritePose(m.faceAngle??angle,'attack');
- if(m.state==='chase'||m.state==='return')return mobSpritePose(angle,'walk',Math.floor(now/150+m.homeX));
+ if(m.state==='chase'||m.state==='return'||m.netMoving)return mobSpritePose(angle,'walk',Math.floor(now/150+m.homeX));
  return mobSpritePose(angle,'idle');
 }
 function monsterSpriteFrame(m){return monsterSpritePose(m).frame}
@@ -4365,7 +4468,7 @@ function drawBossSamurai(m,x,y,size,flip,hurt,motion=null){
  else if(now<(m.hurtUntil||0)){action=4;frame=Math.min(17,Math.floor((1-(m.hurtUntil-now)/420)*18))}
  else if(m.patternState){action=3;frame=Math.floor(now/55)%18}
  else if(now<(m.attackAnimUntil||0)){action=2;const total=Math.max(1,m.attackAnimUntil-(m.attackStartedAt||now));frame=Math.min(17,Math.floor(clamp((now-(m.attackStartedAt||now))/total,0,1)*18))}
- else if(m.state==='chase'||m.state==='return'){action=1;frame=Math.floor(now/((m.heatTier||1)>=4?42:58))%18}
+ else if(m.state==='chase'||m.state==='return'||m.netMoving){action=1;frame=Math.floor(now/((m.heatTier||1)>=4?42:58))%18}
  else{action=0;frame=Math.floor(now/110)%18}
  const row=action*3+facing;
  ctx.save();ctx.translate(x+(motion?.recoilX||0),y+(motion?.recoilY||0));
@@ -4379,7 +4482,7 @@ function drawBossSamurai(m,x,y,size,flip,hurt,motion=null){
 }
 function drawMonster(m,p){
  const diff=m.level-p.level,danger=Math.max(0,diff),now=Date.now();
- const moving=m.state==='chase'||m.state==='return';
+ const moving=m.state==='chase'||m.state==='return'||!!m.netMoving;
  const bob=moving?Math.abs(Math.sin(now/120+m.homeX))*4:Math.sin(now/520+m.homeX)*1.4;const introAge=m.introAt?(now-m.introAt)/1000:99,introScale=introAge<.7?1+Math.sin(introAge/.7*Math.PI)*(m.boss?.22:.16):1;if(introAge<.9){ctx.save();ctx.strokeStyle=m.boss?'rgba(239,68,68,.85)':'rgba(232,121,249,.85)';ctx.lineWidth=5;ctx.shadowColor=m.boss?'#ef4444':'#e879f9';ctx.shadowBlur=18;ctx.beginPath();ctx.ellipse(m.x,m.y+26,(m.radius+30+introAge*90)*introScale,(m.radius*.45+14+introAge*36)*introScale,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
  const rage=drawBossRage(m,now);
   drawShadow(m.x,m.y,m.radius*(m.boss?1.5:1.05));
@@ -4421,7 +4524,7 @@ function drawMonster(m,p){
    ctx.fillStyle='#fff';ctx.font='30px serif';ctx.textAlign='center';ctx.fillText(m.icon,0,4);ctx.restore();
  }
  drawBossRageFace(m,drawX,drawY,size,rage,now);
- if(moving&&game.particles.length<effectiveParticleBudget()&&Math.random()<.3)game.particles.push({x:m.x+rand(-16,16),y:m.y+m.radius,vx:rand(-22,22),vy:rand(-6,16),life:.4,color:'rgba(214,190,150,.65)',r:rand(2,5)});
+ if(DECORATIVE_FX&&moving&&game.particles.length<effectiveParticleBudget()&&Math.random()<.3)game.particles.push({x:m.x+rand(-16,16),y:m.y+m.radius,vx:rand(-22,22),vy:rand(-6,16),life:.4,color:'rgba(214,190,150,.65)',r:rand(2,5)});
  if(now<(m.guardUntil||0)){
   ctx.save();ctx.translate(m.x,m.y-18);ctx.rotate(monsterFacing(m));
   ctx.strokeStyle='rgba(147,197,253,.98)';ctx.lineWidth=m.boss?13:9;ctx.lineCap='round';ctx.shadowColor='#60a5fa';ctx.shadowBlur=18;
@@ -4470,7 +4573,7 @@ function vegetationImpulse(d,actor,strength=1){
  return Math.abs(impulse);
 }
 function updateVegetation(dt){
- if(!game||!game.world)return;
+ if(!DECORATIVE_FX||!game||!game.world)return; // vegetacao decorativa parada
  const p=game.player,dashing=game.dashTime>0;
  const actors=[{x:p.x,y:p.y,strength:dashing?2.8:p.moving?1:.28}];if(game.pet&&game.settings.showPets!==false)actors.push({x:game.pet.x,y:game.pet.y,strength:game.pet.moving?.62:.18});
  for(const m of game.monsters){if(!m.dead&&(m.boss||m.elite)&&(m.state==='chase'||m.state==='return')&&Math.abs(m.x-p.x)<760&&Math.abs(m.y-p.y)<760)actors.push({x:m.x,y:m.y,strength:m.boss?1.7:1.15})}
@@ -5015,7 +5118,7 @@ function drawHouse(h,i){
  ctx.beginPath();ctx.moveTo(x+w-42,y+hh-8);ctx.lineTo(x+w-8,y+hh+22);ctx.moveTo(x+w-8,y+hh-8);ctx.lineTo(x+w-42,y+hh+22);ctx.stroke();
 }
 function drawCity(){
- const c=WORLD.city,now=Date.now();
+ const c=WORLD.city,now=DECORATIVE_FX?Date.now():0; // fonte/bandeiras paradas sem DECORATIVE_FX
  if(game&&game.camera){const cam=game.camera;if(c.x-320>cam.x+canvas.width||c.x+c.w+320<cam.x||c.y-360>cam.y+canvas.height||c.y+c.h+320<cam.y)return}
  // Praça de pedra com anéis, mosaico e desgaste.
  ctx.save();ctx.beginPath();ctx.arc(CITY_CENTER.x,CITY_CENTER.y,318,0,Math.PI*2);ctx.clip();
@@ -5373,7 +5476,7 @@ function draw(){
  drawGround(cam);
  drawGroundDetail(cam);
  drawCity();
- if(inCity(p)&&game.settings.quality!=='low'){ctx.save();for(let i=0;i<14;i++){const seed=i*97.13,bx=CITY_CENTER.x+Math.sin(Date.now()/2400+seed)*430+Math.sin(seed)*120,by=CITY_CENTER.y-260+((i*67)%520)+Math.cos(Date.now()/700+seed)*18,flap=Math.sin(Date.now()/90+seed)*5;ctx.strokeStyle=i%3?'rgba(253,224,71,.85)':'rgba(125,211,252,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(bx-7,by-flap);ctx.quadraticCurveTo(bx,by+3,bx,by);ctx.quadraticCurveTo(bx,by+3,bx+7,by-flap);ctx.stroke()}ctx.restore()}
+ if(DECORATIVE_FX&&inCity(p)&&game.settings.quality!=='low'){ctx.save();for(let i=0;i<14;i++){const seed=i*97.13,bx=CITY_CENTER.x+Math.sin(Date.now()/2400+seed)*430+Math.sin(seed)*120,by=CITY_CENTER.y-260+((i*67)%520)+Math.cos(Date.now()/700+seed)*18,flap=Math.sin(Date.now()/90+seed)*5;ctx.strokeStyle=i%3?'rgba(253,224,71,.85)':'rgba(125,211,252,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(bx-7,by-flap);ctx.quadraticCurveTo(bx,by+3,bx,by);ctx.quadraticCurveTo(bx,by+3,bx+7,by-flap);ctx.stroke()}ctx.restore()}
  drawFootprints(cam);
  drawDome(cam);
  decorQueue.length=0;
@@ -5468,23 +5571,37 @@ function draw(){
  if(game.settings.aimReticle!==false&&!game.paused){ctx.save();ctx.strokeStyle='rgba(255,247,214,.92)';ctx.lineWidth=2;ctx.shadowColor='#000';ctx.shadowBlur=4;ctx.beginPath();ctx.arc(mouse.x,mouse.y,13,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(mouse.x-20,mouse.y);ctx.lineTo(mouse.x-7,mouse.y);ctx.moveTo(mouse.x+7,mouse.y);ctx.lineTo(mouse.x+20,mouse.y);ctx.moveTo(mouse.x,mouse.y-20);ctx.lineTo(mouse.x,mouse.y-7);ctx.moveTo(mouse.x,mouse.y+7);ctx.lineTo(mouse.x,mouse.y+20);ctx.stroke();ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(mouse.x,mouse.y,2.5,0,Math.PI*2);ctx.fill();ctx.restore()}
  if(biomeAt(p.x,p.y).id==='bosslands'||game.dome.inside||game.dome.active){const pulse=.16+.08*Math.sin(Date.now()/260);const dangerGrad=ctx.createRadialGradient(canvas.width/2,canvas.height/2,Math.min(canvas.width,canvas.height)*.42,canvas.width/2,canvas.height/2,Math.max(canvas.width,canvas.height)*.76);dangerGrad.addColorStop(0,'rgba(127,29,29,0)');dangerGrad.addColorStop(1,`rgba(127,29,29,${pulse})`);ctx.fillStyle=dangerGrad;ctx.fillRect(0,0,canvas.width,canvas.height)}
  // Vinheta e luz discreta por cima da cena (gradiente cacheado por tamanho).
- if(game.settings.quality!=='low'){ctx.fillStyle=screenVignette(canvas.width,canvas.height);ctx.fillRect(0,0,canvas.width,canvas.height)}
+ if(DECORATIVE_FX&&game.settings.quality!=='low'){ctx.fillStyle=screenVignette(canvas.width,canvas.height);ctx.fillRect(0,0,canvas.width,canvas.height)}
  drawWeatherAndNight();drawSkillSplash();drawMinimap();game._drawHudTarget=undefined;
 }
 let minimapStatic=null;
 function drawMinimapStatic(g,size,scale){
- g.fillStyle='#174f68';g.fillRect(0,0,size,size); // água
- // Ilhas dos biomas
- BIOMES.forEach(b=>{g.fillStyle=b.ground;g.beginPath();g.arc(b.x*scale,b.y*scale,b.r*scale,0,Math.PI*2);g.fill();
-   g.fillStyle='rgba(255,255,255,.9)';g.font='bold 8px Georgia';g.textAlign='center';
-   g.fillText(b.bossBiome?'BOSS 50':b.minLevel+'-'+b.maxLevel,b.x*scale,b.y*scale+3);});
- // Ilha central e pontes
- g.fillStyle='#5f7f35';g.beginPath();g.arc(CENTRAL_ISLAND.x*scale,CENTRAL_ISLAND.y*scale,CENTRAL_ISLAND.r*scale,0,Math.PI*2);g.fill();
- g.strokeStyle='#c9a45c';g.lineWidth=3;
+ // Estatico e cacheado: ilhas irregulares pintadas, placa escura legivel
+ // em todo bioma, inclusive neve. Custo por frame zero depois do cache.
+ const water=g.createRadialGradient(size/2,size*.42,10,size/2,size/2,size*.72);
+ water.addColorStop(0,'#2a86b8');water.addColorStop(1,'#0d3549');
+ g.fillStyle=water;g.fillRect(0,0,size,size);
+ const blobPath=(cx,cy,r,seed)=>{g.beginPath();for(let i=0;i<=24;i++){const a=i/24*Math.PI*2,w=1+.055*Math.sin(a*3+seed)+.04*Math.sin(a*5+seed*2.1);const x=cx+Math.cos(a)*r*w,y=cy+Math.sin(a)*r*w;i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath()};
+ g.strokeStyle='#8a6a42';g.lineWidth=4;g.lineCap='round';
  BRIDGES.forEach(br=>{g.beginPath();g.moveTo(br.x1*scale,br.y1*scale);g.lineTo(br.x2*scale,br.y2*scale);g.stroke()});
+ BIOMES.forEach((b,i)=>{const cx=b.x*scale,cy=b.y*scale,r=b.r*scale;
+   const grad=g.createRadialGradient(cx-r*.3,cy-r*.35,2,cx,cy,r);
+   grad.addColorStop(0,b.accent);grad.addColorStop(.4,b.ground);grad.addColorStop(1,b.ground2);
+   blobPath(cx,cy,r,i*1.7+1);g.fillStyle=grad;g.fill();
+   g.strokeStyle=b.bossBiome?'#ef4444':'#e7cf9a';g.lineWidth=b.bossBiome?2:1.4;g.stroke();
+   g.fillStyle='rgba(0,0,0,.22)';
+   for(let k=0;k<14;k++){const a=k*2.4+i,d=r*(.25+.6*((k*37)%10)/10);g.beginPath();g.arc(cx+Math.cos(a)*d,cy+Math.sin(a)*d,1.5,0,Math.PI*2);g.fill()}
+   const label=b.bossBiome?'BOSS 50':b.minLevel+'-'+b.maxLevel;
+   g.font='bold 10px Georgia';const tw=(g.measureText(label)?.width||label.length*6)+10;
+   g.fillStyle='rgba(32,20,10,.88)';g.strokeStyle='#c9a45c';g.lineWidth=1;
+   g.beginPath();g.roundRect(cx-tw/2,cy-8,tw,16,5);g.fill();g.stroke();
+   g.fillStyle='#ffd978';g.textAlign='center';g.fillText(label,cx,cy+3.5);});
+ blobPath(CENTRAL_ISLAND.x*scale,CENTRAL_ISLAND.y*scale,CENTRAL_ISLAND.r*scale,7.3);
+ g.fillStyle='#5f7f35';g.fill();g.strokeStyle='#d6b36a';g.lineWidth=1.6;g.stroke();
  const c=WORLD.city;g.fillStyle='#d6b36a';g.fillRect(c.x*scale,c.y*scale,c.w*scale,c.h*scale);
- g.strokeStyle='#ffd978';g.lineWidth=2;g.strokeRect(c.x*scale,c.y*scale,c.w*scale,c.h*scale);
- g.fillStyle='#3b2413';g.font='bold 9px Georgia';g.textAlign='center';g.fillText('CIDADE',size/2,size/2+3);
+ g.font='bold 9px Georgia';const cw=(g.measureText('CIDADE')?.width||36)+10;
+ g.fillStyle='rgba(32,20,10,.88)';g.beginPath();g.roundRect(size/2-cw/2,size/2-8,cw,16,5);g.fill();
+ g.fillStyle='#fff7d6';g.textAlign='center';g.fillText('CIDADE',size/2,size/2+3.5);
 }
 function drawMinimap(){
  if(!game)return;const size=220,scale=size/WORLD.w;mctx.clearRect(0,0,size,size);
@@ -6853,19 +6970,29 @@ function toggleBigMap(){
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderBigMap();
 }
 function renderBigMap(){
+ // Mapa grande seguindo o jogo: ilhas irregulares pintadas com gradiente e
+ // textura do bioma, placa escura com nome e nivel bem legiveis (inclusive
+ // na neve), tela limpa sem barra de atalhos. SVG estatico, leve.
  const p=game?game.player:null,scale=640/WORLD.w;
- const biomeSvg=BIOMES.map(b=>`<circle cx="${b.x*scale}" cy="${b.y*scale}" r="${b.r*scale}" fill="${b.ground}" stroke="${b.bossBiome?'#ef4444':'rgba(255,240,200,.55)'}" stroke-width="${b.bossBiome?4:2}"/><text x="${b.x*scale}" y="${b.y*scale-4}" text-anchor="middle" fill="#fff7d6" font-size="15" font-weight="bold" font-family="Georgia">${b.icon} ${b.name}</text><text x="${b.x*scale}" y="${b.y*scale+16}" text-anchor="middle" fill="#ffe2a0" font-size="13" font-family="Georgia">${b.bossBiome?'Sexto bioma • Boss Nv 50 • domo vermelho':'Níveis '+b.minLevel+' a '+b.maxLevel}</text>`).join('');
- const bridgeSvg=BRIDGES.map(br=>`<line x1="${CITY_CENTER.x+br.ux*br.from}" y1="${CITY_CENTER.y+br.uy*br.from}" x2="${CITY_CENTER.x+br.ux*br.to}" y2="${CITY_CENTER.y+br.uy*br.to}" stroke="#c9a45c" stroke-width="7" stroke-linecap="round" transform="scale(${scale})"/>`).join('');
- $('bigMapPanel').innerHTML=`${panelHeader('map','Mapa grande: seis biomas','Cidade Central no meio, cinco biomas de progressão e o sexto bioma do Boss. Tecla N abre e fecha.')}
- <div style="display:flex;justify-content:center"><svg viewBox="0 0 640 640" width="min(640px,92vw)" role="img" aria-label="Mapa dos seis biomas" style="background:linear-gradient(180deg,#1d6f9f,#144a66);border:3px solid #8a6a42;border-radius:14px">
- ${bridgeSvg}${biomeSvg}
- <circle cx="${CENTRAL_ISLAND.x*scale}" cy="${CENTRAL_ISLAND.y*scale}" r="${CENTRAL_ISLAND.r*scale}" fill="#5f7f35" stroke="#d6b36a" stroke-width="3"/>
- <text x="${CENTRAL_ISLAND.x*scale}" y="${CENTRAL_ISLAND.y*scale}" text-anchor="middle" fill="#fff7d6" font-size="16" font-weight="bold" font-family="Georgia">🏰 Cidade Central</text>
- <circle cx="${BOSS_HOME.x*scale}" cy="${BOSS_HOME.y*scale}" r="${BOSS_DOME.radius*scale}" fill="rgba(239,68,68,.28)" stroke="#ef4444" stroke-width="3"/>
- <text x="${BOSS_HOME.x*scale}" y="${BOSS_HOME.y*scale+4}" text-anchor="middle" font-size="20">⚔️</text>
- ${p?`<circle cx="${p.x*scale}" cy="${p.y*scale}" r="8" fill="#fff" stroke="#111" stroke-width="3"/><text x="${p.x*scale}" y="${p.y*scale-14}" text-anchor="middle" fill="#fff" font-size="13" font-weight="bold">Você</text>`:''}
- </svg></div>
- <div class="note">Atalhos: WASD mover • Espaço dash • 1 2 3 habilidades • Q e R poções • E interagir e pegar drop • I mochila • C atributos • J conquistas • P pets • N mapa grande • O configurações • H ajuda • M som • Esc fechar.</div>`;
+ const blob=(cx,cy,r,seed)=>{let d='';for(let i=0;i<=28;i++){const a=i/28*Math.PI*2,w=1+.055*Math.sin(a*3+seed)+.04*Math.sin(a*5+seed*2.1)+.025*Math.cos(a*8+seed);const x=cx+Math.cos(a)*r*w,y=cy+Math.sin(a)*r*w;d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}return d+'Z'};
+ const plaque=(x,y,title,sub,w)=>`<g><rect x="${x-w/2}" y="${y-27}" width="${w}" height="54" rx="12" fill="rgba(32,20,10,.88)" stroke="#c9a45c" stroke-width="2"/><text x="${x}" y="${sub?y-3:y+7}" text-anchor="middle" fill="#fff7d6" font-size="18" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="rgba(0,0,0,.65)" stroke-width="3">${title}</text>${sub?`<text x="${x}" y="${y+18}" text-anchor="middle" fill="#ffd978" font-size="15" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="rgba(0,0,0,.65)" stroke-width="3">${sub}</text>`:''}</g>`;
+ const defs=BIOMES.map((b,i)=>`<radialGradient id="bm${i}" cx="38%" cy="32%" r="85%"><stop offset="0%" stop-color="${b.accent}" stop-opacity=".55"/><stop offset="38%" stop-color="${b.ground}"/><stop offset="100%" stop-color="${b.ground2}"/></radialGradient><pattern id="bt${i}" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="6" cy="8" r="2.6" fill="${b.accent}" opacity=".35"/><circle cx="18" cy="19" r="1.8" fill="rgba(0,0,0,.28)"/><path d="M12 22 q3-6 7-7" stroke="${b.accent}" stroke-width="1.6" fill="none" opacity=".3"/></pattern>`).join('');
+ const biomeSvg=BIOMES.map((b,i)=>{const cx=b.x*scale,cy=b.y*scale,r=b.r*scale,path=blob(cx,cy,r,i*1.7+1);
+  const title=b.id==='bosslands'?'Terras do Cálice Partido':b.name;
+  const sub=b.bossBiome?'Boss Nv 50':('Nv '+b.minLevel+' a '+b.maxLevel);
+  const w=Math.max(132,title.length*10.4+22);
+  return `<path d="${path}" fill="url(#bm${i})" stroke="${b.bossBiome?'#ef4444':'#e7cf9a'}" stroke-width="${b.bossBiome?4:3}" stroke-linejoin="round"/><path d="${path}" fill="url(#bt${i})" opacity=".8"/><path d="${blob(cx,cy,r*.82,i*1.7+4)}" fill="none" stroke="rgba(255,247,214,.28)" stroke-width="2"/><text x="${cx}" y="${cy-r*.52}" text-anchor="middle" font-size="30" opacity=".9">${b.icon}</text>${plaque(cx,cy+16,title,sub,w)}`}).join('');
+ const bridgeSvg=BRIDGES.map(br=>`<line x1="${CITY_CENTER.x+br.ux*br.from}" y1="${CITY_CENTER.y+br.uy*br.from}" x2="${CITY_CENTER.x+br.ux*br.to}" y2="${CITY_CENTER.y+br.uy*br.to}" stroke="#8a6a42" stroke-width="150" stroke-linecap="round" transform="scale(${scale})"/><line x1="${CITY_CENTER.x+br.ux*br.from}" y1="${CITY_CENTER.y+br.uy*br.from}" x2="${CITY_CENTER.x+br.ux*br.to}" y2="${CITY_CENTER.y+br.uy*br.to}" stroke="#c9a45c" stroke-width="86" stroke-dasharray="70 46" stroke-linecap="round" transform="scale(${scale})"/>`).join('');
+ const waves=Array.from({length:26},(_,i)=>{const x=(i*173)%610+15,y=(i*241)%610+15;return `<path d="M${x} ${y} q10-7 20 0 q10 7 20 0" stroke="rgba(191,242,255,.28)" stroke-width="2.4" fill="none" stroke-linecap="round"/>`}).join('');
+ const cityPath=blob(CENTRAL_ISLAND.x*scale,CENTRAL_ISLAND.y*scale,CENTRAL_ISLAND.r*scale,7.3);
+ $('bigMapPanel').innerHTML=`${panelHeader('map','Mapa','Tecla N abre e fecha.')}
+ <div style="display:flex;justify-content:center"><svg viewBox="0 0 640 640" width="min(680px,94vw)" role="img" aria-label="Mapa dos seis biomas" style="background:radial-gradient(circle at 50% 42%,#2a86b8,#174f68 58%,#0d3549);border:3px solid #8a6a42;border-radius:14px">
+ <defs>${defs}</defs>${waves}${bridgeSvg}${biomeSvg}
+ <path d="${cityPath}" fill="#5f7f35" stroke="#d6b36a" stroke-width="3" stroke-linejoin="round"/>
+ <circle cx="${BOSS_HOME.x*scale}" cy="${BOSS_HOME.y*scale}" r="${BOSS_DOME.radius*scale}" fill="rgba(239,68,68,.30)" stroke="#ef4444" stroke-width="3"/>
+ ${plaque(CENTRAL_ISLAND.x*scale,CENTRAL_ISLAND.y*scale,'Cidade Central','',168)}
+ ${p?`<circle cx="${p.x*scale}" cy="${p.y*scale}" r="9" fill="#fff" stroke="#111" stroke-width="3"/><text x="${p.x*scale}" y="${p.y*scale-16}" text-anchor="middle" fill="#fff" font-size="15" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="#111" stroke-width="4">Você</text>`:''}
+ </svg></div>`;
 }
 function toggleHelp(){
  const panel=$('helpPanel');
@@ -7330,6 +7457,7 @@ function statusIconsFor(m){
 }
 function updateMonsterStatuses(m,dt){
  if(!game||m.dead||!m.statuses)return;const now=Date.now();
+ if(isOnlineMode()){for(const kind in m.statuses)if(m.statuses[kind].until<=now)delete m.statuses[kind];return}
  for(const [kind,st] of Object.entries(m.statuses)){
   if(st.until<=now){delete m.statuses[kind];continue}
   if((kind==='burn'||kind==='bleed')&&now>=st.tickAt){
@@ -7681,6 +7809,11 @@ function startMonsterPattern(m,forcedId=null){
 }
 function resolveMonsterTelegraph(t){
  const m=t.monster,p=game.player;if(!m||m.dead)return;
+ if(isOnlineMode()){ // visual apenas: dano/projetil/zona sao do servidor
+  burst(t.x,t.y,m.boss?'#ef4444':'#e879f9',18);
+  if(m.patternState?.id===t.patternId)m.patternState=null;
+  return;
+ }
  const moved=Math.hypot(p.x-t.snapshotX,p.y-t.snapshotY),hit=pointInTelegraph(p,t);
  if(t.projectiles){
   const base=t.angle;
@@ -7708,6 +7841,7 @@ function resolveMonsterTelegraph(t){
 }
 function updateHazardZones(dt){
  if(!game)return;game.hazardZones=game.hazardZones||[];const now=Date.now(),p=game.player;
+ if(isOnlineMode()){game.hazardZones=game.hazardZones.filter(z=>now<z.until&&!z.monster?.dead);return}
  for(const z of game.hazardZones){
   if(now>=z.until||z.monster?.dead)continue;
   if(Math.hypot(p.x-z.x,p.y-z.y)<=z.r){
@@ -8564,7 +8698,7 @@ function leapVignette(w,h){
 const visualLeapDraw=draw;
 draw=function(){
   visualLeapDraw();
-  if(!game||visualLeapQuality()==='low')return;
+  if(!DECORATIVE_FX||!game||visualLeapQuality()==='low')return; // postFX pesado desligado
   const w=canvas.width,h=canvas.height;
   try{
     if(!visualLeapFx&&globalThis.LeapWorld)visualLeapFx=LeapWorld.createPostFX();

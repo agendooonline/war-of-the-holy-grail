@@ -35,6 +35,8 @@
   let pendingDeath = null, applyingServerDeath = false, lastChatAt = 0, rateLimitedUntil = 0;
   let lastPanelSignature = '', lastToastKey = '', lastToastAt = 0, syncRequestedFor = null, serverProtocol = 1;
   let suppressMonsterIntentUntil = 0, suppressMonsterIntentKind = null;
+  let lastPanelRenderAt = 0, panelRenderTimer = null, lastHudUpdateAt = 0, hudUpdateTimer = null;
+  let chatUnread = 0;
   const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
   try { serverToken = localStorage.getItem('wohg-server-token-v1'); } catch {}
 
@@ -52,9 +54,10 @@
   #mpPanel .mpForm{display:grid;gap:6px;margin:6px 0}
   .mpHp{height:7px;background:rgba(0,0,0,.65);border-radius:5px;overflow:hidden;margin:2px 0 6px}.mpHp i{display:block;height:100%;background:#22c55e}
   .mpHp.duel i{background:#ef4444}
-  #mpChatLog{pointer-events:none!important} #mpChat{position:fixed;left:12px;bottom:118px;z-index:40;width:min(340px,86vw);color:#fff7d6;font-family:Georgia,serif;pointer-events:auto}
-  #mpChatLog{opacity:0;transition:opacity .4s;max-height:110px;overflow:auto;background:rgba(20,12,6,.72);border:1px solid rgba(201,164,92,.75);border-radius:12px;padding:8px 10px;font-size:13px;text-shadow:0 1px 2px #000}
-  #mpChatLog.show,#mpChat:focus-within #mpChatLog{opacity:1}
+  #mpChat{position:fixed;left:12px;bottom:118px;z-index:40;width:min(340px,86vw);color:#fff7d6;font-family:Georgia,serif;pointer-events:auto}
+  #mpChatLog{opacity:0;transition:opacity .4s;max-height:150px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;pointer-events:auto;background:rgba(20,12,6,.72);border:1px solid rgba(201,164,92,.75);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.35;text-shadow:0 1px 2px #000}
+  #mpChatLog.show,#mpChat:hover #mpChatLog,#mpChat:focus-within #mpChatLog{opacity:1}
+  #mpChatNew{display:none;position:absolute;right:8px;bottom:58px;z-index:2;background:rgba(59,36,19,.95);color:#ffd978;border:1px solid #c9a45c;border-radius:999px;padding:4px 10px;font-family:Georgia,serif;font-size:12px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5)}
   #mpChat input{opacity:.88;pointer-events:auto;min-height:44px;transition:opacity .25s;width:100%;box-sizing:border-box;margin-top:6px;background:rgba(28,17,9,.94);color:#fff7d6;border:1px solid #c9a45c;border-radius:10px;padding:8px}
   #mpChat:focus-within input{opacity:1;pointer-events:auto;outline:3px solid #ffe9ad;outline-offset:2px}
   #mpToggle{font-size:14px}
@@ -66,7 +69,7 @@
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
   const chat = document.createElement('div'); chat.id = 'mpChat'; chat.style.display = 'none';
-  chat.innerHTML = '<div id="mpChatLog"></div><input id="mpChatInput" maxlength="160" placeholder="Conversar (Enter)" aria-label="Conversar">';
+  chat.innerHTML = '<div id="mpChatLog" aria-label="Histórico do chat"></div><button id="mpChatNew" type="button" aria-label="Ir para as mensagens novas"></button><input id="mpChatInput" maxlength="160" placeholder="Conversar (Enter)" aria-label="Conversar">';
   const duelBanner = document.createElement('div'); duelBanner.id = 'mpDuelBanner'; duelBanner.style.display = 'none';
   document.body.append(panel, chat, duelBanner);
 
@@ -85,13 +88,61 @@
     lastToastKey = text; lastToastAt = now;
     if (typeof toast === 'function') toast(text, ms);
   }
-  function logChat(name, text) {
-    const log = document.getElementById('mpChatLog'); if (!log) return;
-    const div = document.createElement('div'); div.innerHTML = '<b>' + esc(name) + ':</b> ' + esc(text);
-    log.appendChild(div); while (log.children.length > 50) log.firstChild.remove(); log.scrollTop = log.scrollHeight;
-    log.classList.add('show'); clearTimeout(chatFadeTimer);
-    chatFadeTimer = setTimeout(() => log.classList.remove('show'), 7000);
+  // Chat: historico rolavel de verdade. Quem esta lendo acima nao e puxado
+  // para baixo por mensagem nova; so volta ao fim pelo indicador ou ao
+  // enviar a propria mensagem. Perto do fim, acompanha automaticamente.
+  const CHAT_LIMIT = 50; // teto do historico: ao bater 50, apaga as antigas
+  const chatLogEl = () => document.getElementById('mpChatLog');
+  function chatNearBottom(log) { return !log || log.scrollHeight - log.scrollTop - log.clientHeight <= 48; }
+  function updateChatNewIndicator() {
+    const btn = document.getElementById('mpChatNew'); if (!btn) return;
+    btn.style.display = chatUnread > 0 ? 'block' : 'none';
+    btn.textContent = '↓ ' + chatUnread + (chatUnread === 1 ? ' nova mensagem' : ' novas mensagens');
   }
+  function scrollChatToBottom() {
+    const log = chatLogEl(); if (!log) return;
+    chatUnread = 0; updateChatNewIndicator();
+    log.scrollTop = log.scrollHeight;
+  }
+  function scheduleChatFade() {
+    const log = chatLogEl(); if (!log) return;
+    clearTimeout(chatFadeTimer);
+    // Lendo historico (longe do fim) ou com mouse/foco no chat: nao some.
+    if (!chatNearBottom(log) || chat.matches(':hover') || chat.contains(document.activeElement)) return;
+    chatFadeTimer = setTimeout(() => { if (chatNearBottom(log)) log.classList.remove('show'); }, 7000);
+  }
+  function logChat(name, text, opts = {}) {
+    const log = chatLogEl(); if (!log) return;
+    const stick = !!opts.forceBottom || chatNearBottom(log);
+    let keptTop = log.scrollTop;
+    const div = document.createElement('div'); div.innerHTML = '<b>' + esc(name) + ':</b> ' + esc(text);
+    log.appendChild(div);
+    while (log.children.length > CHAT_LIMIT) {
+      const removedH = log.firstChild.offsetHeight || 0;
+      log.firstChild.remove();
+      if (!stick) keptTop = Math.max(0, keptTop - removedH);
+    }
+    if (stick) scrollChatToBottom();
+    else { log.scrollTop = keptTop; chatUnread++; updateChatNewIndicator(); }
+    log.classList.add('show'); scheduleChatFade();
+  }
+  (function initChatScroll() {
+    const log = chatLogEl(), btn = document.getElementById('mpChatNew');
+    if (!log) return;
+    log.addEventListener('scroll', () => {
+      log.classList.add('show');
+      if (chatNearBottom(log)) { chatUnread = 0; updateChatNewIndicator(); }
+      scheduleChatFade();
+    }, { passive: true });
+    // Roda/toque sobre o historico rola o chat, nao o jogo atras dele.
+    log.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
+    log.addEventListener('touchmove', e => e.stopPropagation(), { passive: true });
+    chat.addEventListener('mouseenter', () => { log.classList.add('show'); clearTimeout(chatFadeTimer); });
+    chat.addEventListener('mouseleave', scheduleChatFade);
+    chat.addEventListener('focusin', () => { log.classList.add('show'); clearTimeout(chatFadeTimer); });
+    chat.addEventListener('focusout', scheduleChatFade);
+    if (btn) btn.addEventListener('click', () => { scrollChatToBottom(); log.classList.add('show'); });
+  })();
   function logSystem(text) { logChat('Sistema', text); }
   function send(msg) {
     if (!ws || ws.readyState !== 1) return false;
@@ -957,7 +1008,22 @@
   function renderPanel(force = false) {
     duelBanner.style.display = activeDuel ? 'block' : 'none';
     if (activeDuel) duelBanner.textContent = '⚔️ DUELO contra ' + activeDuel.opponentName + ' • sem permadeath • mire nele para atacar';
-    if (!game || (!myId && !isConnecting())) { panel.style.display = 'none'; chat.style.display = 'none'; lastPanelSignature = ''; return; }
+    if (!game || (!myId && !isConnecting())) {
+      if (panelRenderTimer) { clearTimeout(panelRenderTimer); panelRenderTimer = null; }
+      panel.style.display = 'none'; chat.style.display = 'none'; lastPanelSignature = ''; return;
+    }
+    // playerState chega a cada move de cada remoto: reconstruir o painel
+    // (assinatura + innerHTML) nessa taxa trava. Nao-forcado no maximo
+    // 4x/s, com trailing; force (clique, convite, conexao) passa na hora.
+    const nowPanel = Date.now();
+    if (!force && nowPanel - lastPanelRenderAt < 250) {
+      if (!panelRenderTimer) panelRenderTimer = setTimeout(() => {
+        panelRenderTimer = null; lastPanelRenderAt = 0; renderPanel(false);
+      }, 250 - (nowPanel - lastPanelRenderAt));
+      return;
+    }
+    if (panelRenderTimer) { clearTimeout(panelRenderTimer); panelRenderTimer = null; }
+    lastPanelRenderAt = nowPanel;
     const signature = panelSignature();
     if (!force && signature === lastPanelSignature && panel.style.display !== 'none') return;
     lastPanelSignature = signature;
@@ -1257,6 +1323,21 @@
     if (game && game.dashTime > 0) { x = Math.cos(game.dashDir || 0); y = Math.sin(game.dashDir || 0); }
     return { x, y };
   }
+  // updateHud reconstrói skills/DOM: no maximo ~7x/s vindo da rede, com
+  // trailing para o valor final nao se perder. O loop do jogo ja atualiza.
+  function scheduleHudUpdate() {
+    if (typeof updateHud !== 'function' || !game) return;
+    const now = Date.now(), wait = 150 - (now - lastHudUpdateAt);
+    if (wait <= 0) {
+      if (hudUpdateTimer) { clearTimeout(hudUpdateTimer); hudUpdateTimer = null; }
+      lastHudUpdateAt = now; updateHud();
+    } else if (!hudUpdateTimer) {
+      hudUpdateTimer = setTimeout(() => {
+        hudUpdateTimer = null; lastHudUpdateAt = Date.now();
+        if (game && typeof updateHud === 'function') updateHud();
+      }, wait);
+    }
+  }
   function applyCorrection(msg) {
     if (!game) return;
     const ack = num(msg.ackSeq ?? msg.seq, 0);
@@ -1264,11 +1345,38 @@
     if (ack) lastAckSeq = ack;
     const x = num(msg.x ?? msg.predicted?.x, NaN), y = num(msg.y ?? msg.predicted?.y, NaN);
     if (Number.isFinite(x) && Number.isFinite(y)) {
-      const distTo = Math.hypot(x - game.player.x, y - game.player.y);
+      const p = game.player;
+      const errX = x - p.x, errY = y - p.y;
+      const distTo = Math.hypot(errX, errY);
       if (distTo > 620 || msg.teleport) {
-        game.player.x = x; game.player.y = y; correction = null;
+        p.x = x; p.y = y; correction = null;
         if (typeof updateCamera === 'function') updateCamera(0, true);
-      } else if (distTo > 5) correction = { x, y, at: Date.now() };
+      } else {
+        // A posicao do servidor chega atrasada: correndo, ela fica atras do
+        // jogador pela latencia (340px/s = 170px a 500ms). Puxar para esse
+        // ponto velho a cada move e o rubber band. Atraso atras do movimento
+        // ate 240px e ignorado; so o EXCESSO alem da faixa morta vira um
+        // deslocamento suave (vetor restante, nao ponto fixo atras).
+        const mv = moveVector();
+        let ux = mv.x, uy = mv.y;
+        if (!ux && !uy) {
+          const vx = game.moveVx || 0, vy = game.moveVy || 0, sp = Math.hypot(vx, vy);
+          if (sp > 40) { ux = vx / sp; uy = vy / sp; }
+        }
+        const moving = !!(ux || uy);
+        const along = moving ? errX * ux + errY * uy : 0; // <0 servidor atras
+        const latX = errX - along * ux, latY = errY - along * uy;
+        const lat = Math.hypot(latX, latY);
+        const behindAllow = moving ? 170 : 12; // igual compensacao do servidor
+        const aheadAllow = moving ? 90 : 12;
+        const latAllow = moving ? 80 : 12;
+        let excessX = 0, excessY = 0;
+        if (along < -behindAllow) { excessX += ux * (along + behindAllow); excessY += uy * (along + behindAllow); }
+        else if (along > aheadAllow) { excessX += ux * (along - aheadAllow); excessY += uy * (along - aheadAllow); }
+        if (lat > latAllow) { const k = (lat - latAllow) / lat; excessX += latX * k; excessY += latY * k; }
+        if (Math.hypot(excessX, excessY) >= 4) correction = { dx: excessX, dy: excessY, at: Date.now(), lastAt: Date.now() };
+        else correction = null;
+      }
     }
     applyAuthoritativeVitals(msg);
   }
@@ -1293,7 +1401,7 @@
         return;
       }
     }
-    if (typeof updateHud === 'function') updateHud();
+    scheduleHudUpdate();
   }
   function monsterByNetId(netId) { return game && game.monsters.find(m => m.netId === netId); }
   function applyMonsterPublic(sm, replace = false) {
@@ -1307,14 +1415,25 @@
       m = spawnMonster(sm.type, sm.x ?? old.x, sm.y ?? old.y, sm.level ?? old.level,
         { category: sm.category, elite: !!sm.elite, name: sm.baseName || sm.name });
       m.id = old.id; m.netId = sm.netId;
+      if (!replace) { m.x = old.x; m.y = old.y; }
       game.monsters[idx] = m;
     }
     m.type = sm.type || m.type; m.baseName = sm.baseName || m.baseName; m.name = sm.name || m.name;
     m.biome = sm.biome || m.biome; m.level = sm.level ?? m.level;
     m.category = sm.category || m.category; m.stars = sm.stars ?? m.stars;
     m.elite = !!sm.elite; m.boss = !!sm.boss; m.mapBoss = !!sm.boss;
-    if (Number.isFinite(+sm.x)) m.x = +sm.x;
-    if (Number.isFinite(+sm.y)) m.y = +sm.y;
+    // Posicao do servidor e ALVO de interpolacao (netX/netY), nao teleporte:
+    // updateMonsters online desliza o sprite ate la. Snap so em replace
+    // (welcome/respawn) ou salto grande demais para ser movimento.
+    if (Number.isFinite(+sm.x)) m.netX = +sm.x;
+    if (Number.isFinite(+sm.y)) m.netY = +sm.y;
+    if (replace || Math.hypot((m.netX ?? m.x) - m.x, (m.netY ?? m.y) - m.y) > 620) {
+      if (Number.isFinite(+sm.x)) m.x = +sm.x;
+      if (Number.isFinite(+sm.y)) m.y = +sm.y;
+      m.netMoving = false;
+    }
+    if (Number.isFinite(+sm.faceAngle)) m.faceAngle = +sm.faceAngle;
+    if (Number.isFinite(+sm.moveAngle)) m.moveAngle = +sm.moveAngle;
     if (Number.isFinite(+sm.homeX)) m.homeX = +sm.homeX;
     if (Number.isFinite(+sm.homeY)) m.homeY = +sm.homeY;
     if (Number.isFinite(+sm.hp)) m.hp = +sm.hp;
@@ -1416,6 +1535,11 @@
       if (msg.duel !== undefined) applyDuelState(msg.duel);
       if (msg.bossChest) applyBossChest(msg.bossChest);
       recoverPendingOps();
+      if (Array.isArray(msg.chat)) {
+        const log = chatLogEl(); if (log) log.innerHTML = '';
+        chatUnread = 0;
+        for (const m of msg.chat.slice(-CHAT_LIMIT)) logChat(m.name || 'Sistema', m.text || '', { forceBottom: true });
+      }
       logSystem('Conectado.');
       requestSystemSync();
       renderPanel(true);
@@ -1613,16 +1737,17 @@
     }
     else if (msg.type === 'monsterHp' || msg.type === 'monsterState') {
       const m = monsterByNetId(msg.netId);
-      if (m && !m.dead) {
+      if (m && (!m.dead || +msg.hp > 0)) {
+        if (+msg.hp > 0) m.dead = false; // respawn que nao vimos revive aqui
         if (Number.isFinite(+msg.hp)) m.hp = +msg.hp;
         if (Number.isFinite(+msg.maxHp)) m.maxHp = +msg.maxHp;
-        if (Number.isFinite(+msg.x)) m.x += (+msg.x - m.x) * .35;
-        if (Number.isFinite(+msg.y)) m.y += (+msg.y - m.y) * .35;
+        if (Number.isFinite(+msg.x)) m.netX = +msg.x;
+        if (Number.isFinite(+msg.y)) m.netY = +msg.y;
         if (msg.state) m.state = msg.state;
         m.lastHitAt = Date.now(); m.hurtUntil = Date.now() + 180;
         if (typeof addText === 'function' && game?.player) {
           const diff = (m.level || 0) - (game.player.level || 0);
-          if (msg.miss || +msg.damage === 0) addText(m.x, m.y - m.radius - 14, diff > 0 ? 'NÍVEL ALTO: RESISTIU' : 'ERROU', diff > 0 ? '#fb923c' : '#d1d5db', 14, 1.05);
+          if (!msg.contributionOnly && (msg.miss || +msg.damage === 0)) addText(m.x, m.y - m.radius - 14, diff > 0 ? 'NÍVEL ALTO: RESISTIU' : 'ERROU', diff > 0 ? '#fb923c' : '#d1d5db', 14, 1.05);
           else if (Number.isFinite(+msg.damage) && +msg.damage > 0) {
             if (diff > 0 && Date.now() - (game.lastLevelWallTextAt || 0) > 1600) { game.lastLevelWallTextAt = Date.now(); addText(m.x, m.y - m.radius - 40, 'NÍVEL ALTO: DANO REDUZIDO', '#fb923c', 12, 1.1); }
             addText(m.x + (Math.random() * 24 - 12), m.y - m.radius - 14, (msg.pet ? '🐾 ' : '') + (msg.crit ? 'CRÍTICO ' : '') + Math.round(+msg.damage), msg.pet ? '#bef264' : msg.crit ? '#fde047' : diff > 0 ? '#fb923c' : '#ffffff', msg.crit ? 21 : 15, msg.crit ? 1.35 : 1.05);
@@ -1633,16 +1758,7 @@
       }
       if (msg.contribution) applyContribution(msg.contribution);
     }
-    else if (msg.type === 'monsterSync') {
-      const before = monsterByNetId(msg.netId);
-      const oldX = before?.x, oldY = before?.y;
-      const m = applyMonsterPublic(msg.monster || msg);
-      if (m && !m.dead && Number.isFinite(oldX) && Number.isFinite(oldY)) {
-        const gap = Math.hypot(m.x - oldX, m.y - oldY);
-        const k = gap > 220 ? 1 : .65;
-        m.x = oldX + (m.x - oldX) * k; m.y = oldY + (m.y - oldY) * k;
-      }
-    }
+    else if (msg.type === 'monsterSync') applyMonsterPublic(msg.monster || msg);
     else if (msg.type === 'monsterDead') applyMonsterDead(msg);
     else if (msg.type === 'monsterRespawn') {
       const m = applyMonsterPublic(msg.monster || msg, true);
@@ -1742,7 +1858,7 @@
     }
     if (!m.netId) m.netId = 'm' + game.monsters.indexOf(m);
     const kind = opts.pet ? 'pet' : opts.skill ? 'skill' : 'basic';
-    if (serverProtocol >= 2 && (kind === 'pet' || (Date.now() < (suppressMonsterIntentUntilByKind?.[kind] || 0)))) {
+    if (serverProtocol >= 2 && kind !== 'pet' && (Date.now() < (suppressMonsterIntentUntilByKind?.[kind] || 0))) { // pet envia intent: antes dano zero online
       m.state = 'chase'; m.lastHitAt = Date.now(); m.hurtUntil = Date.now() + 180;
       return;
     }
@@ -1839,7 +1955,7 @@
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const sent = send({ type: 'attack', seq: ++seq, netId: target?.netId || null, targetId: target?.netId || null,
         kind: 'basic', aimAngle: aimAngleNow(), predicted: { x: game.player.x, y: game.player.y } });
-      if (sent) { suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + 2000; suppressMonsterIntentUntilByKind.basic = Date.now() + 2000; }
+      if (sent) { const win = game.player.classId === 'warrior' ? 400 : 1150; suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + win; suppressMonsterIntentUntilByKind.basic = Date.now() + win; }
       return originalBasicAttack();
     }
     if (!activeDuel) return originalBasicAttack();
@@ -1866,7 +1982,7 @@
         targetId: target?.netId || null, kind: 'skill', aimAngle: aimAngleNow(),
         x: cursor.x, y: cursor.y,
         predicted: { x: game.player.x, y: game.player.y } });
-      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 2200; suppressMonsterIntentUntilByKind.skill = Date.now() + 2200; }
+      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 700; suppressMonsterIntentUntilByKind.skill = Date.now() + 700; }
       return originalUseSkill(i);
     }
     if (!activeDuel) return originalUseSkill(i);
@@ -2130,22 +2246,23 @@
 
   setInterval(() => {
     if (game && correction) {
-      // Correcao suave por tempo real (nao por tick): decaimento exponencial
-      // 9/s com teto de 300px/s (420 se o erro e grande). Nao passa do alvo,
-      // nao briga com a previsao local e nao depende da taxa do timer.
+      // Aplica o deslocamento restante aos poucos, acompanhando o jogador
+      // (nao persegue ponto fixo atras). Decaimento 7/s, teto 260px/s
+      // (420 se o excesso e grande), sem passar do restante.
       const p = game.player;
       const nowMs = Date.now();
       const cdt = Math.min(.12, Math.max(0, (nowMs - (correction.lastAt || nowMs)) / 1000));
       correction.lastAt = nowMs;
-      const dx = correction.x - p.x, dy = correction.y - p.y;
-      const distTo = Math.hypot(dx, dy);
-      if (distTo < 3 || nowMs - correction.at > 1800) correction = null;
+      const distTo = Math.hypot(correction.dx, correction.dy);
+      if (distTo < 2 || nowMs - correction.at > 1800) correction = null;
       else if (cdt > 0) {
-        const cap = distTo > 160 ? 420 : 300;
-        const step = Math.min(distTo, distTo * (1 - Math.exp(-cdt * 9)), cap * cdt);
-        const nx = p.x + dx / distTo * step, ny = p.y + dy / distTo * step;
-        if (typeof isWalkable !== 'function' || isWalkable(nx, ny, 8)) { p.x = nx; p.y = ny; }
-        else correction = null;
+        const cap = distTo > 160 ? 420 : 260;
+        const step = Math.min(distTo, distTo * (1 - Math.exp(-cdt * 7)), cap * cdt);
+        const sx = correction.dx / distTo * step, sy = correction.dy / distTo * step;
+        const nx = p.x + sx, ny = p.y + sy;
+        if (typeof isWalkable !== 'function' || isWalkable(nx, ny, 8)) {
+          p.x = nx; p.y = ny; correction.dx -= sx; correction.dy -= sy;
+        } else correction = null;
       }
     }
     if (!game || !ws || ws.readyState !== 1 || !myId) {
@@ -2172,14 +2289,7 @@
     if (serverProtocol >= 2 || hasCap('authoritativeMovement') || hasCap('moveIntent')) {
       send({ type: 'move', ...payload, dx: move.x, dy: move.y, dash: game.dashTime > 0, dashAngle: game.dashDir || 0 });
     } else send({ type: 'state', ...payload });
-    if (!hasCap('authoritativeMonsters') && now - lastMonsterSync > 500) {
-      lastMonsterSync = now;
-      for (const m of game.monsters) {
-        if (!m.dead && m.netId && (m.state === 'chase' || m.state === 'alert') && Math.hypot(m.x - p.x, m.y - p.y) < 900) {
-          send({ type: 'monsterSync', netId: m.netId, x: m.x, y: m.y, state: m.state });
-        }
-      }
-    }
+    // Monstros online sao do servidor: cliente nao simula nem envia posicao deles.
   }, 25);
 
   document.addEventListener('keydown', e => {
@@ -2200,7 +2310,7 @@
         const text = input.value.trim();
         if (text && Date.now() - lastChatAt > 650) {
           lastChatAt = Date.now();
-          if (sendGuarded({ type: 'chat', text })) input.value = '';
+          if (sendGuarded({ type: 'chat', text })) { input.value = ''; scrollChatToBottom(); }
         } else if (text) toastSafe('Chat rápido demais. Aguarde um instante.');
         input.blur();
       }
@@ -2230,5 +2340,8 @@
     get bossChest() { return bossChest; },
     get capabilities() { return [...capabilities]; },
     syncProfileNow,
+    logChat, scrollChatToBottom, applyCorrection, renderPanel, onMessage,
+    get chatUnread() { return chatUnread; },
+    get correction() { return correction; },
   };
 })();
