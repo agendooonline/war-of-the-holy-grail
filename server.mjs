@@ -117,7 +117,7 @@ const inCity = p => !!p && p.x > WORLD.city.x && p.x < WORLD.city.x + WORLD.city
 const inDome = p => !!p && Math.hypot(p.x - BOSS_DOME.x, p.y - BOSS_DOME.y) <= BOSS_DOME.r;
 
 const CLASSES = {
-  warrior: { name: 'Guerreiro', range: 128, rate: 0.62, damage: 24, main: 'forca', eff: 1.4, projectile: 0, projectileR: 0 },
+  warrior: { name: 'Guerreiro', range: 168, rate: 0.62, damage: 24, main: 'forca', eff: 1.4, projectile: 0, projectileR: 0 },
   archer: { name: 'Arqueira', range: 560, rate: 0.48, damage: 20, main: 'destreza', eff: 1.35, projectile: 760, projectileR: 6 },
   mage: { name: 'Mago', range: 520, rate: 0.72, damage: 27, main: 'inteligencia', eff: 1.45, projectile: 620, projectileR: 10 },
   priest: { name: 'Sacerdote', range: 500, rate: 0.66, damage: 21, main: 'fe', eff: 1.3, projectile: 640, projectileR: 6 },
@@ -2359,7 +2359,7 @@ export function createGameServer(options = {}) {
   // monsterSync enxuto: so o que muda no chase. O cliente (applyMonsterPublic)
   // mantem identidade/stats do catalogo e so sobrescreve o que vem; elite/boss
   // vao sempre porque ele faz m.elite=!!sm.elite (omitir apagava a estrela).
-  const monsterSyncPublic = m => ({ type: 'monsterSync', netId: m.netId, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, elite: !!m.elite, boss: !!m.boss });
+  const monsterSyncPublic = m => ({ type: 'monsterSync', netId: m.netId, type: m.type, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, elite: !!m.elite, boss: !!m.boss });
   // Welcome enxuto: identidade + posicao + HP dos 781. Stats (dano/defesa/
   // velocidade/raio/xp) o cliente recalcula no spawnMonster pelo tipo/nivel/
   // categoria; nome vai porque a posicao atual pode estar fora do bioma de
@@ -2717,7 +2717,11 @@ export function createGameServer(options = {}) {
     const origin = { x: c.player.x, y: c.player.y };
     if (Number.isFinite(+msg.predicted?.x) && Number.isFinite(+msg.predicted?.y)) {
       const px = +msg.predicted.x, py = +msg.predicted.y, pd = Math.hypot(px - origin.x, py - origin.y);
-      if (pd > 1 && isWalkable(px, py, 8)) { const step = Math.min(170, pd); origin.x += (px - origin.x) / pd * step; origin.y += (py - origin.y) / pd * step; }
+      // Melee ao vivo nao dava hit: com lag, posicao autoritativa ficava
+      // atras da prevista alem dos 170px e o arco curto zerava (ranged
+      // acertava pelo alcance). Previsto plausivel (<=460px, caminhavel)
+      // vira origem; forjado longe continua limitado a 170px.
+      if (pd > 1 && isWalkable(px, py, 8)) { const step = Math.min(pd, 460); origin.x += (px - origin.x) / pd * step; origin.y += (py - origin.y) / pd * step; }
     }
     if (!pet && skillIndex < 0 && char.classId !== 'warrior' && !playerTargetId) {
       // Mira manual de verdade: o servidor simula o mesmo projétil do solo
@@ -2726,6 +2730,13 @@ export function createGameServer(options = {}) {
       if (inCity(c.player)) return send(c, { type: 'error', message: 'Cidade segura.' });
       const cls = CLASSES[char.classId];
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : (c.player.aimAngle || 0);
+      const aimed = netId ? monsters.get(netId) : null;
+      const ct = (Number.isFinite(+msg.target?.x) && Number.isFinite(+msg.target?.y)) ? { x: +msg.target.x, y: +msg.target.y } : null;
+      if (aimed && ct && Date.now() >= aimed.deadUntil && !domeGate(c, aimed) && Math.hypot(aimed.x - ct.x, aimed.y - ct.y) <= 340 && Math.hypot(ct.x - origin.x, ct.y - origin.y) <= cls.range + aimed.radius + 140 && (Math.hypot(ct.x - origin.x, ct.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(ct.y - origin.y, ct.x - origin.x)) <= 0.65)) {
+        c.player.aimAngle = aim; c.player.facing = aim;
+        applyMonsterDamage(c, aimed, { mult: 1 });
+        return;
+      }
       c.player.aimAngle = aim; c.player.facing = aim;
       spawnServerProjectile({
         kind: 'player', owner: c, r: cls.projectileR,
@@ -2765,9 +2776,14 @@ export function createGameServer(options = {}) {
     if (skillIndex >= 0) applySkillEffects(c, skillIndex);
     if (!pet && skillIndex < 0 && char.classId === 'warrior') {
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
-      const arcTargets = [...monsters.values()].filter(o => Date.now() >= o.deadUntil && !domeGate(c, o) && !(inDome(c.player) && !o.boss) &&
-        Math.hypot(o.x - origin.x, o.y - origin.y) <= CLASSES.warrior.range + o.radius + 25 &&
-        (Math.hypot(o.x - origin.x, o.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= MELEE_CONE));
+      const clientTarget = (Number.isFinite(+msg.target?.x) && Number.isFinite(+msg.target?.y)) ? { x: +msg.target.x, y: +msg.target.y } : null;
+      const arcTargets = [...monsters.values()].filter(o => Date.now() >= o.deadUntil && !domeGate(c, o) && !(inDome(c.player) && !o.boss) && (
+        (Math.hypot(o.x - origin.x, o.y - origin.y) <= CLASSES.warrior.range + o.radius + 25 &&
+        (Math.hypot(o.x - origin.x, o.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= MELEE_CONE))
+        // Alvo mirado no cliente dentro do arco previsto, com divergencia
+        // de sincronizacao limitada: nao zera hit melee por lag de sync.
+        || (o.netId === netId && clientTarget && Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= CLASSES.warrior.range + o.radius + 40 && Math.hypot(o.x - clientTarget.x, o.y - clientTarget.y) <= 340 && (Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(clientTarget.y - origin.y, clientTarget.x - origin.x)) <= MELEE_CONE))
+      ));
       if (!arcTargets.length) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
       for (const target of arcTargets) applyMonsterDamage(c, target, { mult, pet });
       return;
@@ -2821,21 +2837,26 @@ export function createGameServer(options = {}) {
     if (skillIndex < 0 || !useSkillGate(c, skillIndex)) return;
     const skill = SKILLS[char.classId][skillIndex];
     const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
+    const origin = { x: c.player.x, y: c.player.y };
+    if (Number.isFinite(+msg.predicted?.x) && Number.isFinite(+msg.predicted?.y)) {
+      const px = +msg.predicted.x, py = +msg.predicted.y, pd = Math.hypot(px - origin.x, py - origin.y);
+      if (pd > 1 && isWalkable(px, py, 8)) { const step = Math.min(pd, 460); origin.x += (px - origin.x) / pd * step; origin.y += (py - origin.y) / pd * step; }
+    }
     c.player.aimAngle = aim; c.player.facing = aim;
     if (skill.charge) { tryMoveEntity(c.player, Math.cos(aim) * skill.charge, Math.sin(aim) * skill.charge); collideCitySolids(c); }
     applySkillEffects(c, skillIndex);
     const marked = msg.netId || msg.targetId ? monsters.get(msg.netId || msg.targetId) : null;
-    const fallbackX = marked && Date.now() >= marked.deadUntil ? marked.x : c.player.x + Math.cos(aim) * 300;
-    const fallbackY = marked && Date.now() >= marked.deadUntil ? marked.y : c.player.y + Math.sin(aim) * 300;
+    const fallbackX = marked && Date.now() >= marked.deadUntil ? marked.x : origin.x + Math.cos(aim) * 300;
+    const fallbackY = marked && Date.now() >= marked.deadUntil ? marked.y : origin.y + Math.sin(aim) * 300;
     let pointX = clamp(num(msg.x, fallbackX), 30, WORLD.w - 30);
     let pointY = clamp(num(msg.y, fallbackY), 30, WORLD.h - 30);
-    const pointDist = Math.hypot(pointX - c.player.x, pointY - c.player.y), pointMax = skill.range + 160;
-    if (pointDist > pointMax) { pointX = c.player.x + (pointX - c.player.x) / pointDist * pointMax; pointY = c.player.y + (pointY - c.player.y) / pointDist * pointMax; }
+    const pointDist = Math.hypot(pointX - origin.x, pointY - origin.y), pointMax = skill.range + 160;
+    if (pointDist > pointMax) { pointX = origin.x + (pointX - origin.x) / pointDist * pointMax; pointY = origin.y + (pointY - origin.y) / pointDist * pointMax; }
     let targets = [...monsters.values()].filter(m => Date.now() >= m.deadUntil);
-    if (skill.radius) targets = targets.filter(m => Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.radius + m.radius);
-    else if (skill.explode) targets = targets.filter(m => Math.hypot(m.x - pointX, m.y - pointY) <= skill.explode + m.radius && Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.range + 160);
-    else if (skill.chain) targets = targets.filter(m => Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.range).sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y)).slice(0, skill.chain);
-    else targets = targets.filter(m => Math.hypot(m.x - c.player.x, m.y - c.player.y) <= skill.range + m.radius && (Math.hypot(m.x - c.player.x, m.y - c.player.y) <= 50 || angleDiff(aim, Math.atan2(m.y - c.player.y, m.x - c.player.x)) <= (skill.cone || 0.8)));
+    if (skill.radius) targets = targets.filter(m => Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.radius + m.radius);
+    else if (skill.explode) targets = targets.filter(m => Math.hypot(m.x - pointX, m.y - pointY) <= skill.explode + m.radius && Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.range + 160);
+    else if (skill.chain) targets = targets.filter(m => Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.range).sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y)).slice(0, skill.chain);
+    else targets = targets.filter(m => Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.range + m.radius && (Math.hypot(m.x - origin.x, m.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(m.y - origin.y, m.x - origin.x)) <= (skill.cone || 0.8)));
     let hit = 0;
     for (const m of targets) {
       if (domeGate(c, m)) continue;
@@ -3797,7 +3818,7 @@ export function createGameServer(options = {}) {
     // Atlas/arte externa em assets/ pode ficar em cache curto; HTML e codigo
     // seguem no-cache (revalida sempre, mas com ETag a revalidacao vira 304
     // sem corpo em vez de baixar 9,3MB de novo).
-    const cacheControl = url.pathname.startsWith('/assets/') ? 'public, max-age=3600' : 'no-cache';
+    const cacheControl = url.pathname.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache';
     const ext = path.extname(full);
     const acceptsGzip = COMPRESSIBLE_EXT.has(ext) && stat.size > 1024
       && /(?:^|,)\s*gzip\s*(?:;|,|$)/i.test(String(req.headers['accept-encoding'] || ''))

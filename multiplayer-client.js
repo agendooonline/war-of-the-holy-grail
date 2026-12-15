@@ -1954,7 +1954,7 @@
     if (!activeDuel && serverProtocol >= 2 && isOnline()) {
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const sent = send({ type: 'attack', seq: ++seq, netId: target?.netId || null, targetId: target?.netId || null,
-        kind: 'basic', aimAngle: aimAngleNow(), predicted: { x: game.player.x, y: game.player.y } });
+        kind: 'basic', aimAngle: aimAngleNow(), target: target ? { x: target.x, y: target.y } : null, predicted: { x: game.player.x, y: game.player.y } });
       if (sent) { const win = game.player.classId === 'warrior' ? 400 : 1150; suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + win; suppressMonsterIntentUntilByKind.basic = Date.now() + win; }
       return originalBasicAttack();
     }
@@ -1979,7 +1979,7 @@
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
       const sent = send({ type: 'skill', seq: ++seq, skillIndex: i, index: i, netId: target?.netId || null,
-        targetId: target?.netId || null, kind: 'skill', aimAngle: aimAngleNow(),
+        targetId: target?.netId || null, kind: 'skill', aimAngle: aimAngleNow(), target: target ? { x: target.x, y: target.y } : null,
         x: cursor.x, y: cursor.y,
         predicted: { x: game.player.x, y: game.player.y } });
       if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 700; suppressMonsterIntentUntilByKind.skill = Date.now() + 700; }
