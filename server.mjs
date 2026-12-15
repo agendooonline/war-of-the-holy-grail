@@ -2356,10 +2356,11 @@ export function createGameServer(options = {}) {
     broadcastState(c);
   }
   const monsterPublic = m => ({ netId: m.netId, type: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, elite: m.elite, boss: m.boss, x: Math.round(m.x), y: Math.round(m.y), homeX: Math.round(m.homeX), homeY: Math.round(m.homeY), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, damage: Math.round(m.damage), defense: Math.round(m.defense), speed: Math.round(m.speed), range: m.range, radius: Math.round(m.radius), xp: m.xp, dead: Date.now() < m.deadUntil, deadUntil: m.deadUntil || 0, respawnSeconds: m.deadUntil ? Math.max(0, (m.deadUntil - Date.now()) / 1000) : 0 });
-  // monsterSync enxuto: so o que muda no chase. O cliente (applyMonsterPublic)
-  // mantem identidade/stats do catalogo e so sobrescreve o que vem; elite/boss
-  // vao sempre porque ele faz m.elite=!!sm.elite (omitir apagava a estrela).
-  const monsterSyncPublic = m => ({ type: 'monsterSync', netId: m.netId, type: m.type, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, elite: !!m.elite, boss: !!m.boss });
+  // monsterSync: identidade completa em TODO sync (parado voltando e chase),
+  // para a placa nome/estrela/Nv do cliente nunca depender do catalogo local
+  // divergente. O tipo do mob vai em monsterType: type e o tipo da MENSAGEM
+  // (chave duplicada type sobrescrevia 'monsterSync' e o cliente descartava).
+  const monsterSyncPublic = m => ({ type: 'monsterSync', netId: m.netId, monsterType: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, elite: !!m.elite, boss: !!m.boss });
   // Welcome enxuto: identidade + posicao + HP dos 781. Stats (dano/defesa/
   // velocidade/raio/xp) o cliente recalcula no spawnMonster pelo tipo/nivel/
   // categoria; nome vai porque a posicao atual pode estar fora do bioma de
@@ -2657,6 +2658,21 @@ export function createGameServer(options = {}) {
     if (inside.length > DOME_CAP && inside.indexOf(c) >= DOME_CAP) return 'Domo cheio (150 jogadores).';
     return null;
   }
+  // Origem compensada por lag: avanca ate 460px rumo a posicao prevista do
+  // cliente, parando no ponto caminhavel mais longe do caminho (previsto em
+  // agua/arvore nao zera mais a compensacao inteira e o hit melee).
+  function predictedOrigin(c, msg) {
+    const origin = { x: c.player.x, y: c.player.y };
+    if (!Number.isFinite(+msg.predicted?.x) || !Number.isFinite(+msg.predicted?.y)) return origin;
+    const px = +msg.predicted.x, py = +msg.predicted.y, pd = Math.hypot(px - origin.x, py - origin.y);
+    if (pd <= 1) return origin;
+    const maxStep = Math.min(pd, 460), ux = (px - origin.x) / pd, uy = (py - origin.y) / pd;
+    for (let step = maxStep; step > 0; step -= 20) {
+      const x = origin.x + ux * step, y = origin.y + uy * step;
+      if (isWalkable(x, y, 8)) return { x, y };
+    }
+    return origin;
+  }
   function handleAttack(c, msg) {
     const now = Date.now();
     const char = storedChar(c); if (!char) return;
@@ -2711,18 +2727,9 @@ export function createGameServer(options = {}) {
       damagePlayer(target, amount, 'duelo com ' + char.name, null, { duel: true });
       return;
     }
-    // Compensação limitada de latência: origem do golpe pode avançar até
-    // 60px em direção à posição prevista e caminhável do cliente. Não é
-    // teleporte: posição autoritativa continua sendo a base e o teto.
-    const origin = { x: c.player.x, y: c.player.y };
-    if (Number.isFinite(+msg.predicted?.x) && Number.isFinite(+msg.predicted?.y)) {
-      const px = +msg.predicted.x, py = +msg.predicted.y, pd = Math.hypot(px - origin.x, py - origin.y);
-      // Melee ao vivo nao dava hit: com lag, posicao autoritativa ficava
-      // atras da prevista alem dos 170px e o arco curto zerava (ranged
-      // acertava pelo alcance). Previsto plausivel (<=460px, caminhavel)
-      // vira origem; forjado longe continua limitado a 170px.
-      if (pd > 1 && isWalkable(px, py, 8)) { const step = Math.min(pd, 460); origin.x += (px - origin.x) / pd * step; origin.y += (py - origin.y) / pd * step; }
-    }
+    // Compensacao limitada de latencia (predictedOrigin): nao e teleporte,
+    // posicao autoritativa continua sendo a base e o teto e 460px.
+    const origin = predictedOrigin(c, msg);
     if (!pet && skillIndex < 0 && char.classId !== 'warrior' && !playerTargetId) {
       // Mira manual de verdade: o servidor simula o mesmo projétil do solo
       // (velocidade, raio, alcance range+140, nasce 24px à frente). Pode
@@ -2837,11 +2844,7 @@ export function createGameServer(options = {}) {
     if (skillIndex < 0 || !useSkillGate(c, skillIndex)) return;
     const skill = SKILLS[char.classId][skillIndex];
     const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
-    const origin = { x: c.player.x, y: c.player.y };
-    if (Number.isFinite(+msg.predicted?.x) && Number.isFinite(+msg.predicted?.y)) {
-      const px = +msg.predicted.x, py = +msg.predicted.y, pd = Math.hypot(px - origin.x, py - origin.y);
-      if (pd > 1 && isWalkable(px, py, 8)) { const step = Math.min(pd, 460); origin.x += (px - origin.x) / pd * step; origin.y += (py - origin.y) / pd * step; }
-    }
+    const origin = predictedOrigin(c, msg);
     c.player.aimAngle = aim; c.player.facing = aim;
     if (skill.charge) { tryMoveEntity(c.player, Math.cos(aim) * skill.charge, Math.sin(aim) * skill.charge); collideCitySolids(c); }
     applySkillEffects(c, skillIndex);
@@ -3563,7 +3566,7 @@ export function createGameServer(options = {}) {
       // monstro inteiro duplicado (monster + spread), o que fazia o mob
       // andar aos saltos e o dano parecer atrasado/zero na tela.
       if (tickCount % 2 === 0 && (m.state === 'chase' || m.state === 'alert' || m.state === 'return' || m.hp < m.maxHp)) {
-        sendNearby(m.x, m.y, { type: 'monsterSync', netId: m.netId, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, elite: !!m.elite, boss: !!m.boss }, 2600);
+        sendNearby(m.x, m.y, monsterSyncPublic(m), 2600); // chase com identidade: nome/estrela/Nv sempre
       }
     }
     // expiracoes leves

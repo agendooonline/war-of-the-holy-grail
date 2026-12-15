@@ -4542,8 +4542,9 @@ function drawMonster(m,p){
  }
  // Marcelo ao vivo: todo mob mostra nome, estrela e nivel sempre, sem
  // precisar agrar/apanhar/mirar. Comum igual ao player ficava sem placa.
- const starsTxt=(m.stars&&!/\*\s*$/.test(m.name))?' '+'*'.repeat(m.stars):'';
- drawLabel(m.x,m.y,m.radius+(m.boss?44:26),`${m.state==='alert'?'! ':m.state==='chase'?'👁 ':m.state==='return'?'↩ ':''}${diff>=2?'☠️ ':diff===1?'⚠️ ':''}${now<(m.guardUntil||0)?'🛡️ ':now<(m.vulnerableUntil||0)?'💥 ':''}${statusIconsFor(m)}${m.affix?'['+m.affix.name+'] ':''}${m.name}${starsTxt} Nv ${m.level}`,m.hp,m.maxHp,false,danger);
+ const plateName=m.name||m.baseName||'Monstro';
+ const starsTxt=(m.stars&&!/\*\s*$/.test(plateName))?' '+'*'.repeat(m.stars):'';
+ drawLabel(m.x,m.y,m.radius+(m.boss?44:26),`${m.state==='alert'?'! ':m.state==='chase'?'👁 ':m.state==='return'?'↩ ':''}${diff>=2?'☠️ ':diff===1?'⚠️ ':''}${now<(m.guardUntil||0)?'🛡️ ':now<(m.vulnerableUntil||0)?'💥 ':''}${statusIconsFor(m)}${m.affix?'['+m.affix.name+'] ':''}${plateName}${starsTxt} Nv ${m.level ?? '?'}`,m.hp,m.maxHp,false,danger);
 }
 function drawMobCorpses(cam){
  if(!game.mobCorpses)return;const now=Date.now();

@@ -1409,19 +1409,30 @@
     const idx = game.monsters.findIndex(m => m.netId === sm.netId);
     if (idx < 0) return null;
     const old = game.monsters[idx];
-    const identityChanged = old.type !== sm.type || old.level !== sm.level || old.category !== sm.category || old.name !== sm.name;
+    // Sync usa monsterType; type da mensagem e 'monsterSync'. Welcome/respawn
+    // trazem o tipo do mob em type. Nunca tratar 'monsterSync' como tipo.
+    const monsterType = sm.monsterType || (sm.type && sm.type !== 'monsterSync' && sm.type !== 'monsterRespawn' ? sm.type : null);
+    const identityChanged = (monsterType && old.type !== monsterType) ||
+      (sm.level != null && old.level !== sm.level) ||
+      (sm.category && old.category !== sm.category) ||
+      (sm.name && old.name !== sm.name) ||
+      (sm.stars != null && old.stars !== sm.stars);
     let m = old;
-    if ((replace || identityChanged) && typeof spawnMonster === 'function' && sm.type) {
-      m = spawnMonster(sm.type, sm.x ?? old.x, sm.y ?? old.y, sm.level ?? old.level,
-        { category: sm.category, elite: !!sm.elite, name: sm.baseName || sm.name });
+    if ((replace || identityChanged) && typeof spawnMonster === 'function' && monsterType) {
+      m = spawnMonster(monsterType, sm.x ?? old.x, sm.y ?? old.y, sm.level ?? old.level,
+        { category: replace ? (sm.category || (sm.boss ? 'mapBoss' : 'common')) : (sm.category ?? old.category),
+          elite: replace ? !!sm.elite : (sm.elite ?? old.elite),
+          name: sm.baseName || sm.name || old.baseName || old.name });
       m.id = old.id; m.netId = sm.netId;
       if (!replace) { m.x = old.x; m.y = old.y; }
       game.monsters[idx] = m;
     }
-    m.type = sm.type || m.type; m.baseName = sm.baseName || m.baseName; m.name = sm.name || m.name;
+    m.type = monsterType || m.type; m.baseName = sm.baseName || m.baseName; m.name = sm.name || m.name;
     m.biome = sm.biome || m.biome; m.level = sm.level ?? m.level;
-    m.category = sm.category || m.category; m.stars = sm.stars ?? m.stars;
-    m.elite = !!sm.elite; m.boss = !!sm.boss; m.mapBoss = !!sm.boss;
+    m.category = sm.category || m.category;
+    m.stars = sm.stars ?? (sm.category && typeof monsterStars === 'function' ? monsterStars(m.category) : m.stars);
+    if ('elite' in sm) m.elite = !!sm.elite;
+    if ('boss' in sm) { m.boss = !!sm.boss; m.mapBoss = !!sm.boss; }
     // Posicao do servidor e ALVO de interpolacao (netX/netY), nao teleporte:
     // updateMonsters online desliza o sprite ate la. Snap so em replace
     // (welcome/respawn) ou salto grande demais para ser movimento.
