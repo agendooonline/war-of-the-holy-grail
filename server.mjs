@@ -2568,7 +2568,16 @@ export function createGameServer(options = {}) {
         return handleAttack(c, { targetType: 'player', targetId: opponentId, skillIndex: Number.isInteger(msg.skillIndex) ? msg.skillIndex : Number.isInteger(msg.index) ? msg.index : msg.kind === 'skill' ? 0 : -1, aimAngle: msg.aimAngle });
       }
       case 'playerDead': {
-        // legado: cliente nao decreta a propria morte; servidor confirma pelo HP
+        // legado: cliente nao decreta morte; servidor confirma pelo HP e
+        // somente para a identidade autenticada desta conexao. Nome/slot
+        // divergentes nunca finalizam a morte de outra conta nem a propria.
+        const claimedName = clean(msg.name, 40);
+        const claimedSlot = Number.isInteger(msg.slotIndex) ? msg.slotIndex : c.slotIndex;
+        if ((claimedName && claimedName !== c.player.name) || claimedSlot !== c.slotIndex) {
+          send(c, { type: 'error', message: 'Morte não confirmada pelo servidor: identidade divergente da conexão autenticada.' });
+          send(c, { type: 'correction', x: c.player.x, y: c.player.y, hp: c.player.hp, maxHp: c.player.maxHp, mana: c.player.mana, maxMana: c.player.maxMana });
+          return;
+        }
         if (c.player.hp <= 0) { finalizeDeath(c, clean(msg.cause, 80) || 'monstro'); return; }
         send(c, { type: 'error', message: 'Morte não confirmada pelo servidor: seu HP autoritativo é ' + Math.round(c.player.hp) + '.' });
         send(c, { type: 'correction', x: c.player.x, y: c.player.y, hp: c.player.hp, maxHp: c.player.maxHp, mana: c.player.mana, maxMana: c.player.maxMana });
