@@ -2508,9 +2508,19 @@ async function submitAuth(event){
  }finally{authSubmitting=false}
 }
 function logoutToTitle(){
- if(game)saveGame(true);logoutLocalAccount();game=null;
- ['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));
- closePanels();$('deathScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');authMode='login';authMessage='';authErrorField=null;accountDetailsOpen=false;characterCreateMode=false;clearSensitiveFormValues();buildClassChoices();toast('Você saiu da conta.');
+ // Sair nunca pode travar por erro de salvamento/painel: limpa a sessao
+ // local e volta para Entrar mesmo se algo secundario falhar no caminho.
+ try{if(game)saveGame(true)}catch{}
+ try{logoutLocalAccount()}catch{try{const store=loadAuthStore();store.sessionUserId=null;saveAuthStore(store)}catch{}}
+ game=null;
+ try{['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>{const el=$(id);if(el)el.classList.add('hidden')})}catch{}
+ try{closePanels()}catch{}
+ const death=$('deathScreen');if(death)death.classList.add('hidden');
+ const start=$('startScreen');if(start)start.classList.remove('hidden');
+ const footer=$('accountFooter');if(footer)footer.innerHTML='';
+ authMode='login';authMessage='';authErrorField=null;accountDetailsOpen=false;characterCreateMode=false;clearSensitiveFormValues();
+ try{buildClassChoices()}catch{renderAuth()}
+ toast('Você saiu da conta.');
 }
 function requireAuth(){
  const user=currentAuthUser();

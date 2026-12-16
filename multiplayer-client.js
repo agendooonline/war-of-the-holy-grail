@@ -74,10 +74,11 @@
   const REMEMBER_KEY = 'wohg-remember-session-v1';
   const LEGACY_TOKEN_KEY = 'wohg-server-token-v1';
   let rememberedLogin = '', rememberedInLocal = true, serverSessionExpiresAt = null;
+  let authGeneration = 0; // logout/login invalida respostas antigas (/me, sync) que ressuscitariam a conta
   function clearRememberedSession() {
     rememberedLogin = ''; serverSessionExpiresAt = null;
     try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(LEGACY_TOKEN_KEY); } catch {}
-    try { sessionStorage.removeItem(REMEMBER_KEY); } catch {}
+    try { sessionStorage.removeItem(REMEMBER_KEY); sessionStorage.removeItem(LEGACY_TOKEN_KEY); } catch {}
   }
   function clearRememberedSessionIfMatches(token) {
     // Outra conta pode ter entrado neste navegador e gravado token novo:
@@ -730,7 +731,7 @@
       }, null);
     } catch { return { ok: false, reason: 'Servidor não respondeu. Confira se ele está rodando e tente de novo.' }; }
     if (!result.data.ok) return { ok: false, field: result.data.field || null, code: result.data.code || null, reason: result.data.reason || 'Login ou senha incorretos.' };
-    serverToken = result.data.token; serverRevision = result.data.revision || 0;
+    authGeneration++; serverToken = result.data.token; serverRevision = result.data.revision || 0;
     sessionReplacedFlag = false; authFailed = false; intentionalClose = false;
     if (result.data.protocol >= 2) { serverProtocol = result.data.protocol; capabilities.add('authoritative'); }
     saveRememberedSession(serverToken, result.data.sessionExpiresAt, result.data.user?.login || login, remember);
@@ -823,16 +824,27 @@
   logoutLocalAccount = function () { pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
     const token = serverToken;
     const userBefore = currentAuthUser();
+    const wasIncomplete = accountIncomplete();
     const snapshotBefore = userBefore ? snapshotProfile(userBefore.id) : null;
+    authGeneration++; // /me ou sync em voo nao pode espelhar a conta de volta
     serverToken = null; authFailed = true; intentionalClose = true;
-    clearTimeout(reconnectTimer);
+    clearTimeout(reconnectTimer); clearTimeout(syncTimer);
     if (ws) { try { ws.close(); } catch {} ws = null; }
     myId = null; party = null; partyTarget = null; activeDuel = null; remotes.clear(); renderPanel();
     clearRememberedSession();
     pendingCompletionMigration = null;
-    if (token && accountIncomplete()) api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {});
-    else if (token) syncProfileNow(token, false, snapshotBefore, userBefore?.id || null).finally(() => api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {}));
-    return originalLogoutLocalAccount();
+    const result = originalLogoutLocalAccount();
+    if (token) {
+      const revoke = () => api('/api/auth/logout', { method: 'POST', body: '{}', keepalive: true }, token).catch(() => {});
+      if (wasIncomplete) revoke();
+      else {
+        // Salva o perfil antes de revogar, mas sync travado nao segura o
+        // logout: em 5s revoga no servidor de qualquer jeito.
+        const sync = syncProfileNow(token, true, snapshotBefore, userBefore?.id || null).catch(() => false);
+        Promise.race([sync, new Promise(r => setTimeout(r, 5000))]).finally(revoke);
+      }
+    }
+    return result;
   };
   // Exclusao explicita de personagem: servidor so apaga slot marcado aqui.
   const pendingDeletedSlots = new Set();
@@ -902,8 +914,10 @@
       if (record && record.algo === 'server-scrypt') { originalLogoutLocalAccount(); if (!game) buildClassChoices(); }
       return;
     }
+    const meToken = serverToken, meGeneration = authGeneration;
     try {
-      const { status, data } = await api('/api/auth/me', { method: 'GET' });
+      const { status, data } = await api('/api/auth/me', { method: 'GET' }, meToken);
+      if (meGeneration !== authGeneration || serverToken !== meToken) return; // saiu/entrou outra conta no meio
       if (status === 200 && data.ok) {
         serverRevision = data.revision || 0;
         if (data.protocol >= 2) { serverProtocol = data.protocol; capabilities.add('authoritative'); }
