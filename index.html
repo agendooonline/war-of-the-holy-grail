@@ -1865,10 +1865,12 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
    As barras eram as scrollbars do titleScreen e do titleLayout
    sobre o fundo. Fundo cobre a tela sem repetir nem emendar,
    rolagem continua na roda/toque, sem barra visivel. */
-.titleScreen{overflow:hidden!important;scrollbar-width:none!important}
+.titleScreen{overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none!important}
 .titleScene{inset:-2px!important;background-size:cover!important;background-repeat:no-repeat!important;background-position:center 38%!important}
 .titleShade{inset:0!important}
-.titleLayout{width:min(1240px,100%)!important;max-width:100%!important;height:100dvh;max-height:100dvh!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-gutter:auto!important;scrollbar-width:none!important;-ms-overflow-style:none!important}
+.titleLayout{width:min(1240px,100%)!important;max-width:100%!important;min-height:100dvh;height:auto!important;max-height:none!important;overflow:visible!important;scrollbar-gutter:auto!important;scrollbar-width:none!important;-ms-overflow-style:none!important}
+.titleLayout>*{flex:0 0 auto}
+.accountFooter{width:min(760px,100%)}
 .titleScreen::-webkit-scrollbar,.titleLayout::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 .authPanel,.characterSelect{max-width:100%}
 </style>
@@ -2337,7 +2339,7 @@ async function saveAccountDetails(details={}){
 // CPF e nascimento sao limpos da memoria apos cada tentativa e o CPF
 // completo nunca volta para o campo depois de erro.
 let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,detailsSubmitting=false,deleteSubmitting=false,accountDetailsOpen=false;
-function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus()}
+function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus();if(accountDetailsOpen){const f=$('accountFooter');if(f&&f.scrollIntoView)setTimeout(()=>f.scrollIntoView({behavior:'smooth',block:'start'}),30)}}
 const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',birthDate:'',adultDeclaration:false,remember:true};
 const accountFormValues={name:'',email:'',cpf:'',birthDate:'',adultDeclaration:false,currentPassword:'',newPassword:'',confirmPassword:''};
 const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
@@ -2529,7 +2531,7 @@ async function submitAuth(event){
  }finally{authSubmitting=false}
 }
 function deleteAccountFormHtml(){
- return `<form id="deleteAccountForm" novalidate style="margin-top:18px;border:1px solid rgba(255,90,90,.65);border-radius:12px;padding:14px">
+ return `<form id="deleteAccountForm" novalidate style="margin-top:18px;border:1px solid rgba(255,90,90,.65);border-radius:12px;padding:14px;background:linear-gradient(165deg,rgba(43,29,16,.97),rgba(16,11,7,.97));text-align:left">
  <b>Excluir minha conta</b><div class="small" style="margin:6px 0 10px">Apaga conta, personagens, itens, baú, anúncios, guild e Glorys para sempre. Seu CPF, email e login ficam livres para criar outra conta.</div>
  <div class="authGrid">
  <label for="deleteCurrentPassword">Senha atual<input id="deleteCurrentPassword" name="deleteCurrentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" required placeholder="Sua senha atual" value=""></label>
@@ -2544,7 +2546,7 @@ async function submitDeleteAccount(event){
  const btn=$('deleteAccountSubmit');if(btn){btn.disabled=true;btn.textContent='Excluindo...'}
  try{
   const result=await deleteOwnAccount(password,confirmation);
-  if(!result.ok){authMessage=result.reason;authErrorField=result.field||null;renderAuth();const el=$(authErrorField);if(el)el.focus();return}
+  if(!result.ok){authMessage=result.reason;authErrorField=result.field||null;accountDetailsOpen=true;renderAuth();toast(authMessage);const fieldId={currentPassword:'deleteCurrentPassword',deleteCurrentPassword:'deleteCurrentPassword',confirmation:'deleteConfirmation',deleteConfirmation:'deleteConfirmation'}[authErrorField];const el=$(fieldId||'deleteAccountForm');if(el){if(el.scrollIntoView)el.scrollIntoView({behavior:'smooth',block:'center'});if(el.focus)setTimeout(()=>el.focus(),60)}return}
   game=null;authMode='login';authErrorField=null;accountDetailsOpen=false;characterCreateMode=false;clearSensitiveFormValues();
   authMessage=result.reason||'Conta excluída. Seu CPF está liberado para criar outra conta.';
   try{['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>{const el=$(id);if(el)el.classList.add('hidden')})}catch{}
