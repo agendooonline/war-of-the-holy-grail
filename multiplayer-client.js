@@ -2626,7 +2626,7 @@
       elixirUseInFlight = false; pendingElixirUse = null;
       if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       applyBuffSync(msg);
-      if (!msg.duplicate) toastSafe('Elixir ativo: +20% de dano por 60s. Pet não recebe.', 4000);
+      if (!msg.duplicate) toastSafe('Elixir ativo: +30% de dano por 30 minutos. Pet não recebe.', 4000);
       refreshInventoryPanels();
     }
     else if (msg.type === 'skillAck') {
@@ -2848,11 +2848,26 @@
     else if (msg.type === 'monsterTelegraph') {
       const m = monsterByNetId(msg.netId);
       if (m && game && Array.isArray(game.telegraphs)) {
-        const duration = Math.max(.2, (msg.durationMs || 550) / 1000);
+        const duration = Math.max(.2, (msg.durationMs || msg.chargeMs || 900) / 1000);
+        const hitRange = msg.hitRange || msg.r || 90;
+        // Autoataque: circulo centrado no MOB (range real do golpe), nao no
+        // snapshot do jogador. Sair do circulo evita; fugir alem da margem
+        // cancela a carga no servidor (monsterTelegraphCancel).
+        game.telegraphs = game.telegraphs.filter(t => !(t.monster === m && t.autoAttack));
         game.telegraphs.push(msg.ranged
-          ? { shape: 'line', x: msg.mx, y: msg.my, x2: msg.x, y2: msg.y, line: true, width: 42, timer: duration, duration, monster: m, color: '192,132,252', patternId: 'onlineShot', label: 'TIRO', damageMult: 0, snapshotX: msg.x, snapshotY: msg.y, threatened: false }
-          : { shape: 'circle', x: msg.x, y: msg.y, r: msg.r || 88, timer: duration, duration, monster: m, color: '239,68,68', patternId: 'onlineStrike', label: 'GOLPE', damageMult: 0, snapshotX: msg.x, snapshotY: msg.y, threatened: false });
+          ? { shape: 'line', x: msg.mx, y: msg.my, x2: msg.targetX ?? msg.x, y2: msg.targetY ?? msg.y, line: true, width: 42, timer: duration, duration, monster: m, color: '192,132,252', patternId: 'onlineShot', label: 'TIRO', damageMult: 0, snapshotX: msg.targetX ?? msg.x, snapshotY: msg.targetY ?? msg.y, threatened: false, autoAttack: true, hitRange, cancelRange: hitRange + 95 }
+          : { shape: 'circle', x: msg.mx ?? msg.x, y: msg.my ?? msg.y, r: hitRange, timer: duration, duration, monster: m, color: '239,68,68', patternId: 'onlineStrike', label: 'GOLPE', damageMult: 0, snapshotX: msg.targetX ?? msg.x, snapshotY: msg.targetY ?? msg.y, threatened: false, autoAttack: true, hitRange, cancelRange: hitRange + 58 });
         m.attackStartedAt = Date.now(); m.attackImpactAt = Date.now() + duration * 1000; m.attackAnimUntil = m.attackImpactAt + 340;
+        m.charging = true; m.chargeUntil = m.attackImpactAt;
+        if (Number.isFinite(msg.mx) && Number.isFinite(msg.my)) { m.x = msg.mx; m.y = msg.my; m.netX = msg.mx; m.netY = msg.my; }
+      }
+    }
+    else if (msg.type === 'monsterTelegraphCancel') {
+      const m = monsterByNetId(msg.netId);
+      if (m && game && Array.isArray(game.telegraphs)) {
+        game.telegraphs = game.telegraphs.filter(t => !(t.monster === m && t.autoAttack));
+        m.charging = false; m.chargeUntil = 0; m.attackImpactAt = 0;
+        m.attackAnimUntil = Math.min(m.attackAnimUntil || 0, Date.now() + 160);
       }
     }
     else if (msg.type === 'enemyProjectile') {
@@ -3188,7 +3203,7 @@
   useInventoryItem = function (index) {
     const item = game?.player?.inventory?.[index];
     if (item?.kind === 'elixir_damage' && serverProtocol >= 2 && isOnline()) {
-      // Online quem consome e aplica +20% e o servidor. Nada consome
+      // Online quem consome e aplica +30%/30min e o servidor. Nada consome
       // local antes da confirmacao; retry reusa o mesmo requestId.
       if (elixirUseInFlight) return toastSafe('Elixir aguardando confirmação do servidor.');
       if (!pendingElixirUse) pendingElixirUse = { requestId: requestId('elixir') };

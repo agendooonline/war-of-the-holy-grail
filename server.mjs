@@ -313,7 +313,17 @@ const CLASSES = {
 };
 // Combate: mesmos números do cliente (index.html). Básico ranged é projétil
 // manual nos dois lados; melee usa o mesmo cone de 1.15 rad.
-const MELEE_CONE = 1.15, PROJECTILE_RANGE_BONUS = 140, PROJECTILE_SPAWN_OFFSET = 24, TELEGRAPH_MIN_MS = 550;
+const MELEE_CONE = 1.15, PROJECTILE_RANGE_BONUS = 140, PROJECTILE_SPAWN_OFFSET = 24, TELEGRAPH_MIN_MS = 750;
+// Marcelo 2026-12-16: autoataque de mob carrega antes de bater e o ciclo
+// inteiro (inicio da carga ate a proxima carga) e de 2s para todo mob.
+// Sair do range de impacto evita o golpe; fugir alem da margem cancela a
+// carga e o mob volta a perseguir, sem reiniciar o golpe na hora.
+const MONSTER_AUTO_ATTACK_COOLDOWN_MS = 2000;
+const MONSTER_AUTO_ATTACK_CANCEL_GRACE = { melee: 58, ranged: 95 };
+const MONSTER_AUTO_ATTACK_CANCEL_DELAY_MS = 450;
+const monsterAutoAttackChargeMs = m => Math.round(Math.max(TELEGRAPH_MIN_MS, (m.windup || 0.9) * 1000)
+  + (m.category === 'elite' ? 100 : m.category === 'mini' ? 200 : m.category === 'boss' ? 250 : 0));
+const monsterAutoAttackHitRange = m => m.range + m.radius + 10;
 // Skills: mesmos numeros do solo (index.html useSkill). Ranged de skill e
 // projetil simulado igual ao basico (velocidade/raio/vida do cliente), nao
 // cone hitscan: mira manual pode errar online igual ao solo. radiusExact =
@@ -326,13 +336,13 @@ const SKILLS = {
 };
 const skillUnlock = (i, accelerated) => accelerated ? [1, 3, 6][i] : [1, 20, 40][i];
 const MONSTER_TYPES = {
-  goblin: { name: 'Goblin Saqueador', hp: 330, damage: 30, speed: 184, range: 62, xp: 30, radius: 22, attackCd: 1.3, windup: 0.5, defense: 4, aggro: 150 },
-  wolf: { name: 'Lobo da Floresta', hp: 275, damage: 34, speed: 268, range: 58, xp: 33, radius: 21, attackCd: 1.05, windup: 0.38, defense: 2, aggro: 180 },
-  cultist: { name: 'Cultista Sombrio', hp: 300, damage: 38, speed: 138, range: 410, xp: 44, radius: 22, attackCd: 1.9, windup: 0.7, ranged: true, defense: 3, aggro: 160 },
-  spider: { name: 'Aranha Venenosa', hp: 260, damage: 32, speed: 248, range: 56, xp: 36, radius: 20, attackCd: 1.0, windup: 0.36, defense: 2, aggro: 160 },
-  brute: { name: 'Brutamontes', hp: 470, damage: 40, speed: 126, range: 72, xp: 52, radius: 30, attackCd: 1.65, windup: 0.65, defense: 7, aggro: 140 },
-  shaman: { name: 'Xamã Sombrio', hp: 285, damage: 41, speed: 144, range: 430, xp: 50, radius: 22, attackCd: 2.0, windup: 0.75, ranged: true, defense: 3, aggro: 160 },
-  ogre: { name: 'Mestre Kaito ***', hp: 2600, damage: 58, speed: 340, range: 150, xp: 900, radius: 58, attackCd: 1.65, windup: 0.82, boss: true, defense: 18, aggro: 620 },
+  goblin: { name: 'Goblin Saqueador', hp: 330, damage: 30, speed: 184, range: 62, xp: 30, radius: 22, attackCd: 2, windup: 0.9, defense: 4, aggro: 150 },
+  wolf: { name: 'Lobo da Floresta', hp: 275, damage: 34, speed: 268, range: 58, xp: 33, radius: 21, attackCd: 2, windup: 0.8, defense: 2, aggro: 180 },
+  cultist: { name: 'Cultista Sombrio', hp: 300, damage: 38, speed: 138, range: 410, xp: 44, radius: 22, attackCd: 2, windup: 1, ranged: true, defense: 3, aggro: 160 },
+  spider: { name: 'Aranha Venenosa', hp: 260, damage: 32, speed: 248, range: 56, xp: 36, radius: 20, attackCd: 2, windup: 0.75, defense: 2, aggro: 160 },
+  brute: { name: 'Brutamontes', hp: 470, damage: 40, speed: 126, range: 72, xp: 52, radius: 30, attackCd: 2, windup: 1.15, defense: 7, aggro: 140 },
+  shaman: { name: 'Xamã Sombrio', hp: 285, damage: 41, speed: 144, range: 430, xp: 50, radius: 22, attackCd: 2, windup: 1.1, ranged: true, defense: 3, aggro: 160 },
+  ogre: { name: 'Mestre Kaito ***', hp: 2600, damage: 58, speed: 340, range: 150, xp: 900, radius: 58, attackCd: 2, windup: 1, boss: true, defense: 18, aggro: 620 },
 };
 // Calor invisivel da batalha do Mestre Kaito, mesma curva do cliente:
 // velocidade 340 -> 585 px/s, ataque ate 1,9x, dano ate 1,62x no estagio
@@ -351,9 +361,9 @@ function applyBossHeat(m, delta = 0) {
   m.heat = Math.max(0, Math.min(100, (m.heat || 0) + delta));
   const info = bossHeatTier(m); m.heatTier = info.tier;
   m.speed = (m.baseSpeed || 340) * info.speedMult;
-  m.attackCd = (m.baseAttackCd || 1.65) / info.attackMult;
+  m.attackCd = MONSTER_AUTO_ATTACK_COOLDOWN_MS / 1000;
   m.damage = (m.baseDamage || m.damage) * info.damageMult;
-  m.windup = Math.max(0.72, (m.baseWindup || 0.82) * info.telegraphMult);
+  m.windup = Math.max(0.8, (m.baseWindup || 1) * info.telegraphMult);
   return info;
 }
 
@@ -1136,7 +1146,7 @@ const SPECIAL_ITEM_DEFS = {
   reset: { name: '🔄 Pergaminho de Reset', desc: 'Redistribui todos os pontos de atributo.', rarity: 'epic' },
   chest_expansion: { name: '📦 Expansão de Baú', desc: '+1 espaço permanente no baú da cidade.', rarity: 'legendary' },
   character_slot: { name: '🗝️ Chave do Novo Herói', desc: 'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
-  elixir_damage: { name: '⚗️ Elixir de Dano', desc: '+20% de dano por 60 segundos.', rarity: 'uncommon' },
+  elixir_damage: { name: '⚗️ Elixir de Dano', desc: '+30% de dano por 30 minutos. Usar de novo renova o prazo, não acumula.', rarity: 'uncommon' },
   food: { name: '🍖 Banquete de Caçador', desc: 'Recupera 55% do HP fora de combate.', rarity: 'uncommon' },
   pliers: { name: '🗜️ Alicate Imperfeito', desc: 'Remove gema de socket com 40% de sucesso.', rarity: 'rare' },
   potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP de drop. Use para guardar no contador e beber com Q.', rarity: 'common' },
@@ -2059,7 +2069,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
       hp: Math.round(stats.hp * (base.boss ? bossHpMultiplier : 1)), maxHp: Math.round(stats.hp * (base.boss ? bossHpMultiplier : 1)),
       damage: stats.damage, defense: stats.defense, xp: stats.xp,
       speed: base.speed * MONSTER_CATEGORIES[cat].speed, range: base.range, radius: base.radius * MONSTER_CATEGORIES[cat].radius,
-      attackCd: base.attackCd * (MONSTER_CATEGORIES[cat].attackCdMult || 1), windup: base.windup, ranged: !!base.ranged, aggro: (base.aggro + level * 1.2) * (MONSTER_CATEGORIES[cat].aggroMult || 1),
+      attackCd: MONSTER_AUTO_ATTACK_COOLDOWN_MS / 1000, windup: base.windup, ranged: !!base.ranged, aggro: (base.aggro + level * 1.2) * (MONSTER_CATEGORIES[cat].aggroMult || 1),
       deadUntil: 0, killerId: null, targetId: null, nextAttackAt: 0, pendingAttack: null, heat: 0, heatTier: 1, baseSpeed: base.speed, baseAttackCd: base.attackCd, baseDamage: stats.damage, baseWindup: base.windup,
       pendingSpawn: null, deathX: null, deathY: null, respawnRetries: 0, threat: new Map(), tauntUntil: 0, tauntTargetId: null,
       contribAccount: new Map(), contribParty: new Map(), participants: new Map(), lastDamageAt: 0, state: 'idle',
@@ -2121,14 +2131,14 @@ export function createGameServer(options = {}) {
   const renderEdge = options.renderEdge !== undefined ? !!options.renderEdge
     : process.env.RENDER === 'true' || !!process.env.RENDER_SERVICE_ID;
   const bossRespawnMs = options.bossRespawnMs ?? 24 * 60 * 60 * 1000; // regra: Boss volta 24h depois
-  // Duracao dos buffs: 5 min dano, 10 min XP, 60s elixir. Override so
+  // Duracao dos buffs: 5 min dano, 10 min XP, 30 min elixir (+30%). Override so
   // por options do processo ou env com trava de teste explicita, para
   // provar expiracao sem esperar minutos. Jogador nao alcanca isso.
   const testBuffMs = process.env.WOHG_ALLOW_TEST_HOOKS === '1' ? num(process.env.WOHG_TEST_BUFF_MS, 0) : 0;
   const PRIEST_DAMAGE_BUFF_MS = options.priestDamageBuffMs ?? (testBuffMs > 0 ? testBuffMs : 5 * 60 * 1000);
   const PRIEST_XP_BUFF_MS = options.priestXpBuffMs ?? (testBuffMs > 0 ? testBuffMs : 10 * 60 * 1000);
-  const ELIXIR_MS = options.elixirMs ?? (testBuffMs > 0 ? testBuffMs : 60 * 1000);
-  const ELIXIR_MULT = 1.2;
+  const ELIXIR_MS = options.elixirMs ?? (testBuffMs > 0 ? testBuffMs : 30 * 60 * 1000);
+  const ELIXIR_MULT = 1.3;
   const tickMs = options.tickMs ?? 100;
   // Compra de Glorys: overrides so por options do processo (teste injeta
   // cotacao falsa sem rede). Jogador e variavel de ambiente nao alcancam.
@@ -6900,7 +6910,9 @@ export function createGameServer(options = {}) {
       }
       case 'useElixir': {
         // Elixir autoritativo: servidor consome 1 da mochila do personagem
-        // online e aplica +20% de dano (pet fora). requestId idempotente:
+        // online e aplica +30% de dano por 30 min (pet fora). Usar de novo
+        // consome outro e RENOVA o prazo a partir de agora: nunca soma
+        // tempo nem empilha multiplicador. requestId idempotente:
         // retry/duplo clique com o mesmo id nao consome outro.
         const char = storedChar(c); if (!char) return;
         const account = store.accounts[accountKey];
@@ -6916,6 +6928,7 @@ export function createGameServer(options = {}) {
         if ((item.count || 1) > 1) item.count--; else char.inventory.splice(idx, 1);
         lowerLootGuardsForStack(accountKey, item, 1);
         c.elixirUntil = now + ELIXIR_MS;
+        rememberBuffState(c); // persiste ja: relog/restart dentro do prazo mantem o buff
         if (requestId) account.server.lastElixirUse = { requestId, at: now };
         account.revision = (account.revision || 0) + 1; account.updatedAt = now;
         syncSummaries(accountKey); recomputeLedger(); saveSoon(true);
@@ -7233,7 +7246,7 @@ export function createGameServer(options = {}) {
     m.hp = stats.hp; m.maxHp = stats.hp; m.damage = stats.damage; m.defense = stats.defense; m.xp = stats.xp;
     m.speed = base.speed * MONSTER_CATEGORIES[plan.category].speed;
     m.range = base.range; m.radius = base.radius * MONSTER_CATEGORIES[plan.category].radius;
-    m.attackCd = base.attackCd * (MONSTER_CATEGORIES[plan.category].attackCdMult || 1); m.windup = base.windup; m.ranged = !!base.ranged;
+    m.attackCd = MONSTER_AUTO_ATTACK_COOLDOWN_MS / 1000; m.windup = base.windup; m.ranged = !!base.ranged; m.nextAttackAt = 0;
     m.aggro = (base.aggro + plan.level * 1.2) * (MONSTER_CATEGORIES[plan.category].aggroMult || 1);
     m.deadUntil = 0; m.killerId = null; m.targetId = null; m.pendingAttack = null;
     m.pendingSpawn = null; m.deathX = null; m.deathY = null; m.respawnRetries = 0; m.state = 'idle'; m.wanderTarget = null; m.wanderTargetAt = 0; m.wanderMoving = false; m.returnStuckMs = 0; m.wanderPauseUntil = Date.now() + 400 + rng() * 3000; // respawn com pausa aleatoria
@@ -7630,35 +7643,63 @@ export function createGameServer(options = {}) {
       }
       m.state = 'chase'; m.wanderTarget = null; m.wanderMoving = false; m.returnStuckMs = 0;
       const dist = Math.hypot(target.player.x - m.x, target.player.y - m.y);
+      const hitRange = monsterAutoAttackHitRange(m);
       if (m.pendingAttack) {
-        if (now >= m.pendingAttack.at) {
-          const pending = m.pendingAttack;
-          const victim = clients.get(pending.targetId);
+        // Carregando: mob parado, mira travada no inicio da carga. Nao
+        // persegue nem gira atras do alvo enquanto carrega.
+        const pending = m.pendingAttack;
+        const victim = clients.get(pending.targetId);
+        const victimDist = victim?.player ? Math.hypot(victim.player.x - m.x, victim.player.y - m.y) : Infinity;
+        const cancelRange = pending.hitRange + (m.ranged ? MONSTER_AUTO_ATTACK_CANCEL_GRACE.ranged : MONSTER_AUTO_ATTACK_CANCEL_GRACE.melee);
+        const cancelCharge = reason => {
           m.pendingAttack = null;
-          if (m.ranged) {
-            // Igual ao solo: linha de aviso, depois projétil desviável a 470px/s.
-            const a = Math.atan2(pending.y - m.y, pending.x - m.x);
-            const pr = { kind: 'enemy', x: m.x, y: m.y, vx: Math.cos(a) * 470, vy: Math.sin(a) * 470, r: 10, life: 1.6,
-              damage: m.damage * (0.9 + rng() * 0.2), source: m.name, sourceLevel: m.level, boss: m.boss, category: m.category };
-            spawnServerProjectile(pr);
-            sendNearby(m.x, m.y, { type: 'enemyProjectile', x: Math.round(pr.x), y: Math.round(pr.y), vx: Math.round(pr.vx), vy: Math.round(pr.vy), r: pr.r, lifeMs: 1600 }, 2600);
-          } else if (victim?.player && Math.hypot(victim.player.x - pending.x, victim.player.y - pending.y) <= (m.boss ? 175 : 88)) {
-            // Círculo do telegraph é o snapshot: sair dele desvia, igual ao solo.
-            if (m.boss) applyBossHeat(m, 2);
-            damagePlayer(victim, m.damage * (0.9 + rng() * 0.2), m.name, m.level, { boss: m.boss, category: m.category });
+          // Cancelou nao vira golpe gratis ao voltar: proxima carga so
+          // depois do atraso de cancelamento (e nunca antes dos 2s).
+          m.nextAttackAt = Math.max(m.nextAttackAt || 0, now + MONSTER_AUTO_ATTACK_CANCEL_DELAY_MS);
+          sendNearby(m.x, m.y, { type: 'monsterTelegraphCancel', netId: m.netId, reason }, 2600);
+        };
+        if (!victim?.player || victim.dead || clientMapId(victim) !== monsterMapId(m) || pending.targetId !== target.id) {
+          cancelCharge('target');
+        } else if (victimDist > cancelRange) {
+          // Saiu do range com folga: cancela na hora e volta a perseguir.
+          cancelCharge('range');
+        } else if (now >= pending.at) {
+          m.pendingAttack = null;
+          if (victimDist <= pending.hitRange) {
+            if (m.ranged) {
+              // Linha de aviso, depois projetil desviavel a 470px/s na
+              // direcao travada no inicio da carga.
+              const a = pending.faceAngle;
+              const pr = { kind: 'enemy', x: m.x, y: m.y, vx: Math.cos(a) * 470, vy: Math.sin(a) * 470, r: 10, life: 1.6,
+                damage: m.damage * (0.9 + rng() * 0.2), source: m.name, sourceLevel: m.level, boss: m.boss, category: m.category };
+              spawnServerProjectile(pr);
+              sendNearby(m.x, m.y, { type: 'enemyProjectile', x: Math.round(pr.x), y: Math.round(pr.y), vx: Math.round(pr.vx), vy: Math.round(pr.vy), r: pr.r, lifeMs: 1600 }, 2600);
+            } else {
+              if (m.boss) applyBossHeat(m, 2);
+              damagePlayer(victim, m.damage * (0.9 + rng() * 0.2), m.name, m.level, { boss: m.boss, category: m.category });
+            }
           }
+          // Fora do range de impacto (mas dentro da margem): golpe erra,
+          // sem dano e sem projetil. O cooldown de 2s continua valendo.
         }
-      } else if (dist <= m.range + m.radius + 10 && now >= m.nextAttackAt) {
-        m.nextAttackAt = now + m.attackCd * 1000;
-        const durationMs = Math.max(m.boss ? 720 : TELEGRAPH_MIN_MS, m.windup * 1000);
-        m.pendingAttack = { targetId: target.id, at: now + durationMs, x: target.player.x, y: target.player.y };
-        sendNearby(m.x, m.y, { type: 'monsterTelegraph', netId: m.netId, x: Math.round(target.player.x), y: Math.round(target.player.y),
-          mx: Math.round(m.x), my: Math.round(m.y), ranged: !!m.ranged, r: m.boss ? 175 : 88, durationMs }, 2600);
+      } else if (dist <= hitRange && now >= m.nextAttackAt) {
+        const durationMs = monsterAutoAttackChargeMs(m);
+        m.nextAttackAt = now + MONSTER_AUTO_ATTACK_COOLDOWN_MS;
+        m.pendingAttack = { targetId: target.id, startedAt: now, at: now + durationMs,
+          x: target.player.x, y: target.player.y, hitRange,
+          faceAngle: Math.atan2(target.player.y - m.y, target.player.x - m.x) };
+        sendNearby(m.x, m.y, { type: 'monsterTelegraph', netId: m.netId, autoAttack: true,
+          x: Math.round(m.x), y: Math.round(m.y),
+          targetX: Math.round(target.player.x), targetY: Math.round(target.player.y),
+          mx: Math.round(m.x), my: Math.round(m.y), ranged: !!m.ranged,
+          r: Math.round(hitRange), hitRange: Math.round(hitRange),
+          durationMs, chargeMs: durationMs, cooldownMs: MONSTER_AUTO_ATTACK_COOLDOWN_MS }, 2600);
       } else if (dist > (m.ranged ? m.range * 0.8 : m.range * 0.85)) {
         const step = m.speed * (now < (m.slowUntil || 0) ? 0.45 : 1) * dt; // slow de skill igual ao solo
         moveMonsterEntity(m, (target.player.x - m.x) / dist * step, (target.player.y - m.y) / dist * step);
       }
-      m.faceAngle = Math.atan2(target.player.y - m.y, target.player.x - m.x);
+      m.faceAngle = m.pendingAttack ? m.pendingAttack.faceAngle
+        : Math.atan2(target.player.y - m.y, target.player.x - m.x);
       // Chase/retorno a 5Hz por relogio (tick variavel nao muda a taxa) +
       // transicao de estado na hora, payload delta enxuto.
       if (prevState !== 'chase' || now - (m.lastMonsterSyncAt || 0) >= 200) sendMonsterSync(m);
