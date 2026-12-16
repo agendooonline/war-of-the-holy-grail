@@ -2039,18 +2039,16 @@ export function createGameServer(options = {}) {
   const sessionTtlMs = Number.isFinite(options.sessionTtlMs) ? options.sessionTtlMs : 30 * 24 * 60 * 60 * 1000;
   // Headers de proxy so sao confiaveis atras de proxy conhecido: sem
   // WOHG_TRUST_PROXY=1 o IP e o remoteAddress do socket e cf-connecting-ip/
-  // X-Forwarded-For sao ignorados (cliente direto nao forja rede p/ fugir
-  // de rate limit nem da regra de 1 conta por rede). No Render (borda
-  // Cloudflare + ingress da plataforma) render.yaml liga WOHG_TRUST_PROXY=1
-  // e o cliente real vem de cf-connecting-ip; sem isso todo mundo
-  // dividiria o IP do proxy e um login derrubaria o outro.
+  // X-Forwarded-For sao ignorados (cliente direto nao forja IP p/ fugir
+  // de rate limit). No Render (borda Cloudflare + ingress da plataforma)
+  // render.yaml liga WOHG_TRUST_PROXY=1 e o cliente real vem de
+  // cf-connecting-ip. IP serve p/ rate limit, nunca p/ limitar contas.
   const trustProxy = options.trustProxy !== undefined ? !!options.trustProxy
     : ['1', 'true', 'yes'].includes(String(process.env.WOHG_TRUST_PROXY || '').trim().toLowerCase());
   // Borda do Render = Cloudflare + ingress da plataforma: a cadeia
   // X-Forwarded-For termina no IP COMPARTILHADO do edge, e o cliente
-  // real e o penultimo endereco (trust proxy 1). Usar o ultimo
-  // agrupava jogadores de redes diferentes no mesmo balde e um login
-  // derrubava outro com falso "outra conta nesta rede".
+  // real e o penultimo endereco (trust proxy 1). Isso importa p/ rate
+  // limit nao agrupar jogadores de redes diferentes no mesmo balde.
   const renderEdge = options.renderEdge !== undefined ? !!options.renderEdge
     : process.env.RENDER === 'true' || !!process.env.RENDER_SERVICE_ID;
   const bossRespawnMs = options.bossRespawnMs ?? 24 * 60 * 60 * 1000; // regra: Boss volta 24h depois
@@ -3190,25 +3188,23 @@ export function createGameServer(options = {}) {
 
   // Lembrar login entre recarregamentos E deploys: sessao persistente em
   // chave/arquivo PROPRIO (fora do banco principal, p/ login nao mexer na
-  // revisao do perfil nem gerar conflito CAS). Guarda SO hash do token e
-  // hash do IP; token cru so no aparelho da pessoa, senha nunca e guardada.
+  // revisao do perfil nem gerar conflito CAS). Guarda SO hash do token;
+  // token cru so no aparelho da pessoa, senha nunca e guardada.
   //
-  // Marcelo 2026-12-16: sessao unica no servidor, independente de aba,
-  // navegador ou aparelho, e so 1 conta logada por IP. Login/cadastro novo
-  // derruba sessao antiga da mesma conta e qualquer outra conta no mesmo
-  // IP. Usar token lembrado tambem ativa a regra. Reconexao legitima com
-  // o MESMO token e mesmo IP nao se derruba; mesmo token em outro IP e
-  // tratado como entrada em outro lugar e derruba o cliente antigo.
-  const sessions = new Map(); // hash do token -> { accountKey, ipHash, createdAt, expiresAt, lastSeenAt }
+  // Marcelo 2026-12-16 (urgente): sessao unica POR CONTA, independente de
+  // aba, navegador, aparelho ou rede. Login/cadastro novo derruba apenas
+  // sessao antiga da MESMA conta. Contas diferentes no mesmo IP/rede (dois
+  // PCs na mesma casa, amigos juntos) jogam ao mesmo tempo, sem derrubar
+  // ninguem. IP nao entra na sessao nem em conflito de sessao.
+  const sessions = new Map(); // hash do token -> { accountKey, createdAt, expiresAt, lastSeenAt }
   const revokedSessions = new Map(); // hash -> { reason, reasonCode, message, at, expiresAt } (tombstone)
   const sessionsFile = dataFile + '.sessions.json';
   const externalSessionsKey = externalKeyName + ':sessions:v1';
   const tokenHash = token => crypto.createHash('sha256').update(String(token || '')).digest('hex');
-  // IP canonico: valida com net.isIP (999.x, lixo e texto nao viram IP),
-  // IPv6 expandido/comprimido sempre na mesma forma (2001:0db8::1 ==
-  // 2001:db8:0:0:0:0:0:1), IPv4-mapeado (::ffff:1.2.3.4 e
-  // ::ffff:0102:0304) vira o IPv4. Sem isso a mesma rede escapava da
-  // regra de 1 conta por rede so mudando a grafia do endereco.
+  // IP canonico p/ rate limit: valida com net.isIP (999.x, lixo e texto
+  // nao viram IP), IPv6 expandido/comprimido sempre na mesma forma e
+  // IPv4-mapeado (::ffff:1.2.3.4) vira o IPv4. Sem isso o mesmo cliente
+  // escapava do rate limit so mudando a grafia do endereco.
   const normalizeIp = value => {
     let ip = String(value || '').trim().toLowerCase();
     if (!ip || ip.length > 64 || /\s/.test(ip)) return '';
@@ -3247,7 +3243,7 @@ export function createGameServer(options = {}) {
     }
     if (tail.length) { groups[6] = tail[0]; groups[7] = tail[1]; }
     if (groups.some(g => !Number.isInteger(g) || g < 0 || g > 0xffff)) return '';
-    // IPv4-mapeado e compativel antigo: mesma rede que o IPv4 puro.
+    // IPv4-mapeado e compativel antigo: mesmo cliente que o IPv4 puro.
     if (groups.slice(0, 5).every(g => g === 0) && (groups[5] === 0xffff || groups[5] === 0) && (groups[6] || groups[7]))
       return [groups[6] >> 8, groups[6] & 255, groups[7] >> 8, groups[7] & 255].join('.');
     let bestStart = -1, bestLen = 0, runStart = -1, runLen = 0;
@@ -3281,30 +3277,22 @@ export function createGameServer(options = {}) {
       if (forwarded) return forwarded;
       // Atras de proxy sem header valido, o remoteAddress e o PROXY
       // (compartilhado por todo mundo), nao o cliente: vira 'unknown'
-      // e nao agrupa ninguem, em vez de um login derrubar todos.
+      // p/ rate limit nao agrupar todo mundo no mesmo balde.
       return 'unknown';
     }
     return normalizeIp(req?.socket?.remoteAddress) || 'unknown';
   }
-  // 'unknown' nao agrupa ninguem: sem IP confiavel a sessao nao amarra em
-  // rede nenhuma (ipHash null) em vez de todo mundo cair no mesmo balde
-  // e um login derrubar o outro.
-  const ipHashOf = ip => {
-    const normalized = normalizeIp(ip);
-    return normalized ? crypto.createHash('sha256').update('wohg-ip:' + normalized).digest('hex') : null;
-  };
-  const ipHashFromRequest = req => ipHashOf(clientIpFromRequest(req));
-  // Textos p/ jogador falam de rede/conta, sem jargao. reasonCode e o
-  // codigo estavel p/ o cliente; reason mantem o nome antigo.
+  // Textos p/ jogador falam de conta, sem jargao. reasonCode e o codigo
+  // estavel p/ o cliente; reason mantem o nome antigo. Motivos legados
+  // same-ip/same-network (regra por rede desativada) viram session-ended:
+  // token ja revogado nao mostra mais falso aviso de rede.
   const SESSION_REASONS = {
     'same-account': 'Você foi desconectado porque esta conta entrou em outro lugar. Só uma sessão pode ficar aberta por conta.',
-    'same-ip': 'Você foi desconectado porque outra conta entrou nesta rede. Só uma conta pode ficar aberta por rede.',
-    'same-network': 'Você foi desconectado porque outra conta entrou nesta rede. Só uma conta pode ficar aberta por rede.',
     'session-expired': 'Sua sessão expirou. Entre de novo para continuar.',
     'session-ended': 'Sessão encerrada. Entre de novo para continuar.',
     'auth-required': 'Conta não autenticada no servidor. Entre de novo para continuar.',
   };
-  const sessionReasonCode = reason => reason === 'same-ip' ? 'same-network'
+  const sessionReasonCode = reason => (reason === 'same-ip' || reason === 'same-network') ? 'session-ended'
     : SESSION_REASONS[reason] ? reason : 'same-account';
   const sessionReplacedMessage = reason => SESSION_REASONS[sessionReasonCode(reason)] || SESSION_REASONS['same-account'];
   const sessionNotice = reason => ({ reason, reasonCode: sessionReasonCode(reason), message: sessionReplacedMessage(reason) });
@@ -3315,24 +3303,21 @@ export function createGameServer(options = {}) {
   const validSessionEntry = (hash, sess, now) => /^[0-9a-f]{64}$/.test(hash) && isObj(sess) && store.accounts[sess.accountKey] &&
     Number.isFinite(sess.createdAt) && Number.isFinite(sess.expiresAt) && sess.expiresAt > now &&
     sess.expiresAt - sess.createdAt <= 31 * 24 * 60 * 60 * 1000;
+  // ipHash legado e descartado na carga/merge: sessao nao amarra em rede.
   const cleanSessionEntry = sess => ({ accountKey: sess.accountKey,
-    ipHash: /^[0-9a-f]{64}$/.test(sess.ipHash || '') ? sess.ipHash : null,
     createdAt: sess.createdAt, expiresAt: sess.expiresAt,
     lastSeenAt: Number.isFinite(sess.lastSeenAt) ? sess.lastSeenAt : sess.createdAt });
   const cleanRevokedEntry = (revoked, now) => {
-    const reason = ['same-account', 'same-ip', 'session-expired', 'session-ended'].includes(revoked.reason) ? revoked.reason : 'same-account';
+    const reason = sessionReasonCode(revoked.reason);
     return { reason, reasonCode: sessionReasonCode(reason), message: sessionReplacedMessage(reason),
       at: Number.isFinite(revoked.at) ? revoked.at : now, expiresAt: revoked.expiresAt };
   };
   // Une duas copias das sessoes (conflito CAS entre instancias/deploy
   // sobreposto): tombstone de revogacao/logout vence sessao do mesmo
-  // hash e sessao expirada nao ressuscita. Conflito 1 por conta/rede
-  // NAO revoga aqui: lastSeen gravado pode estar velho (quem esta
-  // jogando nao regrava a cada segundo) e o merge do deploy derrubava
-  // jogador ativo com falso "outra conta nesta rede" por causa de
-  // sessao antiga de outra conta que ja passou pelo mesmo IP. Quem
-  // impoe a regra e login novo e entrada no jogo (join/pre-join),
-  // nao a reconciliacao de copias no deploy.
+  // hash e sessao expirada nao ressuscita. Conflito de sessao NAO revoga
+  // aqui: lastSeen gravado pode estar velho (quem esta jogando nao regrava
+  // a cada segundo). Quem impoe sessao unica por conta e login novo e
+  // entrada no jogo (join/pre-join), nao a reconciliacao no deploy.
   function mergeSessionsText(remoteText) {
     let raw;
     try { raw = JSON.parse(String(remoteText)); } catch { return false; }
@@ -3490,18 +3475,18 @@ export function createGameServer(options = {}) {
     if (notify) notifySessionRevoked(hash, reason, exceptClient);
     return true;
   }
-  function revokeConflictingSessions({ accountKey, ipHash, keepHash = null, exceptClient = null, notify = true }) {
+  // So a MESMA conta conflita. Conta diferente nunca cai por IP/rede.
+  function revokeConflictingSessions({ accountKey, keepHash = null, exceptClient = null, notify = true }) {
     let changed = false;
     for (const [hash, sess] of [...sessions.entries()]) {
       if (hash === keepHash) continue;
       if (sess.accountKey === accountKey) changed = revokeSession(hash, 'same-account', exceptClient, { notify }) || changed;
-      else if (ipHash && sess.ipHash === ipHash) changed = revokeSession(hash, 'same-ip', exceptClient, { notify }) || changed;
     }
     return changed;
   }
   async function loadSessions() {
     // Falha de leitura/parse BLOQUEIA (503): comecar sem sessoes
-    // ressuscitaria login revogado e furaria 1 por conta/rede.
+    // ressuscitaria login revogado e furaria sessao unica por conta.
     const text = storageMode === 'external'
       ? await externalGet(externalSessionsKey)
       : (fs.existsSync(sessionsFile) ? fs.readFileSync(sessionsFile, 'utf8') : null);
@@ -3513,10 +3498,9 @@ export function createGameServer(options = {}) {
     const valid = Object.entries(raw.sessions)
       .filter(([hash, sess]) => validSessionEntry(hash, sess, now))
       .sort((a, b) => (b[1].lastSeenAt || b[1].createdAt) - (a[1].lastSeenAt || a[1].createdAt));
-    // Carregar (boot/deploy) nao revoga por conflito de conta/rede:
-    // sessao lembrada antiga de outra conta que ja usou o mesmo IP
-    // nao pode derrubar quem vai reconectar. A regra 1 por conta/rede
-    // e imposta no login novo e na entrada no jogo, nao no boot.
+    // Carregar (boot/deploy) nao revoga por conflito: sessao lembrada
+    // antiga nao derruba quem vai reconectar. Sessao unica por conta e
+    // imposta no login novo e na entrada no jogo, nao no boot.
     for (const [hash, sess] of valid) {
       if (sessions.size >= 10000) {
         revokedSessions.set(hash, { reason: 'session-ended', reasonCode: sessionReasonCode('session-ended'), message: sessionReplacedMessage('session-ended'), at: now, expiresAt: now + 30 * 24 * 60 * 60 * 1000 });
@@ -3565,7 +3549,7 @@ export function createGameServer(options = {}) {
     sessions.clear(); for (const [h, s] of snap.sessions) sessions.set(h, s);
     revokedSessions.clear(); for (const [h, r] of snap.revoked) revokedSessions.set(h, r);
   };
-  async function createSession(accountKey, remember = true, ipHash = null) {
+  async function createSession(accountKey, remember = true) {
     if (sessionsLoadError) { const err = new Error('sessoes indisponiveis'); err.code = 'SESSIONS_UNAVAILABLE'; throw err; }
     const before = snapshotSessions();
     const now = Date.now();
@@ -3575,12 +3559,11 @@ export function createGameServer(options = {}) {
     const revokedHashes = [];
     for (const [hash, sess] of [...sessions]) {
       if (sess.accountKey === accountKey) revokedHashes.push([hash, 'same-account']);
-      else if (ipHash && sess.ipHash === ipHash) revokedHashes.push([hash, 'same-ip']);
     }
     for (const [hash, reason] of revokedHashes) revokeSession(hash, reason, null, { notify: false });
     const token = crypto.randomBytes(32).toString('hex');
     const hash = tokenHash(token);
-    sessions.set(hash, { accountKey, ipHash: ipHash || null, createdAt: now, expiresAt: now + (remember === false ? 12 * 60 * 60 * 1000 : sessionTtlMs), lastSeenAt: now }); // sem lembrar: token vale 12h, nao 30 dias
+    sessions.set(hash, { accountKey, createdAt: now, expiresAt: now + (remember === false ? 12 * 60 * 60 * 1000 : sessionTtlMs), lastSeenAt: now }); // sem lembrar: token vale 12h, nao 30 dias
     try {
       await persistSessions();
     } catch (err) {
@@ -3619,60 +3602,42 @@ export function createGameServer(options = {}) {
     return revoked && revoked.expiresAt > Date.now() ? revoked : null;
   }
   // Sessao continua valida p/ este cliente/conta? (revalidacao apos
-  // readBody/commit e gate de comando WS). Nao ativa nem reamarra rede.
+  // readBody/commit e gate de comando WS). Nao ativa sessao nova.
   function sessionStillValid(hash, accountKey = null) {
     if (!hash || sessionsLoadError) return false;
     const sess = sessions.get(hash);
     if (!sess || !Number.isFinite(sess.expiresAt) || sess.expiresAt <= Date.now() || !store.accounts[sess.accountKey]) return false;
     return !accountKey || sess.accountKey === accountKey;
   }
-  function activateSession(token, ipHash = null, exceptClient = null, { supersedeSameTokenClients = false, deferSameTokenSupersede = false, enforceConflicts = true } = {}) {
+  function activateSession(token, exceptClient = null, { supersedeSameTokenClients = false, enforceConflicts = true } = {}) {
     const sess = sessionFromToken(token);
     if (!sess) return null;
     const hash = tokenHash(token);
     const now = Date.now();
     let changed = false;
-    // Uso passivo do token (HTTP /me, perfil: aba que so abriu a
-    // pagina com login lembrado de outra conta) nao derruba ninguem:
-    // so valida e atualiza rede/lastSeen. Quem impoe 1 conta por
-    // rede e login novo (createSession) e entrada no jogo (join e
-    // pre-join WS, enforceConflicts ligado).
-    const networkChanged = !!(enforceConflicts && ipHash && sess.ipHash && sess.ipHash !== ipHash);
-    if (networkChanged && !deferSameTokenSupersede) {
-      // Mesmo token em outra rede (celular trocou de rede ou entrou em
-      // outro lugar): token continua valido, clone antigo cai, quem
-      // esta ativando (exceptClient) nunca cai junto. No join o aviso
-      // espera a heranca de posicao/HP/party do clone antigo.
-      notifySessionRevoked(hash, 'same-account', exceptClient);
-      changed = true;
-    } else if (enforceConflicts && supersedeSameTokenClients) {
-      // Socket WS novo (join/pre-join guild/mercado) com o mesmo token:
-      // clone antigo do mesmo token e sessao duplicada e cai. HTTP
-      // (/me, sync de perfil da mesma aba) nao passa por aqui.
+    // Uso passivo do token (HTTP /me, perfil) so valida. Entrada de
+    // verdade (join/pre-join WS) derruba clone antigo do MESMO token e
+    // sessao antiga da MESMA conta. Conta diferente nunca cai, esteja
+    // no mesmo IP/rede ou nao: dois PCs na mesma casa jogam juntos.
+    if (enforceConflicts && supersedeSameTokenClients) {
       notifySessionRevoked(hash, 'same-account', exceptClient);
     }
-    if (ipHash && sess.ipHash !== ipHash) { sess.ipHash = ipHash; changed = true; }
     if (!Number.isFinite(sess.lastSeenAt) || now - sess.lastSeenAt > 60 * 1000) changed = true; // lastSeen gravado nao fica velho
     sess.lastSeenAt = now;
     if (enforceConflicts)
-      changed = revokeConflictingSessions({ accountKey: sess.accountKey, ipHash: ipHash || null, keepHash: hash, exceptClient }) || changed; // rede desconhecida nao revoga pela rede antiga gravada
+      changed = revokeConflictingSessions({ accountKey: sess.accountKey, keepHash: hash, exceptClient }) || changed;
     if (changed) persistSessionsQuiet();
     return { accountKey: sess.accountKey, session: sess, hash };
   }
-  function accountKeyFromToken(token, ipHash = null, exceptClient = null) {
-    // HTTP autenticado e passivo: valida sem derrubar quem esta
-    // jogando (aba aberta com login lembrado de outra conta, sync de
-    // perfil, reconexao). Entrada de verdade impoe a regra.
-    if (ipHash) return activateSession(token, ipHash, exceptClient, { enforceConflicts: false })?.accountKey || null;
-    const sess = sessionFromToken(token);
-    return sess ? sess.accountKey : null;
+  function accountKeyFromToken(token, exceptClient = null) {
+    // HTTP autenticado e passivo: valida sem derrubar quem esta jogando.
+    return activateSession(token, exceptClient, { enforceConflicts: false })?.accountKey || null;
   }
-  function accountKeyFromTokenForWs(token, ipHash, exceptClient = null, opts = {}) {
-    // WS ativa a sessao igual ao HTTP: amarra na rede do socket (ja
-    // resolvida com cf-connecting-ip/XFF confiavel no upgrade), derruba
-    // outra conta ocupando a rede e clone antigo do mesmo token, sem
-    // derrubar a reconexao legitima que esta entrando agora.
-    return activateSession(token, ipHash, exceptClient, opts)?.accountKey || null;
+  function accountKeyFromTokenForWs(token, exceptClient = null, opts = {}) {
+    // WS ativa a sessao da conta e derruba clone antigo do mesmo token,
+    // sem derrubar a reconexao legitima que esta entrando agora e sem
+    // tocar em conta diferente na mesma rede.
+    return activateSession(token, exceptClient, opts)?.accountKey || null;
   }
   const sha256buf = v => crypto.createHash('sha256').update(String(v)).digest();
   function adminCookieSession(req) {
@@ -6170,7 +6135,7 @@ export function createGameServer(options = {}) {
     const gate = (storageError || sessionsLoadError) ? null : completionGateForToken(msg.token);
     if (gate) { send(c, completionRequiredMsg(gate.missingFields, msg.requestId || null)); return; }
     const accountKey = (storageError || sessionsLoadError) ? null
-      : accountKeyFromTokenForWs(msg.token, c.ipHash, c, { deferSameTokenSupersede: true });
+      : accountKeyFromTokenForWs(msg.token, c);
     if (!accountKey) {
       const revoked = revokedSessionForToken(msg.token);
       if (revoked) send(c, { type: 'sessionReplaced', reason: revoked.reason, reasonCode: revoked.reasonCode || sessionReasonCode(revoked.reason), message: sessionReplacedMessage(revoked.reason) });
@@ -6353,7 +6318,7 @@ export function createGameServer(options = {}) {
     }
     if (!c.player) {
       // guild/mercado tambem funcionam sem personagem no mundo, com
-      // token; ativa a sessao na rede do socket igual ao HTTP/join.
+      // token; ativa a sessao da conta igual ao join.
       if (['guildCreate', 'guildInvite', 'guildRespond', 'guildLeave', 'guildRole', 'guildKick', 'guildTransfer', 'guildDissolve', 'guildPromote', 'guildDemote', 'guildSync', 'marketList', 'marketCreate', 'marketCancel', 'marketBuy', 'marketSync', 'syncRequest', 'useCharacterSlotItem'].includes(msg.type)) {
         if (!msg.token && !c.sessionHash)
           return send(c, { type: 'authError', ...sessionNotice('auth-required') });
@@ -6364,7 +6329,7 @@ export function createGameServer(options = {}) {
         const boundToken = msg.token || null;
         const accountKey = boundToken
           ? ((storageError || sessionsLoadError) ? null
-            : accountKeyFromTokenForWs(boundToken, c.ipHash, c, { supersedeSameTokenClients: true }))
+            : accountKeyFromTokenForWs(boundToken, c, { supersedeSameTokenClients: true }))
           : c.accountKey;
         if (!accountKey || (c.accountKey && accountKey !== c.accountKey)) {
           const revoked = revokedSessionForToken(msg.token);
@@ -8298,7 +8263,7 @@ export function createGameServer(options = {}) {
           if (storageError) return json(503, { ok: false, reason: 'Banco de contas indisponível no momento.' });
           if (req.method === 'GET' && url.pathname === '/api/admin/status') {
             // Online p/ dashboard: mesma funcao do contador do jogo.
-            // Lista minima sem email, CPF, IP, ipHash, accountId nem x,y.
+            // Lista minima sem email, CPF, IP, accountId nem x,y.
             const online = [...clients.values()]
               .filter(c => c.player && !c.ghostUntil && !c.superseded)
               .map(c => { const map = mapIdAt(c.player.x, c.player.y);
@@ -8541,7 +8506,7 @@ export function createGameServer(options = {}) {
             // Cadastro: Nome, Email, CPF obrigatorio, nascimento de
             // maior de 18, declaracao, Senha e Confirmacao, nesta ordem
             // fixa (a do formulario). Recusa nao cria conta, nao abre
-            // sessao, nao derruba quem esta na mesma rede e o email
+            // sessao, nao derruba outra conta e o email
             // continua livre. Login interno e derivado do email (ou o
             // login informado por cliente/teste antigo).
             const badField = v => json(400, { ok: false, field: v.field, code: v.code, reason: v.reason });
@@ -8596,7 +8561,7 @@ export function createGameServer(options = {}) {
               return json(result.status === 409 && !result.conflict ? 409 : 503,
                 { ok: false, field: result.field, code: result.code, reason: result.conflict ? 'Não consegui salvar a conta no banco. Tente de novo.' : result.reason });
             }
-            try { return json(201, authPayload(accountKey, await createSession(accountKey, body.remember, ipHashFromRequest(req)))); }
+            try { return json(201, authPayload(accountKey, await createSession(accountKey, body.remember))); }
             catch (err) { return err?.code === 'SESSION_REPLACED'
               ? json(401, { ok: false, sessionReplaced: true, reasonCode: err.revoked?.reasonCode || 'same-account', reason: sessionReplacedMessage(err.revoked?.reason || 'same-account') })
               : json(503, { ok: false, reason: 'Conta criada, mas não consegui abrir a sessão agora. Entre com seu email e senha em instantes.' }); }
@@ -8627,13 +8592,13 @@ export function createGameServer(options = {}) {
           // Login nunca rearma migracao legacy: so conta pre-corte ainda
           // vazia e sem migracao encerrada mantem a chance original.
           normalizeLegacyMigrationState(account);
-          try { return json(200, authPayload(accountKey, await createSession(accountKey, body.remember, ipHashFromRequest(req)))); }
+          try { return json(200, authPayload(accountKey, await createSession(accountKey, body.remember))); }
           catch (err) { return err?.code === 'SESSION_REPLACED'
             ? json(401, { ok: false, sessionReplaced: true, reasonCode: err.revoked?.reasonCode || 'same-account', reason: sessionReplacedMessage(err.revoked?.reason || 'same-account') })
             : json(503, { ok: false, reason: 'Não consegui abrir a sessão agora. Tente de novo em instantes.' }); }
         }
         const bearerToken = bearer();
-        const accountKey = accountKeyFromToken(bearerToken, ipHashFromRequest(req));
+        const accountKey = accountKeyFromToken(bearerToken);
         if (!accountKey) {
           const revoked = revokedSessionForToken(bearerToken);
           return json(401, { ok: false, sessionReplaced: !!revoked,
@@ -9098,7 +9063,7 @@ export function createGameServer(options = {}) {
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
     try { socket.setNoDelay(true); socket.setKeepAlive(true, 30000); } catch {}
-    const client = { id: 'p' + (nextId++), socket, superseded: false, ipHash: ipHashFromRequest(req), lastSeenAt: Date.now(), joinedAt: Date.now(), player: null, partyId: null, accountKey: null, slotIndex: null, buffer: Buffer.alloc(0), fragments: [], fragmentBytes: 0 };
+    const client = { id: 'p' + (nextId++), socket, superseded: false, lastSeenAt: Date.now(), joinedAt: Date.now(), player: null, partyId: null, accountKey: null, slotIndex: null, buffer: Buffer.alloc(0), fragments: [], fragmentBytes: 0 };
     clients.set(client.id, client);
     socket.on('data', chunk => { client.lastSeenAt = Date.now();
       client.buffer = Buffer.concat([client.buffer, chunk]);

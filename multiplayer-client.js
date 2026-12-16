@@ -1882,8 +1882,9 @@
   }
   const SESSION_TEXTS = {
     'same-account': 'Você foi desconectado porque esta conta entrou em outro lugar. Só uma sessão pode ficar aberta por conta.',
-    'same-network': 'Você foi desconectado porque outra conta entrou nesta rede. Só uma conta pode ficar aberta por rede.',
-    'same-ip': 'Você foi desconectado porque outra conta entrou nesta rede. Só uma conta pode ficar aberta por rede.',
+    // Legado da regra por rede desativada: nunca mostrar aviso de rede.
+    'same-network': 'Sessão encerrada. Entre de novo para continuar.',
+    'same-ip': 'Sessão encerrada. Entre de novo para continuar.',
     'session-expired': 'Sua sessão expirou. Entre de novo para continuar.',
     'session-ended': 'Sessão encerrada. Entre de novo para continuar.',
     'auth-required': 'Conta não autenticada no servidor. Entre de novo para continuar.',
