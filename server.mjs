@@ -646,14 +646,19 @@ const glorysOrderPublic = (order, now = Date.now()) => {
 };
 // Retirada de Glorys (Marcelo, 2026-12-16): minimo 10.000, pedido
 // registrado para pagamento manual posterior, sem pagamento automatico e
-// sem taxa de conversao inventada. A conversao nasce pending_decision e o
-// valor final so e confirmado antes de pagar, depois da decisao dele.
+// Conversao decidida por Marcelo em 2026-12-16: retirada 650 Glorys =
+// US$ 1 (compra segue 500 Glorys = US$ 1). Centavos de dolar truncados:
+// 10.000 Glorys = US$ 15,38. Pagamento manual.
 // Expiracao de 7 dias e proposta registrada para confirmacao. Destino Pix
 // usa o CPF ja salvo na conta (o pedido guarda so a mascara da epoca e o
 // dashboard confere a mascara contra a conta antes de pagar). Conta
 // bancaria guarda banco/agencia/conta completos so no store, para o
 // pagamento manual; resposta ao dono e a qualquer jogador so mascarado.
 const GLORYS_WITHDRAWAL_MIN = 10_000;
+const GLORYS_WITHDRAWAL_PER_USD = 650;
+const glorysWithdrawalUsdCents = glorys => Math.floor(glorys * 100 / GLORYS_WITHDRAWAL_PER_USD);
+const glorysWithdrawalConversion = glorys => ({ status: 'decided',
+  glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, usdCents: glorysWithdrawalUsdCents(glorys), brlCents: null });
 const GLORYS_WITHDRAWAL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // proposta
 const GLORYS_WITHDRAWAL_STATUSES = new Set(['pending', 'approved', 'paid', 'rejected', 'cancelled', 'expired']);
 const maskBankPart = v => '***' + String(v || '').replace(/[^0-9A-Za-z]/g, '').slice(-2);
@@ -715,11 +720,9 @@ function normalizeGlorysWithdrawal(raw, key) {
   const destinationPrivate = normalizeWithdrawalDestinationPrivate(raw.destinationPrivate);
   const destinationMasked = normalizeWithdrawalDestinationMasked(raw.destinationMasked, destinationPrivate);
   if (!destinationMasked) return null;
-  const conversion = isObj(raw.conversion) && raw.conversion.status === 'decided' &&
-      Number.isFinite(raw.conversion.glorysPerUsd) && raw.conversion.glorysPerUsd > 0
-    ? { status: 'decided', glorysPerUsd: raw.conversion.glorysPerUsd,
-        brlCents: Number.isInteger(raw.conversion.brlCents) && raw.conversion.brlCents >= 0 ? raw.conversion.brlCents : null }
-    : { status: 'pending_decision', glorysPerUsd: null, brlCents: null };
+  const conversion = { ...glorysWithdrawalConversion(raw.glorys),
+    brlCents: isObj(raw.conversion) && Number.isInteger(raw.conversion.brlCents) &&
+      raw.conversion.brlCents >= 0 ? raw.conversion.brlCents : null };
   const history = (Array.isArray(raw.history) ? raw.history : []).filter(isObj).slice(-20).map(e => ({
     at: Number.isFinite(e.at) ? e.at : createdAt,
     status: GLORYS_WITHDRAWAL_STATUSES.has(e.status) ? e.status : status,
@@ -754,13 +757,11 @@ const normalizeGlorysWithdrawals = raw => {
   return out;
 };
 // Visao do dono: destino so mascarado, sem accountKey/accountId, sem chave
-// de idempotencia e sem valor em reais enquanto a conversao nao e decidida.
+// de idempotencia. Conversao 650 Glorys = US$ 1 com valor estimado.
 const glorysWithdrawalPublic = order => ({
   id: order.id, status: order.status, glorys: order.glorys,
   destination: clone(order.destinationMasked),
-  conversion: { status: order.conversion?.status || 'pending_decision',
-    glorysPerUsd: order.conversion?.glorysPerUsd ?? null,
-    brlCents: order.conversion?.brlCents ?? null },
+  conversion: glorysWithdrawalConversion(order.glorys),
   manualPayment: true, finalAmountConfirmedBeforePayment: true,
   createdAt: order.createdAt, expiresAt: order.expiresAt,
   updatedAt: order.updatedAt, settledAt: order.settledAt || null,
@@ -7481,7 +7482,7 @@ export function createGameServer(options = {}) {
       idempotencyKey, status: 'pending', glorys: amount.glorys,
       destinationPrivate: dest.destinationPrivate,
       destinationMasked: dest.destinationMasked,
-      conversion: { status: 'pending_decision', glorysPerUsd: null, brlCents: null },
+      conversion: glorysWithdrawalConversion(amount.glorys),
       holdState: 'held',
       createdAt: now, expiresAt: now + glorysWithdrawalTtlMs, updatedAt: now, settledAt: null,
       history: [{ at: now, status: 'pending', reason: 'created' }],
@@ -7598,8 +7599,7 @@ export function createGameServer(options = {}) {
     return { id: order.id, status: order.status, login: account?.login || null,
       characters: account ? charactersOfAccount(account) : [],
       glorys: order.glorys, destination: clone(order.destinationMasked),
-      conversion: { status: order.conversion?.status || 'pending_decision',
-        glorysPerUsd: order.conversion?.glorysPerUsd ?? null, brlCents: order.conversion?.brlCents ?? null },
+      conversion: glorysWithdrawalConversion(order.glorys),
       paymentReference: order.paymentReference || null,
       createdAt: order.createdAt, expiresAt: order.expiresAt,
       updatedAt: order.updatedAt, settledAt: order.settledAt || null,
@@ -8870,7 +8870,7 @@ export function createGameServer(options = {}) {
               pendingOrder: active ? glorysWithdrawalPublic(active) : null,
               latestOrder: mine[0] ? glorysWithdrawalPublic(mine[0]) : null,
               orders: mine.slice(0, 20).map(glorysWithdrawalPublic),
-              conversionStatus: 'pending_decision', manualPayment: true });
+              conversionStatus: 'decided', glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, manualPayment: true });
           }
           if (req.method === 'POST' && url.pathname === '/api/glorys/withdrawals') {
             const body = await readBody(16_384);
@@ -8895,8 +8895,8 @@ export function createGameServer(options = {}) {
               glorys: result.glorys, glorysHeld: result.glorysHeld, glorysTotal: result.glorysTotal,
               minGlorys: GLORYS_WITHDRAWAL_MIN,
               cpfMasked: maskCpf(storedCpfOf(store.accounts[accountKey] || account)),
-              conversionStatus: 'pending_decision', manualPayment: true,
-              reason: 'Pedido de retirada registrado. O pagamento é manual e o valor final é confirmado antes de pagar.' });
+              conversionStatus: 'decided', glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, manualPayment: true,
+              reason: 'Pedido de retirada registrado. Conversão: 650 Glorys = US$ 1. O pagamento é manual.' });
           }
           const cancelMatch = url.pathname.match(/^\/api\/glorys\/withdrawals\/([A-Za-z0-9][A-Za-z0-9._:-]{0,79})\/cancel$/);
           if (req.method === 'POST' && cancelMatch) {

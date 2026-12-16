@@ -7907,9 +7907,15 @@ function glorysBuyTabHtml(glorys){
   <div class="small" id="glorysBuyError" role="alert">${escapeHtml(uiState.glorysBuyError||'')}</div>`;
 }
 // Retirada de Glorys (Marcelo, 2026-12-16): minimo 10.000, pedido com
-// reserva no servidor e pagamento manual posterior. Sem taxa de conversao
-// na tela: o valor final e confirmado antes de pagar. Sem prazo prometido.
-const GLORYS_WITHDRAW_MIN=10000;
+// reserva no servidor e pagamento manual posterior. Conversao decidida:
+// 650 Glorys = US$ 1 (compra 500 = US$ 1), centavos truncados.
+// 10.000 Glorys = US$ 15,38. Sem prazo prometido.
+const GLORYS_WITHDRAW_MIN=10000,GLORYS_WITHDRAW_PER_USD=650;
+const glorysWithdrawUsdCents=g=>Math.floor(g*100/GLORYS_WITHDRAW_PER_USD);
+const glorysWithdrawUsdText=g=>'US$ '+(glorysWithdrawUsdCents(g)/100).toFixed(2).replace('.',',');
+function updateGlorysWithdrawEstimate(){const el=$('glorysWithdrawEstimate');if(!el)return;
+ const g=Number(uiState.glorysWithdrawAmount);
+ el.textContent=Number.isInteger(g)&&g>0?g.toLocaleString('pt-BR')+' Glorys = '+glorysWithdrawUsdText(g)+' estimado (650 Glorys = US$ 1)':'650 Glorys = US$ 1';}
 const glorysWithdrawBridge=()=>globalThis.__WOHG_GLORYS_WITHDRAW__||null;
 function glorysWithdrawDestination(){
  if(uiState.glorysWithdrawDest==='bank')
@@ -7961,7 +7967,7 @@ async function doCreateGlorysWithdrawOrder(){
   applyGlorysWithdrawData(result.data);
   if(!['pending','approved'].includes(result.data.order.status)){uiState.glorysWithdrawKey='';uiState.glorysWithdrawKeyFor=''}
   sfx('ui');
-  toast('Pedido de retirada registrado. O pagamento é manual e o valor final é confirmado antes de pagar.');
+  toast('Pedido de retirada registrado: '+glorys.toLocaleString('pt-BR')+' Glorys = '+glorysWithdrawUsdText(glorys)+' estimado. Pagamento manual.');
  }else{
   uiState.glorysWithdrawError=result.data?.reason||'Não deu para gerar o pedido agora.';
   toast(uiState.glorysWithdrawError);
@@ -7994,7 +8000,7 @@ function glorysWithdrawOrderHtml(order){
  const active=order.status==='pending'||order.status==='approved';
  return `<div class="serviceNote" role="status"><b>${label}</b>: ${order.glorys.toLocaleString('pt-BR')} Glorys reservados. `+
   `${glorysWithdrawDestinationText(order.destination)}. `+
-  `${active?'O pagamento é manual, feito depois da conferência do pedido. O valor final é confirmado antes de pagar, porque a taxa de conversão da retirada ainda não foi definida. Enquanto o pedido estiver ativo, esses Glorys ficam reservados e não compram no Vendedor.':'Os Glorys reservados voltaram ao saldo disponível, quando o pedido não foi pago.'}`+
+  `${active?'O pagamento é manual, feito depois da conferência do pedido. Conversão: 650 Glorys = US$ 1, valor estimado de <b>'+glorysWithdrawUsdText(order.glorys)+'</b>. Enquanto o pedido estiver ativo, esses Glorys ficam reservados e não compram no Vendedor.':'Os Glorys reservados voltaram ao saldo disponível, quando o pedido não foi pago.'}`+
   `${order.status==='pending'?` <button ${uiState.glorysWithdrawBusy?'disabled':''} onclick="doCancelGlorysWithdrawOrder('${onclickArg(order.id)}')">Cancelar pedido</button>`:''}</div>`;
 }
 function glorysWithdrawTabHtml(glorys){
@@ -8003,10 +8009,10 @@ function glorysWithdrawTabHtml(glorys){
  const held=Number.isInteger(uiState.glorysWithdrawHeld)?uiState.glorysWithdrawHeld:0;
  const cpfMasked=uiState.glorysWithdrawCpfMasked||'***.***.***-**';
  const bank=uiState.glorysWithdrawDest==='bank';
- return `<div class="serviceNote">Retirada mínima: <b>10.000 Glorys</b>. Seu saldo disponível: <b>${glorys.toLocaleString('pt-BR')} Glorys</b>${held?`. Reservado em pedido ativo: <b>${held.toLocaleString('pt-BR')} Glorys</b>`:''}. O pedido reserva os Glorys e o pagamento é manual, depois da conferência. O valor final é confirmado antes de pagar.</div>
+ return `<div class="serviceNote">Retirada mínima: <b>10.000 Glorys</b>. Seu saldo disponível: <b>${glorys.toLocaleString('pt-BR')} Glorys</b>${held?`. Reservado em pedido ativo: <b>${held.toLocaleString('pt-BR')} Glorys</b>`:''}. Conversão da retirada: <b>650 Glorys = US$ 1</b> (mínimo de 10.000 = <b>US$ 15,38</b>). O pedido reserva os Glorys e o pagamento é manual, depois da conferência.</div>
   ${glorysWithdrawOrderHtml(order)}
   <div class="glorysBuyBar glorysWithdrawBar">
-   <div><label>Quantidade de Glorys<input id="glorysWithdrawAmount" type="text" inputmode="numeric" autocomplete="off" value="${escapeHtml(uiState.glorysWithdrawAmount)}" placeholder="10000" oninput="uiState.glorysWithdrawAmount=this.value.replace(/[^0-9]/g,'');uiState.glorysWithdrawError=''"></label></div>
+   <div><label>Quantidade de Glorys<input id="glorysWithdrawAmount" type="text" inputmode="numeric" autocomplete="off" value="${escapeHtml(uiState.glorysWithdrawAmount)}" placeholder="10000" oninput="uiState.glorysWithdrawAmount=this.value.replace(/[^0-9]/g,'');uiState.glorysWithdrawError='';updateGlorysWithdrawEstimate()"></label><div class="small" id="glorysWithdrawEstimate">${Number(uiState.glorysWithdrawAmount)>0?Number(uiState.glorysWithdrawAmount).toLocaleString('pt-BR')+' Glorys = '+glorysWithdrawUsdText(Number(uiState.glorysWithdrawAmount))+' estimado (650 Glorys = US$ 1)':'650 Glorys = US$ 1'}</div></div>
    <div class="withdrawDest">
     <label><input type="radio" name="glorysWithdrawDest" ${bank?'':'checked'} onchange="uiState.glorysWithdrawDest='pix_cpf';renderService('vendor')"> Pix pelo CPF do cadastro ${escapeHtml(cpfMasked)}</label>
     <label><input type="radio" name="glorysWithdrawDest" ${bank?'checked':''} onchange="uiState.glorysWithdrawDest='bank';renderService('vendor')"> Conta bancária do mesmo CPF do cadastro</label>
