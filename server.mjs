@@ -1507,14 +1507,20 @@ export function createGameServer(options = {}) {
   }
 
 
-  function sendFrame(c, frame) { if (c && c.socket && !c.socket.destroyed) { try { c.socket.write(frame); } catch { /* socket morto */ } } }
+  function sendFrame(c, frame, droppable = false) {
+    if (!c || !c.socket || c.socket.destroyed) return;
+    if (droppable && c.socket.writableLength > 65536) return; // estado velho nao enfileira
+    if (c.socket.writableLength > 1048576) { try { c.socket.destroy(); } catch {} return; }
+    try { c.socket.write(frame); } catch { /* socket morto */ }
+  }
   function send(c, msg) { sendFrame(c, encodeFrame(JSON.stringify(msg))); }
   // Broadcast/nearby serializam e montam o frame uma unica vez para todos
   // os destinatarios (antes: JSON.stringify + encodeFrame por jogador).
   function broadcast(msg, exceptId = null) {
     const frame = encodeFrame(JSON.stringify(msg));
-    for (const c of clients.values()) if (c.id !== exceptId && c.player) sendFrame(c, frame);
+    for (const c of clients.values()) if (c.id !== exceptId && c.player && !c.ghostUntil) sendFrame(c, frame);
   }
+  const onlineCount = () => [...clients.values()].filter(c => c.player && !c.ghostUntil).length;
   function pushChat(msg) {
     chatHistory.push(msg);
     if (chatHistory.length > CHAT_HISTORY_LIMIT) chatHistory.splice(0, chatHistory.length - CHAT_HISTORY_LIMIT);
@@ -1522,10 +1528,11 @@ export function createGameServer(options = {}) {
   }
   function sendNearby(x, y, msg, radius = 2600) {
     const frame = encodeFrame(JSON.stringify(msg)), r2 = radius * radius;
+    const droppable = msg.type === 'monsterSync';
     for (const c of clients.values()) {
-      if (!c.player) continue;
+      if (!c.player || c.ghostUntil) continue;
       const dx = c.player.x - x, dy = c.player.y - y;
-      if (dx * dx + dy * dy <= r2) sendFrame(c, frame);
+      if (dx * dx + dy * dy <= r2) sendFrame(c, frame, droppable);
     }
   }
   function notifyProfile(accountKey, reason) {
@@ -2419,7 +2426,7 @@ export function createGameServer(options = {}) {
     c.lastStateBroadcastAt = now;
     if (!recipients.length) return;
     const frame = encodeFrame(JSON.stringify({ type: 'playerState', player: pub }));
-    for (const o of recipients) sendFrame(o, frame);
+    for (const o of recipients) sendFrame(o, frame, true);
   }
   function handleMove(c, msg) {
     const now = Date.now();
@@ -2450,7 +2457,7 @@ export function createGameServer(options = {}) {
     const corrSig = [Math.round(c.player.x), Math.round(c.player.y), c.player.level, c.dashReadyAt || 0].join(':');
     if (len > 0 || c.player.dashing || corrSig !== c.lastCorrectionSig || now - (c.lastCorrectionAt || 0) >= 1000) {
       c.lastCorrectionSig = corrSig; c.lastCorrectionAt = now;
-      send(c, { type: 'correction', seq, ackSeq: seq, x: Math.round(c.player.x * 10) / 10, y: Math.round(c.player.y * 10) / 10, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0 });
+      send(c, { type: 'correction', seq, ackSeq: seq, x: Math.round(c.player.x * 10) / 10, y: Math.round(c.player.y * 10) / 10, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now) });
     }
     broadcastState(c);
   }
@@ -2493,7 +2500,7 @@ export function createGameServer(options = {}) {
     c.player.attacking = !!msg.attacking;
     if (msg.attacking) c.attackAnimUntil = now + 340;
     applyPetState(c, msg);
-    send(c, { type: 'correction', seq: Number.isInteger(msg.seq) ? msg.seq : null, ackSeq: Number.isInteger(msg.seq) ? msg.seq : null, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, ...(dist > maxDist + 120 ? { reason: 'teleporte recusado: velocidade maxima 340' } : {}) });
+    send(c, { type: 'correction', seq: Number.isInteger(msg.seq) ? msg.seq : null, ackSeq: Number.isInteger(msg.seq) ? msg.seq : null, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now), ...(dist > maxDist + 120 ? { reason: 'teleporte recusado: velocidade maxima 340' } : {}) });
     broadcastState(c);
   }
   const monsterPublic = m => ({ netId: m.netId, type: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, elite: m.elite, boss: m.boss, x: Math.round(m.x), y: Math.round(m.y), homeX: Math.round(m.homeX), homeY: Math.round(m.homeY), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, damage: Math.round(m.damage), defense: Math.round(m.defense), speed: Math.round(m.speed), range: m.range, radius: Math.round(m.radius), xp: m.xp, dead: Date.now() < m.deadUntil, deadUntil: m.deadUntil || 0, respawnSeconds: m.deadUntil ? Math.max(0, (m.deadUntil - Date.now()) / 1000) : 0 });
@@ -2584,7 +2591,7 @@ export function createGameServer(options = {}) {
     saveSoon();
     send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: entry, revision: account.revision });
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
-    broadcast({ type: 'playerLeft', id: deadId, reason: 'death' });
+    broadcast({ type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
   }
   function damagePlayer(c, rawAmount, source, sourceLevel = null, opts = {}) {
     if (!c.player || c.dead) return false;
@@ -2625,7 +2632,7 @@ export function createGameServer(options = {}) {
     const drop = { id: newId('drop'), type, item, label, x, y, ownerAccountKey, reservedFor, reservedUntil: Date.now() + (bossChest ? ttlMs : 5000), expiresAt: Date.now() + ttlMs, bossChest };
     if (item) registerItem(ownerAccountKey, item, bossChest ? 'boss-chest' : 'drop');
     store.pendingDrops[drop.id] = drop;
-    broadcast({ type: 'dropSpawned', drop: dropPublic(drop) });
+    sendNearby(drop.x, drop.y, { type: 'dropSpawned', drop: dropPublic(drop) }, 2600);
     return drop;
   }
   function killMonster(m, killer) {
@@ -3024,6 +3031,7 @@ export function createGameServer(options = {}) {
 
   // ---------- Join e despacho de mensagens WS ----------
   function handleJoin(c, msg) {
+    if (c.player) return; // join repetido no mesmo socket nao reseta nem duplica
     const accountKey = storageError ? null : accountKeyFromToken(msg.token);
     if (!accountKey) {
       send(c, { type: 'authError', message: 'Conta não autenticada no servidor. Saia e entre de novo com login e senha.' });
@@ -3046,13 +3054,15 @@ export function createGameServer(options = {}) {
     // sessao duplicada do mesmo personagem: substitui, herdando fantasma em combate
     let inherited = null;
     for (const other of [...clients.values()]) {
-      if (other !== c && other.accountKey === accountKey && other.slotIndex === slot && other.player) {
-        inherited = { x: other.player.x, y: other.player.y, hp: other.player.hp, mana: other.player.mana, lastCombatAt: other.lastCombatAt || 0, partyId: other.partyId };
+      if (other !== c && other.accountKey === accountKey && other.player) {
+        if (other.slotIndex === slot) inherited = { x: other.player.x, y: other.player.y, hp: other.player.hp, mana: other.player.mana, lastCombatAt: other.lastCombatAt || 0, partyId: other.partyId };
+        if (other.duelId) { const duel = duels.get(other.duelId); if (duel) endDuel(duel, duel.a === other.id ? duel.b : duel.a, 'desconectou'); }
         leaveParty(other, false);
         if (other.stateFlushTimer) { clearTimeout(other.stateFlushTimer); other.stateFlushTimer = null; }
         clients.delete(other.id);
+        send(other, { type: 'sessionReplaced', message: 'Personagem aberto em outra aba ou aparelho.' });
         try { other.socket.end(); } catch { /* ja fechado */ }
-        broadcast({ type: 'playerLeft', id: other.id, reason: 'sessionReplaced' });
+        broadcast({ type: 'playerLeft', id: other.id, reason: 'sessionReplaced', onlineCount: onlineCount() });
       }
     }
     const d = derived(char, store.world?.unlockedMap || 1);
@@ -3081,13 +3091,13 @@ export function createGameServer(options = {}) {
       players: [...clients.values()].map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].map(monsterWelcomePublic),
       drops: Object.values(store.pendingDrops).map(dropPublic),
-      party: null, guild: guildStateFor(accountKey), duel: null,
+      party: null, guild: guildStateFor(accountKey), duel: null, onlineCount: onlineCount(),
       market: { listings: marketListingsPublic() },
       chat: chatHistory.slice(-CHAT_HISTORY_LIMIT),
       memorial: store.memorial.slice(-50).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, at: m.at })),
       profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(),
     });
-    broadcast({ type: 'playerJoined', player: publicPlayer(c) }, c.id);
+    broadcast({ type: 'playerJoined', player: publicPlayer(c), onlineCount: onlineCount() }, c.id);
     // pendencias da conta: convites de guild, propostas nos meus anuncios e
     // bau de Boss ainda nao aberto sobrevivem a reconexao
     for (const guild of Object.values(store.guilds)) for (const invite of Object.values(guild.invites || {})) {
@@ -3555,6 +3565,12 @@ export function createGameServer(options = {}) {
     const dt = clamp((now - lastTickAt) / 1000, 0, 0.5);
     lastTickAt = now;
     tickCount++;
+    if (tickCount % 200 === 0) for (const c of [...clients.values()]) {
+      if (c.ghostUntil) continue;
+      if (!c.player && now - (c.joinedAt || now) > 15000) { try { c.socket.destroy(); } catch {} continue; }
+      if (now - (c.lastSeenAt || now) > 70000) { try { c.socket.destroy(); } catch {} continue; }
+      try { c.socket.write(encodeControl(9)); } catch {}
+    }
     const players = [...clients.values()].filter(c => c.player && !c.dead);
     // domo do Boss: contagem de 10s por jogador; sair cancela
     for (const c of players) {
@@ -3566,9 +3582,10 @@ export function createGameServer(options = {}) {
       if (c.ghostUntil && now >= c.ghostUntil) {
         if (c.stateFlushTimer) { clearTimeout(c.stateFlushTimer); c.stateFlushTimer = null; }
         persistLiveChar(c);
+        if (c.duelId) { const duel = duels.get(c.duelId); if (duel) endDuel(duel, duel.a === c.id ? duel.b : duel.a, 'desconectou'); }
         leaveParty(c);
         clients.delete(c.id);
-        broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect' });
+        broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
         saveSoon();
       }
     }
@@ -4018,9 +4035,10 @@ export function createGameServer(options = {}) {
     if (!key) return socket.destroy();
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
-    const client = { id: 'p' + (nextId++), socket, player: null, partyId: null, accountKey: null, slotIndex: null, buffer: Buffer.alloc(0), fragments: [], fragmentBytes: 0 };
+    try { socket.setNoDelay(true); socket.setKeepAlive(true, 30000); } catch {}
+    const client = { id: 'p' + (nextId++), socket, lastSeenAt: Date.now(), joinedAt: Date.now(), player: null, partyId: null, accountKey: null, slotIndex: null, buffer: Buffer.alloc(0), fragments: [], fragmentBytes: 0 };
     clients.set(client.id, client);
-    socket.on('data', chunk => {
+    socket.on('data', chunk => { client.lastSeenAt = Date.now();
       client.buffer = Buffer.concat([client.buffer, chunk]);
       if (client.buffer.length > 262144) { socket.destroy(); return; }
       for (;;) {
@@ -4062,7 +4080,7 @@ export function createGameServer(options = {}) {
       if (client.duelId) { const duel = duels.get(client.duelId); if (duel) endDuel(duel, duel.a === client.id ? duel.b : duel.a, 'desconectou'); }
       bossState.domeEnteredAt.delete(client.accountKey);
       clients.delete(client.id);
-      broadcast({ type: 'playerLeft', id: client.id });
+      broadcast({ type: 'playerLeft', id: client.id, onlineCount: onlineCount() });
       saveSoon();
     };
     socket.on('close', cleanup);

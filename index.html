@@ -3448,7 +3448,7 @@ function basicAttack(){
  }
 }
 function tryDash(){
- if(!game||game.dashCd>0||game.paused)return;const p=game.player,target=screenToWorld();game.dashDir=Math.hypot(target.x-p.x,target.y-p.y)<28?(p.moveAngle??p.facing??0):angleTo(p,target);p.facing=game.dashDir;p.moveAngle=game.dashDir;p.dashAngle=game.dashDir;game.dashTime=.24;game.dashCd=15;game.attackAnim=0;game.trail=[];burst(p.x,p.y,CHARACTER_ART[p.classId].accent,fxCount(14,6));sfx('dash');buildSkills();
+ if(!game||game.dashCd>0||game.paused)return;const p=game.player,target=screenToWorld();game.dashDir=Math.hypot(target.x-p.x,target.y-p.y)<28?(p.moveAngle??p.facing??0):angleTo(p,target);p.facing=game.dashDir;p.moveAngle=game.dashDir;p.dashAngle=game.dashDir;game.dashTime=.24;game.dashCd=15;game.dashStartedAt=Date.now();game.attackAnim=0;game.trail=[];burst(p.x,p.y,CHARACTER_ART[p.classId].accent,fxCount(14,6));sfx('dash');buildSkills();
 }
 function usePotion(kind){
  if(!game||game.paused)return;const p=game.player,d=derived(p);
@@ -3559,9 +3559,9 @@ function collide(p){
  const killInto=(nx,ny)=>{const into=(game.moveVx||0)*nx+(game.moveVy||0)*ny;if(into<0){game.moveVx-=into*nx;game.moveVy-=into*ny}};
  const pushCircle=(cx,cy,min)=>{const ddx=p.x-cx,ddy=p.y-cy,d=Math.hypot(ddx,ddy);if(d<min){const nx=d>.01?ddx/d:1,ny=d>.01?ddy/d:0;p.x=cx+nx*min;p.y=cy+ny*min;killInto(nx,ny)}};
  const solids=[];
- decorInBox(p.x,p.y,220,s=>{if(Math.abs(s.x-p.x)<220&&Math.abs(s.y-p.y)<220&&!NON_SOLID_DECOR.has(s.kind))solids.push(s)});
+ if(!isOnlineMode())decorInBox(p.x,p.y,220,s=>{if(Math.abs(s.x-p.x)<220&&Math.abs(s.y-p.y)<220&&!NON_SOLID_DECOR.has(s.kind))solids.push(s)});
  solids.sort((a,b)=>(a._i||0)-(b._i||0));
- for(const s of solids)pushCircle(s.x,s.y,p.radius+s.r*.55);
+ for(let iter=0;iter<3;iter++)for(const s of solids)pushCircle(s.x,s.y,p.radius+s.r*.55);
  if(typeof NPCS!=='undefined')for(const n of NPCS)if(Math.abs(n.x-p.x)<120&&Math.abs(n.y-p.y)<120)pushCircle(n.x,n.y,p.radius+21);
  for(const h of game.world.houses){
    const nx=clamp(p.x,h.x,h.x+h.w),ny=clamp(p.y,h.y,h.y+h.h),ddx=p.x-nx,ddy=p.y-ny,d=Math.hypot(ddx,ddy);
@@ -3937,8 +3937,11 @@ function update(dt){
  if(!game||game.paused)return;
  updateEnvironment(dt);updateDome(dt);if(!game)return;
  const prevDashCd=game.dashCd,prevSkillCds=[...game.skillCds];
- game.dashCd=Math.max(0,game.dashCd-dt);game.attackAnim=Math.max(0,(game.attackAnim||0)-dt);game.attackTimer-=dt;game.potHpCd=Math.max(0,game.potHpCd-dt);game.potMpCd=Math.max(0,game.potMpCd-dt);
- for(let i=0;i<game.skillCds.length;i++)game.skillCds[i]=Math.max(0,game.skillCds[i]-dt);
+ // Cooldowns por relogio real: dt de fisica e limitado a 50ms, em PC fraco
+ // (5fps) dash de 15s levava 60-150s. Timer usa tempo real do frame.
+ const timerDt=Math.max(dt,Math.min(1,game._timerDt||dt));game._timerDt=0;
+ game.dashCd=Math.max(0,game.dashCd-timerDt);game.attackAnim=Math.max(0,(game.attackAnim||0)-dt);game.attackTimer-=timerDt;game.potHpCd=Math.max(0,game.potHpCd-timerDt);game.potMpCd=Math.max(0,game.potMpCd-timerDt);
+ for(let i=0;i<game.skillCds.length;i++)game.skillCds[i]=Math.max(0,game.skillCds[i]-timerDt);
  if(prevDashCd>0&&game.dashCd<=0)markReady('dash');prevSkillCds.forEach((v,i)=>{if(v>0&&game.skillCds[i]<=0)markReady('skill'+i)});
  runBufferedInput();updatePlayer(dt);if(!game)return;updatePet(dt);if(!game)return;updatePositionalAudio(dt);if(game.footprints)compactInPlace(game.footprints,f=>(f.life-=dt)>0);updateVegetation(dt);updateMonsters(dt);if(!game)return;pruneSummoned();updateProjectiles(dt);if(!game)return;updateFx(dt);
  updateCamera(dt);
@@ -5630,8 +5633,8 @@ function drawMinimap(){
  mctx.fillStyle='rgba(255,255,255,.85)';mctx.font='bold 11px Georgia';mctx.textAlign='center';mctx.fillText('N',size/2,14);
 }
 let loopErrorShown=false;
-function loop(now){requestAnimationFrame(loop);if(typeof document!=='undefined'&&document.hidden){lastTime=now;return}const rawDt=Math.min(.05,Math.max(0,(now-lastTime)/1000));lastTime=now;let dt=rawDt;if(game&&game.hitStop>0){game.hitStop=Math.max(0,game.hitStop-rawDt);dt*=.32}
- try{if(game)game._frameDtMs=rawDt*1000;updateAutoQuality(rawDt);const steps=Math.max(1,Math.min(3,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++)update(dt/steps);draw()}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
+function loop(now){requestAnimationFrame(loop);if(typeof document!=='undefined'&&document.hidden){lastTime=now;return}const elapsed=Math.max(0,(now-lastTime)/1000);const rawDt=Math.min(.05,elapsed);lastTime=now;let dt=rawDt;if(game&&game.hitStop>0){game.hitStop=Math.max(0,game.hitStop-rawDt);dt*=.32}
+ try{if(game){game._frameDtMs=elapsed*1000;game._timerDt=Math.min(1,elapsed)}updateAutoQuality(Math.min(.5,elapsed));const steps=Math.max(1,Math.min(3,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++)update(dt/steps);draw()}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
 
 function socketText(item){if(item.kind!=='equipment')return'';const sockets=item.sockets||[];return sockets.length?'Sockets: '+sockets.map(g=>g?`💎 ${g.gem} Nv ${g.gemLevel}`:'○ vazio').join(' • '):'Sem sockets'}
 function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e=itemEffectiveStats(item),parts=[];
@@ -7885,12 +7888,12 @@ let fpsSamples=[],autoQualityLevel=0,fpsSampleSum=0,autoQualityBadWindows=0,auto
 function updateAutoQuality(dt){
  if(!game||game.settings.autoQuality===false||dt<=0||autoQualityLevel>=2)return;
  const sample=1/Math.max(dt,.001);fpsSamples.push(sample);fpsSampleSum+=sample;
- if(fpsSamples.length<180)return;
+ if(fpsSamples.length<60)return;
  const avg=fpsSampleSum/fpsSamples.length;fpsSamples=[];fpsSampleSum=0;
  const want=avg<38?2:avg<50?1:0;
  if(want<=autoQualityLevel){autoQualityBadWindows=0;return}
- if(++autoQualityBadWindows<3)return;
- const now=Date.now();if(now-autoQualityLastChange<30000)return;
+ if(++autoQualityBadWindows<2)return;
+ const now=Date.now();if(now-autoQualityLastChange<8000)return;
  autoQualityBadWindows=0;autoQualityLastChange=now;autoQualityLevel=want;game.autoQualityLevel=want;
  try{document.documentElement.dataset.vlQuality=want===2?'low':'medium'}catch{}
 }

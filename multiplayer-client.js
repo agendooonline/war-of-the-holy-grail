@@ -30,6 +30,7 @@
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
   let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0;
   let connectionStatus = 'desconectado', authFailed = false, intentionalClose = false;
+  let serverOnlineCount = null;
   let guildState = null, serverGuildKnown = false, serverMarketKnown = false, marketListings = [];
   let activeTrade = null, activeDuel = null, pendingDuelOut = null, bossChest = null, bossContribution = null;
   let pendingDeath = null, applyingServerDeath = false, lastChatAt = 0, rateLimitedUntil = 0;
@@ -783,7 +784,7 @@
     if (typeof tradeWantText === 'function') { try { return tradeWantText(want); } catch {} }
     return (want.quantity || 1) + 'x ' + (want.label || want.id || 'item');
   }
-  function applyDropToGround(drop, fallbackX, fallbackY) {
+  function applyDropToGround(drop, fallbackX, fallbackY, opts = {}) {
     if (!game || !drop) return;
     const entry = clone(drop) || {};
     entry.type = entry.type || (entry.item ? 'item' : entry.kind);
@@ -797,7 +798,7 @@
     entry.serverDrop = true;
     if (entry.dropId && game.drops.some(d => d.dropId === entry.dropId)) return;
     game.drops.push(entry);
-    toastSafe('Drop registrado pelo servidor: ' + entry.label + '. Pegue com E.', 5200);
+    if (opts.toast !== false) toastSafe('Drop registrado pelo servidor: ' + entry.label + '. Pegue com E.', 5200);
   }
   function applyReward(reward, context = {}) {
     if (!reward || !game) return false;
@@ -1184,7 +1185,7 @@
     panel.style.display = 'block'; chat.style.display = myId ? 'block' : 'none';
     const online = [...remotes.values()];
     if (!panelOpen) {
-      let compact = '<button id="mpToggle" aria-expanded="false" title="Online, party, guild, mercado e duelo">👥 ' + (online.length + (myId ? 1 : 0)) + '</button>';
+      let compact = '<button id="mpToggle" aria-expanded="false" title="Online, party, guild, mercado e duelo">👥 ' + (serverOnlineCount ?? (online.length + (myId ? 1 : 0))) + '</button>';
       if (!myId) compact += '<div class="mpPartyCompact">Reconectando...</div>';
       if (activeDuel) compact += '<div class="mpPartyCompact">⚔️ Duelo: ' + esc(activeDuel.opponentName) + '<br>' +
         Math.max(0, Math.round(activeDuel.myHp)) + ' x ' + Math.max(0, Math.round(activeDuel.opponentHp)) + '</div>';
@@ -1204,7 +1205,7 @@
     panel.style.width = 'min(340px,92vw)';
     const perms = guildPermissions();
     const g = guildState || game.guild;
-    let html = '<div class="mpRow"><h3>🌐 Online (' + (online.length + (myId ? 1 : 0)) + ')</h3><button id="mpToggle" aria-expanded="true" title="Recolher">–</button></div>' +
+    let html = '<div class="mpRow"><h3>🌐 Online (' + (serverOnlineCount ?? (online.length + (myId ? 1 : 0))) + ')</h3><button id="mpToggle" aria-expanded="true" title="Recolher">–</button></div>' +
       '<div class="mpSmall">💾 ' + esc(syncStatus) + '<br>Conexão: ' + esc(connectionStatus) +
       (serverGuildKnown || serverMarketKnown ? '<br>Sistemas do servidor: ' + [serverGuildKnown ? 'guild' : '', serverMarketKnown ? 'mercado' : '', capabilities.has('duel') ? 'duelo' : ''].filter(Boolean).join(', ') : '<br>Guild/mercado reais aguardam resposta do servidor.') + '</div>';
     if (!myId) html += '<div class="mpCard">Reconectando ao servidor. O jogo não trava; ações reais ficam aguardando confirmação.</div>';
@@ -1520,9 +1521,9 @@
         const along = moving ? errX * ux + errY * uy : 0; // <0 servidor atras
         const latX = errX - along * ux, latY = errY - along * uy;
         const lat = Math.hypot(latX, latY);
-        const behindAllow = moving ? 170 : 12; // igual compensacao do servidor
-        const aheadAllow = moving ? 90 : 12;
-        const latAllow = moving ? 80 : 12;
+        const behindAllow = moving ? 280 : 16; // igual compensacao do servidor
+        const aheadAllow = moving ? 240 : 16;
+        const latAllow = moving ? 140 : 16;
         let excessX = 0, excessY = 0;
         if (along < -behindAllow) { excessX += ux * (along + behindAllow); excessY += uy * (along + behindAllow); }
         else if (along > aheadAllow) { excessX += ux * (along - aheadAllow); excessY += uy * (along - aheadAllow); }
@@ -1530,6 +1531,11 @@
         if (Math.hypot(excessX, excessY) >= 4) correction = { dx: excessX, dy: excessY, at: Date.now(), lastAt: Date.now() };
         else correction = null;
       }
+    }
+    if (Number.isFinite(+msg.dashCdRemainingMs) && game) {
+      const remaining = Math.max(0, +msg.dashCdRemainingMs) / 1000;
+      if (remaining > 0) game.dashCd = Math.min(game.dashCd || remaining, remaining);
+      else if (game.dashCd > 0 && Date.now() - (game.dashStartedAt || 0) > 15500) game.dashCd = 0;
     }
     applyAuthoritativeVitals(msg);
   }
@@ -1679,6 +1685,20 @@
       ['authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'guild', 'market', 'duel'].forEach(c => capabilities.add(c));
     }
   }
+  function isMyClone(p) {
+    if (!p || !game) return false;
+    const user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
+    return !!(user && p.account && p.account === user.login && p.slotIndex === game.player.slotIndex);
+  }
+  function upsertRemote(p) {
+    // Clone: mesma conta+slot ou mesmo nome com outro id de conexao
+    // (reconexao/sessao substituida) substitui o antigo, nunca duplica.
+    for (const [id, old] of [...remotes]) {
+      if (id !== p.id && ((p.account && old.account === p.account && old.slotIndex === p.slotIndex) || (p.name && old.name === p.name))) remotes.delete(id);
+    }
+    const old = remotes.get(p.id);
+    remotes.set(p.id, { ...p, tx: p.x, ty: p.y, x: old ? old.x : p.x, y: old ? old.y : p.y, hpKnown: p.maxHp > 1 });
+  }
   function onMessage(msg) {
     if (!msg || typeof msg.type !== 'string') return;
     if (msg.type === 'welcome') {
@@ -1686,8 +1706,9 @@
       connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false;
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
+      if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
       remotes.clear();
-      for (const p of msg.players || []) if (p.id !== myId) remotes.set(p.id, { ...p, tx: p.x, ty: p.y, hpKnown: p.maxHp > 1 });
+      for (const p of msg.players || []) if (p.id !== myId && !isMyClone(p)) upsertRemote(p);
       for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
       if (msg.self || msg.you || msg.player) applyCorrection(msg.self || msg.you || msg.player);
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
@@ -1699,6 +1720,7 @@
       if (msg.market !== undefined) applyMarketState(msg.market?.listings || msg.market);
       if (msg.duel !== undefined) applyDuelState(msg.duel);
       if (msg.bossChest) applyBossChest(msg.bossChest);
+      if (Array.isArray(msg.drops)) for (const d of msg.drops) applyDropToGround(d, game?.player.x, game?.player.y, { toast: false });
       recoverPendingOps();
       if (Array.isArray(msg.chat)) {
         const log = chatLogEl(); if (log) log.innerHTML = '';
@@ -1709,18 +1731,22 @@
       requestSystemSync();
       renderPanel(true);
     } else if (msg.type === 'playerJoined' || msg.type === 'playerState') {
+      if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
       if (msg.player.id === myId) applyCorrection(msg.player);
-      else {
-        const old = remotes.get(msg.player.id);
-        remotes.set(msg.player.id, { ...msg.player, tx: msg.player.x, ty: msg.player.y,
-          x: old ? old.x : msg.player.x, y: old ? old.y : msg.player.y, hpKnown: msg.player.maxHp > 1 });
+      else if (!isMyClone(msg.player)) {
+        upsertRemote(msg.player);
         if (activeDuel && msg.player.id === activeDuel.opponentId) {
           activeDuel.opponentHp = num(msg.player.hp, activeDuel.opponentHp);
           activeDuel.opponentMaxHp = num(msg.player.maxHp, activeDuel.opponentMaxHp);
         }
         renderPanel();
       }
-    } else if (msg.type === 'playerLeft') { remotes.delete(msg.id); renderPanel(); }
+    } else if (msg.type === 'playerLeft') {
+      remotes.delete(msg.id);
+      if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
+      if (activeDuel && msg.id === activeDuel.opponentId) { activeDuel = null; pendingDuelOut = null; }
+      renderPanel();
+    }
     else if (msg.type === 'mapUnlocked' || msg.type === 'bossFirstKill') {
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       if (msg.type === 'mapUnlocked') toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + (msg.attackSpeedCap || 5 * msg.unlockedMap) + 'x.', 6000);
@@ -1733,11 +1759,11 @@
       if (!xpId || !rewardAlreadyApplied('xp:' + xpId)) {
         if (xpId) markRewardApplied('xp:' + xpId);
         const amount = num(msg.amount ?? msg.xp);
-        if (game && game.player && (msg.slotIndex === undefined || msg.slotIndex === game.player.slotIndex) && Number.isFinite(+msg.level) && Number.isFinite(+msg.xp)) { const beforeLevel = game.player.level; game.player.level = +msg.level; game.player.xp = +msg.xp; if (amount > 0 && typeof addText === 'function') addText(game.player.x, game.player.y - 58, '+' + Math.round(amount * 10) / 10 + ' XP', '#ffffff'); if (game.player.level > beforeLevel) { game.player.points = (game.player.points || 0) + 5 * (game.player.level - beforeLevel); if (typeof toastSafe === 'function') toastSafe('Nível ' + game.player.level + '!', 3600); } if (typeof saveGame === 'function') saveGame(true); if (typeof updateHud === 'function') updateHud(); } else if (amount > 0 && typeof gainXp === 'function') gainXp(amount);
+        if (game && game.player && (msg.slotIndex === undefined || msg.slotIndex === game.player.slotIndex) && Number.isFinite(+msg.level) && Number.isFinite(+msg.xp)) { const beforeLevel = game.player.level; game.player.level = +msg.level; game.player.xp = +msg.xp; if (amount > 0 && typeof addText === 'function') addText(game.player.x, game.player.y - 58, '+' + Math.round(amount * 10) / 10 + ' XP', '#ffffff'); if (game.player.level > beforeLevel) { game.player.points = (game.player.points || 0) + 5 * (game.player.level - beforeLevel); if (typeof toastSafe === 'function') toastSafe('Nível ' + game.player.level + '!', 3600); } if (typeof saveGame === 'function') saveGame(true); if (typeof updateHud === 'function') updateHud(); } else if (amount > 0 && msg.slotIndex === undefined && typeof gainXp === 'function') gainXp(amount); // XP de outro slot nunca entra no personagem atual
         if (msg.contribution) applyContribution(msg.contribution);
       }
     }
-    else if (msg.type === 'dropSpawned') applyDropToGround(msg.drop || msg, game?.player.x, game?.player.y);
+    else if (msg.type === 'dropSpawned') applyDropToGround(msg.drop || msg, game?.player.x, game?.player.y, { toast: false });
     else if (msg.type === 'dropRemoved') { if (game && msg.dropId) game.drops = game.drops.filter(d => d.dropId !== msg.dropId); }
     else if (msg.type === 'chat') logChat(msg.name || 'Sistema', msg.text || '');
     else if (msg.type === 'partyInvite') showPartyInvite(msg);
@@ -1756,8 +1782,14 @@
       // sem perfil: revisao nao avanca, proximo PUT mescla via 409 sem perder
       syncStatus = 'Conta salva no servidor'; renderPanel();
     }
+    else if (msg.type === 'sessionReplaced') {
+      intentionalClose = true; authFailed = true; activeDuel = null; pendingDuelOut = null;
+      toastSafe(msg.message || 'Personagem aberto em outra aba ou aparelho.', 7000);
+      connectionStatus = 'aberto em outra aba'; renderPanel(true);
+      try { ws?.close(); } catch {}
+    }
     else if (msg.type === 'authError') {
-      authFailed = true; connectionStatus = 'conta não autenticada';
+      authFailed = true; connectionStatus = 'conta não autenticada'; clearRememberedSession(); serverToken = null;
       toastSafe(msg.message || 'Conta não autenticada no servidor.', 6000);
       syncStatus = 'Entre de novo para salvar no servidor'; renderPanel(true);
     }
@@ -1964,6 +1996,7 @@
   }
   async function connect() {
     if (!game || joinedFor === game.player) return;
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
     joinedFor = game.player;
     intentionalClose = false;
     connectionStatus = 'conectando';
@@ -1986,12 +2019,13 @@
         petFacing: pet?.facing || 0, petMoving: !!pet?.moving,
         petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
     };
-    socket.onmessage = e => { try { onMessage(JSON.parse(e.data)); } catch {} };
-    socket.onerror = () => { connectionStatus = 'erro de conexão'; renderPanel(true); };
+    socket.onmessage = e => { if (ws !== socket) return; try { onMessage(JSON.parse(e.data)); } catch {} };
+    socket.onerror = () => { if (ws !== socket) return; connectionStatus = 'erro de conexão'; renderPanel(true); };
     socket.onclose = () => {
-      if (ws === socket) ws = null;
+      if (ws !== socket) return; // socket substituido: nao mexe na sessao nova
+      ws = null;
       const wasOnline = !!myId;
-      myId = null; party = null; partyTarget = null; remotes.clear(); syncRequestedFor = null;
+      myId = null; party = null; partyTarget = null; remotes.clear(); syncRequestedFor = null; activeDuel = null; pendingDuelOut = null; serverOnlineCount = null;
       // Guild/mercado/duelo nao sao apagados no disconnect. Duelo ativo fica aguardando servidor.
       connectionStatus = authFailed ? 'conta não autenticada' : 'desconectado';
       if (wasOnline && game && !authFailed) { toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200); logSystem('Conexão caiu. Reconectando...'); }
@@ -2002,6 +2036,8 @@
 
   const originalStartGame = startGame;
   startGame = function (player) {
+    if (ws) { intentionalClose = true; try { ws.close(); } catch {} ws = null; }
+    joinedFor = null; myId = null; remotes.clear(); serverOnlineCount = null;
     originalStartGame(player);
     authFailed = false; intentionalClose = false;
     party = null; partyTarget = null; activeDuel = null; pendingDuelOut = null; activeTrade = null;
@@ -2428,7 +2464,7 @@
       const distTo = Math.hypot(correction.dx, correction.dy);
       if (distTo < 2 || nowMs - correction.at > 1800) correction = null;
       else if (cdt > 0) {
-        const cap = distTo > 160 ? 420 : 260;
+        const cap = distTo > 160 ? 560 : 340;
         const step = Math.min(distTo, distTo * (1 - Math.exp(-cdt * 7)), cap * cdt);
         const sx = correction.dx / distTo * step, sy = correction.dy / distTo * step;
         const nx = p.x + sx, ny = p.y + sy;
