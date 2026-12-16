@@ -153,10 +153,12 @@
     const div = document.createElement('div'); div.innerHTML = '<b>' + esc(name) + ':</b> ' + esc(text);
     log.appendChild(div);
     while (log.children.length > CHAT_LIMIT) {
-      const removedH = log.firstChild.offsetHeight || 0;
+      // offsetHeight forca layout: so le quando vai compensar o scroll
+      // de quem esta lendo acima (replay do welcome nao paga 50 layouts).
+      if (!stick) keptTop = Math.max(0, keptTop - (log.firstChild.offsetHeight || 0));
       log.firstChild.remove();
-      if (!stick) keptTop = Math.max(0, keptTop - removedH);
     }
+    if (opts.batch) return; // replay: quem chama rola/mostra uma vez no fim
     if (stick) scrollChatToBottom();
     else { log.scrollTop = keptTop; chatUnread++; updateChatNewIndicator(); }
     log.classList.add('show'); scheduleChatFade();
@@ -252,14 +254,14 @@
     const user = userId ? { id: userId } : currentAuthUser();
     if (!user) return [];
     const list = parseStored(LOOT_ACK_KEY + ':' + user.id);
-    return Array.isArray(list) ? list.filter(v => typeof v === 'string').slice(-200) : [];
+    return Array.isArray(list) ? list.filter(v => typeof v === 'string').slice(-1000) : [];
   }
   function recordLootAck(id) {
     if (!id) return;
     const user = currentAuthUser(); if (!user) return;
     const list = lootAcks(user.id);
     if (!list.includes(id)) list.push(id);
-    try { localStorage.setItem(LOOT_ACK_KEY + ':' + user.id, JSON.stringify(list.slice(-200))); } catch {}
+    try { localStorage.setItem(LOOT_ACK_KEY + ':' + user.id, JSON.stringify(list.slice(-1000))); } catch {}
   }
   function refreshInventoryPanels() {
     try {
@@ -273,7 +275,7 @@
     const suffix = userId ? ':' + userId : '';
     const characters = parseStored(CHARACTERS_KEY + suffix);
     return {
-      characters: Array.isArray(characters) ? [characters[0] || null, characters[1] || null, characters[2] || null, characters[3] || null] : [null, null, null],
+      characters: Array.isArray(characters) ? [characters[0] || null, characters[1] || null, characters[2] || null, ...(characters[3]?.reviveExtra ? [characters[3]] : [])] : [null, null, null],
       chest: parseStored(CHEST_KEY + suffix), market: parseStored(MARKET_KEY + suffix),
       guild: parseStored(GUILD_KEY + suffix), account: parseStored(ACCOUNT_KEY + suffix),
       memorial: parseStored(MEMORIAL_KEY + suffix) || [],
@@ -292,7 +294,7 @@
       const key = base + ':' + user.id;
       try { if (value === null || value === undefined) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch {}
     };
-    set(CHARACTERS_KEY, Array.isArray(profile.characters) ? profile.characters.slice(0, 4) : [null, null, null]);
+    set(CHARACTERS_KEY, Array.isArray(profile.characters) ? [...profile.characters.slice(0, 3), ...(profile.characters[3]?.reviveExtra ? [profile.characters[3]] : [])] : [null, null, null]);
     set(CHEST_KEY, profile.chest || null); set(MARKET_KEY, profile.market || null);
     set(GUILD_KEY, profile.guild || null); set(ACCOUNT_KEY, profile.account || null);
     set(MEMORIAL_KEY, Array.isArray(profile.memorial) ? profile.memorial : []);
@@ -390,8 +392,9 @@
         serverIds.add(item.id);
       }
     }
+    if (!out.characters[3]) out.characters.length = 3;
     out.__deletedSlots = [...pendingDeletedSlots]; out.__deletedCharacters = [...pendingDeletedCharacters];
-    out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])].slice(-200);
+    out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])].slice(-1000);
     return out;
   }
   function applyAuthoritativeProfile(profile) {
@@ -1208,7 +1211,7 @@
     return Math.max(0, Math.round(num(entity.hp))) + '/' + Math.round(num(entity.maxHp, 1));
   }
   function panelSignature() {
-    const online = [...remotes.values()].map(p => [p.id, p.name, p.level, Math.round(num(p.hp)), Math.round(num(p.maxHp)), p.guildName || ''].join(':')).join('|');
+    const online = [...remotes.values()].map(p => [p.id, p.name, p.level, Math.round(num(p.hp)), Math.round(num(p.maxHp)), p.guildName || '', p.ghost ? 1 : 0].join(':')).join('|');
     const partySig = party ? party.members.map(m => [m.id, Math.round(num(m.hp)), m.contributionPct || ''].join(':')).join('|') + partyTarget?.netId : '';
     const guildSig = guildState ? guildState.id + guildState.members.map(m => m.name + m.role + m.online).join('|') : (game?.guild?.name || '');
     const marketSig = currentListings().map(l => l.id + l.mine).join('|') +
@@ -1216,7 +1219,7 @@
     const duelSig = activeDuel ? activeDuel.duelId + Math.round(activeDuel.myHp) + Math.round(activeDuel.opponentHp) : (pendingDuelOut?.targetId || '');
     const tradeSig = [...tradeProposals.keys()].join('|') + (activeTrade ? activeTrade.tradeId + activeTrade.myConfirmed + activeTrade.otherConfirmed : '');
     const bossSig = bossChest ? bossChest.chestId + bossChest.claimed + bossChest.eligible : (bossContribution ? Math.round(bossContribution.partyPct) : '');
-    return [myId, connectionStatus, panelOpen, online, partySig, guildSig, marketSig, duelSig, tradeSig, bossSig, syncStatus, pendingOps.size].join('#');
+    return [myId, connectionStatus, panelOpen, online, serverOnlineCount, partySig, guildSig, marketSig, duelSig, tradeSig, bossSig, syncStatus, pendingOps.size].join('#');
   }
   function preservePanelFields() {
     const saved = {};
@@ -1289,7 +1292,7 @@
     if (!myId) html += '<div class="mpCard">Reconectando ao servidor. O jogo não trava; ações reais ficam aguardando confirmação.</div>';
     if (!online.length) html += '<div class="mpRow"><span>Só você online.</span></div>';
     for (const p of online) {
-      html += '<div class="mpCard"><div class="mpRow"><span><b>' + esc(p.name) + '</b> • Nv ' + esc(p.level ?? '?') +
+      html += '<div class="mpCard"><div class="mpRow"><span><b>' + esc(p.name) + '</b> • Nv ' + esc(p.level ?? '?') + (p.ghost ? ' • desconectado' : '') +
         (p.guildName ? '<br><span class="mpSmall">🛡️ ' + esc(p.guildName) + '</span>' : '') + '</span><span>' + hpText(p) + '</span></div>' + hpBar(p.hp, p.maxHp) +
         '<div class="mpBtns"><button data-party-invite="' + esc(p.id) + '">Party</button>' +
         '<button data-duel-invite="' + esc(p.id) + '" data-name="' + esc(p.name) + '">Duelo</button>' +
@@ -1543,7 +1546,8 @@
     if (!game) return 0;
     try {
       const target = typeof screenToWorld === 'function' ? screenToWorld() : null;
-      if (target) return Math.atan2(target.y - game.player.y, target.x - game.player.x);
+      // deadzone igual ao cliente: cursor em cima do personagem nao inverte a mira
+      if (target && Math.hypot(target.x - game.player.x, target.y - game.player.y) > 14) return Math.atan2(target.y - game.player.y, target.x - game.player.x);
     } catch {}
     return game.player.aimAngle ?? game.player.facing ?? 0;
   }
@@ -1573,7 +1577,7 @@
   function applyCorrection(msg) {
     if (!game) return;
     const ack = num(msg.ackSeq ?? msg.seq, 0);
-    if (ack && ack < lastAckSeq) return;
+    if (ack && ack <= lastAckSeq) return;
     if (ack) lastAckSeq = ack;
     const x = num(msg.x ?? msg.predicted?.x, NaN), y = num(msg.y ?? msg.predicted?.y, NaN);
     if (Number.isFinite(x) && Number.isFinite(y)) {
@@ -1774,13 +1778,15 @@
   function isMyClone(p) {
     if (!p || !game) return false;
     const user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
-    return !!(user && p.account && p.account === user.login && p.slotIndex === game.player.slotIndex);
+    return !!(user && p.accountId && p.accountId === user.id && p.slotIndex === game.player.slotIndex);
   }
   function upsertRemote(p) {
     // Clone: mesma conta+slot ou mesmo nome com outro id de conexao
     // (reconexao/sessao substituida) substitui o antigo, nunca duplica.
     for (const [id, old] of [...remotes]) {
-      if (id !== p.id && ((p.account && old.account === p.account && old.slotIndex === p.slotIndex) || (p.name && old.name === p.name))) remotes.delete(id);
+      const sameAccount = p.accountId && old.accountId === p.accountId;
+      const legacyClone = !p.accountId && !old.accountId && p.name && old.name === p.name && old.slotIndex === p.slotIndex;
+      if (id !== p.id && (sameAccount || legacyClone)) remotes.delete(id);
     }
     const old = remotes.get(p.id);
     remotes.set(p.id, { ...p, tx: p.x, ty: p.y, x: old ? old.x : p.x, y: old ? old.y : p.y, hpKnown: p.maxHp > 1 });
@@ -1811,7 +1817,8 @@
       if (Array.isArray(msg.chat)) {
         const log = chatLogEl(); if (log) log.innerHTML = '';
         chatUnread = 0;
-        for (const m of msg.chat.slice(-CHAT_LIMIT)) logChat(m.name || 'Sistema', m.text || '', { forceBottom: true });
+        for (const m of msg.chat.slice(-CHAT_LIMIT)) logChat(m.name || 'Sistema', m.text || '', { forceBottom: true, batch: true });
+        scrollChatToBottom(); chatLogEl()?.classList.add('show'); scheduleChatFade();
       }
       logSystem('Conectado.');
       requestSystemSync();
@@ -1827,6 +1834,8 @@
         }
         renderPanel();
       }
+    } else if (msg.type === 'onlineCount') {
+      if (Number.isFinite(+msg.onlineCount) && +msg.onlineCount !== serverOnlineCount) { serverOnlineCount = +msg.onlineCount; renderPanel(); }
     } else if (msg.type === 'playerLeft') {
       remotes.delete(msg.id);
       if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
@@ -2107,7 +2116,7 @@
     if (!game || authFailed || intentionalClose) return;
     clearTimeout(reconnectTimer);
     reconnectAttempts++;
-    const delay = Math.min(15000, 1200 * Math.pow(1.7, reconnectAttempts - 1)) + Math.random() * 500;
+    const delay = Math.min(15000, 1200 * Math.pow(1.7, reconnectAttempts - 1)) + Math.random() * 1500;
     connectionStatus = 'reconectando em ' + Math.ceil(delay / 1000) + 's';
     renderPanel(true);
     reconnectTimer = setTimeout(() => { joinedFor = null; connect(); }, delay);
@@ -2125,6 +2134,13 @@
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(proto + '//' + location.host + '/ws');
     ws = socket;
+    // Sem timeout, socket preso em CONNECTING (servidor acordando/rede
+    // morta) nunca dispara close, nunca reconecta e isConnecting bloqueia
+    // dano/coleta/guild para sempre. 15s cobre wake do plano gratuito.
+    const connectTimeout = setTimeout(() => {
+      if (ws === socket && !myId) { try { socket.close(); } catch {} }
+    }, 15000);
+    socket.addEventListener('close', () => clearTimeout(connectTimeout), { once: true });
     socket.onopen = () => {
       if (!game) return;
       const p = game.player, user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
@@ -2355,7 +2371,7 @@
   pickupDrop = function (targetDrop = null) {
     if (!game || (!isOnline() && !isConnecting())) return originalPickupDrop(targetDrop);
     const p = game.player;
-    let best = targetDrop || null, bestDist = 140;
+    let best = targetDrop || null, bestDist = 141;
     if (!best) {
       // Pega o mais perto que da para pegar: reservado/pendente nao bloqueia
       // outro drop pegavel do lado.
@@ -2604,7 +2620,7 @@
       // (420 se o excesso e grande), sem passar do restante.
       const p = game.player;
       const nowMs = Date.now();
-      const cdt = Math.min(.12, Math.max(0, (nowMs - (correction.lastAt || nowMs)) / 1000));
+      const cdt = Math.min(.05, Math.max(0, (nowMs - (correction.lastAt || nowMs)) / 1000));
       correction.lastAt = nowMs;
       const distTo = Math.hypot(correction.dx, correction.dy);
       if (distTo < 2 || nowMs - correction.at > 1800) correction = null;

@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "start": "node server.mjs",
-    "test": "node database-test.mjs && node account-save-test.mjs && node multiplayer-test.mjs && node hosting-test.mjs && node balance-test.mjs && node hits-balance-test.mjs && node boss-mapa-test.mjs && node spawn-test.mjs && node melee-test.mjs && node systems-test.mjs && node ux-qc-regression-test.mjs && node move-test.mjs && node combat-test.mjs && node skills-test.mjs && node remember-login-test.mjs && node persistence-longterm-test.mjs && node ranking-test.mjs && node drop-pickup-test.mjs && node revive-test.mjs"
+    "test": "node database-test.mjs && node account-save-test.mjs && node multiplayer-test.mjs && node hosting-test.mjs && node balance-test.mjs && node hits-balance-test.mjs && node boss-mapa-test.mjs && node spawn-test.mjs && node melee-test.mjs && node systems-test.mjs && node ux-qc-regression-test.mjs && node move-test.mjs && node combat-test.mjs && node skills-test.mjs && node remember-login-test.mjs && node persistence-longterm-test.mjs && node ranking-test.mjs && node drop-pickup-test.mjs && node revive-test.mjs && node audit-loot-test.mjs && node audit-perf-test.mjs && node audit-combate-test.mjs"
   },
   "type": "module",
   "version": "0.1.0"
