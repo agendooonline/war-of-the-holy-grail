@@ -1805,10 +1805,10 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .hudPortraitClip{position:absolute;inset:0;display:block;border-radius:50%;overflow:hidden}
 .hudPortraitClip .spritePreview.hudSprite{width:114px;height:114px;margin:-6px auto 0}
 .hudPortrait em{left:50%!important;right:auto!important;bottom:-10px!important;transform:translateX(-50%)!important;z-index:6!important;white-space:nowrap!important;min-width:66px!important;padding:3px 12px!important;line-height:1.15!important}
-/* Marcelo 16:46: menu permanente horizontal lado direito embaixo do minimapa, sem 3 tracinhos */
+/* Marcelo 16:59: barra de atalhos vertical colada no canto direito, sem 3 tracinhos */
 #menuToggle{display:none!important}
 #topInfo{pointer-events:none}
-#topInfo .topActions{display:flex!important;position:fixed;right:14px;top:214px;z-index:8;flex-direction:row;gap:6px;padding:6px;pointer-events:auto;border:2px solid rgba(201,162,78,.75);border-radius:999px;background:linear-gradient(180deg,rgba(43,32,18,.92),rgba(16,12,8,.92));box-shadow:0 14px 34px rgba(0,0,0,.5)}
+#topInfo .topActions{display:flex!important;position:fixed;right:0;top:214px;z-index:8;flex-direction:column;gap:6px;padding:6px;pointer-events:auto;border:2px solid rgba(201,162,78,.75);border-right:0;border-radius:999px 0 0 999px;background:linear-gradient(180deg,rgba(43,32,18,.92),rgba(16,12,8,.92));box-shadow:0 14px 34px rgba(0,0,0,.5)}
 #topInfo .topActions button{width:40px;height:40px;min-height:40px;border-radius:50%}
 /* Marcelo 16:46: HUD sem fundo quadrado, barras finas iguais, texto no meio */
 #hud{background:none!important;border:0!important;box-shadow:none!important}
@@ -1819,9 +1819,9 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .buyGlorysCta:hover{filter:brightness(1.07);transform:translateY(-1px)}
 #createCharacterForm .fieldLabel{display:block;margin:4px 0 8px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#ffe2a0}
 #createCharacterForm #charName{margin:0 auto 16px}
-@media(max-width:900px){#topInfo .topActions{right:8px;top:180px;padding:5px;gap:5px}#topInfo .topActions button{width:34px;height:34px;min-height:34px}}
+@media(max-width:900px){#topInfo .topActions{right:0;top:180px;padding:5px;gap:5px}#topInfo .topActions button{width:34px;height:34px;min-height:34px}}
 @media(max-width:680px){.buyGlorysCta{margin-left:0;width:100%}}
-@media(max-height:620px) and (orientation:landscape){#topInfo .topActions{right:8px;top:168px}}
+@media(max-height:620px) and (orientation:landscape){#topInfo .topActions{right:0;top:168px}#topInfo .topActions button{width:32px;height:32px;min-height:32px}}
 </style>
 </head>
 <body>
@@ -1923,7 +1923,11 @@ const angleTo=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 // densidade ~35%), mesma quantidade de mobs. Mundo/centros acompanham
 // para os biomas nao se sobreporem; cidade e personagens nao crescem.
 const WORLD_SCALE=1.7;
-const WORLD={w:25500,h:25500,city:{x:12150,y:12150,w:1200,h:1200}};
+// Marcelo 16:58: Cidade Central 2x por lado (1200 -> 2400, area 4x),
+// NPCs/casas/spawn espacados proporcional. Ilha, biomas, pontes e
+// portais no fim de cada ponte sem mudar (minimapa como estava).
+const CITY_SCALE=2;
+const WORLD={w:25500,h:25500,city:{x:11550,y:11550,w:2400,h:2400}};
 const CITY_CENTER={x:WORLD.city.x+WORLD.city.w/2,y:WORLD.city.y+WORLD.city.h/2};
 // Permadeath DESATIVADO temporariamente (Marcelo, 2026-12-16), igual ao
 // servidor: morrer para mob volta para a cidade com HP/mana cheios, sem
@@ -2063,6 +2067,12 @@ function migrateWorldScalePoint(obj){
   }
  }
  obj.worldScale170=true;return true;
+}
+function migrateCityScalePoint(obj){
+ if(!obj||obj.cityScale2||!Number.isFinite(obj.x)||!Number.isFinite(obj.y))return false;
+ const dx=obj.x-CITY_CENTER.x,dy=obj.y-CITY_CENTER.y;
+ if(Math.abs(dx)<=600&&Math.abs(dy)<=600){obj.x=CITY_CENTER.x+dx*CITY_SCALE;obj.y=CITY_CENTER.y+dy*CITY_SCALE}
+ obj.cityScale2=true;return true;
 }
 function distanceFromCity(x,y){
  const dx=Math.max(Math.abs(x-CITY_CENTER.x)-WORLD.city.w/2,0);
@@ -3055,7 +3065,7 @@ function npcLine(npc,now=Date.now()){
  const lines={chest:['Guarde o raro. Morte apaga o personagem, não o baú.','Poção guardada hoje salva a caçada de amanhã.','Baú compartilhado da conta, sempre aqui na praça.'],
  smith:['Traga Lágrima ou Sol. Eu só fortaleço, não vendo nada.','Falha acima do +10 volta para +9. Pense antes do martelo.','Gema boa muda a luta. Socket vazio é poder dormindo.'],
  guild:['Guild forte atravessa ponte sem medo.','Nome e emblema primeiro. O resto é coragem.','Sozinho dá para farmar. Junto dá para sonhar com o Boss.'],
- vendor:['Aqui é venda de player para player, em Glorys. Sem estoque meu.','Anuncie o que dropou pelo seu preço.','Taxa de 3% só de quem vende, mínimo de 1 Glory.']};
+ vendor:['Poção de HP por 2 Glorys e de Mana por 3, do meu estoque.','Aqui também é venda de player para player, em Glorys.','Taxa de 3% só de quem vende, mínimo de 1 Glory.']};
  const list=lines[npc.id]||['Boa caçada.'];return list[Math.floor(now/6500)%list.length];
 }
 function aimTarget(){
@@ -3082,7 +3092,7 @@ function aimTarget(){
 }
 function newPlayer(name,classId,accelerated){
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=5);
- const p={name,classId,accelerated,level:1,xp:0,worldScale170:true,xpCurveVersion:XP_CURVE_VERSION,priestBuildVersion:classId==='priest'?3:0,priestFreeRespec:false,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+180,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
+ const p={name,classId,accelerated,level:1,xp:0,worldScale170:true,cityScale2:true,xpCurveVersion:XP_CURVE_VERSION,priestBuildVersion:classId==='priest'?3:0,priestFreeRespec:false,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+360,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
  const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;return p;
 }
 function makeWorld(){
@@ -3137,7 +3147,7 @@ function makeWorld(){
    decor.push({x,y,r:12+hash2(gx*13,gy*23)*12,s:.7+hash2(gx*29,gy*31)*.4,kind:kinds[Math.floor(hash2(x*3,y*7)*kinds.length)],biome:biome.id,seed:hash2(y*5,x*3),visualOnly:true});
   }
  }
- const offsets=[[-430,-430],[-150,-455],[150,-455],[430,-430],[-455,-150],[455,-150],[-455,150],[455,150],[-430,390],[-150,430],[150,430],[430,390]];
+ const offsets=[[-860,-860],[-300,-910],[300,-910],[860,-860],[-910,-300],[910,-300],[-910,300],[910,300],[-860,780],[-300,860],[300,860],[860,780]];
  offsets.forEach(([dx,dy],i)=>houses.push({x:CITY_CENTER.x+dx-70,y:CITY_CENTER.y+dy-55,w:140,h:110,roof:['#8b2f24','#7c3f21','#5b4a8a','#315c4d'][i%4]}));
  decor.forEach((d,i)=>d._i=i);
  const decorGrid=new Map();
@@ -3186,7 +3196,7 @@ function startGame(player){
  resetHeldInput();
  normalizePlayer(player);
  // Personagem salvo antigo ou fora da cidade volta para a Cidade Central, sem quebrar.
- if(!inCity(player)||!isWalkable(player.x,player.y)){player.x=CITY_CENTER.x;player.y=CITY_CENTER.y+180}
+ if(!inCity(player)||!isWalkable(player.x,player.y)){player.x=CITY_CENTER.x;player.y=CITY_CENTER.y+360}
  const chestData=loadChestData();game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:[],projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/2,0,Math.max(0,WORLD.w-innerWidth)),y:clamp(player.y-innerHeight/2,0,Math.max(0,WORLD.h-innerHeight))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:[0,0,0],inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
  account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},timeOfDay:.30,weatherSeed:Math.floor(Date.now()/90000),weather:'clear',event:null,eventTimer:150,shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,zoneLoading:false,loadedBiomes:{},activeMapId:null,lastBiomeId:biomeAt(player.x,player.y).id};activateMap('city',true);
  $('startScreen').classList.add('hidden');$('deathScreen').classList.add('hidden');
@@ -3953,7 +3963,7 @@ function buildSkills(){
  $('skills').innerHTML=SKILLS[p.classId].map((s,i)=>{const unlock=skillUnlockLevel(i,p.accelerated),locked=p.level<unlock;
  return`<div class="skill ${locked?'locked':'ready'}${slotFxClass('skill'+i)}" role="button" tabindex="0" onclick="pressSkill(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressSkill(${i})}" aria-label="${s.name}. ${skillDescFor(p,i)} Mana ${s.mana}, cooldown ${s.cd} segundos. Libera nível ${unlock}." title="${s.name}: ${skillDescFor(p,i)} Mana ${s.mana}, cooldown ${s.cd}s. Libera nível ${unlock}."><span class="key">${i+1}</span>${skillArtHtml(p.classId,i)}<div class="name">${s.name}</div>${locked?`<div class="cd"><b>Nv ${unlock}</b></div>`:game.skillCds[i]>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${clamp(game.skillCds[i]/s.cd*100,0,100)}%,transparent 0)"><b>${game.skillCds[i].toFixed(1)}</b></div>`:''}</div>`}).join('')+
  `<div class="skill ready${slotFxClass('dash')}" role="button" tabindex="0" onclick="pressDash()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressDash()}" aria-label="Dash. Direção do cursor, distância média, cooldown 15 segundos." title="Dash igual para todas as classes: direção do cursor, distância média, cooldown 15s. Atravessa monstros, mas contato causa dano."><span class="key">␣</span><span class="skillArt" aria-hidden="true"><svg viewBox="0 0 64 64"><g fill="none" stroke="#bae6fd" stroke-width="6" stroke-linecap="round"><path d="M8 24 H38 Q50 24 46 14"/><path d="M6 36 H46 Q58 36 52 26"/><path d="M12 48 H34"/></g></svg></span><div class="name">Dash</div>${game.dashCd>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${game.dashCd/15*100}%,transparent 0)"><b>${game.dashCd.toFixed(0)}</b></div>`:''}</div>`+
- `<div class="skill" role="button" tabindex="0" onclick="usePotion('hp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('hp')}" aria-label="Poção de HP, tecla Q. Você tem ${p.potHp}." title="Poção de HP (Q). Vem de drop ou de outro player."><span class="key">Q</span>${pixelIcon('potionHp',p.potHp)}<div class="name">Poção HP</div>${game.potHpCd>0?`<div class="cd" style="height:${game.potHpCd/10*100}%">${game.potHpCd.toFixed(0)}</div>`:''}</div>`+
+ `<div class="skill" role="button" tabindex="0" onclick="usePotion('hp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('hp')}" aria-label="Poção de HP, tecla Q. Você tem ${p.potHp}." title="Poção de HP (Q). Vem de drop, do Vendedor NPC ou de outro player."><span class="key">Q</span>${pixelIcon('potionHp',p.potHp)}<div class="name">Poção HP</div>${game.potHpCd>0?`<div class="cd" style="height:${game.potHpCd/10*100}%">${game.potHpCd.toFixed(0)}</div>`:''}</div>`+
  `<div class="skill" role="button" tabindex="0" onclick="usePotion('mp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('mp')}" aria-label="Poção de mana, tecla R. Você tem ${p.potMp}." title="Poção de mana (R). Vem de drop ou de outro player."><span class="key">R</span>${pixelIcon('potionMp',p.potMp)}<div class="name">Poção Mana</div>${game.potMpCd>0?`<div class="cd" style="height:${game.potMpCd/10*100}%">${game.potMpCd.toFixed(0)}</div>`:''}</div>`;
 
  try{const nodes=$('skills').querySelectorAll?$('skills').querySelectorAll('.skill'):[];game._skillCdEls=[0,1,2,3,4,5].map(i=>nodes[i]&&nodes[i].querySelector?nodes[i].querySelector('.cd'):null)}catch{game._skillCdEls=null}
@@ -4064,7 +4074,7 @@ function die(source){
   // (mensagem respawn); este caminho cobre o solo e a degradacao local.
   const p=game.player,d=derived(p);
   deathFx={x:p.x,y:p.y,classId:p.classId,facing:p.facing||0,startedAt:Date.now(),particles:Array.from({length:42},(_,i)=>({a:i/42*Math.PI*2+Math.random()*.35,sp:55+Math.random()*190,r:2+Math.random()*5,life:.55+Math.random()*.5}))};
-  p.x=CITY_CENTER.x;p.y=CITY_CENTER.y+180;p.hp=d.maxHp;p.mana=d.maxMana;
+  p.x=CITY_CENTER.x;p.y=CITY_CENTER.y+360;p.hp=d.maxHp;p.mana=d.maxMana;
   // Morte limpa buffs igual ao online (respawnInCity): dano, XP, elixir,
   // escudo e tank nao atravessam a morte no solo.
   p.buffUntil=0;p.buffMult=1;p.xpBuffUntil=0;p.xpBuffMult=1;p.elixirUntil=0;game.priestShieldUntil=0;game.tankStanceUntil=0;
@@ -6081,19 +6091,19 @@ function drawCityLive(){
  const c=WORLD.city,now=DECORATIVE_FX?Date.now():0; // fonte/bandeiras paradas sem DECORATIVE_FX
  if(game&&game.camera){const cam=game.camera;if(c.x-320>cam.x+canvas.width||c.x+c.w+320<cam.x||c.y-360>cam.y+canvas.height||c.y+c.h+320<cam.y)return}
  // Praça de pedra com anéis, mosaico e desgaste.
- ctx.save();ctx.beginPath();ctx.arc(CITY_CENTER.x,CITY_CENTER.y,318,0,Math.PI*2);ctx.clip();
- fillGroundTexture('city',{x:CITY_CENTER.x-340,y:CITY_CENTER.y-340},1,{x:CITY_CENTER.x-340,y:CITY_CENTER.y-340,w:680,h:680});
- const plazaShade=ctx.createRadialGradient(CITY_CENTER.x-70,CITY_CENTER.y-90,40,CITY_CENTER.x,CITY_CENTER.y,330);
+ ctx.save();ctx.beginPath();ctx.arc(CITY_CENTER.x,CITY_CENTER.y,636,0,Math.PI*2);ctx.clip();
+ fillGroundTexture('city',{x:CITY_CENTER.x-680,y:CITY_CENTER.y-680},1,{x:CITY_CENTER.x-680,y:CITY_CENTER.y-680,w:1360,h:1360});
+ const plazaShade=ctx.createRadialGradient(CITY_CENTER.x-140,CITY_CENTER.y-180,80,CITY_CENTER.x,CITY_CENTER.y,660);
  plazaShade.addColorStop(0,'rgba(255,244,200,.2)');plazaShade.addColorStop(.72,'rgba(255,244,200,0)');plazaShade.addColorStop(1,'rgba(36,23,15,.34)');
- ctx.fillStyle=plazaShade;ctx.fillRect(CITY_CENTER.x-330,CITY_CENTER.y-330,660,660);ctx.restore();
+ ctx.fillStyle=plazaShade;ctx.fillRect(CITY_CENTER.x-660,CITY_CENTER.y-660,1320,1320);ctx.restore();
  ctx.strokeStyle='rgba(90,65,35,.52)';ctx.lineWidth=5;
- [112,178,244,312].forEach(r=>{ctx.beginPath();ctx.arc(CITY_CENTER.x,CITY_CENTER.y,r,0,Math.PI*2);ctx.stroke()});
+ [224,356,488,624].forEach(r=>{ctx.beginPath();ctx.arc(CITY_CENTER.x,CITY_CENTER.y,r,0,Math.PI*2);ctx.stroke()});
  ctx.strokeStyle='rgba(246,196,83,.5)';ctx.lineWidth=3;ctx.setLineDash([18,14]);ctx.lineDashOffset=-now/90;
- ctx.beginPath();ctx.arc(CITY_CENTER.x,CITY_CENTER.y,278,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+ ctx.beginPath();ctx.arc(CITY_CENTER.x,CITY_CENTER.y,556,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
  for(let i=0;i<12;i++){const a=i/12*Math.PI*2;ctx.strokeStyle='rgba(90,65,35,.34)';ctx.lineWidth=4;
-  ctx.beginPath();ctx.moveTo(CITY_CENTER.x+Math.cos(a)*104,CITY_CENTER.y+Math.sin(a)*104);ctx.lineTo(CITY_CENTER.x+Math.cos(a)*312,CITY_CENTER.y+Math.sin(a)*312);ctx.stroke()}
+  ctx.beginPath();ctx.moveTo(CITY_CENTER.x+Math.cos(a)*208,CITY_CENTER.y+Math.sin(a)*208);ctx.lineTo(CITY_CENTER.x+Math.cos(a)*624,CITY_CENTER.y+Math.sin(a)*624);ctx.stroke()}
  // Mosaico do cálice no chão da praça.
- ctx.save();ctx.translate(CITY_CENTER.x,CITY_CENTER.y+218);ctx.globalAlpha=.9;
+ ctx.save();ctx.translate(CITY_CENTER.x,CITY_CENTER.y+436);ctx.globalAlpha=.9;
  ctx.fillStyle='rgba(36,23,15,.34)';ctx.beginPath();ctx.ellipse(4,28,58,15,0,0,Math.PI*2);ctx.fill();
  ctx.fillStyle='#f6c453';ctx.beginPath();ctx.moveTo(-42,-28);ctx.lineTo(42,-28);ctx.lineTo(24,20);ctx.lineTo(8,20);ctx.lineTo(8,40);ctx.lineTo(-8,40);ctx.lineTo(-8,20);ctx.lineTo(-24,20);ctx.closePath();ctx.fill();
  ctx.strokeStyle='#8a5a16';ctx.lineWidth=3;ctx.stroke();
@@ -6178,38 +6188,38 @@ function drawCityLive(){
  [[CITY_CENTER.x,c.y+92],[CITY_CENTER.x,c.y+c.h+92]].forEach(([x,y],gi)=>drawEnvSprite('portao-arco',x,y,238,gi%2===1));
  ctx.fillStyle='#fff7d6';ctx.font='bold 34px Georgia';ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=5;ctx.fillText('🏰 CIDADE CENTRAL',CITY_CENTER.x,c.y+62);ctx.shadowBlur=0;
  // Postes acesos, canteiros e bandeiras das seis pontes ao redor da praca.
- for(let i=0;i<12;i++){const a=i/12*Math.PI*2,x=CITY_CENTER.x+Math.cos(a)*365,y=CITY_CENTER.y+Math.sin(a)*365;
+ for(let i=0;i<12;i++){const a=i/12*Math.PI*2,x=CITY_CENTER.x+Math.cos(a)*730,y=CITY_CENTER.y+Math.sin(a)*730;
    ctx.fillStyle='rgba(255,214,120,.14)';ctx.beginPath();ctx.arc(x,y-54,46,0,Math.PI*2);ctx.fill();
    ctx.fillStyle='#3b2817';ctx.fillRect(x-4,y-48,8,58);ctx.fillRect(x-15,y-72,30,8);
    ctx.strokeStyle='#d6b36a';ctx.lineWidth=3;ctx.strokeRect(x-12,y-70,24,30);
    const flicker=1+Math.sin(now/150+i*2)*.1;ctx.fillStyle='#fde68a';ctx.shadowColor='#facc15';ctx.shadowBlur=effectiveQuality()==='low'?0:24;
    ctx.beginPath();ctx.arc(x,y-54,10*flicker,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
    leafCluster(x,y+8,30,['#1d4d27','#2e7038','#4c9448','#b7e26b'],.14+i*.05)}
- BIOMES.forEach((b,i)=>{const a=b.angle,x=CITY_CENTER.x+Math.cos(a)*470,y=CITY_CENTER.y+Math.sin(a)*470;
+ BIOMES.forEach((b,i)=>{const a=b.angle,x=CITY_CENTER.x+Math.cos(a)*940,y=CITY_CENTER.y+Math.sin(a)*940;
    ctx.fillStyle='#4a3520';ctx.fillRect(x-4,y-78,8,90);ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(x,y-84,7,0,Math.PI*2);ctx.fill();
    const flagWave=Math.sin(now/280+i)*6;ctx.fillStyle=b.bossBiome?'#991b1b':b.accent;
    ctx.beginPath();ctx.moveTo(x+4,y-78);ctx.quadraticCurveTo(x+36,y-72+flagWave,x+64+flagWave,y-58);ctx.quadraticCurveTo(x+36,y-48-flagWave,x+4,y-42);ctx.closePath();ctx.fill();
    ctx.strokeStyle='rgba(0,0,0,.38)';ctx.stroke();
    ctx.fillStyle='#fff7d6';ctx.font='16px serif';ctx.textAlign='center';ctx.fillText(b.icon,x+26,y-56)});
- for(let i=0;i<52;i++){const a=hash2(i,7)*Math.PI*2,rr=330+hash2(i,13)*170,x=CITY_CENTER.x+Math.cos(a)*rr,y=CITY_CENTER.y+Math.sin(a)*rr;
+ for(let i=0;i<52;i++){const a=hash2(i,7)*Math.PI*2,rr=660+hash2(i,13)*340,x=CITY_CENTER.x+Math.cos(a)*rr,y=CITY_CENTER.y+Math.sin(a)*rr;
    ctx.strokeStyle='rgba(70,110,45,.72)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y+8);ctx.lineTo(x,y-6);ctx.stroke();
    ctx.fillStyle=['#fda4af','#fde047','#fff','#c084fc'][i%4];
    for(let p=0;p<5;p++){const pa=p/5*Math.PI*2;ctx.beginPath();ctx.arc(x+Math.cos(pa)*5,y-8+Math.sin(pa)*5,4.4,0,Math.PI*2);ctx.fill()}
    ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.arc(x,y-8,3.2,0,Math.PI*2);ctx.fill()}
  // Vida da cidade: banca do vendedor, barris, placa, cerca e lanternas desenhadas.
- drawEnvSprite('carroca',CITY_CENTER.x+430,CITY_CENTER.y+300,190);
- drawEnvSprite('barris-caixas',CITY_CENTER.x-430,CITY_CENTER.y+318,96,true);
- drawEnvSprite('placa',CITY_CENTER.x-330,CITY_CENTER.y-330,112);
- drawEnvSprite('poco-curvo',CITY_CENTER.x+470,CITY_CENTER.y-300,168,true);
- drawEnvSprite('cerca',CITY_CENTER.x-520,CITY_CENTER.y+430,82);
- drawEnvSprite('cerca',CITY_CENTER.x+520,CITY_CENTER.y+430,82,true);
- drawEnvSprite('carroca',CITY_CENTER.x-452,CITY_CENTER.y+118,168,true);
- drawEnvSprite('barris-caixas',CITY_CENTER.x+512,CITY_CENTER.y+150,88);
- drawEnvSprite('barris-caixas',CITY_CENTER.x-180,CITY_CENTER.y+512,84,true);
- drawEnvSprite('cerca',CITY_CENTER.x-520,CITY_CENTER.y-430,82,true);
- drawEnvSprite('cerca',CITY_CENTER.x+520,CITY_CENTER.y-430,82);
- drawEnvSprite('placa',CITY_CENTER.x+330,CITY_CENTER.y+470,104,true);
- for(let i=0;i<8;i++){const a=i/8*Math.PI*2+Math.PI/8;drawEnvSprite('lanterna-curva',CITY_CENTER.x+Math.cos(a)*392,CITY_CENTER.y+Math.sin(a)*392+58,132,i%2===0)}
+ drawEnvSprite('carroca',CITY_CENTER.x+860,CITY_CENTER.y+600,190);
+ drawEnvSprite('barris-caixas',CITY_CENTER.x-860,CITY_CENTER.y+636,96,true);
+ drawEnvSprite('placa',CITY_CENTER.x-660,CITY_CENTER.y-660,112);
+ drawEnvSprite('poco-curvo',CITY_CENTER.x+940,CITY_CENTER.y-600,168,true);
+ drawEnvSprite('cerca',CITY_CENTER.x-1040,CITY_CENTER.y+860,82);
+ drawEnvSprite('cerca',CITY_CENTER.x+1040,CITY_CENTER.y+860,82,true);
+ drawEnvSprite('carroca',CITY_CENTER.x-904,CITY_CENTER.y+236,168,true);
+ drawEnvSprite('barris-caixas',CITY_CENTER.x+1024,CITY_CENTER.y+300,88);
+ drawEnvSprite('barris-caixas',CITY_CENTER.x-360,CITY_CENTER.y+1024,84,true);
+ drawEnvSprite('cerca',CITY_CENTER.x-1040,CITY_CENTER.y-860,82,true);
+ drawEnvSprite('cerca',CITY_CENTER.x+1040,CITY_CENTER.y-860,82);
+ drawEnvSprite('placa',CITY_CENTER.x+660,CITY_CENTER.y+940,104,true);
+ for(let i=0;i<8;i++){const a=i/8*Math.PI*2+Math.PI/8;drawEnvSprite('lanterna-curva',CITY_CENTER.x+Math.cos(a)*784,CITY_CENTER.y+Math.sin(a)*784+58,132,i%2===0)}
 }
 let cityLayerCache=null;
 function cityAtlasesSettled(){
@@ -6229,7 +6239,7 @@ function drawCity(){
  // intersecao com a viewport. NPCs animados seguem ao vivo por cima.
  if(DECORATIVE_FX||!game||!game.world){drawCityLive();drawNpcs();return}
  const low=effectiveQuality()==='low';
- if(!cityLayerCache){ // flip de qualidade nao reconstrói a layer 1640x1640 num frame so (hitch); glow menor nao vale o custo
+ if(!cityLayerCache){ // flip de qualidade nao reconstrói a layer 2840x2840 num frame so (hitch); glow menor nao vale o custo
   if(!cityAtlasesSettled()){drawCityLive();drawNpcs();return}
   try{const margin=220,layer=document.createElement('canvas');layer.width=c.w+margin*2;layer.height=c.h+margin*2;const g=layer.getContext('2d');
    if(!g)throw new Error('sem ctx offscreen');
@@ -7052,10 +7062,10 @@ function usePriestFreeRespec(){const p=game.player;if(!p.priestFreeRespec)return
 const CHEST_KEY='rpg-fase0-chest-v1',CHEST_BASE_CAPACITY=20;
 const MARKET_KEY='rpg-fase0-market-v1',GUILD_KEY='rpg-fase0-guild-v1';
 const NPCS=[
- {id:'chest',name:'Baú da Cidade',icon:'key',role:'Baú compartilhado',dx:-260,dy:-120,color:'#d6b36a'},
- {id:'smith',name:'Ferreiro Bruno',icon:'hammer',role:'Somente fortalecimento com materiais de drop',dx:260,dy:-120,color:'#f59e0b'},
- {id:'guild',name:'Mestre das Guildas',icon:'shield',role:'Criar e cuidar da guild',dx:-260,dy:150,color:'#38bdf8'},
- {id:'vendor',name:'Vendedor do Mercado',icon:'trade',role:'Vendas entre jogadores em Glorys, sem estoque de NPC',dx:260,dy:150,color:'#4ade80'}
+ {id:'chest',name:'Baú da Cidade',icon:'key',role:'Baú compartilhado',dx:-520,dy:-240,color:'#d6b36a'},
+ {id:'smith',name:'Ferreiro Bruno',icon:'hammer',role:'Somente fortalecimento com materiais de drop',dx:520,dy:-240,color:'#f59e0b'},
+ {id:'guild',name:'Mestre das Guildas',icon:'shield',role:'Criar e cuidar da guild',dx:-520,dy:300,color:'#38bdf8'},
+ {id:'vendor',name:'Vendedor do Mercado',icon:'trade',role:'Poções do sistema e vendas entre jogadores em Glorys',dx:520,dy:300,color:'#4ade80'}
 ];
 NPCS.forEach(n=>{n.x=CITY_CENTER.x+n.dx;n.y=CITY_CENTER.y+n.dy});
 function nearestNpc(p,maxDist=150){
@@ -8163,6 +8173,7 @@ function renderService(id){
   html+=`<div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b><button type="button" class="buyGlorysCta" onclick="setMarketTab('buyGlorys')">💎 Comprar Glorys</button><span class="small">Vendas entre jogadores. Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory.</span></div>
   ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab',others.length+' anúncios')}`;
   if(uiState.marketTab==='others'){
+   html+=npcPotionShopHtml(glorys);
    html+=`<div class="toolbar"><input id="marketSearch" type="text" placeholder="Buscar item ou jogador" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
    <label><input type="checkbox" ${uiState.marketOnlyAffordable?'checked':''} onchange="uiState.marketOnlyAffordable=this.checked;renderService('vendor')"> Só o que meu saldo paga</label></div>
    <div class="marketGrid">${others.map(listing=>listingTileHtml(listing,'marketOthers',
@@ -8280,6 +8291,24 @@ function doCancelListing(id){
  toast(result.ok?'Anúncio retirado e item devolvido.':'Não deu para retirar: '+result.reason+'.');
  if(result.ok)sfx('ui');
  refreshService('vendor');
+}
+const NPC_POTION_PRICES={potHp:2,potMp:3};
+function buyNpcPotion(kind,quantity=1){
+ const price=NPC_POTION_PRICES[kind]*quantity;
+ if(!NPC_POTION_PRICES[kind]||!(quantity>=1&&quantity<=100))return toast('Quantidade de 1 a 100.');
+ if(marketGlorysBalance()<price)return toast('Saldo de Glorys insuficiente.');
+ if(isOnlineMode()){
+   if(window.__WOHG_NPC_POTION__?.buy(kind,quantity))return;
+   return toast('Sem conexão com o servidor para comprar a poção.');
+ }
+ game.market.glorys=normalizeGlorysBalance(game.market.glorys)-price;
+ game.player[kind]=(game.player[kind]||0)+quantity;
+ sfx('trade');toast((kind==='potMp'?'Poção de Mana':'Poção de HP')+' x'+quantity+' comprada por '+price+' Glorys.');
+ refreshService('vendor');
+}
+function npcPotionShopHtml(glorys){
+ const tile=(kind,art,name,unit,have)=>`<article class="itemTile common" aria-label="${name}, ${unit} Glorys cada, você tem ${have}"><span class="itemArt">${typeArtHtml(art)}</span><span class="tileQty">${have}</span><div class="small"><b>${name}</b><br>${unit} Glorys cada</div><div>${[1,5,10].map(q=>`<button ${glorys<unit*q?'disabled':''} onclick="buyNpcPotion('${kind}',${q})">x${q} · ${unit*q} G</button>`).join(' ')}</div></article>`;
+ return `<h3>🧪 Poções do Vendedor</h3><div class="small">Estoque do sistema, para começar a caçar. Você tem ${game.player.potHp} de HP e ${game.player.potMp} de Mana.</div><div class="marketGrid">${tile('potHp','potionHp','Poção de HP',2,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',3,game.player.potMp)}</div><h3>🏪 Anúncios de jogadores</h3>`;
 }
 function doBuyListing(id){
  const listing=game.market.listings.find(l=>l.id===id);
@@ -8625,12 +8654,12 @@ function nameReservationStatus(name,now=Date.now(),ownerId=null){
 }
 function loadCharacters(){
  let slots=[null,null,null],hasCharactersKey=false;
- try{const rawText=localStorage.getItem(profileKey(CHARACTERS_KEY));hasCharactersKey=rawText!==null;const raw=JSON.parse(rawText);if(Array.isArray(raw)){let migrated=false;for(const c of raw)if(migrateWorldScalePoint(c))migrated=true;if(migrated)localStorage.setItem(profileKey(CHARACTERS_KEY),JSON.stringify(raw))}if(Array.isArray(raw)){slots=Array.from({length:MAX_CHARACTER_SLOTS},(_,i)=>raw[i]||null);const unlockedRaw=rawAccountCharacterSlotsUnlocked();/* indice 3 sem marca e personagem normal existente: preservar sempre */let last=-1;slots.forEach((c,i)=>{if(c)last=i});slots.length=Math.max(3,Math.min(MAX_CHARACTER_SLOTS,Math.max(last+1,unlockedRaw||0)))}}catch{}
+ try{const rawText=localStorage.getItem(profileKey(CHARACTERS_KEY));hasCharactersKey=rawText!==null;const raw=JSON.parse(rawText);if(Array.isArray(raw)){let migrated=false;for(const c of raw){if(migrateWorldScalePoint(c))migrated=true;if(c&&migrateCityScalePoint(c))migrated=true}if(migrated)localStorage.setItem(profileKey(CHARACTERS_KEY),JSON.stringify(raw))}if(Array.isArray(raw)){slots=Array.from({length:MAX_CHARACTER_SLOTS},(_,i)=>raw[i]||null);const unlockedRaw=rawAccountCharacterSlotsUnlocked();/* indice 3 sem marca e personagem normal existente: preservar sempre */let last=-1;slots.forEach((c,i)=>{if(c)last=i});slots.length=Math.max(3,Math.min(MAX_CHARACTER_SLOTS,Math.max(last+1,unlockedRaw||0)))}}catch{}
  // Migração do salvamento antigo só quando ainda não existe a lista de
  // personagens. Se a lista existe, mesmo vazia, personagem apagado ou morto
  // nunca volta pelo SAVE_KEY antigo. Esse era o bug da morte não apagar.
  if(!hasCharactersKey){
-   try{const legacy=JSON.parse(localStorage.getItem(profileKey(SAVE_KEY)));if(legacy){migrateWorldScalePoint(legacy);legacy.slotIndex=0;slots[0]=legacy;saveCharacters(slots)}}catch{}
+   try{const legacy=JSON.parse(localStorage.getItem(profileKey(SAVE_KEY)));if(legacy){migrateWorldScalePoint(legacy);migrateCityScalePoint(legacy);legacy.slotIndex=0;slots[0]=legacy;saveCharacters(slots)}}catch{}
  }
  try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}
  return slots.map(p=>p?normalizePlayer(p):null);
@@ -10467,7 +10496,7 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,DROP_DIFFICULTY,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,migrateWorldScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,DROP_DIFFICULTY,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};

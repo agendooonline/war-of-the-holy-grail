@@ -72,7 +72,11 @@ const angleDiff = (a, b) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - M
 // Marcelo 2026-12-16: bioma 1,70x linear (area 2,89x, densidade ~35%),
 // mesma quantidade de mobs; mundo/centros acompanham sem sobrepor.
 const WORLD_SCALE = 1.7;
-const WORLD = { w: 25500, h: 25500, city: { x: 12150, y: 12150, w: 1200, h: 1200 } };
+// Marcelo 16:58: Cidade Central 2x por lado (1200 -> 2400, area 4x)
+// p/ caber mais players e NPCs espacados. Ilha central, biomas, pontes
+// e portais no fim de cada ponte ficam onde estavam (sem sobrepor bioma).
+const CITY_SCALE = 2;
+const WORLD = { w: 25500, h: 25500, city: { x: 11550, y: 11550, w: 2400, h: 2400 } };
 const CITY_CENTER = { x: 12750, y: 12750 };
 // Permadeath desligado temporariamente (Marcelo, 2026-12-16). Com false,
 // morte normal (mob/boss) = respawn na cidade, HP/mana cheios, personagem,
@@ -81,7 +85,7 @@ const CITY_CENTER = { x: 12750, y: 12750 };
 // aqui e nos clientes (index.html e multiplayer-client.js). Duelo e revive
 // admin nao dependem desta flag.
 const PERMADEATH_ENABLED = false;
-const CITY_RESPAWN = { x: CITY_CENTER.x, y: CITY_CENTER.y + 180 };
+const CITY_RESPAWN = { x: CITY_CENTER.x, y: CITY_CENTER.y + 360 };
 const CENTRAL_ISLAND = { x: 12750, y: 12750, r: 2635 };
 const BIOME_ISLAND_RADIUS = 3655, BIOME_CENTER_DISTANCE = 7990;
 const PLAYER_SPEED = 340, DASH_SPEED = 980, DASH_MS = 240, DASH_CD_MS = 15000;
@@ -101,9 +105,9 @@ function attackSpeedMultiplier(dex, map = 1) { return Math.min(1 + Math.max(0, (
 const PLAYER_ACCEL = 5400, PLAYER_BRAKE = 6400, PLAYER_RADIUS = 23;
 // Solidos deterministicos da cidade, espelho do cliente: casas e os 4 NPCs.
 // (Decor de bioma e aleatorio no cliente e continua so local.)
-const CITY_HOUSES = [[-430,-430],[-150,-455],[150,-455],[430,-430],[-455,-150],[455,-150],[-455,150],[455,150],[-430,390],[-150,430],[150,430],[430,390]]
+const CITY_HOUSES = [[-860,-860],[-300,-910],[300,-910],[860,-860],[-910,-300],[910,-300],[-910,300],[910,300],[-860,780],[-300,860],[300,860],[860,780]]
   .map(([dx, dy]) => ({ x: CITY_CENTER.x + dx - 70, y: CITY_CENTER.y + dy - 55, w: 140, h: 110 }));
-const CITY_NPCS = [[-260,-120],[260,-120],[-260,150],[260,150]]
+const CITY_NPCS = [[-520,-240],[520,-240],[-520,300],[520,300]]
   .map(([dx, dy]) => ({ x: CITY_CENTER.x + dx, y: CITY_CENTER.y + dy }));
 const MAX_LEVEL = 50, INVENTORY_CAP = 40, CHEST_BASE_CAP = 20, PARTY_CAP = 10, DOME_CAP = 150;
 const PET_KILL_GOAL = 50000, PET_XP_PER = 0.01;
@@ -844,9 +848,12 @@ function reconcileGlorysWithdrawalReserves(s, now = Date.now()) {
 // passado. A divergencia por conta compara o total atual com baseline da
 // conta mais os movimentos dela, entao o alerta aponta conta, dia e trilha.
 const GLORYS_LEDGER_TYPES = new Set(['manual_credit', 'purchase_credit', 'market_purchase',
-  'market_sale', 'market_fee', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid']);
+  'market_sale', 'market_fee', 'npc_potion_sale', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid']);
 const glorysLedgerDay = at => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-const emptyGlorysCounters = () => ({ manualCredited: 0, purchasedCredited: 0, feesBurned: 0, withdrawalsPaid: 0 });
+const emptyGlorysCounters = () => ({ manualCredited: 0, purchasedCredited: 0, feesBurned: 0, systemRevenue: 0, withdrawalsPaid: 0 });
+// Marcelo 17:03: Vendedor NPC vende pocao do estoque do sistema p/ inicio
+// de jogo. HP 2 Glorys, mana 3. Receita do sistema separada da taxa player.
+const NPC_POTION_PRICES = { potHp: 2, potMp: 3 };
 function glorysCirculationOf(s) {
   let available = 0, held = 0;
   for (const account of Object.values(s.accounts || {})) {
@@ -860,6 +867,7 @@ function recomputeGlorysCounters(ledger) {
     if (m.type === 'manual_credit') counters.manualCredited += m.amount;
     else if (m.type === 'purchase_credit') counters.purchasedCredited += m.amount;
     else if (m.type === 'market_fee') counters.feesBurned += Math.abs(m.amount);
+    else if (m.type === 'npc_potion_sale') counters.systemRevenue += Math.abs(m.amount);
     else if (m.type === 'withdrawal_paid') counters.withdrawalsPaid += Math.abs(m.amount);
   }
   ledger.counters = counters;
@@ -981,6 +989,7 @@ function recordGlorysMovement(s, { id, type, accountKey, account, amount, availa
   if (type === 'manual_credit') ledger.counters.manualCredited += amount;
   else if (type === 'purchase_credit') ledger.counters.purchasedCredited += amount;
   else if (type === 'market_fee') ledger.counters.feesBurned += Math.abs(amount);
+  else if (type === 'npc_potion_sale') ledger.counters.systemRevenue = (ledger.counters.systemRevenue || 0) + Math.abs(amount);
   else if (type === 'withdrawal_paid') ledger.counters.withdrawalsPaid += Math.abs(amount);
   return { movement, existing: false };
 }
@@ -990,7 +999,7 @@ function glorysReconciliationOf(s) {
   const { available, held, circulation } = glorysCirculationOf(s);
   const counters = { ...ledger.counters };
   const expected = ledger.baseline.circulation + counters.manualCredited + counters.purchasedCredited -
-    counters.feesBurned - counters.withdrawalsPaid;
+    counters.feesBurned - (counters.systemRevenue || 0) - counters.withdrawalsPaid;
   const netByAccount = {};
   for (const m of ledger.movements) netByAccount[m.accountKey] = (netByAccount[m.accountKey] || 0) + m.amount;
   const discrepancies = [];
@@ -1314,7 +1323,7 @@ function normalizeCharacter(raw, slotIndex) {
     priestBuildVersion: raw.classId === 'priest' ? 3 : 0,
     priestFreeRespec: raw.classId === 'priest' && (!(raw.priestBuildVersion >= 3) || raw.priestFreeRespec === true),
     points: 0, attrs,
-    x: clamp(num(raw.x, CITY_CENTER.x), 30, WORLD.w - 30), y: clamp(num(raw.y, CITY_CENTER.y + 180), 30, WORLD.h - 30),
+    x: clamp(num(raw.x, CITY_CENTER.x), 30, WORLD.w - 30), y: clamp(num(raw.y, CITY_CENTER.y + 360), 30, WORLD.h - 30),
     radius: 23, hp: clamp(num(raw.hp, 1), 0, 10_000_000), mana: clamp(num(raw.mana, 0), 0, 10_000_000),
     potHp: int(raw.potHp, 0, 100000, 0), potMp: int(raw.potMp, 0, 100000, 0),
     inventory, equipment,
@@ -1323,7 +1332,7 @@ function normalizeCharacter(raw, slotIndex) {
     buffUntil: 0, playSeconds: int(raw.playSeconds, 0, 100_000_000, 0),
     stats: { elites: int(stats.elites, 0, 10_000_000, 0), bossKills: int(stats.bossKills, 0, 100000, 0), bridges: isObj(stats.bridges) ? Object.fromEntries(Object.entries(stats.bridges).slice(0, 16).map(([k, v]) => [clean(k, 24), !!v])) : {}, rareItems: int(stats.rareItems, 0, 10_000_000, 0), drops: int(stats.drops, 0, 100_000_000, 0), deaths: 0 },
     tutorial: isObj(raw.tutorial) ? { step: int(raw.tutorial.step, 0, 99, 0), done: !!raw.tutorial.done, skipped: !!raw.tutorial.skipped } : { step: 0, done: level > 1, skipped: false },
-    slotIndex, worldScale170: raw.worldScale170 === true, reviveExtra: raw.reviveExtra === true, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
+    slotIndex, worldScale170: raw.worldScale170 === true, cityScale2: raw.cityScale2 === true, reviveExtra: raw.reviveExtra === true, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
     bestiary,
   };
   // Orcamento de atributos: base 5 em cada + 5 livres + 5 por nivel acima do 1.
@@ -2308,6 +2317,20 @@ export function createGameServer(options = {}) {
     }
     obj.worldScale170 = true; return true;
   }
+  function migrateCityScalePoint(obj) {
+    // Cidade 2x: quem estava na cidade antiga (caixa de 1200) dobra o
+    // deslocamento do centro, acompanhando NPCs/casas. Fora dela nao mexe.
+    if (!obj || obj.cityScale2 || !Number.isFinite(obj.x) || !Number.isFinite(obj.y)) return false;
+    const dx = obj.x - CITY_CENTER.x, dy = obj.y - CITY_CENTER.y;
+    if (Math.abs(dx) <= 600 && Math.abs(dy) <= 600) { obj.x = CITY_CENTER.x + dx * CITY_SCALE; obj.y = CITY_CENTER.y + dy * CITY_SCALE; }
+    obj.cityScale2 = true; return true;
+  }
+  function migrateCityScale(storeToMigrate) {
+    for (const account of Object.values(storeToMigrate.accounts || {}))
+      for (const c of account.profile?.characters || []) migrateCityScalePoint(c);
+    for (const m of storeToMigrate.memorial || []) { migrateCityScalePoint(m.snapshot); migrateCityScalePoint(m.snapshot?.character); }
+    for (const d of storeToMigrate.drops || []) migrateCityScalePoint(d);
+  }
   function migrateWorldScale(storeToMigrate) {
     for (const account of Object.values(storeToMigrate.accounts || {}))
       for (const c of account.profile?.characters || []) migrateWorldScalePoint(c);
@@ -2317,7 +2340,7 @@ export function createGameServer(options = {}) {
       // Drop protegido (ex.: Chave do Novo Heroi) nunca fica na agua/
       // inalcancavel por causa da migracao: vai p/ respawn seguro da cidade.
       if ((d.protectedOwner || d.item?.kind === 'character_slot') && !isWalkable(d.x, d.y, 12)) {
-        d.x = CITY_CENTER.x; d.y = CITY_CENTER.y + 180;
+        d.x = CITY_CENTER.x; d.y = CITY_CENTER.y + 360;
       }
     }
     if (!isObj(storeToMigrate.world)) storeToMigrate.world = { unlockedMap: 1 };
@@ -2418,7 +2441,7 @@ export function createGameServer(options = {}) {
       }
       reconcileGlorysWithdrawalReserves(s);
       ensureGlorysLedger(s); // baseline honesta na primeira carga com o livro
-      migrateWorldScale(s);
+      migrateWorldScale(s); migrateCityScale(s);
       migrateLegacyMarketListings();
       for (const key of Object.keys(s.accounts)) syncSummaries(key);
       recomputeLedger();
@@ -2554,7 +2577,7 @@ export function createGameServer(options = {}) {
     s.glorysLedger = normalizeGlorysLedger(raw.glorysLedger);
     reconcileGlorysWithdrawalReserves(s);
     ensureGlorysLedger(s);
-    migrateWorldScale(s);
+    migrateWorldScale(s); migrateCityScale(s);
     for (const key of Object.keys(s.accounts)) syncSummaries(key);
     recomputeLedger();
     return s;
@@ -4007,11 +4030,11 @@ export function createGameServer(options = {}) {
         // Personagem novo nasce zerado sempre: fresh nao olhava stats/
         // bestiary/playSeconds/bridges e contador forjado ia pro ranking.
         inc.stats = { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 };
-        inc.bestiary = {}; inc.playSeconds = 0; inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 180;
+        inc.bestiary = {}; inc.playSeconds = 0; inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 360;
         if (!fresh) {
           corr(`personagem novo no slot ${slot} resetado para nivel 1: progressao so com credito do servidor`);
           const d = derived({ ...inc, level: 1, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), equipment: {} });
-          incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 180, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
+          incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 360, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
         }
         const createdChar = incoming.characters[slot]; if (createdChar) { createdChar.priestFreeRespec = false; createdChar.priestBuildVersion = createdChar.classId === 'priest' ? 3 : 0; } // gratis so build antiga ja salva no servidor
         normalCharactersCreated++;
@@ -4074,7 +4097,7 @@ export function createGameServer(options = {}) {
         const manaCap = Math.min(d.maxMana, old.mana + d.maxMana * 0.018 * 5 * elapsedSec + (old.potMp - inc.potMp) * d.maxMana * 0.4);
         if (inc.hp > hpCap) { inc.hp = Math.max(1, hpCap); corr(`HP do slot ${slot} limitado a regeneracao plausivel`); }
         if (inc.mana > manaCap) inc.mana = manaCap;
-        if (!isWalkable(inc.x, inc.y, 12)) { inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 180; }
+        if (!isWalkable(inc.x, inc.y, 12)) { inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 360; }
       }
       inc.hp = clamp(inc.hp, 1, d.maxHp); inc.mana = clamp(inc.mana, 0, d.maxMana);
       inc.playSeconds = Math.max(old.playSeconds || 0, Math.min(inc.playSeconds || 0, Math.round((old.playSeconds || 0) + elapsedSec + 120)));
@@ -4617,6 +4640,51 @@ export function createGameServer(options = {}) {
     return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, itemLabel: itemLabelOf(listing.item, listing.quantity), transactionId: transaction.id };
   }
 
+  // Compra de pocao no Vendedor NPC (estoque do sistema, infinito):
+  // atomica e idempotente por requestId. Debita Glorys, entrega no
+  // contador do personagem e grava receita do sistema no livro razao,
+  // separada da taxa de venda entre jogadores. Saldo insuficiente: nada muda.
+  function npcBuyPotion(accountKey, { kind = null, quantity = 1, slotIndex = null, requestId = null } = {}) {
+    const account = store.accounts[accountKey];
+    if (!account) return { ok: false, reason: 'Conta não encontrada.' };
+    if (!NPC_POTION_PRICES[kind]) return { ok: false, reason: 'Poção inválida.' };
+    const qty = Number.isInteger(quantity) ? quantity : NaN;
+    if (!(qty >= 1 && qty <= 100)) return { ok: false, reason: 'Quantidade de 1 a 100.' };
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
+    if (!isObj(account.server.npcPotionRequests)) account.server.npcPotionRequests = {};
+    const rid = typeof requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(requestId) ? requestId : null;
+    if (rid && account.server.npcPotionRequests[rid]) {
+      const rec = account.server.npcPotionRequests[rid];
+      return { ok: true, duplicate: true, requestId: rid, kind: rec.kind, quantity: rec.quantity,
+        priceGlorys: rec.priceGlorys, glorys: gloryBalanceOf(account),
+        potHp: account.profile.characters[slotIndex]?.potHp ?? null, potMp: account.profile.characters[slotIndex]?.potMp ?? null };
+    }
+    const priceGlorys = NPC_POTION_PRICES[kind] * qty;
+    if (gloryBalanceOf(account) < priceGlorys)
+      return { ok: false, reason: 'Saldo de Glorys insuficiente.', glorys: gloryBalanceOf(account), priceGlorys };
+    const char = (Number.isInteger(slotIndex) && account.profile.characters[slotIndex]) || account.profile.characters.find(Boolean);
+    if (!char) return { ok: false, reason: 'Personagem não encontrado.' };
+    ensureGlorysLedger(store);
+    const before = gloryBalanceOf(account);
+    account.server.glorys = before - priceGlorys;
+    char[kind] = (char[kind] || 0) + qty;
+    const saleId = newId('npcpotion');
+    recordGlorysMovement(store, { id: saleId, type: 'npc_potion_sale', accountKey, account,
+      amount: -priceGlorys, availableDelta: -priceGlorys, availableAfter: before - priceGlorys,
+      reason: 'poção do Vendedor NPC (estoque do sistema)', reference: saleId, source: 'npc_vendor',
+      counterpartyLogin: 'Vendedor NPC', itemName: (kind === 'potHp' ? 'Poção de HP' : 'Poção de Mana') + ' x' + qty,
+      priceGlorys, feeGlorys: 0 });
+    if (rid) {
+      account.server.npcPotionRequests[rid] = { at: Date.now(), kind, quantity: qty, priceGlorys };
+      const ids = Object.keys(account.server.npcPotionRequests);
+      if (ids.length > 200) for (const old of ids.slice(0, ids.length - 200)) delete account.server.npcPotionRequests[old];
+    }
+    bumpRevision(accountKey, 'npc-potion');
+    recomputeLedger();
+    return { ok: true, duplicate: false, requestId: rid, kind, quantity: qty, priceGlorys,
+      glorys: account.server.glorys, potHp: char.potHp || 0, potMp: char.potMp || 0, saleId };
+  }
+
   // Uso autoritativo da Chave do Novo Heroi: atomico no commit e
   // idempotente por requestId. Clique duplo, reconexao e retry com o
   // mesmo pedido nao consomem segunda chave nem liberam segundo slot.
@@ -4840,7 +4908,7 @@ export function createGameServer(options = {}) {
     // Casas e NPCs solidos tambem no servidor, com a mesma projecao de
     // velocidade do cliente: desliza em vez de a correcao arrastar p/ dentro.
     const p = c.player;
-    if (Math.abs(p.x - CITY_CENTER.x) > 800 || Math.abs(p.y - CITY_CENTER.y) > 800) return;
+    if (Math.abs(p.x - CITY_CENTER.x) > 1400 || Math.abs(p.y - CITY_CENTER.y) > 1400) return;
     const killInto = (nx, ny) => {
       const into = (c.moveVx || 0) * nx + (c.moveVy || 0) * ny;
       if (into < 0) { c.moveVx -= into * nx; c.moveVy -= into * ny; }
@@ -6087,8 +6155,8 @@ export function createGameServer(options = {}) {
     }
     c.player = {
       account: account.login, name: char.name, classId: char.classId, level: char.level,
-      x: inherited ? inherited.x : CITY_CENTER.x + (slot - 1) * 70,
-      y: inherited ? inherited.y : CITY_CENTER.y + 180,
+      x: inherited ? inherited.x : CITY_CENTER.x + (slot - 1) * 140,
+      y: inherited ? inherited.y : CITY_CENTER.y + 360,
       hp: clamp(inherited ? inherited.hp : (char.hp || d.maxHp), 1, d.maxHp), maxHp: d.maxHp,
       mana: clamp(inherited ? inherited.mana : char.mana, 0, d.maxMana), maxMana: d.maxMana,
       facing: char.facing || Math.PI / 2, moveAngle: char.moveAngle || Math.PI / 2, aimAngle: char.aimAngle || Math.PI / 2,
@@ -6530,6 +6598,19 @@ export function createGameServer(options = {}) {
         }
         broadcast({ type: 'marketChanged' }, c.id);
         broadcast({ type: 'marketState', listings, feePercent: MARKET_FEE_PERCENT }, c.id);
+        send(c, { type: 'marketState', ...marketStateFor(accountKey) });
+        return;
+      }
+      case 'npcBuyPotion': {
+        if (!rateAllow(c, 'market', 30, 60000)) return sendSpecificError('marketError', 'Operações de mercado demais. Espere um pouco.');
+        const result = await commit(() => {
+          if (c.superseded || !sessionStillValid(c.sessionHash, accountKey)) return { ok: false, reason: sessionReplacedMessage('session-ended') };
+          return npcBuyPotion(accountKey, { kind: msg.kind, quantity: msg.quantity, slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null), requestId: msg.requestId || null });
+        }, { marketTransaction: true, accountKey });
+        if (!result.ok) return sendSpecificError('marketError', result.reason);
+        send(c, { type: 'npcPotionBought', requestId: msg.requestId || null, duplicate: !!result.duplicate,
+          kind: result.kind, quantity: result.quantity, priceGlorys: result.priceGlorys,
+          glorys: result.glorys, potHp: result.potHp, potMp: result.potMp });
         send(c, { type: 'marketState', ...marketStateFor(accountKey) });
         return;
       }
@@ -7100,7 +7181,7 @@ export function createGameServer(options = {}) {
         base.stats.drops = Math.max(base.stats.drops || 0, int(body.drops, 0, 100_000_000, 0));
         base.stats.rareItems = Math.max(base.stats.rareItems || 0, int(body.rareItems, 0, 10_000_000, 0));
       }
-      base.x = CITY_CENTER.x; base.y = CITY_CENTER.y + 180; base.slotIndex = slot; base.reviveExtra = reviveIsExtra;
+      base.x = CITY_CENTER.x; base.y = CITY_CENTER.y + 360; base.slotIndex = slot; base.reviveExtra = reviveIsExtra;
       let char = normalizeCharacter(base, slot);
       if (!char) return { ok: false, status: 422, reason: 'Snapshot/backup do personagem é inválido.' };
       // Item que ja esta no perfil/escrow/drop pendente nao volta duplicado,
@@ -7577,6 +7658,13 @@ export function createGameServer(options = {}) {
           at: new Date(m.at).toISOString(), day: m.day, sellerLogin: m.login,
           buyerLogin: m.counterpartyLogin, itemName: m.itemName,
           priceGlorys: m.priceGlorys, feeGlorys: Math.abs(m.amount), reference: m.reference })) },
+      systemRevenue: (() => { const sales = store.glorysLedger.movements.filter(m => m.type === 'npc_potion_sale');
+        const byDay = new Map(); for (const m of sales) { const e = byDay.get(m.day) || { day: m.day, glorys: 0, sales: 0 };
+          e.glorys += Math.abs(m.amount); e.sales++; byDay.set(m.day, e); }
+        return { total: reconciliation.counters.systemRevenue || 0, count: sales.length,
+          byDay: [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-31),
+          transactions: sales.slice(-100).reverse().map(m => ({ at: new Date(m.at).toISOString(), day: m.day,
+            buyerLogin: m.login, itemName: m.itemName, priceGlorys: Math.abs(m.amount), reference: m.reference })) }; })(),
       buyOrders: Object.values(store.glorysOrders || {})
         .sort((a, b) => b.createdAt - a.createdAt).slice(0, 100).map(buyOrderAdminPublic),
       withdrawals: Object.values(store.glorysWithdrawals || {})
