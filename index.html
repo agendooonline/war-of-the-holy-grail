@@ -1976,7 +1976,7 @@ const CITY_CENTER={x:WORLD.city.x+WORLD.city.w/2,y:WORLD.city.y+WORLD.city.h/2};
 // servidor: morrer para mob volta para a cidade com HP/mana cheios, sem
 // apagar personagem/itens/XP e sem memorial. Religar: true aqui, em
 // multiplayer-client.js e em server.mjs.
-const PERMADEATH_ENABLED=false;
+const PERMADEATH_ENABLED=true;
 const CENTRAL_ISLAND={x:CITY_CENTER.x,y:CITY_CENTER.y,r:2635};
 const BIOME_ISLAND_RADIUS=3655,BIOME_CENTER_DISTANCE=7990;
 // Seis biomas do mapa 1: cinco de progressao, um por faixa de 10 niveis, mais o sexto bioma do Boss.
@@ -3116,7 +3116,7 @@ function npcLine(npc,now=Date.now()){
  const lines={chest:['Guarde o raro. Morte apaga o personagem, não o baú.','Poção guardada hoje salva a caçada de amanhã.','Baú compartilhado da conta, sempre aqui na praça.'],
  smith:['Traga Lágrima ou Sol. Eu só fortaleço, não vendo nada.','Falha acima do +10 volta para +9. Pense antes do martelo.','Gema boa muda a luta. Socket vazio é poder dormindo.'],
  guild:['Guild forte atravessa ponte sem medo.','Nome e emblema primeiro. O resto é coragem.','Sozinho dá para farmar. Junto dá para sonhar com o Boss.'],
- vendor:['Poção de HP por 2 Glorys e de Mana por 3, do meu estoque.','Aqui também é venda de player para player, em Glorys.','Taxa de 3% só de quem vende, mínimo de 1 Glory.']};
+ vendor:['Poção de HP por 3 Glorys e de Mana por 4, do meu estoque.','Aqui também é venda de player para player, em Glorys.','Taxa de 3% só de quem vende, mínimo de 1 Glory.']};
  const list=lines[npc.id]||['Boa caçada.'];return list[Math.floor(now/6500)%list.length];
 }
 function aimTarget(){
@@ -8401,7 +8401,7 @@ function doCancelListing(id){
  if(result.ok)sfx('ui');
  refreshService('vendor');
 }
-const NPC_POTION_PRICES={potHp:2,potMp:3};
+const NPC_POTION_PRICES={potHp:3,potMp:4};
 function buyNpcPotion(kind,quantity=1){
  const price=NPC_POTION_PRICES[kind]*quantity;
  if(!NPC_POTION_PRICES[kind]||!(quantity>=1&&quantity<=100))return toast('Quantidade de 1 a 100.');
@@ -8417,7 +8417,7 @@ function buyNpcPotion(kind,quantity=1){
 }
 function npcPotionShopHtml(glorys){
  const tile=(kind,art,name,unit,have)=>`<article class="npcPotionCard" aria-label="${name}, ${unit} Glorys cada, você tem ${have}"><button type="button" class="npcPotionArt" ${glorys<unit?'disabled':''} onclick="buyNpcPotion('${kind}',1)" title="Comprar 1 ${name} por ${unit} Glorys" aria-label="Comprar 1 ${name} por ${unit} Glorys"><span class="itemArt">${typeArtHtml(art)}</span><span class="tileQty">${have}</span></button><div class="npcPotionName">${name}</div><div class="npcPotionPrice">${unit} Glorys</div><div class="npcPotionHave">Você tem: ${have}</div><button type="button" class="npcPotionBuy" ${glorys<unit?'disabled':''} onclick="buyNpcPotion('${kind}',1)">Comprar x1 · ${unit} Glorys</button><div class="npcPotionQty">${[5,10].map(q=>`<button type="button" ${glorys<unit*q?'disabled':''} onclick="buyNpcPotion('${kind}',${q})">Comprar x${q} · ${unit*q} Glorys</button>`).join('')}</div></article>`;
- return `<h3>🧪 Poções do Vendedor</h3><div class="small">Clique na poção ou em Comprar. Estoque do sistema, para começar a caçar.</div><div class="npcPotionBalance">Seu saldo: ${glorys} Glorys</div><div class="npcPotionGrid">${tile('potHp','potionHp','Poção de HP',2,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',3,game.player.potMp)}</div><h3>🏪 Anúncios de jogadores</h3>`;
+ return `<h3>🧪 Poções do Vendedor</h3><div class="small">Clique na poção ou em Comprar. Estoque do sistema, para começar a caçar.</div><div class="npcPotionBalance">Seu saldo: ${glorys} Glorys</div><div class="npcPotionGrid">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,game.player.potMp)}</div><h3>🏪 Anúncios de jogadores</h3>`;
 }
 function doBuyListing(id){
  const listing=game.market.listings.find(l=>l.id===id);

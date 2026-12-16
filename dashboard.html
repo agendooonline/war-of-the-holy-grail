@@ -315,7 +315,7 @@ function render(d) {
 
   $('systemRevenue').innerHTML = '<p>Receita do sistema separada da taxa entre jogadores: <strong>' +
     fmt(d.systemRevenue ? d.systemRevenue.total : 0) + ' Glorys</strong> em ' +
-    fmt(d.systemRevenue ? d.systemRevenue.count : 0) + ' vendas de poção (HP 2 G, Mana 3 G)</p>' +
+    fmt(d.systemRevenue ? d.systemRevenue.count : 0) + ' vendas de poção (HP 3 G, Mana 4 G)</p>' +
     '<h3>Por dia</h3>' + table(['Dia', 'Receita do sistema', 'Vendas'],
       ((d.systemRevenue && d.systemRevenue.byDay) || []).slice().reverse().map(x => [esc(x.day), fmt(x.glorys), fmt(x.sales)])) +
     '<h3>Por transação</h3>' + table(['Quando', 'Comprador', 'Item', 'Preço'],

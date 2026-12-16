@@ -18,12 +18,10 @@
 //   profileSaved, chat, info, error, authError.
 // Regras duras: Glorys so circula entre jogadores pelo Vendedor (saldo da
 // conta comeca 0, sem credito inicial; taxa 3% do vendedor some); monstro
-// so da XP/drop raro; permadeath TEMPORARIAMENTE
-// DESATIVADO (PERMADEATH_ENABLED=false, ordem do Marcelo 2026-12-16): morrer
-// para mob volta para a cidade com HP/mana cheios, sem apagar personagem,
-// itens, XP, guild ou ranking e sem registrar no memorial. Religar a flag
-// restaura o permadeath (apaga so o personagem; bau/anuncios/guild/pets/
-// memorial ficam na conta). Duelo nunca teve permadeath. 6 biomas (sexto
+// so da XP/drop raro; permadeath LIGADO
+// (PERMADEATH_ENABLED=true, ordem do Marcelo 2026-12-16 apos force wipe):
+// morrer para mob apaga so o personagem; bau/anuncios/guild/pets/memorial
+// ficam na conta. Duelo nunca teve permadeath. 6 biomas (sexto
 // e o do Boss); velocidade base 340 (Destreza ate 408); dash cd 15s; parede de nivel; pets so de mob
 // comum (50.000 abates, +1% XP cada); 12 sockets; mochila 40; bau 20+.
 //
@@ -78,13 +76,12 @@ const WORLD_SCALE = 1.7;
 const CITY_SCALE = 2;
 const WORLD = { w: 25500, h: 25500, city: { x: 11550, y: 11550, w: 2400, h: 2400 } };
 const CITY_CENTER = { x: 12750, y: 12750 };
-// Permadeath desligado temporariamente (Marcelo, 2026-12-16). Com false,
-// morte normal (mob/boss) = respawn na cidade, HP/mana cheios, personagem,
-// itens, XP, guild e ranking intactos, sem memorial/tombstone. O caminho de
-// permadeath continua inteiro em finalizeDeath: religar e so voltar p/ true
-// aqui e nos clientes (index.html e multiplayer-client.js). Duelo e revive
-// admin nao dependem desta flag.
-const PERMADEATH_ENABLED = false;
+// Permadeath LIGADO (Marcelo, 2026-12-16, junto do force wipe). Morte
+// normal (mob/boss) apaga o personagem em finalizeDeath e registra
+// memorial/tombstone; bau, anuncios, guild, pets e Glorys ficam na conta.
+// Clientes index.html e multiplayer-client.js usam a mesma flag true.
+// Duelo e revive admin nao dependem desta flag.
+const PERMADEATH_ENABLED = true;
 const CITY_RESPAWN = { x: CITY_CENTER.x, y: CITY_CENTER.y + 360 };
 const CENTRAL_ISLAND = { x: 12750, y: 12750, r: 2635 };
 const BIOME_ISLAND_RADIUS = 3655, BIOME_CENTER_DISTANCE = 7990;
@@ -902,8 +899,8 @@ const GLORYS_LEDGER_TYPES = new Set(['manual_credit', 'purchase_credit', 'market
 const glorysLedgerDay = at => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const emptyGlorysCounters = () => ({ manualCredited: 0, purchasedCredited: 0, feesBurned: 0, systemRevenue: 0, withdrawalsPaid: 0 });
 // Marcelo 17:03: Vendedor NPC vende pocao do estoque do sistema p/ inicio
-// de jogo. HP 2 Glorys, mana 3. Receita do sistema separada da taxa player.
-const NPC_POTION_PRICES = { potHp: 2, potMp: 3 };
+// de jogo. HP 3 Glorys, mana 4. Receita do sistema separada da taxa player.
+const NPC_POTION_PRICES = { potHp: 3, potMp: 4 };
 function glorysCirculationOf(s) {
   let available = 0, held = 0;
   for (const account of Object.values(s.accounts || {})) {
@@ -2019,6 +2016,12 @@ export function createGameServer(options = {}) {
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
   const externalToken = options.upstashToken || process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
   const adminToken = String(options.adminToken || process.env.WOHG_ADMIN_TOKEN || '');
+  // Force wipe unico (Marcelo 2026-12-16): so roda se WOHG_FORCE_WIPE_ID
+  // estiver definido e diferente do marcador gravado em world.wipeId.
+  // Depois do wipe o marcador fica no store vazio, entao reboot/deploy com
+  // a mesma variavel NAO apaga contas novas. Trocar o id = novo wipe.
+  const forceWipeId = String(options.forceWipeId || process.env.WOHG_FORCE_WIPE_ID || '').trim();
+  const validWipeId = v => /^[A-Za-z0-9][A-Za-z0-9._:-]{2,79}$/.test(String(v || ''));
   // Dashboard admin com login/senha (Marcelo 2026-12-16): credencial so
   // de variavel do servidor/cofre, nunca no cliente. Senha pode vir como
   // hash scrypt (WOHG_ADMIN_PASSWORD_HASH=scrypt:saltHex:hashHex) ou
@@ -2090,7 +2093,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170 } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -2460,7 +2463,7 @@ export function createGameServer(options = {}) {
       s.boss = isObj(raw.boss)
         ? { firstKillAt: Number.isFinite(raw.boss.firstKillAt) ? raw.boss.firstKillAt : null, tribute: Array.isArray(raw.boss.tribute) ? raw.boss.tribute.filter(isObj) : [], deadUntil: Number.isFinite(raw.boss.deadUntil) && raw.boss.deadUntil > 0 ? raw.boss.deadUntil : 0 }
         : { firstKillAt: null, tribute: [], deadUntil: 0 };
-      s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1), scaleVersion: isObj(raw.world) ? raw.world.scaleVersion : undefined };
+      s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1), scaleVersion: isObj(raw.world) ? raw.world.scaleVersion : undefined, wipeId: isObj(raw.world) && validWipeId(raw.world.wipeId) ? raw.world.wipeId : null };
       store = s;
       for (const [key, account] of Object.entries(s.accounts)) {
         if (!isObj(account.profile)) account.profile = emptyProfile();
@@ -3516,6 +3519,61 @@ export function createGameServer(options = {}) {
       }
     }
   }
+
+  // Force wipe completo e idempotente. Backup forcado do estado anterior
+  // entra no slot rotativo no mesmo CAS que grava o store vazio (e um save
+  // forcado antes garante texto principal mesmo se a carga veio de backup).
+  // Apaga contas/personagens/itens/bau/anuncios/guildas/Glorys/pedidos/
+  // retiradas/ledger/memorial/tombstones/drops/boss/mapa liberado/sessoes.
+  // Codigo, assets e variaveis de configuracao nao sao tocados.
+  async function performForceWipe(wipeId, { persist = persistStore } = {}) {
+    if (!validWipeId(wipeId)) return { ok: false, status: 400, reason: 'Identificador de wipe invalido.' };
+    if (store.world?.wipeId === wipeId)
+      return { ok: true, existing: true, wipeId, savedAccounts: Object.keys(store.accounts).length };
+    const before = {
+      savedAccounts: Object.keys(store.accounts).length,
+      guilds: Object.keys(store.guilds).length,
+      marketListings: Object.keys(store.market.listings).length,
+      memorial: store.memorial.length,
+      sessions: sessions.size,
+    };
+    let lastErr = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        // Garante principal gravado; o save do vazio copia esse texto p/ backup.
+        await persist({ forceBackup: true });
+        if (store.world?.wipeId === wipeId)
+          return { ok: true, existing: true, wipeId, savedAccounts: Object.keys(store.accounts).length, before };
+        const fresh = emptyStore();
+        fresh.world.wipeId = wipeId;
+        ensureGlorysLedger(fresh);
+        store = fresh;
+        const result = await persist({ forceBackup: true });
+        // Estado vivo tambem zera: ninguem continua jogando conta apagada.
+        for (const client of [...clients.values()]) supersedeClient(client, 'session-ended', { notify: true });
+        clients.clear(); parties.clear(); partyInvites.clear(); duels.clear(); duelInvites.clear();
+        chatHistory.length = 0;
+        onlinePeak.day = null; onlinePeak.count = 0; onlinePeak.at = null;
+        bossState.domeEnteredAt.clear(); bossState.active = false;
+        if (bossMonster) { bossMonster.deadUntil = 0; bossMonster.hp = bossMonster.maxHp; }
+        sessions.clear(); revokedSessions.clear(); adminSessions.clear();
+        await persistSessions();
+        console.log('Force wipe concluido (' + wipeId + '): contas zeradas, backup forcado gravado.');
+        return { ok: true, existing: false, wipeId, before, savedAccounts: 0,
+          guilds: 0, marketListings: 0, memorial: 0, sessions: 0,
+          storeRevision: result.storeRevision, backupWritten: result.backupWritten, lastBackupAt };
+      } catch (err) {
+        lastErr = err;
+        if (!err || err.code !== 'STORE_CONFLICT' || attempt === 3) throw err;
+        // Outra instancia gravou no meio e a versao fresca foi adotada:
+        // confere o marcador e tenta de novo sem ressuscitar conta apagada.
+        if (store.world?.wipeId === wipeId)
+          return { ok: true, existing: true, wipeId, savedAccounts: Object.keys(store.accounts).length, before };
+      }
+    }
+    throw lastErr;
+  }
+
   let readyState = false;
   const ready = (async () => {
     const ok = await storeReady;
@@ -3524,6 +3582,13 @@ export function createGameServer(options = {}) {
     catch (err) {
       sessionsLoadError = err;
       console.error('Falha ao carregar sessoes; login bloqueado ate corrigir:', err && err.message ? err.message : err);
+    }
+    if (!sessionsLoadError && forceWipeId) {
+      try { await performForceWipe(forceWipeId); }
+      catch (err) {
+        storageError = err;
+        console.error('Force wipe falhou; servidor bloqueado sem apagar pela metade:', err && err.message ? err.message : err);
+      }
     }
     readyState = true;
     return !sessionsLoadError;
@@ -8177,7 +8242,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -8425,6 +8490,14 @@ export function createGameServer(options = {}) {
             const body = await readBody(100_000);
             const result = await reviveCharacterAdmin(body);
             return json(result.ok ? 200 : (result.status || 400), result);
+          }
+          if (req.method === 'POST' && url.pathname === '/api/admin/force-wipe') {
+            const body = await readBody(100_000);
+            if (body.confirm !== 'FORCE_WIPE') return json(400, { ok: false, reason: 'Confirmacao de force wipe ausente.' });
+            const wipeId = String(body.wipeId || forceWipeId || '').trim();
+            if (!validWipeId(wipeId)) return json(400, { ok: false, reason: 'Identificador de wipe invalido.' });
+            const result = await withMutation(() => performForceWipe(wipeId, { persist: opts => saveStore(opts) }));
+            return json(result.ok ? 200 : (result.status || 400), { ...result, permadeathEnabled: PERMADEATH_ENABLED });
           }
           if (req.method === 'POST' && url.pathname === '/api/admin/import') {
             const body = await readBody(12_000_000);

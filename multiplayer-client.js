@@ -27,7 +27,7 @@
   // servidor e ao index.html: morte normal vira respawn na cidade, nunca
   // apaga personagem. O servidor confirma a flag no welcome/vitals/respawn;
   // religar e voltar p/ true nos tres arquivos.
-  const PERMADEATH_ENABLED = false;
+  const PERMADEATH_ENABLED = true;
   let serverPermadeathEnabled = PERMADEATH_ENABLED;
 
   const remotes = new Map();
@@ -1443,7 +1443,7 @@
     toastSafe('Compra enviada. Glorys só saem com confirmação do servidor.');
     return true;
   }
-  if (typeof window !== 'undefined') window.__WOHG_NPC_POTION__ = { buy: buyNpcPotion, prices: { potHp: 2, potMp: 3 } };
+  if (typeof window !== 'undefined') window.__WOHG_NPC_POTION__ = { buy: buyNpcPotion, prices: { potHp: 3, potMp: 4 } };
   function buyServerListing(listing) {
     if (!game || !listing) return;
     if (listing.simulated) { toastSafe('Player teste simulado não vende no multiplayer real.'); return; }
