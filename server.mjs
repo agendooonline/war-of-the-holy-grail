@@ -965,14 +965,15 @@ export function createGameServer(options = {}) {
   const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
   function rankingPublic() {
     const chars = [];
-    for (const account of Object.values(store.accounts)) for (const char of account.profile?.characters || []) if (char) chars.push({ name: char.name, classId: char.classId, level: char.level || 1, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0 });
+    const totalXpOf = char => { let t = Math.floor(char.xp || 0); for (let l = 1; l < (char.level || 1); l++) t += xpForLevel(l); return t; };
+    for (const account of Object.values(store.accounts)) for (const char of account.profile?.characters || []) if (char) chars.push({ name: char.name, classId: char.classId, level: char.level || 1, xp: Math.floor(char.xp || 0), xpNext: (char.level || 1) >= MAX_LEVEL ? 0 : xpForLevel(char.level || 1), totalXp: totalXpOf(char), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0 });
     const byLevel = [...chars].sort((a,b)=>b.level-a.level||b.xp-a.xp||b.kills-a.kills||a.name.localeCompare(b.name)).slice(0,50);
     const byKills = [...chars].sort((a,b)=>b.kills-a.kills||b.level-a.level||b.xp-a.xp||a.name.localeCompare(b.name)).slice(0,50);
     const guilds = Object.values(store.guilds).map(guild => {
       const members = Object.keys(guild.members || {}).map(key => {
         const account = store.accounts[key]; const list = account?.profile?.characters || [];
         const char = list.find(c=>c && c.name===guild.members[key].charName) || list.filter(Boolean).sort((a,b)=>(b.level||1)-(a.level||1))[0];
-        return char ? { name: char.name, classId: char.classId, level: char.level||1, xp: Math.floor(char.xp||0), kills: char.kills||0, drops: char.stats?.drops||0 } : null;
+        return char ? { name: char.name, classId: char.classId, level: char.level||1, xp: Math.floor(char.xp||0), xpNext: (char.level||1) >= MAX_LEVEL ? 0 : xpForLevel(char.level||1), totalXp: totalXpOf(char), kills: char.kills||0, drops: char.stats?.drops||0 } : null;
       }).filter(Boolean);
       return { name: guild.name, leaderName: guild.members?.[guild.leaderAccountKey]?.charName || members[0]?.name || '', emblem: guild.emblem, members: members.length, level: members.reduce((n,m)=>n+m.level,0), kills: members.reduce((n,m)=>n+m.kills,0), drops: members.reduce((n,m)=>n+m.drops,0), top: members.sort((a,b)=>b.level-a.level||b.kills-a.kills).slice(0,5) };
     }).sort((a,b)=>b.level-a.level||b.kills-a.kills||b.members-a.members||a.name.localeCompare(b.name)).slice(0,50);
@@ -2666,7 +2667,11 @@ export function createGameServer(options = {}) {
     const partyXpIds = party ? activeMembers.map(o => o.id) : [];
     const xpById = {};
     for (const member of activeMembers) {
-      const amount = party ? baseXp * 1.1 : baseXp;
+      // Parede de nivel e por membro: XP de party nao usa a diferenca do
+      // matador para todo mundo (low level nao farma mob alto sem penalidade,
+      // high level nao recebe como se fosse do nivel do matador).
+      const memberBaseXp = Math.max(1, Math.round(m.xp * levelDiffModifiers(m.level - member.player.level).xp));
+      const amount = party ? memberBaseXp * 1.1 : memberBaseXp;
       xpById[member.id] = Math.round(amount * 10) / 10;
       grantXp(member, amount, m);
     }
