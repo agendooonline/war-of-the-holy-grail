@@ -724,11 +724,12 @@
     const localCandidates = Object.values(authStore.users || {});
     const localUser = localCandidates.find(u => identifier && typeof u.email === 'string' && u.email.trim().toLowerCase() === identifier)
       || localCandidates.find(u => identifier && typeof u.login === 'string' && u.login.toLowerCase() === identifier);
-    let migration = localUser ? snapshotProfile(localUser.id) : snapshotProfile(null);
-    if (!profileHasData(migration)) {
-      const legacy = snapshotProfile(null);
-      if (profileHasData(legacy)) migration = legacy;
-    }
+    // Cadastro novo nasce vazio: nunca importar personagem/perfil que ja
+    // estava neste aparelho (conta antiga, excluida ou save sem dono).
+    // Login de conta existente so mescla o espelho escopado daquela conta.
+    let migration = mode === 'create'
+      ? { characters: [null, null, null], chest: null, market: null, guild: null, account: null, memorial: [] }
+      : (localUser ? snapshotProfile(localUser.id) : { characters: [null, null, null], chest: null, market: null, guild: null, account: null, memorial: [] });
     const rememberEl = document.getElementById('authRemember');
     const remember = !rememberEl || rememberEl.checked;
     let result;
@@ -763,6 +764,10 @@
         applyServerProfile(migration);
         migrated = await syncProfileNow();
       } finally { pendingLegacyCharacterMigration = false; }
+    } else if (mode === 'create') {
+      // Servidor manda no nascimento: perfil vazio, sem merge local e sem
+      // sync que possa gravar personagem antigo na conta nova.
+      applyServerProfile(result.data.profile);
     } else {
       applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile));
       queueProfileSync(true);

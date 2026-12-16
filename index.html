@@ -2269,8 +2269,8 @@ async function createLocalAccount(login,password,confirmPassword,details={}){
  // incompleta e nao jogavel ate o servidor confirmar o cadastro.
  const user={id:'user-'+Date.now().toString(36)+'-'+Math.random().toString(16).slice(2,10),login:key,name:nameV.name,email:emailV.email,hasCpf:false,cpfMasked:null,adultDeclared:false,profileComplete:false,missingFields:['cpf','birthDate'],salt,hash:hashed.hash,algo:hashed.algo,createdAt:Date.now()};
  store.users[key]=user;store.sessionUserId=user.id;saveAuthStore(store);
- const migrated=claimLegacyProfile(user.id);
- return{ok:true,user:publicLocalUser(user),migrated,cpfNotSaved:true};
+ // Conta nova nasce vazia: perfil/personagem antigo do aparelho nunca migra.
+ return{ok:true,user:publicLocalUser(user),migrated:false,cpfNotSaved:true};
 }
 async function loginLocalAccount(login,password){
  // Mesmo criterio do servidor: email, login, nome da conta ou nome de
@@ -2294,7 +2294,7 @@ async function loginLocalAccount(login,password){
  }
  if(matched.length!==1)return{ok:false,reason:'Login ou senha incorretos.'};
  const user=matched[0];
- store.sessionUserId=user.id;saveAuthStore(store);const migrated=claimLegacyProfile(user.id);
+ store.sessionUserId=user.id;saveAuthStore(store);const migrated=false; // sem dono provado, perfil legado do aparelho nao entra
  // Login local nao marca CPF nem maioridade como confirmados: vale so
  // o que o servidor ja confirmou antes no espelho.
  return{ok:true,user:publicLocalUser(user),migrated};
