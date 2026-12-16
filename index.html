@@ -1710,6 +1710,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 @media(max-width:620px){.smithForge{grid-template-columns:1fr}.smithDoll{height:400px}}
 @media(prefers-reduced-motion:reduce){.smithFx i,.smithFx .smithFxMark,.smithSwing,.smithPip.next,.smithPip.risk,.smithHammerBtn.armed{animation:none!important}}
 
+.rankTabs{display:flex;gap:8px;margin:10px 0}.rankTabs button{flex:1}.rankTabs button.active{outline:2px solid #f2c96d}.rankRow{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:9px 10px;margin:6px 0;border:1px solid rgba(217,173,85,.35);border-radius:12px;background:rgba(0,0,0,.22)}.rankPos{font-size:24px;text-align:center}.rankMain b{font-size:18px}.rankNums{text-align:right;font-weight:800;color:#ffd978}.rankNums span{display:block;font-size:12px;color:#e7d7ae;font-weight:600}
 </style>
 </head>
 <body>
@@ -1722,6 +1723,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <button onclick="togglePanel('inventory')" title="Mochila e equipamentos (I)" aria-label="Abrir Mochila e equipamentos"><span data-ui-icon="bag"></span></button>
     <button onclick="togglePanel('attributes')" title="Atributos (C)" aria-label="Abrir atributos"><span data-ui-icon="attributes"></span></button>
     <button onclick="toggleAchievements()" title="Conquistas e memorial (J)" aria-label="Abrir conquistas e memorial"><span data-ui-icon="achievements"></span></button>
+    <button onclick="toggleRanking()" title="Ranking Guild Level Mobs" aria-label="Abrir ranking"><span data-ui-icon="trophy"></span></button>
     <button onclick="togglePets()" title="Pets (P)" aria-label="Abrir pets"><span data-ui-icon="pets"></span></button>
     <button id="soundBtn" onclick="toggleSound()" title="Som (M)" aria-label="Ligar ou desligar som"><span data-ui-icon="sound"></span></button>
     <button onclick="toggleSettings()" title="Configurações (O)" aria-label="Abrir configurações"><span data-ui-icon="settings"></span></button>
@@ -1788,6 +1790,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 <section id="inventoryPanel" class="panel hidden" role="dialog" aria-label="Mochila e equipamentos"></section>
 <section id="attributesPanel" class="panel hidden" role="dialog" aria-label="Atributos"></section>
 <section id="achievementsPanel" class="panel hidden" role="dialog" aria-label="Conquistas e memorial"></section>
+<section id="rankingPanel" class="panel hidden" role="dialog" aria-label="Ranking"></section>
 <section id="petsPanel" class="panel hidden" role="dialog" aria-label="Pets"></section>
 <section id="bigMapPanel" class="panel hidden" role="dialog" aria-label="Mapa grande dos seis biomas"></section>
 <section id="settingsPanel" class="panel hidden" role="dialog" aria-label="Configurações"></section>
@@ -2626,7 +2629,7 @@ function aimTarget(){
 }
 function newPlayer(name,classId,accelerated){
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=5);
- const p={name,classId,accelerated,level:1,xp:0,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+180,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
+ const p={name,classId,accelerated,level:1,xp:0,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+180,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
  const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;return p;
 }
 function makeWorld(){
@@ -2693,7 +2696,7 @@ function normalizePlayer(player){
  p.inventory=p.inventory||[];p.equipment=p.equipment||{};
  delete p['gold'];delete p.quests;
  p.potHp=p.potHp??0;p.potMp=p.potMp??0;p.kills=p.kills||0;p.radius=23;p.playSeconds=p.playSeconds||0;
- p.stats=p.stats||{elites:0,bossKills:0,bridges:{},rareItems:0,deaths:0};p.stats.bridges=p.stats.bridges||{};
+ p.stats=p.stats||{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0};p.stats.bridges=p.stats.bridges||{};
  p.tutorial=p.tutorial||{step:0,done:!!(p.level>1||p.kills>0),skipped:false};
  p.inventory=p.inventory.map(normalizeItem);Object.keys(p.equipment).forEach(k=>{if(p.equipment[k])p.equipment[k]=normalizeItem(p.equipment[k])});
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=(p.attrs&&p.attrs[k])||5);p.attrs=attrs;
@@ -2971,7 +2974,7 @@ window.uxConfirm=uxConfirm;window.uxCloseConfirm=uxCloseConfirm;
 const uxPanelStack=[];let uxLastFocus=null;
 function uxTrackPanels(){
   if(typeof MutationObserver==='undefined')return;
-  const ids=['inventoryPanel','attributesPanel','servicePanel','helpPanel','achievementsPanel','petsPanel','settingsPanel','bigMapPanel'];
+  const ids=['inventoryPanel','attributesPanel','servicePanel','helpPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel'];
   ids.forEach(id=>{
     const el=$(id);if(!el||!el.setAttribute||!el.dataset||el.dataset.uxTracked)return;el.dataset.uxTracked='1';
     el.setAttribute('aria-modal','true');el.setAttribute('tabindex','-1');
@@ -3192,7 +3195,7 @@ addEventListener('keydown',e=>{
  if(e.code==='Digit1')pressSkill(0);if(e.code==='Digit2')pressSkill(1);if(e.code==='Digit3')pressSkill(2);
  if(e.code==='KeyQ')usePotion('hp');if(e.code==='KeyR')usePotion('mp');if(e.code==='KeyE')interactOrPickup();if(e.code==='KeyH')toggleHelp();if(e.code==='KeyM')toggleSound();
  if(e.code==='KeyN')toggleBigMap();
- if(e.code==='KeyI')togglePanel('inventory');if(e.code==='KeyC')togglePanel('attributes');if(e.code==='KeyJ')toggleAchievements();if(e.code==='KeyP')togglePets();if(e.code==='KeyO')toggleSettings();
+ if(e.code==='KeyI')togglePanel('inventory');if(e.code==='KeyC')togglePanel('attributes');if(e.code==='KeyJ')toggleAchievements();if(e.code==='KeyP')togglePets();if(e.code==='KeyR')toggleRanking();if(e.code==='KeyO')toggleSettings();
  if(e.code==='Escape'){closePanels();toggleTopMenu(false)}
 });
 addEventListener('keyup',e=>keys[e.code]=false);
@@ -3465,7 +3468,7 @@ function pickupDrop(){
    const probe=best.item.stackable&&p.inventory.some(i=>stackKey(i)===stackKey(best.item)&&(i.count||1)<100);
    if(!probe&&p.inventory.length>=40)return toast('Inventário cheio (40 espaços).');
  }
- game.drops=game.drops.filter(d=>d!==best);
+ game.drops=game.drops.filter(d=>d!==best);p.stats=p.stats||{};p.stats.drops=(p.stats.drops||0)+1;
  if(best.type==='potHp'){p.potHp++;toast('Pegou Poção de HP.')}
  if(best.type==='potMp'){p.potMp++;toast('Pegou Poção de Mana.')}
  if(best.type==='item'){addToInventory(p,best.item);toast(`<span class="lootToast"><span class="lootTile">${itemTileHtml(best.item,{staticTile:true})}</span><span>Pegou ${escapeHtml(best.item.name)}${best.item.fortify?' +'+best.item.fortify:''}</span></span>`);
@@ -5643,7 +5646,7 @@ function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e
  const gems=itemGemTotals(item);if(Object.values(gems).some(v=>v>0))parts.push('Gemas já somadas acima');
  return (parts.join(' • ')||'Sem bônus')+'<br>'+socketText(item)}
 function toggleTopMenu(force){const box=$('topInfo');if(!box)return false;const open=force===undefined?!box.classList.contains('open'):!!force;box.classList.toggle('open',open);const btn=$('menuToggle');if(btn)btn.setAttribute('aria-expanded',String(open));return open}
-function closePanels(){['inventoryPanel','attributesPanel','servicePanel','helpPanel','achievementsPanel','petsPanel','settingsPanel','bigMapPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=false}
+function closePanels(){['inventoryPanel','attributesPanel','servicePanel','helpPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=false}
 function togglePanel(kind){
  const panel=kind==='inventory'?$('inventoryPanel'):$('attributesPanel');
  if(!panel.classList.contains('hidden'))return closePanels();
@@ -7045,6 +7048,15 @@ function renderAchievements(){
  <div class="panelGrid"><div><h3>Feitos</h3>${ACHIEVEMENTS.map(a=>`<article class="listCard achievementCard ${account.achievements[a.id]?'done':'locked'}"><div class="listMain">${pixelIcon(account.achievements[a.id]?'trophy':'bag')}<div class="listText"><b>${account.achievements[a.id]?'✅':'⬜'} ${a.icon} ${a.name}</b><br><span class="small">${a.desc}</span></div></div><span class="small">${account.achievements[a.id]?new Date(account.achievements[a.id]).toLocaleDateString('pt-BR'):'Bloqueada'}</span></article>`).join('')}</div>
  <div><h3>☠️ Memorial local</h3>${memorial.length?memorial.slice(-12).reverse().map(m=>`<article class="listCard"><div class="listMain">${pixelIcon('skull')}<div class="listText"><b>${escapeHtml(m.name)}</b><br><span class="small">${CLASSES[m.classId]?.name||m.classId} nível ${m.level}, caiu para ${escapeHtml(m.cause)}</span></div></div><span class="small">${formatPlayTime(m.seconds||0)}</span></article>`).join(''):'<div class="emptyState">Nenhuma morte ainda.</div>'}
  <h3>🏆 Tributo da primeira derrota</h3>${account.tribute&&account.tribute.length?account.tribute.map(t=>`<article class="listCard"><div class="listMain">${pixelIcon('trophy','','largeIcon')}<div class="listText"><b>${escapeHtml(t.name)}</b><br><span class="small">${CLASSES[t.classId]?.name||t.classId} nível ${t.level}, sobreviveu à primeira derrota do Chefe do Mapa.</span></div></div><span class="stars">★★★★★</span></article>`).join(''):'<div class="emptyState">O Chefe do Mapa ainda não caiu neste navegador.</div>'}${game?bestiaryHtml():''}</div></div>`;
+}
+let rankingTab='level',rankingData=null;
+function setRankingTab(tab){rankingTab=['guild','level','kills'].includes(tab)?tab:'level';renderRanking()}
+function toggleRanking(){const panel=$('rankingPanel');if(!panel.classList.contains('hidden'))return closePanels();closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderRanking();fetch('/api/ranking').then(r=>r.json()).then(d=>{rankingData=d.ranking;renderRanking()}).catch(()=>{})}
+function renderRanking(){
+ const medal=i=>i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'º';
+ const cls=id=>CLASSES[id]?.name||id;
+ const rows=!rankingData?'<div class="emptyState">Carregando ranking…</div>':rankingTab==='guild'?(rankingData.guilds.length?rankingData.guilds.map((g,i)=>`<article class="rankRow" title="${escapeHtml(g.name)} • ${g.members} membros • Nv total ${g.level} • ${g.kills} mobs • ${g.drops} drops"><div class="rankPos">${medal(i)}</div><div class="rankMain"><b>🛡️ ${escapeHtml(g.name)}</b><br><span class="small">👑 ${escapeHtml(g.leaderName||'')} • ${g.members} 👥 ${g.top.map(m=>escapeHtml(m.name)+' Nv'+m.level).join(' • ')}</span></div><div class="rankNums">Nv ${g.level}<span>⚔️ ${g.kills} 🎁 ${g.drops}</span></div></article>`).join(''):'<div class="emptyState">Nenhuma guild ainda.</div>'):((rankingTab==='level'?rankingData.level:rankingData.kills).map((c,i)=>`<article class="rankRow" title="${escapeHtml(c.name)} • ${cls(c.classId)} • Nv ${c.level} • XP ${c.xp} • ${c.kills} mobs • ${c.drops} drops"><div class="rankPos">${medal(i)}</div><div class="rankMain"><b>${escapeHtml(c.name)}</b><br><span class="small">${cls(c.classId)}</span></div><div class="rankNums">${rankingTab==='level'?'Nv '+c.level:'⚔️ '+c.kills}<span>${rankingTab==='level'?'XP '+c.xp+' • ⚔️ '+c.kills:'Nv '+c.level+' • XP '+c.xp} • 🎁 ${c.drops}</span></div></article>`).join('')||'<div class="emptyState">Nenhum personagem ainda.</div>');
+ $('rankingPanel').innerHTML=`${panelHeader('trophy','Ranking','Guild • Level • Mobs')}<div class="rankTabs">${[['guild','🛡️ Guild'],['level','⭐ Level'],['kills','⚔️ Mobs']].map(([id,label])=>`<button class="${rankingTab===id?'active':''}" onclick="setRankingTab('${id}')" title="${label}">${label}</button>`).join('')}</div>${rows}`;
 }
 function toggleSettings(){
  const panel=$('settingsPanel');if(!panel.classList.contains('hidden'))return closePanels();

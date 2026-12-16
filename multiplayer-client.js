@@ -299,6 +299,7 @@
       const merged = clone(sc);
       if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = lc.xp; }
       merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
+      merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
       merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);
       merged.potMp = Math.max(lc.potMp || 0, sc.potMp || 0);
       // atributos: soma maior vence (pontos gastos nao somem)

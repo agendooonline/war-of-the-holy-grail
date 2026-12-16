@@ -493,7 +493,7 @@ function normalizeCharacter(raw, slotIndex) {
     createdAt: int(raw.createdAt, 0, Date.now() + 86400000, 0) || Date.now(),
     kills: int(raw.kills, 0, 100_000_000, 0),
     buffUntil: 0, playSeconds: int(raw.playSeconds, 0, 100_000_000, 0),
-    stats: { elites: int(stats.elites, 0, 10_000_000, 0), bossKills: int(stats.bossKills, 0, 100000, 0), bridges: isObj(stats.bridges) ? Object.fromEntries(Object.entries(stats.bridges).slice(0, 16).map(([k, v]) => [clean(k, 24), !!v])) : {}, rareItems: int(stats.rareItems, 0, 10_000_000, 0), deaths: 0 },
+    stats: { elites: int(stats.elites, 0, 10_000_000, 0), bossKills: int(stats.bossKills, 0, 100000, 0), bridges: isObj(stats.bridges) ? Object.fromEntries(Object.entries(stats.bridges).slice(0, 16).map(([k, v]) => [clean(k, 24), !!v])) : {}, rareItems: int(stats.rareItems, 0, 10_000_000, 0), drops: int(stats.drops, 0, 100_000_000, 0), deaths: 0 },
     tutorial: isObj(raw.tutorial) ? { step: int(raw.tutorial.step, 0, 99, 0), done: !!raw.tutorial.done, skipped: !!raw.tutorial.skipped } : { step: 0, done: level > 1, skipped: false },
     slotIndex, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
     bestiary,
@@ -963,6 +963,21 @@ export function createGameServer(options = {}) {
   }
   const guildOfAccount = key => Object.values(store.guilds).find(g => g.members[key]) || null;
   const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
+  function rankingPublic() {
+    const chars = [];
+    for (const account of Object.values(store.accounts)) for (const char of account.profile?.characters || []) if (char) chars.push({ name: char.name, classId: char.classId, level: char.level || 1, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0 });
+    const byLevel = [...chars].sort((a,b)=>b.level-a.level||b.xp-a.xp||b.kills-a.kills||a.name.localeCompare(b.name)).slice(0,50);
+    const byKills = [...chars].sort((a,b)=>b.kills-a.kills||b.level-a.level||b.xp-a.xp||a.name.localeCompare(b.name)).slice(0,50);
+    const guilds = Object.values(store.guilds).map(guild => {
+      const members = Object.keys(guild.members || {}).map(key => {
+        const account = store.accounts[key]; const list = account?.profile?.characters || [];
+        const char = list.find(c=>c && c.name===guild.members[key].charName) || list.filter(Boolean).sort((a,b)=>(b.level||1)-(a.level||1))[0];
+        return char ? { name: char.name, classId: char.classId, level: char.level||1, xp: Math.floor(char.xp||0), kills: char.kills||0, drops: char.stats?.drops||0 } : null;
+      }).filter(Boolean);
+      return { name: guild.name, leaderName: guild.members?.[guild.leaderAccountKey]?.charName || members[0]?.name || '', emblem: guild.emblem, members: members.length, level: members.reduce((n,m)=>n+m.level,0), kills: members.reduce((n,m)=>n+m.kills,0), drops: members.reduce((n,m)=>n+m.drops,0), top: members.sort((a,b)=>b.level-a.level||b.kills-a.kills).slice(0,5) };
+    }).sort((a,b)=>b.level-a.level||b.kills-a.kills||b.members-a.members||a.name.localeCompare(b.name)).slice(0,50);
+    return { guilds, level: byLevel, kills: byKills, updatedAt: Date.now() };
+  }
   function guildSummary(guild) {
     if (!guild) return null;
     const members = Object.values(guild.members).map(m => {
@@ -1703,7 +1718,7 @@ export function createGameServer(options = {}) {
         if (!fresh) {
           corr(`personagem novo no slot ${slot} resetado para nivel 1: progressao so com credito do servidor`);
           const d = derived({ ...inc, level: 1, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), equipment: {} });
-          incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 180, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, deaths: 0 } };
+          incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 180, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
         }
         continue;
       }
@@ -1716,7 +1731,7 @@ export function createGameServer(options = {}) {
       if (inc.level !== old.level || inc.xp !== old.xp) corr(`nivel/XP do slot ${slot} restaurados do credito do servidor (Nv ${old.level}, XP ${old.xp})`);
       inc.level = old.level; inc.xp = old.xp;
       if (inc.kills !== old.kills) { inc.kills = old.kills; corr(`abates do slot ${slot} restaurados do servidor`); }
-      for (const k of ['elites', 'bossKills', 'rareItems']) inc.stats[k] = Math.max(inc.stats[k] || 0, old.stats[k] || 0); // monotonico: snapshot velho nao rebaixa
+      for (const k of ['elites', 'bossKills', 'rareItems', 'drops']) inc.stats[k] = Math.max(inc.stats[k] || 0, old.stats[k] || 0); // monotonico: snapshot velho nao rebaixa
       for (const [type, b] of Object.entries(inc.bestiary)) {
         const ob = old.bestiary?.[type] || { seen: 0, kills: 0 };
         b.kills = Math.max(b.kills || 0, ob.kills || 0); b.seen = Math.max(b.seen || 0, ob.seen || 0, b.kills);
@@ -3243,6 +3258,7 @@ export function createGameServer(options = {}) {
           if (['rare', 'epic', 'legendary', 'mythic'].includes(drop.item.rarity)) char.stats.rareItems++;
           reward = { rewardId: (isChestClaim ? 'boss-chest:' : 'drop:') + drop.id, items: [clone(drop.item)] };
         }
+        char.stats = char.stats || {}; char.stats.drops = (char.stats.drops || 0) + 1;
         delete store.pendingDrops[drop.id];
         bumpRevisionLight(accountKey, 'drop');
         recomputeLedger();
@@ -3844,6 +3860,7 @@ export function createGameServer(options = {}) {
         if (storageError) return json(503, { ok: false, reason: 'Banco de contas indisponível no momento. Tente de novo em instantes.' });
         if (req.method === 'GET' && url.pathname === '/api/world/monsters') return json(200, { ok: true, monsters: [...monsters.values()].map(monsterPublic), bossDome: BOSS_DOME, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), bossFirstKillAt: store.boss.firstKillAt, tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest) });
         if (req.method === 'GET' && url.pathname === '/api/memorial') return json(200, { ok: true, memorial: store.memorial.slice(-200).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at })) });
+        if (req.method === 'GET' && url.pathname === '/api/ranking') return json(200, { ok: true, ranking: rankingPublic() });
         if (req.method === 'GET' && url.pathname === '/api/guilds') return json(200, { ok: true, guilds: Object.values(store.guilds).map(guildSummary) });
         if (req.method === 'GET' && url.pathname === '/api/market/listings') return json(200, { ok: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic) });
         if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
