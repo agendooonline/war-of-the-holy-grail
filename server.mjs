@@ -644,21 +644,65 @@ const glorysOrderPublic = (order, now = Date.now()) => {
       paymentStatus: order.paymentStatus || 'pending' } } : {}),
   };
 };
-// Retirada de Glorys (Marcelo, 2026-12-16): minimo 10.000, pedido
-// registrado para pagamento manual posterior, sem pagamento automatico e
-// Conversao decidida por Marcelo em 2026-12-16: retirada 650 Glorys =
-// US$ 1 (compra segue 500 Glorys = US$ 1). Centavos de dolar truncados:
-// 10.000 Glorys = US$ 15,38. Pagamento manual.
+// Retirada de Glorys (Marcelo, 2026-12-16): minimo 10.000, SEM TAXA,
+// pedido registrado para pagamento manual posterior via Pix, sem
+// pagamento automatico. Conversao corrigida por Marcelo em 2026-12-16:
+// 500 Glorys = US$ 1, a mesma da compra, sem spread. O valor em BRL usa
+// a PTAX de venda do momento do pedido e fica FIXADO no pedido e no
+// dashboard para o Pix manual; cotacao posterior nao muda o pedido.
+// Minimo de 10.000 Glorys = US$ 20,00 x PTAX do pedido.
 // Expiracao de 7 dias e proposta registrada para confirmacao. Destino Pix
 // usa o CPF ja salvo na conta (o pedido guarda so a mascara da epoca e o
 // dashboard confere a mascara contra a conta antes de pagar). Conta
 // bancaria guarda banco/agencia/conta completos so no store, para o
 // pagamento manual; resposta ao dono e a qualquer jogador so mascarado.
 const GLORYS_WITHDRAWAL_MIN = 10_000;
-const GLORYS_WITHDRAWAL_PER_USD = 650;
+const GLORYS_WITHDRAWAL_PER_USD = GLORYS_PER_USD; // 500, sem taxa
+const GLORYS_WITHDRAWAL_FEE_PERCENT = 0;
 const glorysWithdrawalUsdCents = glorys => Math.floor(glorys * 100 / GLORYS_WITHDRAWAL_PER_USD);
-const glorysWithdrawalConversion = glorys => ({ status: 'decided',
-  glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, usdCents: glorysWithdrawalUsdCents(glorys), brlCents: null });
+// BRL fixo em centavos, aritmetica inteira: glorys / 500 x PTAX x 100
+// = glorys x PTAX / 5, meio para cima. Sem spread e sem taxa.
+function brlCentsForWithdrawal(glorys, ptaxSellRate) {
+  const ptaxMicro = BigInt(Math.round(ptaxSellRate * 1_000_000));
+  const num = BigInt(glorys) * ptaxMicro;
+  const den = 5_000_000n;
+  return Number((num + den / 2n) / den);
+}
+const validPtaxRate = v => Number.isFinite(v) && v > 0.1 && v <= 100;
+// Conversao gravada no pedido. Com cotacao: valor BRL fixado. Sem
+// cotacao (pedido antigo, anterior a esta regra): brlCents null e
+// status quote_pending, nunca um valor inventado ou recalculado depois.
+function glorysWithdrawalConversion(glorys, quote = null, fixedAtMs = null) {
+  const base = { glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD,
+    feePercent: GLORYS_WITHDRAWAL_FEE_PERCENT,
+    usdCents: glorysWithdrawalUsdCents(glorys) };
+  if (!quote || !validPtaxRate(Number(quote.sellRate)))
+    return { status: 'quote_pending', ...base, brlCents: null,
+      ptaxSellRate: null, quoteSource: null, quoteAt: null,
+      quoteFetchedAt: null, quoteStaleFallback: false, fixedAt: null };
+  return { status: 'decided', ...base,
+    brlCents: brlCentsForWithdrawal(glorys, Number(quote.sellRate)),
+    ptaxSellRate: Number(quote.sellRate),
+    quoteSource: typeof quote.source === 'string' && quote.source ? clean(quote.source, 120) : PTAX_SOURCE,
+    quoteAt: typeof quote.quotedAt === 'string' ? clean(quote.quotedAt, 40) : null,
+    quoteFetchedAt: Number.isFinite(quote.fetchedAtMs) ? new Date(quote.fetchedAtMs).toISOString() : null,
+    quoteStaleFallback: !!quote.staleFallback,
+    fixedAt: Number.isFinite(fixedAtMs) ? new Date(fixedAtMs).toISOString() : null };
+}
+// Normaliza a conversao ja gravada sem recalcular: BRL fixado no pedido
+// sobrevive a restart, merge e mudanca posterior da PTAX.
+function normalizeWithdrawalConversion(raw, glorys) {
+  const base = glorysWithdrawalConversion(glorys);
+  if (!isObj(raw) || !Number.isInteger(raw.brlCents) || raw.brlCents < 0) return base;
+  return { ...base, status: 'decided', brlCents: raw.brlCents,
+    ptaxSellRate: validPtaxRate(Number(raw.ptaxSellRate)) ? Number(raw.ptaxSellRate) : null,
+    quoteSource: typeof raw.quoteSource === 'string' && raw.quoteSource ? clean(raw.quoteSource, 120) : null,
+    quoteAt: typeof raw.quoteAt === 'string' && raw.quoteAt ? clean(raw.quoteAt, 40) : null,
+    quoteFetchedAt: typeof raw.quoteFetchedAt === 'string' && raw.quoteFetchedAt ? clean(raw.quoteFetchedAt, 40) : null,
+    quoteStaleFallback: !!raw.quoteStaleFallback,
+    fixedAt: typeof raw.fixedAt === 'string' && raw.fixedAt ? clean(raw.fixedAt, 40) : null };
+}
+const formatBrlCents = cents => 'R$ ' + (cents / 100).toFixed(2).replace('.', ',');
 const GLORYS_WITHDRAWAL_TTL_MS = 7 * 24 * 60 * 60 * 1000; // proposta
 const GLORYS_WITHDRAWAL_STATUSES = new Set(['pending', 'approved', 'paid', 'rejected', 'cancelled', 'expired']);
 const maskBankPart = v => '***' + String(v || '').replace(/[^0-9A-Za-z]/g, '').slice(-2);
@@ -720,9 +764,7 @@ function normalizeGlorysWithdrawal(raw, key) {
   const destinationPrivate = normalizeWithdrawalDestinationPrivate(raw.destinationPrivate);
   const destinationMasked = normalizeWithdrawalDestinationMasked(raw.destinationMasked, destinationPrivate);
   if (!destinationMasked) return null;
-  const conversion = { ...glorysWithdrawalConversion(raw.glorys),
-    brlCents: isObj(raw.conversion) && Number.isInteger(raw.conversion.brlCents) &&
-      raw.conversion.brlCents >= 0 ? raw.conversion.brlCents : null };
+  const conversion = normalizeWithdrawalConversion(raw.conversion, raw.glorys);
   const history = (Array.isArray(raw.history) ? raw.history : []).filter(isObj).slice(-20).map(e => ({
     at: Number.isFinite(e.at) ? e.at : createdAt,
     status: GLORYS_WITHDRAWAL_STATUSES.has(e.status) ? e.status : status,
@@ -757,12 +799,13 @@ const normalizeGlorysWithdrawals = raw => {
   return out;
 };
 // Visao do dono: destino so mascarado, sem accountKey/accountId, sem chave
-// de idempotencia. Conversao 650 Glorys = US$ 1 com valor estimado.
+// de idempotencia. Conversao gravada no pedido: 500 Glorys = US$ 1, sem
+// taxa, BRL fixado pela PTAX do momento do pedido.
 const glorysWithdrawalPublic = order => ({
   id: order.id, status: order.status, glorys: order.glorys,
   destination: clone(order.destinationMasked),
-  conversion: glorysWithdrawalConversion(order.glorys),
-  manualPayment: true, finalAmountConfirmedBeforePayment: true,
+  conversion: normalizeWithdrawalConversion(order.conversion, order.glorys),
+  manualPayment: true, finalAmountConfirmedBeforePayment: false,
   createdAt: order.createdAt, expiresAt: order.expiresAt,
   updatedAt: order.updatedAt, settledAt: order.settledAt || null,
 });
@@ -7452,7 +7495,7 @@ export function createGameServer(options = {}) {
     }
     return changed;
   }
-  function createGlorysWithdrawal(accountKey, { glorys, idempotencyKey, destination }) {
+  function createGlorysWithdrawal(accountKey, { glorys, idempotencyKey, destination, quote = null }) {
     const account = store.accounts[accountKey];
     if (!account) return { ok: false, status: 401, reason: 'Sessão expirada. Entre de novo.' };
     if (!accountProfileComplete(account))
@@ -7477,12 +7520,16 @@ export function createGameServer(options = {}) {
       return { ok: true, existing: true, pendingExists: true, order: glorysWithdrawalPublic(active), ...withdrawalBalances(account) };
     if (gloryBalanceOf(account) < amount.glorys)
       return { ok: false, status: 400, code: 'insufficient_glorys', reason: 'Saldo disponível insuficiente para essa retirada.', ...withdrawalBalances(account) };
+    // Sem PTAX nao nasce pedido novo: o valor em reais precisa nascer
+    // fixado para o Pix. Replay e pedido ativo acima nao precisam dela.
+    if (!quote || !validPtaxRate(Number(quote.sellRate)))
+      return { ok: false, status: 503, code: 'ptax_unavailable', reason: 'Cotação do dólar indisponível agora. Nenhum pedido foi criado. Tente de novo em instantes.', ...withdrawalBalances(account) };
     const order = {
       id: newId('glorys-withdrawal'), accountKey, accountId: account.id,
       idempotencyKey, status: 'pending', glorys: amount.glorys,
       destinationPrivate: dest.destinationPrivate,
       destinationMasked: dest.destinationMasked,
-      conversion: glorysWithdrawalConversion(amount.glorys),
+      conversion: glorysWithdrawalConversion(amount.glorys, quote, now),
       holdState: 'held',
       createdAt: now, expiresAt: now + glorysWithdrawalTtlMs, updatedAt: now, settledAt: null,
       history: [{ at: now, status: 'pending', reason: 'created' }],
@@ -7599,7 +7646,7 @@ export function createGameServer(options = {}) {
     return { id: order.id, status: order.status, login: account?.login || null,
       characters: account ? charactersOfAccount(account) : [],
       glorys: order.glorys, destination: clone(order.destinationMasked),
-      conversion: glorysWithdrawalConversion(order.glorys),
+      conversion: normalizeWithdrawalConversion(order.conversion, order.glorys),
       paymentReference: order.paymentReference || null,
       createdAt: order.createdAt, expiresAt: order.expiresAt,
       updatedAt: order.updatedAt, settledAt: order.settledAt || null,
@@ -8870,7 +8917,7 @@ export function createGameServer(options = {}) {
               pendingOrder: active ? glorysWithdrawalPublic(active) : null,
               latestOrder: mine[0] ? glorysWithdrawalPublic(mine[0]) : null,
               orders: mine.slice(0, 20).map(glorysWithdrawalPublic),
-              conversionStatus: 'decided', glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, manualPayment: true });
+              conversionStatus: 'decided', glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, feePercent: GLORYS_WITHDRAWAL_FEE_PERCENT, manualPayment: true });
           }
           if (req.method === 'POST' && url.pathname === '/api/glorys/withdrawals') {
             const body = await readBody(16_384);
@@ -8878,12 +8925,35 @@ export function createGameServer(options = {}) {
             if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
             if (!validGlorysIdempotencyKey(body.idempotencyKey))
               return json(400, { ok: false, code: 'invalid_idempotency_key', reason: 'Pedido inválido. Recarregue a aba de retirada e tente de novo.', ...withdrawalBalances(account) });
+            // PTAX do momento do pedido, buscada fora do commit so
+            // quando um pedido novo e provavel. Replay, pedido ativo e
+            // recusas nao dependem da cotacao e nunca mudam o BRL ja
+            // fixado. Se a fonte falhar, nenhum pedido novo nasce.
+            let withdrawQuote = null;
+            {
+              const pre = store.accounts[accountKey] || account;
+              const amt = validateGlorysWithdrawalAmount(body.glorys ?? body.amountGlorys);
+              const minePre = glorysWithdrawalsOfAccount(accountKey);
+              const samePre = minePre.find(o => o.idempotencyKey === body.idempotencyKey);
+              const activePre = minePre.find(o => o.status === 'pending' || o.status === 'approved');
+              if (amt.ok && accountProfileComplete(pre) && !samePre && !activePre &&
+                  gloryBalanceOf(pre) >= amt.glorys &&
+                  validateWithdrawalDestination(pre, body.destination).ok) {
+                try { withdrawQuote = await getPtaxQuote(); }
+                catch (quoteErr) {
+                  return json(503, { ok: false, code: 'ptax_unavailable',
+                    reason: quoteErr.message, ...withdrawalBalances(pre) });
+                }
+                if (sessionGone()) return sessionGoneJson();
+              }
+            }
             const result = await commit(() => {
               if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
               return createGlorysWithdrawal(accountKey, {
                 glorys: body.glorys ?? body.amountGlorys,
                 idempotencyKey: body.idempotencyKey,
                 destination: body.destination,
+                quote: withdrawQuote,
               });
             });
             if (!result.ok) return result.sessionGone ? sessionGoneJson()
@@ -8895,8 +8965,12 @@ export function createGameServer(options = {}) {
               glorys: result.glorys, glorysHeld: result.glorysHeld, glorysTotal: result.glorysTotal,
               minGlorys: GLORYS_WITHDRAWAL_MIN,
               cpfMasked: maskCpf(storedCpfOf(store.accounts[accountKey] || account)),
-              conversionStatus: 'decided', glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, manualPayment: true,
-              reason: 'Pedido de retirada registrado. Conversão: 650 Glorys = US$ 1. O pagamento é manual.' });
+              conversionStatus: 'decided', glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD,
+              feePercent: GLORYS_WITHDRAWAL_FEE_PERCENT, manualPayment: true,
+              reason: 'Pedido de retirada registrado sem taxa: 500 Glorys = US$ 1' +
+                (Number.isInteger(result.order?.conversion?.brlCents)
+                  ? ', valor fixado de ' + formatBrlCents(result.order.conversion.brlCents) + ' pela cotação do pedido'
+                  : '') + '. O pagamento Pix é manual.' });
           }
           const cancelMatch = url.pathname.match(/^\/api\/glorys\/withdrawals\/([A-Za-z0-9][A-Za-z0-9._:-]{0,79})\/cancel$/);
           if (req.method === 'POST' && cancelMatch) {

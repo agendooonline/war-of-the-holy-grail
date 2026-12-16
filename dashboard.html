@@ -104,7 +104,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <section class="panel" style="margin-top:16px"><h2>Pedidos de compra de Glorys</h2><div id="buyOrders">-</div></section>
 
 <section class="panel"><h2>Pedidos de retirada</h2>
-<p class="small">Destino completo não é revelado neste dashboard. Para pagar, use o canal que você decidir para ver o destino, pague fora daqui e registre a referência do pagamento ao marcar como pago. Conversão da retirada: <b>650 Glorys = US$ 1</b> (compra 500 = US$ 1), centavos truncados. Mínimo de 10.000 Glorys = US$ 15,38 estimado.</p>
+<p class="small">Destino completo não é revelado neste dashboard. Para pagar, use o canal que você decidir para ver o destino, pague fora daqui e registre a referência do pagamento ao marcar como pago. Retirada <b>sem taxa</b>: <b>500 Glorys = US$ 1</b>, a mesma conversão da compra. Mínimo de 10.000 Glorys = US$ 20,00. O valor em reais de cada pedido foi fixado pela PTAX do momento do pedido: pague exatamente o <b>valor fixado</b> da linha, ele não muda com a cotação depois.</p>
 <div id="withdrawals">-</div></section>
 
 <section class="panel"><h2>Contas (mascaradas)</h2><p class="small">Clique numa conta para ver a trilha de movimentos dela.</p><div class="scroll" id="accounts">-</div></section>
@@ -340,7 +340,7 @@ function render(d) {
         esc(o.status), payment, review];
     }));
 
-  $('withdrawals').innerHTML = table(['Quando', 'Conta', 'Glorys', 'Valor estimado', 'Destino mascarado', 'Estado', 'Ações'],
+  $('withdrawals').innerHTML = table(['Quando', 'Conta', 'Glorys', 'Valor fixado p/ Pix', 'Destino mascarado', 'Estado', 'Ações'],
     (d.withdrawals || []).map(w => {
       const dest = w.destination && w.destination.type === 'bank'
         ? esc(w.destination.bank) + ' ag ' + esc(w.destination.agencyMasked) + ' conta ' + esc(w.destination.accountMasked) + ' CPF ' + esc(w.destination.holderCpfMasked)
@@ -351,8 +351,14 @@ function render(d) {
       if (w.status === 'approved') actions += '<button data-act="pay" data-id="' + esc(w.id) + '">Marcar pago</button>';
       if (w.paymentReference) actions += '<span class="small">Ref: ' + esc(w.paymentReference) + '</span>';
       return [esc(when(w.createdAt)), esc(w.login || '-') + '<br><span class="small">' + chars(w.characters) + '</span>',
-        fmt(w.glorys), 'US$ ' + ((w.conversion && Number.isInteger(w.conversion.usdCents) ? w.conversion.usdCents : Math.floor(w.glorys * 100 / 650)) / 100).toFixed(2) +
-          '<br><span class="small">650 Glorys = US$ 1</span>', dest, esc(w.status), actions || '-'];
+        fmt(w.glorys),
+        (w.conversion && Number.isInteger(w.conversion.brlCents)
+          ? '<b>R$ ' + (w.conversion.brlCents / 100).toFixed(2).replace('.', ',') + '</b>'
+          : 'sem valor fixado') +
+          '<br><span class="small">US$ ' + ((w.conversion && Number.isInteger(w.conversion.usdCents) ? w.conversion.usdCents : Math.floor(w.glorys * 100 / 500)) / 100).toFixed(2) +
+          ' · 500 Glorys = US$ 1, sem taxa' +
+          (w.conversion && w.conversion.ptaxSellRate ? '<br>PTAX do pedido: ' + Number(w.conversion.ptaxSellRate).toFixed(4).replace('.', ',') : '') +
+          '</span>', dest, esc(w.status), actions || '-'];
     }));
 
   $('accounts').innerHTML = table(['Conta', 'Personagens', 'Email', 'CPF', 'Disponível', 'Reservado', 'Total', 'Online'],
