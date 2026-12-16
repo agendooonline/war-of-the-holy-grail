@@ -1957,7 +1957,7 @@ async function submitAuth(){
  authMessage='';buildClassChoices();toast(result.migrated?'Conta criada. Seu salvamento antigo foi migrado para ela.':'Bem-vindo, '+result.user.login+'.');
 }
 function logoutToTitle(){
- if(game)saveGame();logoutLocalAccount();game=null;
+ if(game)saveGame(true);logoutLocalAccount();game=null;
  ['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));
  closePanels();$('deathScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');authMode='login';authMessage='';buildClassChoices();toast('Você saiu da conta.');
 }
@@ -2608,7 +2608,7 @@ function aimTarget(){
  // (distancia perpendicular), nao o mob mais perto do jogador. Histerese de
  // AIM_STICKY_PX evita pular entre mobs sobrepostos. Passe unico com
  // distancia ao quadrado, sem filter/map/sort por frame (perf).
- const maxRange=cls.range+(p.classId==='warrior'?0:PROJECTILE_RANGE_BONUS),cone=p.classId==='warrior'?MELEE_CONE:.34;
+ const maxRange=cls.range+(p.classId==='warrior'?0:PROJECTILE_RANGE_BONUS),cone=p.classId==='warrior'?MELEE_CONE:.5;
  let best=null,bestPerp=Infinity,bestD2=Infinity,sticky=null,stickyPerp=Infinity;
  for(const m of game.monsters){
   if(m.dead)continue;
@@ -3198,7 +3198,7 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>keys[e.code]=false);
 function resetHeldInput(){Object.keys(keys).forEach(k=>keys[k]=false);mouse.down=false;if(game){game.inputBuffer=null;game.inputQueue=[]}}
 addEventListener('blur',resetHeldInput);document.addEventListener?.('visibilitychange',()=>{if(document.hidden){resetHeldInput();if(game)saveGame(true)}});addEventListener('beforeunload',()=>{if(game)saveGame(true)});
-canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY},{passive:true});
+canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.pointerType==='mouse'&&(e.buttons&1))mouse.down=true},{passive:true});
 canvas.addEventListener('pointerdown',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){mouse.down=true;try{canvas.setPointerCapture(e.pointerId)}catch{}if(game&&!game.paused)pressBasic()}});
 addEventListener('pointerup',e=>{if(e.button===0)mouse.down=false});
 addEventListener('pointercancel',()=>mouse.down=false);

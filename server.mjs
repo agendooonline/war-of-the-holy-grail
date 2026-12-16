@@ -1649,9 +1649,9 @@ export function createGameServer(options = {}) {
         inc.name = old.name; inc.classId = old.classId; inc.createdAt = old.createdAt; inc.accelerated = old.accelerated;
       }
       // progressao: servidor manda
-      if (inc.level !== old.level || inc.xp > old.xp) corr(`nivel/XP do slot ${slot} limitados ao credito do servidor (Nv ${old.level})`);
-      inc.level = old.level; inc.xp = Math.min(inc.xp, old.xp);
-      if (inc.kills > old.kills) { inc.kills = old.kills; corr(`abates do slot ${slot} limitados ao servidor`); }
+      if (inc.level !== old.level || inc.xp !== old.xp) corr(`nivel/XP do slot ${slot} restaurados do credito do servidor (Nv ${old.level}, XP ${old.xp})`);
+      inc.level = old.level; inc.xp = old.xp;
+      if (inc.kills !== old.kills) { inc.kills = old.kills; corr(`abates do slot ${slot} restaurados do servidor`); }
       for (const k of ['elites', 'bossKills', 'rareItems']) if (inc.stats[k] > old.stats[k]) inc.stats[k] = old.stats[k];
       for (const [type, b] of Object.entries(inc.bestiary)) {
         const ob = old.bestiary?.[type] || { seen: 0, kills: 0 };
@@ -2767,6 +2767,7 @@ export function createGameServer(options = {}) {
       }
       c.attackReadyAt = now + d.rate * 1000;
       c.attackAnimUntil = now + 340;
+      send(c, { type: 'attackAck', seq: msg.seq ?? null, accepted: true, attackReadyAt: c.attackReadyAt });
     }
     c.lastAttackAt = now;
     const mult = skillIndex >= 0 ? SKILLS[char.classId][skillIndex].mult : 1;
@@ -2799,9 +2800,18 @@ export function createGameServer(options = {}) {
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : (c.player.aimAngle || 0);
       const aimed = netId ? monsters.get(netId) : null;
       const ct = (Number.isFinite(+msg.target?.x) && Number.isFinite(+msg.target?.y)) ? { x: +msg.target.x, y: +msg.target.y } : null;
-      if (aimed && ct && Date.now() >= aimed.deadUntil && !domeGate(c, aimed) && Math.hypot(aimed.x - ct.x, aimed.y - ct.y) <= 340 && Math.hypot(ct.x - origin.x, ct.y - origin.y) <= cls.range + aimed.radius + 140 && (Math.hypot(ct.x - origin.x, ct.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(ct.y - origin.y, ct.x - origin.x)) <= 0.65)) {
+      if (aimed && ct && Date.now() >= aimed.deadUntil && !domeGate(c, aimed) && Math.hypot(aimed.x - ct.x, aimed.y - ct.y) <= 460 && Math.hypot(ct.x - origin.x, ct.y - origin.y) <= cls.range + aimed.radius + 220 && (Math.hypot(ct.x - origin.x, ct.y - origin.y) <= 80 || angleDiff(aim, Math.atan2(ct.y - origin.y, ct.x - origin.x)) <= 0.5)) {
         c.player.aimAngle = aim; c.player.facing = aim;
-        applyMonsterDamage(c, aimed, { mult: 1 });
+        spawnServerProjectile({ kind: 'player', owner: c, r: cls.projectileR, targetNetId: aimed.netId, speed: cls.projectile, x: origin.x + Math.cos(aim) * PROJECTILE_SPAWN_OFFSET, y: origin.y + Math.sin(aim) * PROJECTILE_SPAWN_OFFSET, vx: Math.cos(aim) * cls.projectile, vy: Math.sin(aim) * cls.projectile, life: (cls.range + PROJECTILE_RANGE_BONUS + 220) / cls.projectile });
+        return;
+      }
+      const coneTarget = [...monsters.values()]
+        .filter(o => Date.now() >= o.deadUntil && !domeGate(c, o) && Math.hypot(o.x - origin.x, o.y - origin.y) <= cls.range + o.radius + 220)
+        .filter(o => Math.hypot(o.x - origin.x, o.y - origin.y) <= 80 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= 0.34)
+        .sort((a, b) => Math.abs(Math.sin(angleDiff(aim, Math.atan2(a.y - origin.y, a.x - origin.x)))) * Math.hypot(a.x - origin.x, a.y - origin.y) - Math.abs(Math.sin(angleDiff(aim, Math.atan2(b.y - origin.y, b.x - origin.x)))) * Math.hypot(b.x - origin.x, b.y - origin.y))[0] || null;
+      if (coneTarget) {
+        c.player.aimAngle = aim; c.player.facing = aim;
+        spawnServerProjectile({ kind: 'player', owner: c, r: cls.projectileR, targetNetId: coneTarget.netId, speed: cls.projectile, x: origin.x + Math.cos(aim) * PROJECTILE_SPAWN_OFFSET, y: origin.y + Math.sin(aim) * PROJECTILE_SPAWN_OFFSET, vx: Math.cos(aim) * cls.projectile, vy: Math.sin(aim) * cls.projectile, life: (cls.range + PROJECTILE_RANGE_BONUS + 220) / cls.projectile });
         return;
       }
       c.player.aimAngle = aim; c.player.facing = aim;
@@ -3426,6 +3436,7 @@ export function createGameServer(options = {}) {
     if (!serverProjectiles.length) return;
     for (const pr of serverProjectiles) {
       const prevX = pr.x, prevY = pr.y;
+      if (pr.targetNetId) { const tm = monsters.get(pr.targetNetId); if (tm && now >= tm.deadUntil) { const ta = Math.atan2(tm.y - pr.y, tm.x - pr.x), sp = pr.speed || Math.hypot(pr.vx, pr.vy); pr.vx = Math.cos(ta) * sp; pr.vy = Math.sin(ta) * sp; } }
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
       if (pr.kind === 'player') {
         for (const m of monsters.values()) {

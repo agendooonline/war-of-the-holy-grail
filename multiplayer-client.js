@@ -988,7 +988,7 @@
     }
   }
   function applyDuelState(raw) {
-    if (!raw) { activeDuel = null; renderPanel(); return; }
+    if (!raw || !(raw.duelId || raw.id) || !(raw.opponentId || raw.opponent?.id)) { activeDuel = null; renderPanel(); return; }
     capabilities.add('duel');
     const opponent = raw.opponent || {};
     activeDuel = {
@@ -1639,7 +1639,7 @@
       if (!xpId || !rewardAlreadyApplied('xp:' + xpId)) {
         if (xpId) markRewardApplied('xp:' + xpId);
         const amount = num(msg.amount ?? msg.xp);
-        if (amount > 0 && typeof gainXp === 'function') gainXp(amount);
+        if (game && game.player && Number.isFinite(+msg.level) && Number.isFinite(+msg.xp)) { const beforeLevel = game.player.level; game.player.level = +msg.level; game.player.xp = +msg.xp; if (amount > 0 && typeof addText === 'function') addText(game.player.x, game.player.y - 58, '+' + Math.round(amount * 10) / 10 + ' XP', '#ffffff'); if (game.player.level > beforeLevel) { game.player.points = (game.player.points || 0) + 5 * (game.player.level - beforeLevel); if (typeof toastSafe === 'function') toastSafe('Nível ' + game.player.level + '!', 3600); } if (typeof saveGame === 'function') saveGame(true); if (typeof updateHud === 'function') updateHud(); } else if (amount > 0 && typeof gainXp === 'function') gainXp(amount);
         if (msg.contribution) applyContribution(msg.contribution);
       }
     }
@@ -1654,6 +1654,7 @@
       if (partyTarget && partyTarget.netId !== hadTarget && typeof sfx === 'function') sfx('partyMark');
       if (party && !hadTarget && !partyTarget) toastSafe('Party com ' + party.members.length + ' jogadores.');
     }
+    else if (msg.type === 'attackAck') { /* ack confirma intent; suppress segue cobrindo voo local */ }
     else if (msg.type === 'profileSaved') { serverRevision = msg.revision; syncStatus = 'Conta salva no servidor'; renderPanel(); }
     else if (msg.type === 'authError') {
       authFailed = true; connectionStatus = 'conta não autenticada';
@@ -1742,8 +1743,8 @@
     else if (msg.type === 'duelInvite') showDuelInvite(msg);
     else if (msg.type === 'duelState' || msg.type === 'duelStarted') {
       if (pendingDuelOut) finishPendingOp(pendingDuelOut.requestId);
-      applyDuelState(msg.duel || msg);
-      toastSafe('Duelo iniciado contra ' + activeDuel.opponentName + '. Sem permadeath.', 5200);
+      applyDuelState('duel' in msg ? msg.duel : msg);
+      if (activeDuel) toastSafe('Duelo iniciado contra ' + activeDuel.opponentName + '. Sem permadeath.', 5200);
     }
     else if (msg.type === 'duelHp') {
       if (!activeDuel) applyDuelState(msg);
@@ -2053,7 +2054,7 @@
         targetId: target?.netId || null, kind: 'skill', aimAngle: aimAngleNow(), target: target ? { x: target.x, y: target.y } : null,
         x: cursor.x, y: cursor.y,
         predicted: { x: game.player.x, y: game.player.y } });
-      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 700; suppressMonsterIntentUntilByKind.skill = Date.now() + 700; }
+      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 1600; suppressMonsterIntentUntilByKind.skill = Date.now() + 1600; }
       return originalUseSkill(i);
     }
     if (!activeDuel) return originalUseSkill(i);
