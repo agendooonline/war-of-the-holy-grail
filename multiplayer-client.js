@@ -31,6 +31,7 @@
   let serverPermadeathEnabled = PERMADEATH_ENABLED;
 
   const remotes = new Map();
+  if (typeof window !== 'undefined') window.__onMapActivated = () => { remotes.clear(); };
   const capabilities = new Set();
   const pendingOps = new Map();       // requestId -> operacao aguardando servidor
   const appliedRewards = new Set();   // dedupe em memoria; espelho persistente na conta
@@ -120,7 +121,7 @@
 
   const style = document.createElement('style');
   style.textContent = `
-  #mpPanel{position:fixed;right:12px;top:196px;z-index:40;width:min(340px,92vw);max-height:calc(100dvh - 212px); /* UX_CLINICAL_20261215 */overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.95),rgba(28,17,9,.95));border:2px solid #c9a45c;border-radius:14px;padding:10px 12px;font-family:Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+  #mpPanel{position:fixed;right:12px;top:272px;z-index:40;width:min(340px,92vw);max-height:calc(100dvh - 212px); /* UX_CLINICAL_20261215 */overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.95),rgba(28,17,9,.95));border:2px solid #c9a45c;border-radius:14px;padding:10px 12px;font-family:Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
   #mpPanel h3{margin:0 0 6px;font-size:15px;color:#ffd978}#mpPanel h4{margin:12px 0 5px;font-size:13px;color:#ffd978}
   #mpPanel .mpRow{display:flex;justify-content:space-between;gap:6px;align-items:center;margin:4px 0;font-size:13px}
   #mpPanel .mpBtns{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
@@ -142,13 +143,13 @@
   /* Contador junto ao minimapa (topo direito), sem cobrir a barra do
      chefe: retrato desce abaixo de chefe+minimapa, paisagem curta
      fica logo abaixo do minimapa em vez de flutuar longe dele. */
-  @media(max-width:760px) and (orientation:portrait){#mpPanel{top:178px;right:8px;max-height:calc(100dvh - 194px)}}
-  @media(max-height:620px) and (orientation:landscape){#mpPanel{top:138px;right:8px;max-height:calc(100dvh - 154px)}}
+  @media(max-width:760px) and (orientation:portrait){#mpPanel{top:234px;right:8px;max-height:calc(100dvh - 194px)}}
+  @media(max-height:620px) and (orientation:landscape){#mpPanel{top:222px;right:8px;max-height:calc(100dvh - 154px)}}
   .mpPartyCompact{margin-top:6px;font-size:12px}.mpPartyCompact .mpRow{margin:2px 0}
   #mpInvite{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:60;max-width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.97),rgba(42,25,11,.97));border:2px solid #ffd978;border-radius:16px;padding:14px 18px;font-family:Georgia,serif;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center}
   #mpInvite button{margin:8px 5px 0;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 16px;cursor:pointer;font-family:Georgia,serif}
   #mpDuelBanner{position:fixed;left:50%;top:152px;transform:translateX(-50%);z-index:45;color:#fff7d6;background:linear-gradient(180deg,rgba(127,29,29,.95),rgba(69,10,10,.95));border:2px solid #fca5a5;border-radius:999px;padding:7px 16px;font-family:Georgia,serif;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;text-align:center}
-  @media(max-width:760px){#mpChat{bottom:104px;width:72vw}#mpPanel{top:150px;max-width:92vw;max-height:calc(100dvh - 166px)}}`;
+  @media(max-width:760px){#mpChat{bottom:104px;width:72vw}#mpPanel{top:234px;max-width:92vw;max-height:calc(100dvh - 166px)}}`;
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
   const chat = document.createElement('div'); chat.id = 'mpChat'; chat.style.display = 'none';
@@ -2095,8 +2096,15 @@
   }
   function applyMonsterPublic(sm, replace = false) {
     if (!game || !sm?.netId) return null;
-    const idx = game.monsters.findIndex(m => m.netId === sm.netId);
-    if (idx < 0) return null;
+    if (sm.biome && game.activeMapId && sm.biome !== game.activeMapId) return null; // frame atrasado de outro mapa nao recria entidade
+    let idx = game.monsters.findIndex(m => m.netId === sm.netId);
+    if (idx < 0) {
+      const t = sm.monsterType || (sm.type && sm.type !== 'monsterSync' && sm.type !== 'monsterRespawn' ? sm.type : null);
+      if (!t || typeof spawnMonster !== 'function' || !Number.isFinite(+sm.x)) return null;
+      const created = spawnMonster(t, +sm.x, +sm.y, sm.level || 1, { category: sm.category || (sm.boss ? 'mapBoss' : 'common'), elite: !!sm.elite, name: sm.baseName || sm.name });
+      created.netId = sm.netId; if (sm.biome) created.biome = sm.biome;
+      game.monsters.push(created); idx = game.monsters.length - 1;
+    }
     const old = game.monsters[idx];
     // Sync usa monsterType; type da mensagem e 'monsterSync'. Welcome/respawn
     // trazem o tipo do mob em type. Nunca tratar 'monsterSync' como tipo.
@@ -2317,7 +2325,9 @@
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       applyOnlineCount(msg);
       remotes.clear();
-      for (const p of msg.players || []) if (p.id !== myId && !isMyClone(p)) upsertRemote(p);
+      if (game && msg.mapId && typeof activateMap === 'function') activateMap(msg.mapId, true);
+      if (game) game.monsters = [];
+      for (const p of msg.players || []) if (p.id !== myId && !isMyClone(p) && (!p.mapId || !msg.mapId || p.mapId === msg.mapId)) upsertRemote(p);
       for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
       if (msg.self || msg.you || msg.player) applyCorrection(msg.self || msg.you || msg.player);
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
@@ -2352,10 +2362,19 @@
       if (!chatReplayed) logSystem('Conectado.');
       requestSystemSync();
       renderPanel(true);
+    } else if (msg.type === 'mapChanged') {
+      // Mapa separado: descarrega entidades do anterior, entra so o novo.
+      remotes.clear();
+      if (game && typeof activateMap === 'function') activateMap(msg.mapId, true);
+      if (game) { game.monsters = []; game.drops = (game.drops || []).filter(d => !d.serverDrop && !d.dropId); }
+      for (const p of msg.players || []) if (p.id !== myId && !isMyClone(p)) upsertRemote(p);
+      for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
+      for (const d of msg.drops || []) applyDropToGround(d, game?.player.x, game?.player.y, { toast: false });
+      renderPanel(true);
     } else if (msg.type === 'playerJoined' || msg.type === 'playerState') {
       applyOnlineCount(msg);
       if (msg.player.id === myId) applyCorrection(msg.player);
-      else if (!isMyClone(msg.player)) {
+      else if (!isMyClone(msg.player) && (!msg.player.mapId || !game?.activeMapId || msg.player.mapId === game.activeMapId)) {
         upsertRemote(msg.player);
         if (activeDuel && msg.player.id === activeDuel.opponentId) {
           activeDuel.opponentHp = num(msg.player.hp, activeDuel.opponentHp);

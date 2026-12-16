@@ -3384,7 +3384,7 @@ export function createGameServer(options = {}) {
     } else {
       try { c.socket.destroy(); } catch { /* ja fechado */ }
     }
-    if (hadPlayer && !suppressLeft) broadcast({ type: 'playerLeft', id: c.id, reason: 'sessionReplaced', onlineCount: onlineCount() });
+    if (hadPlayer && !suppressLeft) broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'sessionReplaced', onlineCount: onlineCount() });
     return true;
   }
   function notifySessionRevoked(hash, reason, exceptClient = null) {
@@ -3642,6 +3642,16 @@ export function createGameServer(options = {}) {
     const frame = encodeFrame(JSON.stringify(msg));
     for (const c of clients.values()) if (c.id !== exceptId && c.player && !c.ghostUntil && !c.superseded) sendFrame(c, frame);
   }
+  // Marcelo 16:46: mapas separados carregaveis. Cidade sozinha, cada
+  // bioma sozinho, ponte so quem esta nela. Entidade/trafego de outro
+  // mapa nao vai para o cliente (chat/mercado/guild seguem globais).
+  const clientMapId = c => c?.player ? mapIdAt(c.player.x, c.player.y) : null;
+  const monsterMapId = m => m?.biome || mapIdAt(m.x, m.y);
+  function broadcastMap(mapId, msg, exceptId = null) {
+    if (!mapId) return;
+    const frame = encodeFrame(JSON.stringify(msg));
+    for (const c of clients.values()) if (c.id !== exceptId && c.player && !c.ghostUntil && !c.superseded && clientMapId(c) === mapId) sendFrame(c, frame);
+  }
   const onlineCount = () => {
     let n = 0; for (const c of clients.values()) if (c.player && !c.ghostUntil && !c.superseded) n++;
     const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
@@ -3659,6 +3669,7 @@ export function createGameServer(options = {}) {
     const droppable = msg.type === 'monsterSync';
     for (const c of clients.values()) {
       if (!c.player || c.ghostUntil || c.superseded) continue;
+      if (clientMapId(c) !== mapIdAt(x, y)) continue; // mapa separado: nada de outro mapa
       const dx = c.player.x - x, dy = c.player.y - y;
       if (dx * dx + dy * dy <= r2) sendFrame(c, frame, droppable);
     }
@@ -4668,7 +4679,7 @@ export function createGameServer(options = {}) {
       moving: !!p.moving, dashing: !!p.dashing, attacking: !!p.attacking,
       petType: p.petType || null, petX: Math.round(p.petX ?? p.x), petY: Math.round(p.petY ?? p.y),
       petFacing: round3(p.petFacing), petMoving: !!p.petMoving, petAttacking: !!p.petAttacking,
-      partyId: c.partyId || null, guildId: guild?.id || null, guildName: guild?.name || null, slotIndex: c.slotIndex,
+      partyId: c.partyId || null, guildId: guild?.id || null, guildName: guild?.name || null, slotIndex: c.slotIndex, mapId: clientMapId(c),
       ...(c.ghostUntil ? { ghost: true } : null),
     };
   }
@@ -4731,17 +4742,18 @@ export function createGameServer(options = {}) {
       sendParty(party);
     }
   }
-  function partyPayload(party) {
+  function partyPayload(party, viewer = null) {
     if (!party) return null;
     const bossAlive = bossMonster && Date.now() >= bossMonster.deadUntil && contributionTotalOf(bossMonster) > 0;
     return { id: party.id, leaderId: party.leaderId, target: party.target || null,
       members: [...party.members].map(id => {
         const member = clients.get(id), pub = publicPlayer(member);
+        if (pub && viewer?.player && clientMapId(member) !== clientMapId(viewer)) { delete pub.x; delete pub.y; delete pub.petX; delete pub.petY; }
         if (pub && bossAlive) pub.contributionPct = contributionForClient(member, bossMonster).minePct;
         return pub;
       }).filter(Boolean) };
   }
-  function sendParty(party) { if (!party) return; const frame = encodeFrame(JSON.stringify({ type: 'party', party: partyPayload(party) })); for (const id of party.members) sendFrame(clients.get(id), frame); }
+  function sendParty(party) { if (!party) return; for (const id of party.members) { const viewer = clients.get(id); if (viewer) send(viewer, { type: 'party', party: partyPayload(party, viewer) }); } }
   function leaveParty(c, notify = true) {
     const party = partyOf(c); if (!party) return;
     party.members.delete(c.id); c.partyId = null;
@@ -4957,6 +4969,17 @@ export function createGameServer(options = {}) {
   const PLAYER_SYNC_RADIUS = 2600, PLAYER_STATE_MIN_MS = 90;
   function broadcastState(c, force = false) {
     if (!c.player) return;
+    const mapNow = clientMapId(c);
+    if (c.mapId && c.mapId !== mapNow) {
+      const oldMap = c.mapId; c.mapId = mapNow; c.nearIds = new Set(); c.monsterSyncSeen = new Map(); c.lastStateSig = null;
+      broadcastMap(oldMap, { type: 'playerLeft', id: c.id, reason: 'mapChanged', mapId: oldMap, onlineCount: onlineCount() }, c.id);
+      broadcastMap(mapNow, { type: 'playerJoined', player: publicPlayer(c), mapId: mapNow, onlineCount: onlineCount() }, c.id);
+      send(c, { type: 'mapChanged', mapId: mapNow, previousMapId: oldMap,
+        players: [...clients.values()].filter(o => o !== c && o.player && !o.ghostUntil && !o.superseded && clientMapId(o) === mapNow).map(publicPlayer).filter(Boolean),
+        monsters: [...monsters.values()].filter(m => monsterMapId(m) === mapNow).map(monsterWelcomePublic),
+        drops: Object.values(store.pendingDrops).filter(d => d.expiresAt > Date.now() && mapIdAt(d.x, d.y) === mapNow && (!(d.reservedFor && d.reservedUntil > Date.now()) || (d.reservedFor || d.ownerAccountKey) === c.accountKey)).map(dropPublic) });
+      force = true;
+    } else c.mapId = mapNow;
     const party = partyOf(c);
     if (party && Date.now() - (party.lastVitalsAt || 0) > 500) { party.lastVitalsAt = Date.now(); sendParty(party); }
     const now = Date.now();
@@ -4985,7 +5008,7 @@ export function createGameServer(options = {}) {
       const dx = o.player.x - c.player.x, dy = o.player.y - c.player.y;
       const near = dx * dx + dy * dy <= PLAYER_SYNC_RADIUS * PLAYER_SYNC_RADIUS;
       if (near) nearNow.add(o.id);
-      if (near || (partyIds && partyIds.has(o.id)) || o.id === duelOpponentId) recipients.push(o);
+      if (near && clientMapId(o) === mapNow) recipients.push(o); // so mesmo mapa ve/joga
     }
     // Quem acabou de entrar no raio recebe o estado atual de quem ja estava
     // perto (e vice-versa): sem isso, jogador parado fora do raio ficava com
@@ -5102,7 +5125,7 @@ export function createGameServer(options = {}) {
     c.player.attacking = !!msg.attacking;
     if (msg.attacking) c.attackAnimUntil = now + 340;
     applyPetState(c, msg);
-    send(c, { type: 'correction', seq: Number.isInteger(msg.seq) ? msg.seq : null, ackSeq: Number.isInteger(msg.seq) ? msg.seq : null, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now), ...(dist > maxDist + 120 ? { reason: 'teleporte recusado: velocidade maxima 340' } : {}) });
+    send(c, { type: 'correction', mapId: clientMapId(c), seq: Number.isInteger(msg.seq) ? msg.seq : null, ackSeq: Number.isInteger(msg.seq) ? msg.seq : null, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now), ...(dist > maxDist + 120 ? { reason: 'teleporte recusado: velocidade maxima 340' } : {}) });
     broadcastState(c);
   }
   const monsterPublic = m => ({ netId: m.netId, type: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, elite: m.elite, boss: m.boss, x: Math.round(m.x), y: Math.round(m.y), homeX: Math.round(m.homeX), homeY: Math.round(m.homeY), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, damage: Math.round(m.damage), defense: Math.round(m.defense), speed: Math.round(m.speed), range: m.range, radius: Math.round(m.radius), xp: m.xp, dead: Date.now() < m.deadUntil, deadUntil: m.deadUntil || 0, respawnSeconds: m.deadUntil ? Math.max(0, (m.deadUntil - Date.now()) / 1000) : 0 });
@@ -5122,6 +5145,7 @@ export function createGameServer(options = {}) {
     let fullFrame = null, deltaFrame = null;
     for (const c of clients.values()) {
       if (!c.player || c.ghostUntil) continue;
+      if (clientMapId(c) !== monsterMapId(m)) continue;
       const dx = c.player.x - m.x, dy = c.player.y - m.y;
       if (dx * dx + dy * dy > 2600 * 2600) continue;
       if (!c.monsterSyncSeen) c.monsterSyncSeen = new Map();
@@ -5143,7 +5167,7 @@ export function createGameServer(options = {}) {
   // mob esta deslocado; dead/respawn so quando morto; categoria comum e
   // elite/boss falsos sao o padrao do cliente e nao viajam.
   const monsterWelcomePublic = m => {
-    const out = { netId: m.netId, type: m.type, name: m.name, level: m.level, x: Math.round(m.x), y: Math.round(m.y), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp };
+    const out = { netId: m.netId, type: m.type, biome: m.biome, name: m.name, level: m.level, x: Math.round(m.x), y: Math.round(m.y), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp };
     if (m.category && m.category !== 'common' && m.category !== 'mapBoss') out.category = m.category;
     if (m.elite) out.elite = true;
     if (m.boss) { out.boss = true; out.speed = Math.round(m.speed); }
@@ -5154,7 +5178,7 @@ export function createGameServer(options = {}) {
   // ownerAccountId e o id opaco da conta (mesmo da presenca, nunca o login):
   // sem ele o cliente nao sabia que o drop reservado era de outro e o E/clique
   // tentava esse drop e ignorava o pegavel do lado.
-  const dropPublic = d => ({ dropId: d.id, type: d.type, label: d.label, item: d.item ? clone(d.item) : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || d.item?.kind === 'character_slot', ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
+  const dropPublic = d => ({ mapId: mapIdAt(d.x, d.y), dropId: d.id, type: d.type, label: d.label, item: d.item ? clone(d.item) : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || d.item?.kind === 'character_slot', ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
 
   // ---------- Combate, XP, morte, drops, duelo ----------
   // Estado autoritativo dos buffs com remainingMs: o cliente soma ao
@@ -5287,7 +5311,7 @@ export function createGameServer(options = {}) {
     broadcastState(c, true);
     if (c.cleanupDone || c.socket?.destroyed) { // ghost morto por mob: sem isso vira clone imortal online
       leaveParty(c); clients.delete(c.id);
-      broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
+      broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
     }
     return true;
   }
@@ -5334,7 +5358,7 @@ export function createGameServer(options = {}) {
     saveSoon(true);
     send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
-    broadcast({ type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
+    broadcastMap(c.mapId, { type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
     if (c.cleanupDone || c.socket?.destroyed) clients.delete(c.id); // ghost morto nao vaza em clients
   }
   function damagePlayer(c, rawAmount, source, sourceLevel = null, opts = {}) {
@@ -5403,7 +5427,7 @@ export function createGameServer(options = {}) {
     // XP: solo 100%; party ativa perto ganha +10% (inclusive quem matou)
     const effectiveSupport = o => !!party && o.lastSupportPartyId === party.id && now - (o.lastSupportAt || 0) < 15000 &&
       [...(o.lastSupportTargetAccounts || [])].some(accountKey => accountKey !== o.accountKey && [...party.members].some(id => clients.get(id)?.accountKey === accountKey));
-    const activeMembers = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && Math.hypot(o.player.x - m.x, o.player.y - m.y) <= 1500 && (o.id === killer.id || m.contribAccount.has(o.accountKey) || effectiveSupport(o))) : [killer]; // sem leech: suporte so conta se curou/buffou de verdade outro membro desta party
+    const activeMembers = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && clientMapId(o) === monsterMapId(m) && Math.hypot(o.player.x - m.x, o.player.y - m.y) <= 1500 && (o.id === killer.id || m.contribAccount.has(o.accountKey) || effectiveSupport(o))) : [killer]; // sem leech: suporte so conta se curou/buffou de verdade outro membro desta party
     const partyXpIds = party ? activeMembers.map(o => o.id) : [];
     const xpById = {};
     for (const member of activeMembers) {
@@ -5520,7 +5544,7 @@ export function createGameServer(options = {}) {
     });
     if (m.boss) for (const member of clients.values()) if (member?.player && (m.contribAccount.has(member.accountKey) || inDome(member.player))) sendBossContribution(member, m);
     for (const p of parties.values()) if (p.target?.netId === m.netId) { p.target = null; sendParty(p); }
-    broadcast({ type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, category: m.category, stars: m.stars, drops, bossChestFor, contribution, deadUntil: m.deadUntil, respawnAt: m.deadUntil, respawnSeconds: Math.max(0, (m.deadUntil - now) / 1000) });
+    broadcastMap(monsterMapId(m), { type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, category: m.category, stars: m.stars, drops, bossChestFor, contribution, deadUntil: m.deadUntil, respawnAt: m.deadUntil, respawnSeconds: Math.max(0, (m.deadUntil - now) / 1000) });
     m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear();
     recomputeLedger();
     saveSoon(!!m.boss);
@@ -5531,7 +5555,7 @@ export function createGameServer(options = {}) {
     return Math.min(5, 1 + Math.max(0, tankAttrs - 10) / 12.5);
   }
   function applyMonsterDamage(c, m, { mult = 1, pet = false } = {}) {
-    if (c.superseded) return; // golpe/projetil/skill de clone velho nao credita nada
+    if (c.superseded || !c.player || clientMapId(c) !== monsterMapId(m)) return; // mapa separado: sem dano cross-map // golpe/projetil/skill de clone velho nao credita nada
     const now = Date.now();
     if (Date.now() < m.deadUntil) { send(c, { type: 'monsterDead', netId: m.netId, killerId: m.killerId, alreadyDead: true, xp: m.xp, x: Math.round(m.x), y: Math.round(m.y) }); return; }
     // Retorno/reset: invulneravel e sem reabrir kite (igual solo
@@ -5670,6 +5694,7 @@ export function createGameServer(options = {}) {
       if (!target?.player || target.id === c.id) return send(c, { type: 'error', message: 'Alvo não encontrado.' });
       const duel = duels.get(c.duelId);
       if (!duel || (duel.a !== target.id && duel.b !== target.id)) return send(c, { type: 'error', message: 'PvP só em duelo aceito pelos dois lados.' });
+      if (clientMapId(c) !== clientMapId(target)) return send(c, { type: 'error', message: 'Alvo em outro mapa.' });
       if (inCity(c.player) || inCity(target.player)) return send(c, { type: 'error', message: 'Duelo fora da cidade.' });
       const range = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + 90;
       if (Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > range) return send(c, { type: 'error', message: 'Alvo fora de alcance.' });
@@ -5795,7 +5820,7 @@ export function createGameServer(options = {}) {
     if (skill.tank) {
       c.tankUntil = now + 4500;
       for (const m of monsters.values()) {
-        if (Date.now() < m.deadUntil || m.state === 'return' || Math.hypot(m.x - c.player.x, m.y - c.player.y) > 340) continue; // taunt nao puxa mob resetando
+        if (Date.now() < m.deadUntil || m.state === 'return' || monsterMapId(m) !== clientMapId(c) || Math.hypot(m.x - c.player.x, m.y - c.player.y) > 340) continue; // taunt nao puxa mob resetando
         m.targetId = c.id; m.tauntTargetId = c.id; m.tauntUntil = now + 6000;
         if (m.category === 'boss' || m.boss) m.threat.set(c.id, (m.threat.get(c.id) || 0) + 250 + (char.attrs?.defesa || 5) * 8);
       }
@@ -5834,7 +5859,7 @@ export function createGameServer(options = {}) {
       c.shieldUntil = now + 4200; // escudo so no Sacerdote que conjurou, nao na party curada
       // Cura nao mira morto nem ghost (desconectado em combate): igual ao
       // buff. Sem isso curava cadaver/fantasma e contava suporte efetivo.
-      const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && o.player.hp > 0 && Math.hypot(o.player.x - c.player.x, o.player.y - c.player.y) <= 300) : [c];
+      const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && o.player.hp > 0 && clientMapId(o) === clientMapId(c) && Math.hypot(o.player.x - c.player.x, o.player.y - c.player.y) <= 300) : [c];
       if (!targets.includes(c) && !c.dead && !c.ghostUntil && c.player.hp > 0) targets.push(c);
       let healedTotal = 0;
       const healedByTarget = new Map();
@@ -6074,12 +6099,13 @@ export function createGameServer(options = {}) {
     refreshGuildMember(accountKey, slot);
     send(c, {
       type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION,
-      player: publicPlayer(c),
-      players: [...clients.values()].filter(o => (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
-      monsters: [...monsters.values()].map(monsterWelcomePublic),
+      mapId: clientMapId(c), player: publicPlayer(c),
+      players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
+      monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
       // Welcome nao vaza o mapa inteiro de drops: so os do proprio jogador
       // (reservado/baú/chave) e drops livres ou ja liberados perto dele.
       drops: Object.values(store.pendingDrops).filter(d => {
+        if (mapIdAt(d.x, d.y) !== clientMapId(c)) return false;
         const own = (d.reservedFor || d.ownerAccountKey) === accountKey;
         if (d.bossChest || d.protectedOwner || d.item?.kind === 'character_slot') return own && d.expiresAt > Date.now();
         if (d.expiresAt <= Date.now()) return false;
@@ -6088,13 +6114,13 @@ export function createGameServer(options = {}) {
         return Math.hypot(d.x - c.player.x, d.y - c.player.y) <= 2600;
       }).map(dropPublic),
       bossContribution: contributionForClient(c, bossMonster),
-      party: partyPayload(partyOf(c)), guild: guildStateFor(accountKey), duel: null, onlineCount: onlineCount(),
+      party: partyPayload(partyOf(c), c), guild: guildStateFor(accountKey), duel: null, onlineCount: onlineCount(),
       market: marketStateFor(accountKey),
       chat: chatHistory.slice(-CHAT_HISTORY_LIMIT),
       memorial: store.memorial.slice(-50).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, at: m.at })),
       profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), buffs: buffStateFor(c),
     });
-    broadcast({ type: 'playerJoined', player: publicPlayer(c), onlineCount: onlineCount() }, c.id);
+    c.mapId = clientMapId(c); broadcastMap(c.mapId, { type: 'playerJoined', player: publicPlayer(c), mapId: c.mapId, onlineCount: onlineCount() }, c.id);
     if (partyOf(c)) sendParty(partyOf(c)); // membros veem o id novo/lider de volta
     // pendencias da conta: convites de guild e
     // bau de Boss ainda nao aberto sobrevivem a reconexao
@@ -6132,7 +6158,7 @@ export function createGameServer(options = {}) {
     if (!netId) party.target = null;
     else {
       const m = monsters.get(netId);
-      if (!m) return send(c, { type: 'error', message: 'Alvo não existe no servidor.' });
+      if (!m || monsterMapId(m) !== clientMapId(c)) return send(c, { type: 'error', message: 'Alvo não existe neste mapa.' });
       if (Date.now() < m.deadUntil) return send(c, { type: 'error', message: 'Alvo já morreu. Marque outro.' });
       party.target = { netId, name: m.name, level: m.level, markedBy: c.player.name, at: Date.now() };
     }
@@ -6284,6 +6310,7 @@ export function createGameServer(options = {}) {
         if (drop.reservedUntil > Date.now() && drop.reservedFor && drop.reservedFor !== accountKey) return fail('Drop reservado para quem matou.');
         if (drop.bossChest && drop.reservedFor !== accountKey) return fail('Baú individual de outro jogador.');
         // bau do Boss abre pelo painel (individual e reservado); drop comum exige proximidade
+        if (!isChestClaim && mapIdAt(drop.x, drop.y) !== clientMapId(c)) return fail('Drop em outro mapa.');
         if (!isChestClaim && Math.hypot(drop.x - c.player.x, drop.y - c.player.y) > 140) return fail('Longe demais do drop.');
         const char = storedChar(c); if (!char) return fail('Personagem não encontrado.');
         let reward, destination = 'counter';
@@ -6312,7 +6339,7 @@ export function createGameServer(options = {}) {
         const claimed = { requestId: msg.requestId || null, dropId: drop.id, label: drop.label, destination, reward,
           profile: publicProfile(accountKey), revision: account.revision, slotIndex: c.slotIndex,
           potHp: char.potHp || 0, potMp: char.potMp || 0, lootGuardId: guard?.id || null };
-        broadcast({ type: 'dropRemoved', dropId: drop.id, pickerId: c.id });
+        broadcastMap(mapIdAt(drop.x, drop.y), { type: 'dropRemoved', dropId: drop.id, pickerId: c.id });
         send(c, { type: 'dropPicked', dropId: drop.id, label: drop.label, destination });
         if (isChestClaim) send(c, { type: 'bossChestClaimed', chestId: drop.id, ...claimed });
         else send(c, { type: 'dropClaimed', ...claimed });
@@ -6368,6 +6395,7 @@ export function createGameServer(options = {}) {
         let target = clients.get(String(msg.targetId || ''));
         if (!target && msg.targetName) target = [...clients.values()].find(o => o.player && o.player.name.toLowerCase() === clean(msg.targetName, 24).toLowerCase());
         if (!target || target.id === c.id || !target.player) return sendSpecificError('duelError', 'Jogador não encontrado online.');
+        if (clientMapId(c) !== clientMapId(target)) return sendSpecificError('duelError', 'Duelo só no mesmo mapa.');
         if (inCity(c.player) || inCity(target.player)) return sendSpecificError('duelError', 'Duelo só fora da cidade.');
         if (Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > 700) return sendSpecificError('duelError', 'Longe demais para duelar.');
         if (c.duelId || target.duelId) return sendSpecificError('duelError', 'Um dos dois já está em duelo.');
@@ -6387,7 +6415,7 @@ export function createGameServer(options = {}) {
           if (from) { send(from, { type: 'info', message: c.player.name + ' recusou o duelo.' }); send(from, { type: 'duelEnded', duelId: null, winnerId: null, permadeath: false, message: c.player.name + ' recusou o duelo.' }); }
           return;
         }
-        if (!from?.player || inCity(c.player) || inCity(from.player)) return sendSpecificError('duelError', 'Duelo só fora da cidade, com os dois online.');
+        if (!from?.player || clientMapId(c) !== clientMapId(from) || inCity(c.player) || inCity(from.player)) return sendSpecificError('duelError', 'Duelo só fora da cidade, no mesmo mapa, com os dois online.');
         if (c.duelId || from.duelId) return sendSpecificError('duelError', 'Um dos dois já está em duelo.');
         const duel = { id: 'duel' + (nextId++), a: from.id, b: c.id, startedAt: Date.now() };
         duels.set(duel.id, duel);
@@ -6599,7 +6627,7 @@ export function createGameServer(options = {}) {
         }
       } else if (pr.kind === 'enemy') {
         for (const c of clients.values()) {
-          if (!c.player || c.dead || inCity(c.player) || (c.superseded && !c.ghostUntil)) continue;
+          if (!c.player || c.dead || inCity(c.player) || (c.superseded && !c.ghostUntil) || clientMapId(c) !== (pr.mapId || mapIdAt(pr.x, pr.y))) continue;
           if (segmentDist(c.player.x, c.player.y, prevX, prevY, pr.x, pr.y) < pr.r + 23) {
             pr.life = 0;
             damagePlayer(c, pr.damage, pr.source, pr.sourceLevel, { boss: pr.boss, category: pr.category });
@@ -6638,7 +6666,7 @@ export function createGameServer(options = {}) {
       // valor velho maior nos clientes que sobraram.
       for (const c of [...clients.values()]) {
         if (c.ghostUntil) continue;
-        if (c.socket?.destroyed) { const hadPlayer = !!c.player; if (hadPlayer) persistLiveChar(c); leaveParty(c); clients.delete(c.id); if (hadPlayer) broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); continue; }
+        if (c.socket?.destroyed) { const hadPlayer = !!c.player; if (hadPlayer) persistLiveChar(c); leaveParty(c); clients.delete(c.id); if (hadPlayer) broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); continue; }
         if (c.sessionHash && !sessionStillValid(c.sessionHash, c.accountKey)) { const revoked = revokedSessions.get(c.sessionHash); supersedeClient(c, revoked ? revoked.reason : 'session-ended'); continue; } // logout/revogacao/expiracao derruba o clone
         if (!c.player && now - (c.joinedAt || now) > 15000) { try { c.socket.destroy(); } catch {} continue; }
         if (now - (c.lastSeenAt || now) > 70000) { try { c.socket.destroy(); } catch {} continue; }
@@ -6678,7 +6706,7 @@ export function createGameServer(options = {}) {
         leaveParty(c);
         bossState.domeEnteredAt.delete(c.accountKey);
         clients.delete(c.id);
-        broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
+        broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
         saveSoon(true);
       }
     }
@@ -6700,7 +6728,7 @@ export function createGameServer(options = {}) {
     const wanderRadiusOf = m => m.boss ? 160 : (m.category === 'boss' ? 140 : m.category === 'common' ? 180 : 150);
     const domeCountdownDone = c => now - (bossState.domeEnteredAt.get(c.accountKey) || now) >= BOSS_DOME.countdownMs;
     const validMonsterTarget = (m, c, maxMobDist = Infinity) => {
-      if (!c?.player || c.dead || inCity(c.player)) return false;
+      if (!c?.player || c.dead || inCity(c.player) || clientMapId(c) !== monsterMapId(m)) return false;
       if (m.boss ? (!inDome(c.player) || !domeCountdownDone(c)) : inDome(c.player)) return false;
       if (Math.hypot(c.player.x - m.homeX, c.player.y - m.homeY) > (m.boss ? BOSS_DOME.r + 200 : 1100)) return false;
       if (Math.hypot(c.player.x - m.x, c.player.y - m.y) > maxMobDist) return false;
@@ -6742,7 +6770,7 @@ export function createGameServer(options = {}) {
           m.deadUntil = 0; if (store.boss) store.boss.deadUntil = 0; saveSoon(true); m.hp = m.maxHp; m.x = BOSS_HOME.x; m.y = BOSS_HOME.y; m.homeX = m.x; m.homeY = m.y; m.heat = 0; applyBossHeat(m, 0); m.threat?.clear(); m.tauntUntil = 0; m.tauntTargetId = null; m.pendingAttack = null;
           m.killerId = null; m.targetId = null; m.state = 'idle'; m.wanderTarget = null; m.wanderTargetAt = 0; m.wanderMoving = false; m.returnStuckMs = 0; m.wanderPauseUntil = now + 400 + rng() * 3000;
           clearMonsterReset(m);
-          broadcast({ type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m) }); // global igual morte: quem estava longe revive o mob
+          broadcastMap(monsterMapId(m), { type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m) }); // so o mapa do mob
         } else {
           const biome = BIOMES.find(b => b.id === m.biome) || BOSS_BIOME;
           const siblings = monstersByBiome[m.biome] || [];
@@ -6754,7 +6782,7 @@ export function createGameServer(options = {}) {
             continue;
           }
           applyMonsterSpawn(m, plan, point);
-          broadcast({ type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m) }); // global igual morte: quem estava longe revive o mob
+          broadcastMap(monsterMapId(m), { type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m) }); // so o mapa do mob
         }
       }
       if (now < m.deadUntil) continue;
@@ -6813,7 +6841,7 @@ export function createGameServer(options = {}) {
         // por proximidade com teto de 3. Retornando nao agra passante.
         let bestD2 = Infinity;
         for (const c of players) {
-          if (!c.player || inCity(c.player) || inDome(c.player) || (aggroCount.get(c.id) || 0) >= 3) continue;
+          if (!c.player || inCity(c.player) || inDome(c.player) || clientMapId(c) !== monsterMapId(m) || (aggroCount.get(c.id) || 0) >= 3) continue;
           const dx = c.player.x - m.x, dy = c.player.y - m.y, d2 = dx * dx + dy * dy;
           if (d2 <= m.aggro * m.aggro && d2 < bestD2) { bestD2 = d2; target = c; }
         }
@@ -6965,7 +6993,7 @@ export function createGameServer(options = {}) {
       for (const [id, inv] of partyInvites) if (inv.expiresAt < now) partyInvites.delete(id);
       for (const [id, inv] of duelInvites) if (inv.expiresAt < now) duelInvites.delete(id);
       let dirty = false;
-      for (const [id, drop] of Object.entries(store.pendingDrops)) if (!drop.protectedOwner && drop.item?.kind !== 'character_slot' && drop.expiresAt < now) { delete store.pendingDrops[id]; broadcast({ type: 'dropRemoved', dropId: id, expired: true }); dirty = true; }
+      for (const [id, drop] of Object.entries(store.pendingDrops)) if (!drop.protectedOwner && drop.item?.kind !== 'character_slot' && drop.expiresAt < now) { delete store.pendingDrops[id]; broadcastMap(mapIdAt(drop.x, drop.y), { type: 'dropRemoved', dropId: id, expired: true }); dirty = true; }
       for (const guild of Object.values(store.guilds)) for (const [id, inv] of Object.entries(guild.invites || {})) if (inv.expiresAt < now) { delete guild.invites[id]; dirty = true; }
       if (dirty) { recomputeLedger(); saveSoon(); }
     }
@@ -8898,7 +8926,7 @@ export function createGameServer(options = {}) {
         // Contador cai na hora, sem playerLeft: personagem continua
         // visivel e vulneravel marcado ghost. Na expiracao o playerLeft
         // sai com o mesmo numero (ghost ja nao contava).
-        broadcast({ type: 'playerState', player: publicPlayer(client), onlineCount: onlineCount() }, client.id);
+        broadcastMap(clientMapId(client), { type: 'playerState', player: publicPlayer(client), onlineCount: onlineCount() }, client.id);
         return;
       }
       if (client.stateFlushTimer) { clearTimeout(client.stateFlushTimer); client.stateFlushTimer = null; }
@@ -8910,7 +8938,7 @@ export function createGameServer(options = {}) {
       clients.delete(client.id);
       // Socket sem join nao amplifica: churn sem autenticacao nao vira
       // playerLeft para todos os jogadores.
-      if (hadPlayer) broadcast({ type: 'playerLeft', id: client.id, onlineCount: onlineCount() });
+      if (hadPlayer) broadcastMap(client.mapId || clientMapId(client), { type: 'playerLeft', id: client.id, onlineCount: onlineCount() });
       saveSoon(true);
     };
     socket.on('close', cleanup);
