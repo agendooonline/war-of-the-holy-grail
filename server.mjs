@@ -123,9 +123,9 @@ for (const b of BIOMES) {
   b.x = CITY_CENTER.x + Math.cos(b.angle) * BIOME_CENTER_DISTANCE;
   b.y = CITY_CENTER.y + Math.sin(b.angle) * BIOME_CENTER_DISTANCE;
   b.r = b.r || BIOME_ISLAND_RADIUS; b.ux = Math.cos(b.angle); b.uy = Math.sin(b.angle); b.vx = -b.uy; b.vy = b.ux;
-  b.landing = { x: CITY_CENTER.x + b.ux * (BIOME_CENTER_DISTANCE - b.r + 306), y: CITY_CENTER.y + b.uy * (BIOME_CENTER_DISTANCE - b.r + 306) };
+  b.portalProj = BIOME_CENTER_DISTANCE - b.r; b.landing = { x: CITY_CENTER.x + b.ux * (b.portalProj + 420), y: CITY_CENTER.y + b.uy * (b.portalProj + 420) }; // portal no fim da ponte, spawn a frente
 }
-const BRIDGES = BIOMES.map(b => ({ biomeId: b.id, ux: b.ux, uy: b.uy, vx: b.vx, vy: b.vy, from: 2125, to: BIOME_CENTER_DISTANCE - b.r + 544, halfWidth: 100 }));
+const BRIDGES = BIOMES.map(b => ({ biomeId: b.id, ux: b.ux, uy: b.uy, vx: b.vx, vy: b.vy, from: 2125, to: b.portalProj, halfWidth: 100 })); // ponte termina no portal
 const BOSS_BIOME = BIOMES.find(b => b.bossBiome);
 const BOSS_HOME = { x: BOSS_BIOME.x + BOSS_BIOME.ux * 1054, y: BOSS_BIOME.y + BOSS_BIOME.uy * 1054 };
 const BOSS_DOME = { x: BOSS_HOME.x, y: BOSS_HOME.y, r: 1054, countdownMs: 10000 };
@@ -5035,6 +5035,23 @@ export function createGameServer(options = {}) {
   // party) chama com force e sai na hora. Estado identico ao ultimo enviado
   // nao reenvia: jogador parado nao gera trafego.
   const PLAYER_SYNC_RADIUS = 2600, PLAYER_STATE_MIN_MS = 90;
+  // Marcelo 17:14: encostou no portal (fim da ponte) o servidor coloca
+  // o jogador mais a frente no bioma; voltando, coloca na ponte.
+  function checkPortalTeleport(c) {
+    if (!c.player || c.dead || Date.now() < (c.portalCooldownUntil || 0)) return false;
+    const dx = c.player.x - CITY_CENTER.x, dy = c.player.y - CITY_CENTER.y;
+    for (const br of BRIDGES) {
+      const along = dx * br.ux + dy * br.uy - br.to, perp = dx * br.vx + dy * br.vy;
+      if ((along / 132) ** 2 + (perp / 104) ** 2 > 1) continue;
+      const biome = BIOMES.find(b => b.id === br.biomeId); if (!biome) return false;
+      const entering = dx * br.ux + dy * br.uy < br.to;
+      const dest = entering ? biome.landing : { x: CITY_CENTER.x + br.ux * (br.to - 320), y: CITY_CENTER.y + br.uy * (br.to - 320) };
+      c.player.x = dest.x; c.player.y = dest.y; c.player.petX = dest.x; c.player.petY = dest.y;
+      c.moveVx = 0; c.moveVy = 0; c.portalCooldownUntil = Date.now() + 1600; c.portalTeleport = true;
+      return true;
+    }
+    return false;
+  }
   function broadcastState(c, force = false) {
     if (!c.player) return;
     const mapNow = clientMapId(c);
@@ -5143,6 +5160,7 @@ export function createGameServer(options = {}) {
     c.player.moving = c.player.dashing || len > 0 || Math.hypot(c.moveVx || 0, c.moveVy || 0) > 20;
     c.player.attacking = now < (c.attackAnimUntil || 0);
     applyPetState(c, msg);
+    checkPortalTeleport(c);
     // Correction so quando algo mudou (ou heartbeat de 1s): cliente manda move
     // a cada 50ms mesmo parado, e correction identica 20/s era metade do
     // trafego percebido como lag. Movendo/dash/HP/mana mudando sai sempre.
@@ -5150,9 +5168,10 @@ export function createGameServer(options = {}) {
     const corrSig = [Math.round(c.player.x), Math.round(c.player.y), c.player.level, c.dashReadyAt || 0].join(':');
     if (len > 0 || c.player.dashing || corrSig !== c.lastCorrectionSig || now - (c.lastCorrectionAt || 0) >= 1000) {
       c.lastCorrectionSig = corrSig; c.lastCorrectionAt = now;
-      send(c, { type: 'correction', seq, ackSeq: seq, x: Math.round(c.player.x * 10) / 10, y: Math.round(c.player.y * 10) / 10, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now) });
+      send(c, { type: 'correction', ...(c.portalTeleport ? { teleport: true } : null), seq, ackSeq: seq, x: Math.round(c.player.x * 10) / 10, y: Math.round(c.player.y * 10) / 10, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now) });
     }
-    broadcastState(c);
+    c.portalTeleport = false;
+    broadcastState(c, true);
   }
   function startDash(c, angle) {
     const now = Date.now();
@@ -5193,7 +5212,8 @@ export function createGameServer(options = {}) {
     c.player.attacking = !!msg.attacking;
     if (msg.attacking) c.attackAnimUntil = now + 340;
     applyPetState(c, msg);
-    send(c, { type: 'correction', mapId: clientMapId(c), seq: Number.isInteger(msg.seq) ? msg.seq : null, ackSeq: Number.isInteger(msg.seq) ? msg.seq : null, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now), ...(dist > maxDist + 120 ? { reason: 'teleporte recusado: velocidade maxima 340' } : {}) });
+    checkPortalTeleport(c);
+    send(c, { type: 'correction', ...(c.portalTeleport ? { teleport: true } : null), mapId: clientMapId(c), seq: Number.isInteger(msg.seq) ? msg.seq : null, ackSeq: Number.isInteger(msg.seq) ? msg.seq : null, x: c.player.x, y: c.player.y, hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level, dashReadyAt: c.dashReadyAt || 0, dashCdRemainingMs: Math.max(0, (c.dashReadyAt || 0) - now), ...(dist > maxDist + 120 ? { reason: 'teleporte recusado: velocidade maxima 340' } : {}) });
     broadcastState(c);
   }
   const monsterPublic = m => ({ netId: m.netId, type: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, elite: m.elite, boss: m.boss, x: Math.round(m.x), y: Math.round(m.y), homeX: Math.round(m.homeX), homeY: Math.round(m.homeY), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, damage: Math.round(m.damage), defense: Math.round(m.defense), speed: Math.round(m.speed), range: m.range, radius: Math.round(m.radius), xp: m.xp, dead: Date.now() < m.deadUntil, deadUntil: m.deadUntil || 0, respawnSeconds: m.deadUntil ? Math.max(0, (m.deadUntil - Date.now()) / 1000) : 0 });
