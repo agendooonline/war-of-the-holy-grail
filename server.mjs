@@ -33,6 +33,8 @@
 //  mutacao, retry em rede/429/5xx, backup rotativo 7 slots, restaura backup
 //  valido se o principal corromper/sumir e bloqueia 503 sem backup valido.
 //  Admin opcional WOHG_ADMIN_TOKEN (sem ele, /api/admin/* responde 403).
+//  Revive admin por morte injusta: snapshot privado no memorial + backups;
+//  endpoint nunca expoe conta/login e recusa parcial sem allowPartial.
 //  Detalhes e limites honestos em DATABASE.md.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -2699,10 +2701,16 @@ export function createGameServer(options = {}) {
     const char = storedChar(c);
     if (!account || !char || !c.player) return;
     const now = Date.now();
-    const entry = { id: newId('memorial'), accountKey: c.accountKey, accountId: account.id, name: char.name, classId: char.classId, level: char.level, cause: clean(cause, 80) || 'monstro', seconds: (char.playSeconds || 0) + Math.round((now - (c.sessionStartedAt || now)) / 1000), at: new Date(now).toISOString(), reservedUntil: now + 2 * 60 * 60 * 1000, createdAt: char.createdAt, slotIndex: c.slotIndex };
+    const snapshot = clone(char);
+    snapshot.playSeconds = (char.playSeconds || 0) + Math.round((now - (c.sessionStartedAt || now)) / 1000);
+    snapshot.hp = Math.max(1, Math.round(c.player.hp || char.hp || 1));
+    snapshot.mana = Math.max(0, Math.round(c.player.mana || char.mana || 0));
+    snapshot.x = Math.round(c.player.x); snapshot.y = Math.round(c.player.y);
+    const entry = { id: newId('memorial'), accountKey: c.accountKey, accountId: account.id, name: char.name, classId: char.classId, level: char.level, cause: clean(cause, 80) || 'monstro', seconds: snapshot.playSeconds, at: new Date(now).toISOString(), reservedUntil: now + 2 * 60 * 60 * 1000, createdAt: char.createdAt, slotIndex: c.slotIndex, snapshot };
     store.memorial.push(entry);
     if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
-    store.tombstones.push({ ...entry, reason: 'death' });
+    const { snapshot: _privateSnapshot, ...tombstone } = entry;
+    store.tombstones.push({ ...tombstone, reason: 'death' });
     if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
     account.server.deaths = (account.server.deaths || 0) + 1;
     account.profile.characters[c.slotIndex] = null; // permadeath: so o personagem apaga
@@ -2716,7 +2724,7 @@ export function createGameServer(options = {}) {
     bumpRevision(c.accountKey, 'death');
     recomputeLedger();
     saveSoon();
-    send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: entry, revision: account.revision });
+    send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
     broadcast({ type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
   }
@@ -3907,6 +3915,110 @@ export function createGameServer(options = {}) {
   const tickTimer = setInterval(() => { try { tick(); } catch (err) { console.error('Erro no tick:', err); } }, tickMs);
   if (tickTimer.unref) tickTimer.unref();
 
+
+  // Revive administrativo (morte por lag/bug nosso): usa snapshot privado do
+  // memorial; para mortes antigas sem snapshot, procura o personagem nos
+  // backups rotativos. Nunca expoe conta/login. Sem fonte no nivel da morte,
+  // recusa salvo allowPartial explicito (compensacao consciente do admin).
+  async function reviveCharacterAdmin(body = {}) {
+    const name = clean(body.name, 24);
+    if (name.length < 2) return { ok: false, status: 400, reason: 'Nome do personagem ausente.' };
+    if (body.confirm !== 'REVIVER') return { ok: false, status: 400, reason: 'Confirmação de revive ausente.' };
+    const allowPartial = body.allowPartial === true;
+    const alive = [];
+    for (const [key, account] of Object.entries(store.accounts))
+      (account.profile?.characters || []).forEach((char, slot) => { if (char && char.name.toLowerCase() === name.toLowerCase()) alive.push({ key, account, char, slot }); });
+    const entries = store.memorial.filter(m => m.name?.toLowerCase() === name.toLowerCase() && (!body.at || m.at === body.at))
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const entry = entries[0] || null;
+    if (alive.length && (!entry || alive.some(a => a.key === entry.accountKey && a.char.createdAt === entry.createdAt))) {
+      return { ok: true, alreadyAlive: true, revived: false, character: { name: alive[0].char.name, classId: alive[0].char.classId, level: alive[0].char.level, xp: Math.floor(alive[0].char.xp || 0), kills: alive[0].char.kills || 0, drops: alive[0].char.stats?.drops || 0 }, slotIndex: alive[0].slot };
+    }
+    if (!entry) return { ok: false, status: 404, reason: 'Memorial não encontrado para esse personagem.' };
+    if (alive.length) return { ok: false, status: 409, reason: 'Já existe personagem vivo com esse nome; revive não duplica.' };
+    const account = store.accounts[entry.accountKey];
+    if (!account) return { ok: false, status: 404, reason: 'Conta do memorial não existe mais.' };
+    const totalXp = c => { let t = c?.xp || 0; for (let l = 1; l < (c?.level || 1); l++) t += xpForLevel(l); return t; };
+    const candidates = [];
+    if (isObj(entry.snapshot)) candidates.push({ source: 'memorial-snapshot', char: entry.snapshot, backupSlot: null, storeRevision: null });
+    let backups = [];
+    try { backups = await readBackupCandidates(); } catch { backups = []; }
+    for (const backup of backups) {
+      const rawAccounts = backup.parsed.raw.accounts || {};
+      const rawAccount = rawAccounts[entry.accountKey] || Object.values(rawAccounts).find(a => a?.id === entry.accountId);
+      for (const char of rawAccount?.profile?.characters || []) {
+        if (!char) continue;
+        const sameIdentity = entry.createdAt && char.createdAt === entry.createdAt;
+        const sameNameClass = char.name?.toLowerCase() === name.toLowerCase() && char.classId === entry.classId;
+        if (sameIdentity || sameNameClass) candidates.push({ source: 'backup', char, backupSlot: backup.slot, storeRevision: backup.parsed.storeRevision });
+      }
+    }
+    candidates.sort((a, b) => totalXp(b.char) - totalXp(a.char) || (b.char.kills || 0) - (a.char.kills || 0));
+    const best = candidates[0] || null;
+    const exact = !!best && (best.source === 'memorial-snapshot' || (best.char.level || 1) >= (entry.level || 1));
+    if (!exact && !allowPartial) {
+      return { ok: false, status: 409, partialAvailable: true, reason: best
+        ? 'Fonte encontrada é anterior à morte; revive exato impossível sem snapshot. Use allowPartial para compensar.'
+        : 'Sem snapshot nem personagem em backup; revive exato impossível. Use allowPartial para recriar no nível do memorial.',
+        death: { name: entry.name, classId: entry.classId, level: entry.level, at: entry.at, cause: entry.cause },
+        source: best ? { kind: best.source, level: best.char.level || 1, xp: Math.floor(best.char.xp || 0), kills: best.char.kills || 0, drops: best.char.stats?.drops || 0, backupSlot: best.backupSlot, storeRevision: best.storeRevision } : null };
+    }
+    const result = await commit(() => {
+      // Revalida dentro da fila de mutacao: chamada repetida nao duplica.
+      const currentAccount = store.accounts[entry.accountKey];
+      if (!currentAccount) return { ok: false, status: 404, reason: 'Conta do memorial não existe mais.' };
+      const chars = currentAccount.profile.characters;
+      const existingSlot = chars.findIndex(c => c && c.name.toLowerCase() === name.toLowerCase());
+      if (existingSlot >= 0) return { ok: true, alreadyAlive: true, revived: false, slotIndex: existingSlot, character: { name: chars[existingSlot].name, classId: chars[existingSlot].classId, level: chars[existingSlot].level, xp: Math.floor(chars[existingSlot].xp || 0), kills: chars[existingSlot].kills || 0, drops: chars[existingSlot].stats?.drops || 0 } };
+      let slot = Number.isInteger(entry.slotIndex) && !chars[entry.slotIndex] ? entry.slotIndex : chars.findIndex(c => !c);
+      if (slot < 0) return { ok: false, status: 409, reason: 'Sem slot livre para reviver; nenhum personagem foi apagado.' };
+      const base = best ? clone(best.char) : {
+        name: entry.name, classId: entry.classId, level: entry.level, xp: 0,
+        attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), inventory: [], equipment: {},
+        potHp: 0, potMp: 0, kills: 0, playSeconds: entry.seconds || 0, createdAt: entry.createdAt || Date.now(),
+        stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 }, bestiary: {},
+      };
+      base.name = entry.name; base.classId = entry.classId;
+      if (entry.createdAt) base.createdAt = entry.createdAt;
+      if (!exact) {
+        base.level = Math.max(base.level || 1, entry.level || 1);
+        base.xp = Number.isFinite(body.xp) ? clamp(body.xp, 0, xpForLevel(base.level) - 1) : ((best?.char.level || 1) < (entry.level || 1) ? 0 : base.xp || 0);
+        base.kills = Math.max(base.kills || 0, int(body.kills, 0, 100_000_000, 0));
+        base.stats = isObj(base.stats) ? base.stats : {};
+        base.stats.drops = Math.max(base.stats.drops || 0, int(body.drops, 0, 100_000_000, 0));
+        base.stats.rareItems = Math.max(base.stats.rareItems || 0, int(body.rareItems, 0, 10_000_000, 0));
+      }
+      base.x = CITY_CENTER.x; base.y = CITY_CENTER.y + 180; base.slotIndex = slot;
+      let char = normalizeCharacter(base, slot);
+      if (!char) return { ok: false, status: 422, reason: 'Snapshot/backup do personagem é inválido.' };
+      // Item que ja esta no perfil/escrow nao volta duplicado.
+      const presentIds = new Set(collectItems(currentAccount.profile).map(({ item }) => item.id));
+      for (const { item } of escrowItems()) presentIds.add(item.id);
+      let skippedItems = 0;
+      char.inventory = char.inventory.filter(item => { const keep = !presentIds.has(item.id); if (!keep) skippedItems++; else presentIds.add(item.id); return keep; });
+      for (const equipSlot of Object.keys(char.equipment)) {
+        const item = char.equipment[equipSlot];
+        if (presentIds.has(item.id)) { delete char.equipment[equipSlot]; skippedItems++; }
+        else presentIds.add(item.id);
+      }
+      const d = derived(char, store.world?.unlockedMap || 1);
+      char.hp = d.maxHp; char.mana = d.maxMana;
+      char.points = Math.max(0, attrBudget(char.level) - ATTRS.reduce((sum, k) => sum + (char.attrs[k] || 5), 0));
+      chars[slot] = char;
+      for (const item of [...char.inventory, ...Object.values(char.equipment)]) registerItem(entry.accountKey, item, 'admin-revive', { transfer: true });
+      store.memorial = store.memorial.filter(m => m.id !== entry.id);
+      store.tombstones = store.tombstones.filter(t => !(t.accountKey === entry.accountKey && ((entry.createdAt && t.createdAt === entry.createdAt) || t.id === entry.id)));
+      if (isObj(currentAccount.server)) currentAccount.server.deaths = Math.max(0, (currentAccount.server.deaths || 0) - 1);
+      const guild = guildOfAccount(entry.accountKey);
+      if (guild?.members[entry.accountKey]) Object.assign(guild.members[entry.accountKey], memberInfo(entry.accountKey, slot));
+      recomputeLedger();
+      return { ok: true, revived: true, alreadyAlive: false, partial: !exact, source: best?.source || 'memorial-partial', backupSlot: best?.backupSlot || null, backupStoreRevision: best?.storeRevision || null, skippedItems, guildPreserved: !!guild, partyRestored: false, slotIndex: slot,
+        character: { name: char.name, classId: char.classId, level: char.level, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0, inventoryItems: char.inventory.length, equippedItems: Object.keys(char.equipment).length, potHp: char.potHp, potMp: char.potMp } };
+    });
+    if (result.ok && result.revived) { bumpRevision(entry.accountKey, 'admin-revive'); saveSoon(); }
+    return result;
+  }
+
   // ---------- HTTP ----------
   const authFailures = new Map();
   // Cache de estatico comprimido: index.html tem ~9,3MB e era servido cru com
@@ -3956,6 +4068,11 @@ export function createGameServer(options = {}) {
           if (req.method === 'POST' && url.pathname === '/api/admin/backup') {
             const result = await withMutation(() => saveStore({ forceBackup: true }));
             return json(200, { ok: true, storeRevision: result.storeRevision, backupWritten: result.backupWritten, lastBackupAt });
+          }
+          if (req.method === 'POST' && url.pathname === '/api/admin/revive-character') {
+            const body = await readBody(100_000);
+            const result = await reviveCharacterAdmin(body);
+            return json(result.ok ? 200 : (result.status || 400), result);
           }
           if (req.method === 'POST' && url.pathname === '/api/admin/import') {
             const body = await readBody(12_000_000);
