@@ -1842,6 +1842,16 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #topInfo .topActions .topMenuIcon{width:26px!important;height:26px!important;margin:0!important}
 @media(max-width:900px){#topInfo .topActions button{width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;flex-basis:38px}#topInfo .topActions .topMenuIcon{width:22px!important;height:22px!important}}
 @media(max-height:620px) and (orientation:landscape){#topInfo .topActions button{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;flex-basis:34px}#topInfo .topActions .topMenuIcon{width:20px!important;height:20px!important}}
+/* Marcelo 17:21: hover de equipamento nao move o tile (Ferreiro e inventario).
+   Capacete/bota estavam em left:50% sem centralizar e o hover aplicava
+   translateX(-50%), fazendo o tile andar para o lado. Posicao travada
+   igual nos dois estados; tooltip aparece sem deslocar nada. */
+.dollSlot:hover,.dollSlot:focus-visible{transform:none!important}
+.dollSlot.pos-helmet,.dollSlot.pos-boots{transform:translateX(-50%)!important}
+.dollSlot.pos-helmet:hover,.dollSlot.pos-helmet:focus-visible,
+.dollSlot.pos-boots:hover,.dollSlot.pos-boots:focus-visible{transform:translateX(-50%)!important}
+.dollSlot .itemArt{transition:none!important}
+.dollSlot:hover .itemArt,.dollSlot:focus-visible .itemArt{transform:scale(1.02)!important}
 </style>
 </head>
 <body>
