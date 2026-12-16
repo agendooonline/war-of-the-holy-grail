@@ -2008,10 +2008,10 @@ const BRIDGES=BIOMES.map(b=>({biomeId:b.id,angle:b.angle,ux:b.ux,uy:b.uy,vx:b.vx
 // Marcelo 17:24: caminho da cidade sem buraco: praca/NPCs ate cada
 // ponte/portal. Corredor radial centro->inicio da ponte (+overlap no
 // deck); decor solido/visual nao nasce no corredor (arvore no caminho).
-const CITY_PATH_WIDTH=140,CITY_PATH_END=2125+160;
+const CITY_PATH_WIDTH=96,CITY_PATH_START=660,CITY_PATH_END=2125+160; // Marcelo 17:29 urgente: terra so fora da praca, proporcional
 function onCityPath(x,y,pad=0){const dx=x-CITY_CENTER.x,dy=y-CITY_CENTER.y;
  for(const br of BRIDGES){const proj=dx*br.ux+dy*br.uy,perp=dx*br.vx+dy*br.vy;
-  if(proj>=-pad&&proj<=CITY_PATH_END+pad&&Math.abs(perp)<=CITY_PATH_WIDTH/2+pad)return true;}
+  if(proj>=CITY_PATH_START-pad&&proj<=CITY_PATH_END+pad&&Math.abs(perp)<=CITY_PATH_WIDTH/2+pad)return true;}
  return false;}
 function bridgeAt(x,y){
  const dx=x-CITY_CENTER.x,dy=y-CITY_CENTER.y;
@@ -5963,7 +5963,7 @@ function drawGround(cam){
  }
  // Caminhos de terra batida com borda, pedrinhas e pegadas de uso.
  ctx.save();ctx.lineCap='round';
- const drawPath=(x1,y1,x2,y2,w)=>{
+ const drawPath=(x1,y1,x2,y2,w,kind='path')=>{
    if(Math.max(x1,x2)<cam.x-w-90||Math.min(x1,x2)>cam.x+VIEW_W()+w+90||Math.max(y1,y2)<cam.y-w-90||Math.min(y1,y2)>cam.y+VIEW_H()+w+90)return;
    const len=Math.hypot(x2-x1,y2-y1),ux=(x2-x1)/len,uy=(y2-y1)/len,vx=-uy,vy=ux;
    const edge=(side,amp)=>{ctx.beginPath();for(let d=0;d<=len;d+=90){const off=side*(w/2+8)+Math.sin(d*.012+x1)*amp;const px=x1+ux*d+vx*off,py=y1+uy*d+vy*off;if(d===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)}};
@@ -5971,26 +5971,32 @@ function drawGround(cam){
    ctx.beginPath();
    for(let d=0;d<=len;d+=90){const off=w/2+10+Math.sin(d*.012+x1)*7;const px=x1+ux*d+vx*off,py=y1+uy*d+vy*off;if(d===0)ctx.moveTo(px,py);else ctx.lineTo(px,py)}
    for(let d=len;d>=0;d-=90){const off=-(w/2+10+Math.sin(d*.012+x1)*7);ctx.lineTo(x1+ux*d+vx*off,y1+uy*d+vy*off)}
-   ctx.closePath();ctx.clip();fillGroundTexture('path',cam,1,{x:Math.min(x1,x2)-w-20,y:Math.min(y1,y2)-w-20,w:Math.abs(x2-x1)+w*2+40,h:Math.abs(y2-y1)+w*2+40});
+   ctx.closePath();ctx.clip();fillGroundTexture(kind,cam,kind==='city'?.55:1,{x:Math.min(x1,x2)-w-20,y:Math.min(y1,y2)-w-20,w:Math.abs(x2-x1)+w*2+40,h:Math.abs(y2-y1)+w*2+40});
    const grad=ctx.createLinearGradient(x1-vx*w/2,y1-vy*w/2,x1+vx*w/2,y1+vy*w/2);
    grad.addColorStop(0,'rgba(70,45,20,.34)');grad.addColorStop(.5,'rgba(255,240,200,.10)');grad.addColorStop(1,'rgba(70,45,20,.34)');
    ctx.fillStyle=grad;ctx.fillRect(Math.min(x1,x2)-w,Math.min(y1,y2)-w,Math.abs(x2-x1)+w*2,Math.abs(y2-y1)+w*2);
    ctx.restore();
-   ctx.strokeStyle='rgba(96,68,38,.58)';ctx.lineWidth=5;edge(1,7);ctx.stroke();edge(-1,7);ctx.stroke();
+   ctx.strokeStyle=kind==='city'?'rgba(74,58,38,.45)':'rgba(96,68,38,.58)';ctx.lineWidth=kind==='city'?3:5;edge(1,7);ctx.stroke();edge(-1,7);ctx.stroke();
    for(let d=36;d<len;d+=74){const h=hash2(x1+d,y1+d),px=x1+ux*d-uy*(h-.5)*w*.72,py=y1+uy*d+ux*(h-.5)*w*.72;
      if(px<cam.x-80||px>cam.x+VIEW_W()+80||py<cam.y-80||py>cam.y+VIEW_H()+80)continue;
      ctx.fillStyle=h>.5?'rgba(90,65,35,.4)':'rgba(255,240,200,.36)';ctx.beginPath();ctx.ellipse(px,py,7+h*11,3+h*4,h*3,0,Math.PI*2);ctx.fill();
      if(h>.72){ctx.strokeStyle='rgba(70,110,45,.65)';ctx.lineWidth=2;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(px+vx*(w/2+4)+i*5,py+vy*(w/2+4));ctx.lineTo(px+vx*(w/2+10)+i*5-3,py+vy*(w/2+10)-9);ctx.stroke()}}}
  };
  BIOMES.forEach(b=>{
-   // Sem buraco: praca -> muralha -> grama da ilha -> inicio da ponte
-   // (overlap de 160px no deck), tambem visivel ja na ponte.
-   if(activeMap==='city'||activeMap==='bridge:'+b.id)drawPath(CITY_CENTER.x,CITY_CENTER.y,CITY_CENTER.x+b.ux*CITY_PATH_END,CITY_CENTER.y+b.uy*CITY_PATH_END,CITY_PATH_WIDTH);
-   if(activeMap===b.id)drawPath(b.landing.x,b.landing.y,b.x+b.ux*(b.bossBiome?204:3145),b.y+b.uy*(b.bossBiome?204:3145),76);
+   // Marcelo 17:29 urgente: rua de pedra proporcional dentro da
+   // cidade (praca->muralha) e terra SO fora da praca/muralha ate a
+   // ponte/portal. Nada de faixa de terra cruzando a cidade.
+   const wallT=(WORLD.city.w/2)/Math.max(Math.abs(b.ux),Math.abs(b.uy));
+   if(activeMap==='city'){
+     drawPath(CITY_CENTER.x+b.ux*560,CITY_CENTER.y+b.uy*560,CITY_CENTER.x+b.ux*wallT,CITY_CENTER.y+b.uy*wallT,84,'city');
+     drawPath(CITY_CENTER.x+b.ux*(wallT-24),CITY_CENTER.y+b.uy*(wallT-24),CITY_CENTER.x+b.ux*CITY_PATH_END,CITY_CENTER.y+b.uy*CITY_PATH_END,CITY_PATH_WIDTH);
+   }
+   if(activeMap==='bridge:'+b.id)drawPath(CITY_CENTER.x+b.ux*(wallT-24),CITY_CENTER.y+b.uy*(wallT-24),CITY_CENTER.x+b.ux*CITY_PATH_END,CITY_CENTER.y+b.uy*CITY_PATH_END,CITY_PATH_WIDTH);
+   if(activeMap===b.id)drawPath(b.landing.x,b.landing.y,b.x+b.ux*(b.bossBiome?204:3145),b.y+b.uy*(b.bossBiome?204:3145),64);
  });
- if(activeMap==='city'){ // ramais praca -> cada NPC, ligando ao caminho radial
+ if(activeMap==='city'){ // ramais de pedra praca -> cada NPC
   for(const [dx,dy] of [[-520,-240],[520,-240],[-520,300],[520,300]])
-   drawPath(CITY_CENTER.x,CITY_CENTER.y,CITY_CENTER.x+dx,CITY_CENTER.y+dy+46,76);}
+   drawPath(CITY_CENTER.x+dx*.35,CITY_CENTER.y+dy*.35,CITY_CENTER.x+dx,CITY_CENTER.y+dy+46,56,'city');}
  ctx.restore();
  // Pontes de madeira sobre a água, com sombra, tábuas, veios, pregos e guarda-corpo.
  for(const br of BRIDGES){
@@ -6334,7 +6340,7 @@ function drawCity(){
  }
  const cam=game.camera,margin=cityLayerCache.margin;
  const sx=Math.max(0,Math.floor(cam.x-(c.x-margin))),sy=Math.max(0,Math.floor(cam.y-(c.y-margin)));
- const ex=Math.min(cityLayerCache.VIEW_W(),Math.ceil(cam.x+VIEW_W()-(c.x-margin))),ey=Math.min(cityLayerCache.VIEW_H(),Math.ceil(cam.y+VIEW_H()-(c.y-margin)));
+ const ex=Math.min(cityLayerCache.canvas.width,Math.ceil(cam.x+VIEW_W()-(c.x-margin))),ey=Math.min(cityLayerCache.canvas.height,Math.ceil(cam.y+VIEW_H()-(c.y-margin)));
  if(ex>sx&&ey>sy)ctx.drawImage(cityLayerCache.canvas,sx,sy,ex-sx,ey-sy,c.x-margin+sx,c.y-margin+sy,ex-sx,ey-sy);
  drawNpcs();
 }
