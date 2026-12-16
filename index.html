@@ -462,7 +462,8 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 .loadingMeta{display:flex;gap:14px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px;font-weight:800;text-shadow:0 2px 8px #000}
 .loadingPercent{color:#fde68a;font-size:22px}.loadingStatus{color:#fff7d6}
 .loadingTip{max-width:620px;margin-top:14px;padding:12px 18px;border:1px solid rgba(232,194,106,.55);border-radius:14px;background:rgba(16,10,4,.72);box-shadow:var(--bevel),0 16px 36px rgba(0,0,0,.5);font-size:17px;line-height:1.45}
-.loadingScreen.compact{background:rgba(5,8,18,.58);backdrop-filter:blur(2px)}
+.loadingScreen.compact{background:rgba(5,8,18,.72)}
+.zoneLoadTitle{font-size:clamp(26px,5vw,44px);font-weight:900;text-shadow:0 3px 12px #000}.zoneLoadSub{opacity:.9;font-weight:700}
 .loadingScreen.compact .loadingLogo{width:min(340px,78vw)}
 .loadingScreen.compact .loadingRunner{width:92px;height:92px}
 @media(max-height:620px) and (orientation:landscape){.loadingLogo{width:min(360px,70vw)}.loadingRunner{width:82px;height:82px;margin-top:-18px}.loadingTip{display:none}.loadingTrack{height:26px}}
@@ -1752,6 +1753,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 </div>
 <div id="skills" class="hidden"></div>
 
+<section id="loadingScreen" class="loadingScreen compact done" role="status" aria-live="polite" aria-label="Carregando bioma"><div class="loadingCard"><div class="zoneLoadTitle" id="zoneLoadTitle">Carregando...</div><div class="zoneLoadSub" id="zoneLoadSub"></div><div class="loadingTrack"><div id="loadingFill" class="loadingFill"></div></div><div class="loadingMeta"><span id="loadingPercent" class="loadingPercent">0%</span><span id="loadingStatus" class="loadingStatus"></span></div></div></section>
 <section id="startScreen" class="overlay titleScreen" aria-label="Tela inicial">
   <div class="titleScene" aria-hidden="true"></div>
   <div class="titleShade" aria-hidden="true"></div>
@@ -2713,11 +2715,11 @@ function startGame(player){
  // Personagem salvo antigo ou fora da cidade volta para a Cidade Central, sem quebrar.
  if(!inCity(player)||!isWalkable(player.x,player.y)){player.x=CITY_CENTER.x;player.y=CITY_CENTER.y+180}
  const chestData=loadChestData();game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:initialMonsters(),projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/2,0,Math.max(0,WORLD.w-innerWidth)),y:clamp(player.y-innerHeight/2,0,Math.max(0,WORLD.h-innerHeight))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:[0,0,0],inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
- account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},timeOfDay:.30,weatherSeed:Math.floor(Date.now()/90000),weather:'clear',event:null,eventTimer:150,shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,lastBiomeId:biomeAt(player.x,player.y).id};
+ account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},timeOfDay:.30,weatherSeed:Math.floor(Date.now()/90000),weather:'clear',event:null,eventTimer:150,shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,zoneLoading:false,loadedBiomes:{},lastBiomeId:biomeAt(player.x,player.y).id};
  $('startScreen').classList.add('hidden');$('deathScreen').classList.add('hidden');
  ['hud','skills','minimapWrap','topInfo'].forEach(id=>$(id).classList.remove('hidden'));
  updateSoundButton();ensurePetState(true);
- buildSkills();updateHud();renderTutorial();saveGame();showZoneLoading('Entrando na Cidade Central...','',620);
+ buildSkills();updateHud();renderTutorial();saveGame();toast('Cidade Central',1200);
 }
 function saveGame(force=false){if(!game)return;
  const nowSave=Date.now();
@@ -3158,10 +3160,64 @@ async function preloadGameAssets(onProgress){
  scheduleDeferredPreload();
  return {total:assets.length,loaded:results.filter(r=>r.ok).length,failed:results.filter(r=>!r.ok).map(r=>r.label)};
 }
-function showLoading(){/* Sem tela de load: mapa pequeno, entrada direta. */}
-function hideLoading(){/* Sem tela de load para esconder. */}
+function showLoading(title,sub){const el=$('loadingScreen');if(!el)return;if($('zoneLoadTitle'))$('zoneLoadTitle').textContent=title||'Carregando...';if($('zoneLoadSub'))$('zoneLoadSub').textContent=sub||'';el.classList.remove('done');setLoadingProgress(0,1,'Preparando...')}
+function hideLoading(){const el=$('loadingScreen');if(el)el.classList.add('done')}
 async function bootLoadingScreen(){preloadGameAssets();return{loaded:0,total:0}}
-function showZoneLoading(label){if(label&&typeof toast==='function')toast(label.replace(/\.\.\.$/,''),1400)}
+const BIOME_TEXTURE={forest:'floresta',desert:'deserto',swamp:'pantano',snow:'neve',darkforest:'floresta-sombria',bosslands:'brasas'};
+function biomeLoadingAssets(biome){
+ const assets=[];
+ for(const type of biome.types||[]){const img=(typeof MOB_SPRITE_IMAGES!=='undefined')?MOB_SPRITE_IMAGES[type]:null;if(img)assets.push({label:'monstro '+(biome.names?.[type]||type),img})}
+ try{const key=BIOME_TEXTURE[biome.id];if(key&&typeof ENV_TEXTURE_DATA!=='undefined'&&ENV_TEXTURE_DATA[key])assets.push({label:'chão do bioma',img:envImage('textures',key,ENV_TEXTURE_DATA[key])});
+ if(typeof ENV_ATLAS_DATA!=='undefined'&&ENV_ATLAS_DATA.leapWorld)assets.push({label:'ambiente do bioma',img:envImage('atlases','leapWorld',ENV_ATLAS_DATA.leapWorld)});}catch{}
+ if(biome.bossBiome&&typeof Image!=='undefined'){if(!biomeLoadingAssets._boss){biomeLoadingAssets._boss=new Image();biomeLoadingAssets._boss.decoding='async';biomeLoadingAssets._boss.src='assets/boss-samurai-anim18.webp'}assets.push({label:'Chefe do Mapa',img:biomeLoadingAssets._boss})}
+ return assets;
+}
+async function loadBiomeAssets(biome,onProgress){
+ const assets=biomeLoadingAssets(biome);let done=0;const results=new Array(assets.length);let cursor=0;
+ const worker=async()=>{while(cursor<assets.length){const i=cursor++;results[i]=await waitImageAsset(assets[i],3500);done++;if(onProgress)onProgress(done,Math.max(1,assets.length),results[i])}};
+ await Promise.all(Array.from({length:Math.min(3,Math.max(1,assets.length))},worker));
+ return{total:assets.length,loaded:results.filter(r=>r&&r.ok).length,failed:results.filter(r=>r&&!r.ok).map(r=>r.label)};
+}
+let zoneLoadSeq=0;
+async function enterBiomeLoading(biome){
+ if(!game||!biome||game.zoneLoading||game.loadedBiomes?.[biome.id])return false;
+ const seq=++zoneLoadSeq;game.zoneLoading=true;game.paused=true;resetHeldInput();
+ showLoading(biome.icon+' '+biome.name,biome.bossBiome?'Nível 50':'Níveis '+biome.minLevel+' a '+biome.maxLevel);
+ const started=Date.now();
+ try{await loadBiomeAssets(biome,(done,total,r)=>setLoadingProgress(done,total,'Carregando '+(r?.label||'bioma')+'...'))}catch{}
+ const wait=Math.max(0,420-(Date.now()-started));if(wait)await new Promise(r=>setTimeout(r,wait));
+ if(seq!==zoneLoadSeq||!game)return false;
+ game.loadedBiomes[biome.id]=true;game.zoneLoading=false;game.paused=false;setLoadingProgress(1,1,'Pronto');hideLoading();return true;
+}
+function showZoneLoading(label,sub,ms){
+ const biome=BIOMES.find(b=>label&&label.includes(b.name));
+ if(biome){enterBiomeLoading(biome);return}
+ if(label&&typeof toast==='function')toast(label.replace(/\.\.\.$/,''),1400);
+}
+function drawBiomePortal(br,now){
+ const b=BIOMES.find(v=>v.id===br.biomeId);if(!b)return;
+ const px=CITY_CENTER.x+br.ux*(br.to-55),py=CITY_CENTER.y+br.uy*(br.to-55);
+ const cam=game?.camera||{x:0,y:0};if(px<cam.x-220||px>cam.x+canvas.width+220||py<cam.y-220||py>cam.y+canvas.height+220)return;
+ const low=typeof effectiveQuality==='function'&&effectiveQuality()==='low';
+ const pulse=1+Math.sin(now/420+br.angle*3)*.045,spin=now/1400;
+ ctx.save();ctx.translate(px,py);ctx.rotate(br.angle);
+ ctx.fillStyle='rgba(10,18,28,.38)';ctx.beginPath();ctx.ellipse(8,12,118*pulse,52*pulse,0,0,Math.PI*2);ctx.fill();
+ const grad=ctx.createRadialGradient(0,0,8,0,0,112*pulse);
+ grad.addColorStop(0,'rgba(255,247,214,.92)');grad.addColorStop(.28,b.accent+'cc');grad.addColorStop(.68,b.monsterColor+'88');grad.addColorStop(1,'rgba(10,20,35,0)');
+ ctx.fillStyle=grad;ctx.beginPath();ctx.ellipse(0,0,112*pulse,50*pulse,0,0,Math.PI*2);ctx.fill();
+ ctx.lineWidth=7;ctx.strokeStyle='rgba(36,23,15,.92)';ctx.beginPath();ctx.ellipse(0,0,104*pulse,45*pulse,0,0,Math.PI*2);ctx.stroke();
+ ctx.lineWidth=3;ctx.strokeStyle='#f6c453';ctx.beginPath();ctx.ellipse(0,0,96*pulse,40*pulse,0,0,Math.PI*2);ctx.stroke();
+ ctx.lineWidth=2.5;ctx.strokeStyle='rgba(255,247,214,.9)';
+ for(let i=0;i<(low?8:14);i++){const a=spin+i*Math.PI*2/(low?8:14);const x=Math.cos(a)*88*pulse,y=Math.sin(a)*36*pulse;ctx.save();ctx.translate(x,y);ctx.rotate(a+.5);ctx.beginPath();ctx.moveTo(-7,0);ctx.lineTo(0,-5);ctx.lineTo(7,0);ctx.lineTo(0,5);ctx.closePath();ctx.stroke();ctx.restore()}
+ if(!low){ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;for(let i=0;i<3;i++){const rr=((now/900+i/3)%1);ctx.globalAlpha=.55*(1-rr);ctx.beginPath();ctx.ellipse(0,0,(28+rr*72)*pulse,(12+rr*30)*pulse,0,0,Math.PI*2);ctx.stroke()}ctx.globalAlpha=1}
+ // Feixes e redemoinho: leitura de portal mesmo parado, custo baixo.
+ ctx.strokeStyle='rgba(255,247,214,.75)';ctx.lineWidth=3;
+ for(let i=0;i<(low?2:4);i++){const a=spin*1.7+i*Math.PI/2;ctx.beginPath();ctx.ellipse(0,0,62*pulse,26*pulse,0,a,a+1.15);ctx.stroke()}
+ if(!low){for(let i=-2;i<=2;i++){const x=i*34*pulse,h=54+Math.sin(now/360+i)*10;const lg=ctx.createLinearGradient(x,0,x,-h);lg.addColorStop(0,b.accent+'aa');lg.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=lg;ctx.beginPath();ctx.moveTo(x-7,4);ctx.lineTo(x,-h);ctx.lineTo(x+7,4);ctx.closePath();ctx.fill()}}
+ ctx.fillStyle='#fff7d6';ctx.font='bold 25px Georgia';ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=6;ctx.fillText(b.icon,0,8);ctx.shadowBlur=0;
+ ctx.restore();
+}
+
 function buildClassChoices(){
  renderAuth();
  const selected=CLASSES[selectedClass];
@@ -3764,11 +3820,13 @@ function updatePlayer(dt){
  game.runPhase=(game.runPhase||0)+realDist;
  p.moving=game.dashTime>0||realDist>Math.max(1.2,dt*20);
  updateFootprintsAndSteps(dt,p.x-prevX,p.y-prevY);
+ const bridgeNow=bridgeAt(p.x,p.y);
+ if(bridgeNow){const proj=(p.x-CITY_CENTER.x)*bridgeNow.ux+(p.y-CITY_CENTER.y)*bridgeNow.uy;if(proj>bridgeNow.to-430){const target=BIOMES.find(b=>b.id===bridgeNow.biomeId);if(target&&!game.loadedBiomes?.[target.id])enterBiomeLoading(target)}}
  const biomeNow=biomeAt(p.x,p.y);
  if(biomeNow.id!==game.lastBiomeId){
    if(biomeNow.id==='bridge'){const bid=biomeNow.biome.id;if(!p.stats.bridges[bid]){p.stats.bridges[bid]=true;unlockAchievement('first_bridge')}if(advanceTutorial(p,'bridge'))renderTutorial();sfx('bridge')}
    else if(biomeNow.id==='city')sfx('city');
-   else if(biomeNow.id==='bosslands'){sfx('boss');showZoneLoading('Terras do Cálice Partido...','Sexto bioma, o do Boss. Domo vermelho, guardiões nível 50 e morte apaga o personagem.',620)}
+   else if(biomeNow.id==='bosslands'){sfx('boss');showZoneLoading('Entrando em Terras do Cálice Partido...','',620)}
    else if(biomeNow.id!=='water'){sfx('biome');if(game.lastZoneLoadingId!==biomeNow.id){game.lastZoneLoadingId=biomeNow.id;showZoneLoading('Entrando em '+biomeNow.name+'...','',420)}}
  }
  game.lastBiomeId=biomeNow.id;
@@ -5103,6 +5161,7 @@ function drawGround(cam){
    ctx.save();ctx.translate(mx,my);ctx.font='bold 21px Georgia';ctx.textAlign='center';
    ctx.fillStyle='#fff7d6';ctx.shadowColor='#000';ctx.shadowBlur=5;
    ctx.fillText(b.bossBiome?`🌉 ${b.name} • BOSS Nv 50`:`🌉 ${b.name} Nv ${b.minLevel}-${b.maxLevel}`,0,-br.halfWidth-34);ctx.restore();
+   drawBiomePortal(br,now);
  }
  BIOMES.forEach(b=>{
    if(Math.abs(b.x-(cam.x+canvas.width/2))>canvas.width/2+b.r||Math.abs(b.y-(cam.y+canvas.height/2))>canvas.height/2+b.r)return;
@@ -9253,7 +9312,7 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,dropRates,rollDrop,newPlayer,normalizePlayer,derived,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,CITY_CENTER,CENTRAL_ISLAND,BIOMES,BRIDGES,biomeAt,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,TRADE_WANTS,tradeWantText,normalizeTradeWant,findTradePayment,acceptMarketTrade,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,
- BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};
+ BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};
 </script>
 <script src="multiplayer-client.js"></script>
 </body>
