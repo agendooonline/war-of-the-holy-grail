@@ -20,6 +20,7 @@ label{display:block;margin:12px 0 6px;font-weight:700}
 input,textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #8a6a3b;background:#120c07;color:#fff7d6}
 button{margin:10px 8px 0 0;padding:10px 14px;border:0;border-radius:12px;background:#f6c453;color:#24170f;font-weight:900;cursor:pointer}
 button.sec{background:#3a2817;color:#fff7d6;border:1px solid #8a6a3b}
+button.danger{background:#b42318;color:#fff;border:2px solid #ffb4ab}
 button:disabled{opacity:.55;cursor:wait}
 .small{color:#d8c49a} .big{font-size:34px;font-weight:900}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -90,6 +91,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <section class="panel"><h2>Reviver personagem (memorial)</h2>
 <p class="small">Restaura exatamente o snapshot da morte na conta original, sem duplicar itens nem Glorys. Só revive exato: sem snapshot, o servidor recusa.</p>
 <div id="memorialList">Carregando…</div>
+<p class="small" id="reviveHint" role="status"></p>
 <p class="error" id="reviveError" role="alert"></p>
 </section>
 
@@ -407,32 +409,74 @@ function render(d) {
   document.querySelectorAll('[data-account]').forEach(el => el.onclick = () => loadTrail(el.dataset.account));
   document.querySelectorAll('[data-act]').forEach(el => el.onclick = () => withdrawalAction(el.dataset.id, el.dataset.act));
 }
+// Confirmacao do revive na propria pagina, em dois cliques: a caixa
+// nativa do navegador era cancelada pela automacao e o revive nunca saia. Primeiro
+// clique arma o botao (sem chamar a API), segundo clique no mesmo botao
+// confirma. O estado armado sobrevive a atualizacao automatica de 10s
+// e expira sozinho em 30s.
+let pendingRevive = null;
+let pendingReviveTimer = null;
+function clearPendingRevive() {
+  pendingRevive = null;
+  if (pendingReviveTimer) { clearTimeout(pendingReviveTimer); pendingReviveTimer = null; }
+  const hint = $('reviveHint');
+  if (hint) hint.textContent = '';
+}
+function reviveArmedFor(m) {
+  return !!(pendingRevive && pendingRevive.name === m.name &&
+    String(pendingRevive.at) === String(m.at) && pendingRevive.expiresAt > Date.now());
+}
 async function loadMemorial() {
   try {
     const d = await api('/api/memorial');
     const list = (d.memorial || []).slice().reverse();
-    $('memorialList').innerHTML = list.length ? list.map(m =>
-      '<p style="margin:0 0 8px"><b>' + esc(m.name) + '</b> nível ' + esc(m.level) +
+    if (pendingRevive && pendingRevive.expiresAt <= Date.now()) clearPendingRevive();
+    $('memorialList').innerHTML = list.length ? list.map(m => {
+      const armed = reviveArmedFor(m);
+      return '<p style="margin:0 0 8px"><b>' + esc(m.name) + '</b> nível ' + esc(m.level) +
       ' <span class="small">' + esc(m.cause || '') + ' em ' + esc(when(m.at)) + '</span> ' +
-      '<button type="button" data-revive-name="' + esc(m.name) + '" data-revive-at="' + esc(m.at) + '">Reviver ' + esc(m.name) + '</button></p>'
-    ).join('') : '<p class="small">Memorial vazio.</p>';
+      '<button type="button"' + (armed ? ' class="danger" aria-pressed="true"' : '') +
+      ' data-revive-name="' + esc(m.name) + '" data-revive-at="' + esc(m.at) + '">' +
+      (armed ? 'Confirmar revive de ' + esc(m.name) : 'Reviver ' + esc(m.name)) + '</button></p>';
+    }).join('') : '<p class="small">Memorial vazio.</p>';
     document.querySelectorAll('[data-revive-name]').forEach(el => el.onclick = () => reviveCharacter(el));
   } catch (err) { $('memorialList').textContent = err.message; }
 }
 async function reviveCharacter(el) {
   const name = el.dataset.reviveName;
+  const at = el.dataset.reviveAt;
   $('reviveError').textContent = '';
-  if (!confirm('Reviver ' + name + ' exatamente como estava na morte?')) return;
+  if (!reviveArmedFor({ name, at })) {
+    clearPendingRevive();
+    pendingRevive = { name, at, expiresAt: Date.now() + 30000 };
+    pendingReviveTimer = setTimeout(() => { clearPendingRevive(); loadMemorial(); }, 30000);
+    document.querySelectorAll('[data-revive-name]').forEach(other => {
+      other.classList.remove('danger');
+      other.removeAttribute('aria-pressed');
+      other.textContent = 'Reviver ' + other.dataset.reviveName;
+    });
+    el.classList.add('danger');
+    el.setAttribute('aria-pressed', 'true');
+    el.textContent = 'Confirmar revive de ' + name;
+    $('reviveHint').textContent = 'Clique de novo em "Confirmar revive de ' + name +
+      '" para reviver exatamente como estava na morte. Expira em 30 segundos.';
+    return;
+  }
+  clearPendingRevive();
   el.disabled = true;
+  el.textContent = 'Revivendo ' + name + '…';
   try {
     const d = await api('/api/admin/revive-character', { method: 'POST',
-      body: JSON.stringify({ name, at: el.dataset.reviveAt, confirm: 'REVIVER' }) });
+      body: JSON.stringify({ name, at, confirm: 'REVIVER' }) });
     $('out').textContent = JSON.stringify(d, null, 2);
     await load();
   } catch (err) {
     if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
     else $('reviveError').textContent = err.message;
     el.disabled = false;
+    el.classList.remove('danger');
+    el.removeAttribute('aria-pressed');
+    el.textContent = 'Reviver ' + name;
   }
 }
 async function load() {
