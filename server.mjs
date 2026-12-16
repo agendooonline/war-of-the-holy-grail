@@ -446,6 +446,13 @@ function rollDrop(monsterLevel, diff, elite, boss, playerClass, rng) {
 }
 
 // ---------- Perfil: forma canonica e limites ----------
+// 3 slots normais de criacao. O indice 3 e slot EXTRA permanente, criado
+// somente pelo revive administrativo por bug/lag nosso: nunca libera
+// criacao normal de 4o personagem (reconcileProfile rejeita) e so aparece
+// no perfil enquanto ocupado.
+const NORMAL_CHARACTER_SLOTS = 3;
+const REVIVE_EXTRA_SLOT = 3;
+const MAX_CHARACTER_SLOTS = 4;
 const emptyProfile = () => ({ characters: [null, null, null], chest: { items: [], capacity: CHEST_BASE_CAP }, market: { seeded: true, listings: [] }, guild: null, account: null, memorial: [] });
 const profileHasData = p => !!p && ((p.characters || []).some(Boolean) || (p.chest?.items || []).length > 0);
 const emptyPets = () => ({ kills: {}, unlocked: {}, active: null, recalled: false });
@@ -497,7 +504,7 @@ function normalizeCharacter(raw, slotIndex) {
     buffUntil: 0, playSeconds: int(raw.playSeconds, 0, 100_000_000, 0),
     stats: { elites: int(stats.elites, 0, 10_000_000, 0), bossKills: int(stats.bossKills, 0, 100000, 0), bridges: isObj(stats.bridges) ? Object.fromEntries(Object.entries(stats.bridges).slice(0, 16).map(([k, v]) => [clean(k, 24), !!v])) : {}, rareItems: int(stats.rareItems, 0, 10_000_000, 0), drops: int(stats.drops, 0, 100_000_000, 0), deaths: 0 },
     tutorial: isObj(raw.tutorial) ? { step: int(raw.tutorial.step, 0, 99, 0), done: !!raw.tutorial.done, skipped: !!raw.tutorial.skipped } : { step: 0, done: level > 1, skipped: false },
-    slotIndex, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
+    slotIndex, reviveExtra: slotIndex === REVIVE_EXTRA_SLOT, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
     bestiary,
   };
   // Orcamento de atributos: base 5 em cada + 5 livres + 5 por nivel acima do 1.
@@ -1040,7 +1047,9 @@ export function createGameServer(options = {}) {
     if (!isObj(account.profile)) account.profile = emptyProfile();
     if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false };
     const p = account.profile;
-    p.characters = Array.isArray(p.characters) ? [p.characters[0] || null, p.characters[1] || null, p.characters[2] || null] : [null, null, null];
+    p.characters = Array.isArray(p.characters)
+      ? [p.characters[0] || null, p.characters[1] || null, p.characters[2] || null, ...(p.characters[REVIVE_EXTRA_SLOT] ? [{ ...p.characters[REVIVE_EXTRA_SLOT], slotIndex: REVIVE_EXTRA_SLOT, reviveExtra: true }] : [])]
+      : [null, null, null];
     if (!isObj(p.chest)) p.chest = { items: [], capacity: CHEST_BASE_CAP };
     p.guild = guildSummary(guildOfAccount(accountKey));
     p.market = { seeded: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic) };
@@ -1110,7 +1119,9 @@ export function createGameServer(options = {}) {
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
-      profile.characters = [0, 1, 2].map(i => normalizeCharacter(Array.isArray(rp.characters) ? rp.characters[i] : null, i));
+      profile.characters = [0, 1, 2, REVIVE_EXTRA_SLOT].map(i => normalizeCharacter(Array.isArray(rp.characters) ? rp.characters[i] : null, i));
+      if (!(Array.isArray(rp.characters) && rp.characters[REVIVE_EXTRA_SLOT]?.reviveExtra)) profile.characters[REVIVE_EXTRA_SLOT] = null; // extra antigo sem marca de revive nao vira 4o normal
+      if (!profile.characters[REVIVE_EXTRA_SLOT]) profile.characters.length = NORMAL_CHARACTER_SLOTS;
       profile.chest = normalizeChest(rp.chest);
       profile.account = normalizeAccountProfile(rp.account, account);
       account.server.pets = normalizePets(isObj(rawAccount.server?.pets) ? rawAccount.server.pets : rp.account?.pets);
@@ -1310,9 +1321,10 @@ export function createGameServer(options = {}) {
     for (const [key, la] of Object.entries(local.accounts)) {
       const a = store.accounts[key]; if (!a || !la.profile) continue;
       const lp = la.profile, p = a.profile;
-      for (let slot = 0; slot < 3; slot++) {
+      for (let slot = 0; slot < MAX_CHARACTER_SLOTS; slot++) {
         const lc = lp.characters?.[slot], c = p.characters?.[slot];
         if (lc && !c) {
+          if (slot === REVIVE_EXTRA_SLOT && !lc.reviveExtra) continue; // slot extra so nasce no revive admin
           if (store.tombstones.some(t => t.accountKey === key && t.createdAt && t.createdAt === lc.createdAt)) continue; // morto/excluido nao ressuscita
           p.characters[slot] = clone(lc); continue;
         }
@@ -1649,7 +1661,7 @@ export function createGameServer(options = {}) {
     const corrections = [];
     const corr = msg => corrections.push(msg);
     const incoming = {
-      characters: [0, 1, 2].map(i => normalizeCharacter(Array.isArray(incomingRaw.characters) ? incomingRaw.characters[i] : null, i)),
+      characters: [0, 1, 2, REVIVE_EXTRA_SLOT].map(i => normalizeCharacter(Array.isArray(incomingRaw.characters) ? incomingRaw.characters[i] : null, i)),
       chest: normalizeChest(incomingRaw.chest),
     };
     const lootAcks = new Set(Array.isArray(incomingRaw.__lootAcks) ? incomingRaw.__lootAcks.map(v => clean(v, 100)) : []);
@@ -1728,7 +1740,7 @@ export function createGameServer(options = {}) {
 
     // --- personagens ---
     const elapsedSec = Math.max(0, (Date.now() - (account.updatedAt || Date.now())) / 1000);
-    for (let slot = 0; slot < 3; slot++) {
+    for (let slot = 0; slot < MAX_CHARACTER_SLOTS; slot++) {
       const old = stored.characters[slot], inc = incoming.characters[slot];
       if (old && !inc) {
         const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
@@ -1747,6 +1759,13 @@ export function createGameServer(options = {}) {
       }
       if (!inc) continue;
       if (!old) {
+        if (slot === REVIVE_EXTRA_SLOT) {
+          // Criacao normal NUNCA ocupa o slot extra: ele so nasce no revive
+          // administrativo por bug. Cliente inventando 4o personagem perde.
+          incoming.characters[slot] = null;
+          corr('slot extra de revive nao aceita criacao normal de personagem');
+          continue;
+        }
         const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.potHp === 0 && inc.potMp === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
         const tomb = store.tombstones.find(t => t.createdAt && t.createdAt === inc.createdAt && t.accountKey === accountKey);
         if (tomb) { incoming.characters[slot] = null; corr(`personagem morto/excluido nao ressuscita (slot ${slot})`); continue; }
@@ -1979,6 +1998,7 @@ export function createGameServer(options = {}) {
     if (incomingPets.active && account.server.pets.unlocked[incomingPets.active]) { account.server.pets.active = incomingPets.active; account.server.pets.recalled = false; }
     else if (incomingPets.recalled) { account.server.pets.active = null; account.server.pets.recalled = true; }
 
+    if (!incoming.characters[REVIVE_EXTRA_SLOT]) incoming.characters.length = NORMAL_CHARACTER_SLOTS;
     account.profile = { characters: incoming.characters, chest: incoming.chest, market: stored.market, guild: stored.guild, account: { ...(stored.account || {}), achievements: mergedAchievements }, memorial: stored.memorial };
     syncSummaries(accountKey);
     recomputeLedger();
@@ -3181,8 +3201,8 @@ export function createGameServer(options = {}) {
     syncSummaries(accountKey);
     let slot = Number.isInteger(msg.slotIndex) ? msg.slotIndex : null;
     if (slot === null && msg.name) slot = account.profile.characters.findIndex(ch => ch && ch.name.toLowerCase() === clean(msg.name, 24).toLowerCase());
-    if (slot === null || slot < 0 || slot > 2 || !account.profile.characters[slot]) {
-      const alive = account.profile.characters.map((ch, i) => ch ? { slotIndex: i, name: ch.name, classId: ch.classId, level: ch.level } : null).filter(Boolean);
+    if (slot === null || slot < 0 || slot >= MAX_CHARACTER_SLOTS || !account.profile.characters[slot]) {
+      const alive = account.profile.characters.map((ch, i) => ch ? { slotIndex: i, name: ch.name, classId: ch.classId, level: ch.level, reviveExtra: i === REVIVE_EXTRA_SLOT } : null).filter(Boolean);
       if (alive.length === 1 && slot === null) slot = alive[0].slotIndex;
       else {
         send(c, { type: 'characterRequired', message: 'Escolha um personagem salvo da conta (slotIndex ou nome). O servidor não aceita personagem inventado no join.', characters: alive });
@@ -3970,8 +3990,13 @@ export function createGameServer(options = {}) {
       const chars = currentAccount.profile.characters;
       const existingSlot = chars.findIndex(c => c && c.name.toLowerCase() === name.toLowerCase());
       if (existingSlot >= 0) return { ok: true, alreadyAlive: true, revived: false, slotIndex: existingSlot, character: { name: chars[existingSlot].name, classId: chars[existingSlot].classId, level: chars[existingSlot].level, xp: Math.floor(chars[existingSlot].xp || 0), kills: chars[existingSlot].kills || 0, drops: chars[existingSlot].stats?.drops || 0 } };
-      let slot = Number.isInteger(entry.slotIndex) && !chars[entry.slotIndex] ? entry.slotIndex : chars.findIndex(c => !c);
-      if (slot < 0) return { ok: false, status: 409, reason: 'Sem slot livre para reviver; nenhum personagem foi apagado.' };
+      // Slot original livre, senao slot normal livre, senao slot EXTRA
+      // (indice 3) so do revive por bug. Ninguem e apagado e criacao
+      // normal continua limitada aos 3 slots.
+      let slot = Number.isInteger(entry.slotIndex) && entry.slotIndex >= 0 && entry.slotIndex < MAX_CHARACTER_SLOTS && !chars[entry.slotIndex] ? entry.slotIndex : -1;
+      if (slot < 0) slot = chars.slice(0, NORMAL_CHARACTER_SLOTS).findIndex(c => !c);
+      if (slot < 0 && !chars[REVIVE_EXTRA_SLOT]) slot = REVIVE_EXTRA_SLOT;
+      if (slot < 0) return { ok: false, status: 409, reason: 'Sem slot livre e slot extra de revive ocupado; nenhum personagem foi apagado.' };
       const base = best ? clone(best.char) : {
         name: entry.name, classId: entry.classId, level: entry.level, xp: 0,
         attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), inventory: [], equipment: {},
@@ -3988,7 +4013,7 @@ export function createGameServer(options = {}) {
         base.stats.drops = Math.max(base.stats.drops || 0, int(body.drops, 0, 100_000_000, 0));
         base.stats.rareItems = Math.max(base.stats.rareItems || 0, int(body.rareItems, 0, 10_000_000, 0));
       }
-      base.x = CITY_CENTER.x; base.y = CITY_CENTER.y + 180; base.slotIndex = slot;
+      base.x = CITY_CENTER.x; base.y = CITY_CENTER.y + 180; base.slotIndex = slot; base.reviveExtra = slot === REVIVE_EXTRA_SLOT;
       let char = normalizeCharacter(base, slot);
       if (!char) return { ok: false, status: 422, reason: 'Snapshot/backup do personagem é inválido.' };
       // Item que ja esta no perfil/escrow nao volta duplicado.
@@ -4012,7 +4037,7 @@ export function createGameServer(options = {}) {
       const guild = guildOfAccount(entry.accountKey);
       if (guild?.members[entry.accountKey]) Object.assign(guild.members[entry.accountKey], memberInfo(entry.accountKey, slot));
       recomputeLedger();
-      return { ok: true, revived: true, alreadyAlive: false, partial: !exact, source: best?.source || 'memorial-partial', backupSlot: best?.backupSlot || null, backupStoreRevision: best?.storeRevision || null, skippedItems, guildPreserved: !!guild, partyRestored: false, slotIndex: slot,
+      return { ok: true, revived: true, alreadyAlive: false, partial: !exact, source: best?.source || 'memorial-partial', backupSlot: best?.backupSlot || null, backupStoreRevision: best?.storeRevision || null, skippedItems, guildPreserved: !!guild, partyRestored: false, slotIndex: slot, reviveExtra: slot === REVIVE_EXTRA_SLOT, extraSlot: slot === REVIVE_EXTRA_SLOT,
         character: { name: char.name, classId: char.classId, level: char.level, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0, inventoryItems: char.inventory.length, equippedItems: Object.keys(char.equipment).length, potHp: char.potHp, potMp: char.potMp } };
     });
     if (result.ok && result.revived) { bumpRevision(entry.accountKey, 'admin-revive'); saveSoon(); }

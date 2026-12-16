@@ -2718,7 +2718,7 @@ function saveGame(force=false){if(!game)return;
  if(!force&&game._lastSaveAt&&nowSave-game._lastSaveAt<1500){game.saveTimer=Math.min(game.saveTimer||5,1.5);return}
  game._lastSaveAt=nowSave;
  const slots=loadCharacters();let index=game.player.slotIndex;
- if(index===null||index===undefined||index<0||index>2){index=slots.findIndex(v=>!v);if(index<0)index=0;game.player.slotIndex=index}
+ if(index===null||index===undefined||index<0||index>3){index=slots.slice(0,3).findIndex(v=>!v);if(index<0)index=0;game.player.slotIndex=index}
  slots[index]=game.player;saveCharacters(slots);try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}}
 function loadSave(){try{return JSON.parse(localStorage.getItem(profileKey(SAVE_KEY)))}catch{return null}}
 /* toast em fila: ver uxNextToast */
@@ -3146,7 +3146,7 @@ function buildClassChoices(){
  document.querySelectorAll('.classBtn').forEach(b=>b.onclick=()=>{selectedClass=b.dataset.class;buildClassChoices()});
  if($('heroSkillPreview'))$('heroSkillPreview').innerHTML=SKILLS[selectedClass].map((sk,i)=>`<div class="skillCard">${pixelIcon(skillIconType(selectedClass,i))}<div><b>${sk.name}</b><br><span class="small">Nível ${[1,20,40][i]}</span></div></div>`).join('');
  const slots=currentAuthUser()?loadCharacters():[null,null,null];
- if($('characterSlots'))$('characterSlots').innerHTML=slots.map((save,i)=>save?`<span class="savedChip">${classSpriteHtml(save.classId,'slot')}<b>${escapeHtml(save.name)}</b><span>${CLASSES[save.classId].name} Nv ${save.level}</span><button onclick="continueCharacter(${i})">Continuar</button><button onclick="deleteCharacter(${i})" aria-label="Apagar ${escapeHtml(save.name)}">×</button></span>`:'').join('');
+ if($('characterSlots'))$('characterSlots').innerHTML=slots.map((save,i)=>save?`<span class="savedChip"${i===3||save.reviveExtra?' title="Slot extra de revive por bug"':''}>${classSpriteHtml(save.classId,'slot')}<b>${escapeHtml(save.name)}</b><span>${CLASSES[save.classId].name} Nv ${save.level}${i===3||save.reviveExtra?' ✦ revive por bug':''}</span><button onclick="continueCharacter(${i})">Continuar</button><button onclick="deleteCharacter(${i})" aria-label="Apagar ${escapeHtml(save.name)}">×</button></span>`:'').join('');
  if($('continueBtn'))$('continueBtn').classList.add('hidden');
  if($('deleteSaveBtn'))$('deleteSaveBtn').classList.add('hidden');
 }
@@ -3155,7 +3155,7 @@ function deleteCharacter(index){const uxSave=loadCharacters()[index];return uxCo
 function deleteCharacterConfirmed(index){deleteCharacterSlot(index);buildClassChoices();toast('Personagem apagado. O baú compartilhado continua.')}
 buildClassChoices();
 bootLoadingScreen();
-$('startBtn').onclick=()=>{if(!requireAuth())return;const name=$('charName').value.trim()||'Aventureiro';const slots=loadCharacters();const index=slots.findIndex(v=>!v);
+$('startBtn').onclick=()=>{if(!requireAuth())return;const name=$('charName').value.trim()||'Aventureiro';const slots=loadCharacters();const index=slots.slice(0,3).findIndex(v=>!v);
  if(index<0)return toast('Você já tem 3 personagens. Apague um espaço para criar outro.');
  if(slots.some(p=>p&&p.name.toLowerCase()===name.toLowerCase()))return toast('Já existe personagem vivo com esse nome.');
  const account=loadAccount(),reservation=nameReservationStatus(name,Date.now(),account.ownerId);
@@ -3355,7 +3355,7 @@ function die(source){
  memorial.push({name:p.name,classId:p.classId,level:p.level,cause:source,seconds:Math.round(p.playSeconds||((now-p.createdAt)/1000)),at:new Date(now).toISOString(),reservedUntil:now+2*60*60*1000,ownerId:account.ownerId});
  localStorage.setItem(profileKey(MEMORIAL_KEY),JSON.stringify(memorial.slice(-100)));
  account.deaths=(account.deaths||0)+1;saveAccount(account);unlockAchievement('first_death',account);
- let deathSlot=(p.slotIndex!==null&&p.slotIndex!==undefined&&p.slotIndex>=0&&p.slotIndex<=2)?p.slotIndex:-1;
+ let deathSlot=(p.slotIndex!==null&&p.slotIndex!==undefined&&p.slotIndex>=0&&p.slotIndex<=3)?p.slotIndex:-1;
  if(deathSlot<0){const slots=loadCharacters();deathSlot=slots.findIndex(v=>v&&v.name===p.name&&v.classId===p.classId&&(v.createdAt===p.createdAt||!p.createdAt))}
  if(deathSlot>=0)deleteCharacterSlot(deathSlot);
  try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}
@@ -7293,7 +7293,7 @@ function nameReservationStatus(name,now=Date.now(),ownerId=null){
 }
 function loadCharacters(){
  let slots=[null,null,null],hasCharactersKey=false;
- try{const rawText=localStorage.getItem(profileKey(CHARACTERS_KEY));hasCharactersKey=rawText!==null;const raw=JSON.parse(rawText);if(Array.isArray(raw))slots=[raw[0]||null,raw[1]||null,raw[2]||null]}catch{}
+ try{const rawText=localStorage.getItem(profileKey(CHARACTERS_KEY));hasCharactersKey=rawText!==null;const raw=JSON.parse(rawText);if(Array.isArray(raw)){slots=[raw[0]||null,raw[1]||null,raw[2]||null];if(raw[3])slots[3]=raw[3]}}catch{}
  // Migração do salvamento antigo só quando ainda não existe a lista de
  // personagens. Se a lista existe, mesmo vazia, personagem apagado ou morto
  // nunca volta pelo SAVE_KEY antigo. Esse era o bug da morte não apagar.
@@ -7303,13 +7303,13 @@ function loadCharacters(){
  try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}
  return slots.map(p=>p?normalizePlayer(p):null);
 }
-function saveCharacters(slots){try{localStorage.setItem(profileKey(CHARACTERS_KEY),JSON.stringify(slots.slice(0,3)))}catch{}}
+function saveCharacters(slots){const out=slots.slice(0,4);while(out.length>3&&!out[out.length-1])out.pop();try{localStorage.setItem(profileKey(CHARACTERS_KEY),JSON.stringify(out))}catch{}}
 function saveCharacterSlot(player,index){
  const slots=loadCharacters();player.slotIndex=index;slots[index]=player;saveCharacters(slots);
  try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}
  return slots;
 }
-function deleteCharacterSlot(index){const slots=loadCharacters();if(index>=0&&index<=2)slots[index]=null;saveCharacters(slots);try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}return slots}
+function deleteCharacterSlot(index){const slots=loadCharacters();if(index>=0&&index<=3)slots[index]=null;saveCharacters(slots);try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}return slots}
 
 // Domo vermelho do Chefe do Mapa.
 const BOSS_BIOME=BIOMES.find(b=>b.bossBiome);

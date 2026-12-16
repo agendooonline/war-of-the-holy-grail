@@ -273,7 +273,7 @@
     const suffix = userId ? ':' + userId : '';
     const characters = parseStored(CHARACTERS_KEY + suffix);
     return {
-      characters: Array.isArray(characters) ? [characters[0] || null, characters[1] || null, characters[2] || null] : [null, null, null],
+      characters: Array.isArray(characters) ? [characters[0] || null, characters[1] || null, characters[2] || null, characters[3] || null] : [null, null, null],
       chest: parseStored(CHEST_KEY + suffix), market: parseStored(MARKET_KEY + suffix),
       guild: parseStored(GUILD_KEY + suffix), account: parseStored(ACCOUNT_KEY + suffix),
       memorial: parseStored(MEMORIAL_KEY + suffix) || [],
@@ -292,7 +292,7 @@
       const key = base + ':' + user.id;
       try { if (value === null || value === undefined) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch {}
     };
-    set(CHARACTERS_KEY, Array.isArray(profile.characters) ? profile.characters.slice(0, 3) : [null, null, null]);
+    set(CHARACTERS_KEY, Array.isArray(profile.characters) ? profile.characters.slice(0, 4) : [null, null, null]);
     set(CHEST_KEY, profile.chest || null); set(MARKET_KEY, profile.market || null);
     set(GUILD_KEY, profile.guild || null); set(ACCOUNT_KEY, profile.account || null);
     set(MEMORIAL_KEY, Array.isArray(profile.memorial) ? profile.memorial : []);
@@ -310,11 +310,12 @@
     if (!server) return local; if (!local) return server;
     const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += Math.round(1200 * Math.pow(l, 1.35)); return t; };
     const out = clone(server);
-    out.characters = [0, 1, 2].map(slot => {
+    out.characters = [0, 1, 2, 3].map(slot => {
       const lc = (local.characters || [])[slot], sc = (server.characters || [])[slot];
       if (pendingDeletedSlots.has(slot)) return null;
       if (!sc) {
         const dead = (server.memorial || []).some(m => m && lc && m.createdAt && m.createdAt === lc.createdAt);
+        if (slot === 3 && !lc?.reviveExtra) return null; // slot extra so revive admin, nunca criacao normal
         return dead ? null : (lc || null);
       }
       if (!lc) return sc;
