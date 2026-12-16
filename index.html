@@ -1712,6 +1712,26 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 @media(prefers-reduced-motion:reduce){.smithFx i,.smithFx .smithFxMark,.smithSwing,.smithPip.next,.smithPip.risk,.smithHammerBtn.armed{animation:none!important}}
 
 .rankTabs{display:flex;gap:8px;margin:10px 0}.rankTabs button{flex:1}.rankTabs button.active{outline:2px solid #f2c96d}.rankRow{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;padding:9px 10px;margin:6px 0;border:1px solid rgba(217,173,85,.35);border-radius:12px;background:rgba(0,0,0,.22)}.rankPos{font-size:24px;text-align:center}.rankMain b{font-size:18px}.rankNums{text-align:right;font-weight:800;color:#ffd978}.rankNums span{display:block;font-size:12px;color:#e7d7ae;font-weight:600}
+
+/* HEROI_CENTRADO_20261216: personagem no meio do palco, tamanho
+   proporcional ao espaco livre entre as colunas de slots.
+   Causa do deslocamento: transform:scale(1.18) sem translateX(-50%)
+   anulava a centralizacao (left:50% virava a borda esquerda). */
+.dollFigure{left:50%;transform:translateX(-50%)}
+#inventoryPanel .dollStage{--doll-size:min(248px,calc(100% - 216px),34dvh)}
+#inventoryPanel .dollFigure{width:var(--doll-size)!important;height:var(--doll-size)!important;bottom:78px!important}
+#inventoryPanel .dollFigure .spritePreview{width:var(--doll-size)!important;height:var(--doll-size)!important}
+#inventoryPanel .dollPedestal{width:220px;height:54px;bottom:62px!important}
+#inventoryPanel .dollName{bottom:84px!important}
+.smithDoll .dollFigure{width:168px!important;height:168px!important;bottom:104px!important}
+.smithDoll .dollFigure .spritePreview{width:168px!important;height:168px!important}
+@media(max-width:760px){
+ #inventoryPanel .dollStage{--doll-size:min(216px,calc(100% - 188px),32dvh)}
+ .dollFigure{transform:translateX(-50%)}
+}
+@media(max-height:700px){
+ #inventoryPanel .dollStage{--doll-size:min(216px,calc(100% - 216px),30dvh)}
+}
 </style>
 </head>
 <body>
@@ -9103,7 +9123,7 @@ function visualLeapRotateDoll(delta){
   if(figure){
     const tilt=Math.sin(visualLeapDollAngle*Math.PI/180)*10;
     const facing=Math.cos(visualLeapDollAngle*Math.PI/180);
-    figure.style.transform=`scale(1.18) rotate(${tilt}deg) scaleX(${facing<0?-1:1})`;
+    figure.style.transform=`translateX(-50%) rotate(${tilt}deg) scaleX(${facing<0?-1:1})`;
     figure.dataset.angle=String(Math.round(visualLeapDollAngle));
   }
   return visualLeapDollAngle;
