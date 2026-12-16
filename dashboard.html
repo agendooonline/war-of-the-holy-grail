@@ -87,6 +87,12 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 
 <section class="panel"><h2>Reconciliação de Glorys</h2><div id="recon">Carregando…</div></section>
 
+<section class="panel"><h2>Reviver personagem (memorial)</h2>
+<p class="small">Restaura exatamente o snapshot da morte na conta original, sem duplicar itens nem Glorys. Só revive exato: sem snapshot, o servidor recusa.</p>
+<div id="memorialList">Carregando…</div>
+<p class="error" id="reviveError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Senha temporária da conta</h2>
 <label for="tempPasswordAccount">Conta, personagem ou email</label><input id="tempPasswordAccount" autocomplete="off" placeholder="Nome, personagem, login ou email">
 <button id="tempPasswordBtn" type="button">Gerar senha temporária</button>
@@ -401,11 +407,40 @@ function render(d) {
   document.querySelectorAll('[data-account]').forEach(el => el.onclick = () => loadTrail(el.dataset.account));
   document.querySelectorAll('[data-act]').forEach(el => el.onclick = () => withdrawalAction(el.dataset.id, el.dataset.act));
 }
+async function loadMemorial() {
+  try {
+    const d = await api('/api/memorial');
+    const list = (d.memorial || []).slice().reverse();
+    $('memorialList').innerHTML = list.length ? list.map(m =>
+      '<p style="margin:0 0 8px"><b>' + esc(m.name) + '</b> nível ' + esc(m.level) +
+      ' <span class="small">' + esc(m.cause || '') + ' em ' + esc(when(m.at)) + '</span> ' +
+      '<button type="button" data-revive-name="' + esc(m.name) + '" data-revive-at="' + esc(m.at) + '">Reviver ' + esc(m.name) + '</button></p>'
+    ).join('') : '<p class="small">Memorial vazio.</p>';
+    document.querySelectorAll('[data-revive-name]').forEach(el => el.onclick = () => reviveCharacter(el));
+  } catch (err) { $('memorialList').textContent = err.message; }
+}
+async function reviveCharacter(el) {
+  const name = el.dataset.reviveName;
+  $('reviveError').textContent = '';
+  if (!confirm('Reviver ' + name + ' exatamente como estava na morte?')) return;
+  el.disabled = true;
+  try {
+    const d = await api('/api/admin/revive-character', { method: 'POST',
+      body: JSON.stringify({ name, at: el.dataset.reviveAt, confirm: 'REVIVER' }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else $('reviveError').textContent = err.message;
+    el.disabled = false;
+  }
+}
 async function load() {
   if (!authenticated) return;
   try {
     const d = await api('/api/admin/dashboard');
     render(d);
+    loadMemorial();
     $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
     if (!timer) timer = setInterval(load, 10000);
   } catch (err) {
