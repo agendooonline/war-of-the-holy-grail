@@ -137,6 +137,12 @@ function mapIdAt(x, y) {
   const bridge = bridgeAt(x, y);
   return bridge ? 'bridge:' + bridge.biomeId : 'water';
 }
+// Espelho cliente: corredor caminho cidade->ponte livre de decor solido.
+const CITY_PATH_WIDTH = 140, CITY_PATH_END = 2125 + 160;
+function onCityPath(x, y, pad = 0) { const dx = x - CITY_CENTER.x, dy = y - CITY_CENTER.y;
+  for (const br of BRIDGES) { const proj = dx * br.ux + dy * br.uy, perp = dx * br.vx + dy * br.vy;
+    if (proj >= -pad && proj <= CITY_PATH_END + pad && Math.abs(perp) <= CITY_PATH_WIDTH / 2 + pad) return true; }
+  return false; }
 function bridgeAt(x, y) {
   const dx = x - CITY_CENTER.x, dy = y - CITY_CENTER.y;
   for (const br of BRIDGES) { const proj = dx * br.ux + dy * br.uy, perp = dx * br.vx + dy * br.vy; if (proj >= br.from && proj <= br.to && Math.abs(perp) <= br.halfWidth) return br; }
@@ -175,7 +181,7 @@ const DECOR_GRID = (() => {
     const x = gx + (hash2(gx, gy) - .5) * 323, y = gy + (hash2(gy, gx) - .5) * 323;
     const biomeId = biomeIdAt(x, y);
     const isLand = Math.hypot(x - CENTRAL_ISLAND.x, y - CENTRAL_ISLAND.y) <= CENTRAL_ISLAND.r || !!islandAt(x, y);
-    if (!isLand || biomeId === 'city') continue;
+    if (!isLand || biomeId === 'city' || onCityPath(x, y, 80)) continue;
     if (BIOMES.some(b => Math.hypot(x - b.landing.x, y - b.landing.y) < 561)) continue;
     if (bridgeAt(x, y)) continue;
     const roll = hash2(gx * 3, gy * 7);
@@ -192,7 +198,7 @@ const DECOR_GRID = (() => {
       const cx = x + (hash2(gx, gy * 3) - .5) * 391, cy = y + (hash2(gx * 5, gy) - .5) * 391;
       const cLand = Math.hypot(cx - CENTRAL_ISLAND.x, cy - CENTRAL_ISLAND.y) <= CENTRAL_ISLAND.r || !!islandAt(cx, cy);
       const cbId = biomeIdAt(cx, cy); // kind pelo bioma real da posicao (espelho cliente)
-      if (cLand && cbId !== 'city' && cbId !== 'bridge' && cbId !== 'water' && !bridgeAt(cx, cy) && !BIOMES.some(b => Math.hypot(cx - b.landing.x, cy - b.landing.y) < 510)) {
+      if (cLand && cbId !== 'city' && cbId !== 'bridge' && cbId !== 'water' && !bridgeAt(cx, cy) && !onCityPath(cx, cy, 70) && !BIOMES.some(b => Math.hypot(cx - b.landing.x, cy - b.landing.y) < 510)) {
         const small = { forest: ['grass', 'flowers', 'mushroom', 'bush'], desert: ['bones', 'grass', 'rock'], swamp: ['reeds', 'mushroom', 'grass'], snow: ['ice', 'grass', 'rock'], darkforest: ['mushroom', 'crystal', 'grass'], bosslands: ['emberrock', 'bones', 'rock'] }[cbId] || ['grass'];
         const kind = small[Math.floor(hash2(cx, cy) * small.length)];
         if (NON_SOLID_DECOR.has(kind) || isWalkable(cx, cy, 64))

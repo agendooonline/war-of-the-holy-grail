@@ -3267,7 +3267,7 @@
     originalDraw();
     if (!game || (!remotes.size && !partyTarget && !activeDuel)) return;
     const cam = game.camera;
-    ctx.save(); ctx.translate(-cam.x, -cam.y);
+    ctx.save(); ctx.scale(CAMERA_ZOOM, CAMERA_ZOOM); ctx.translate(-cam.x, -cam.y); // zoom 0,75 igual ao draw base
     if (partyTarget && game.monsters) {
       const marked = game.monsters.find(m => m.netId === partyTarget.netId && !m.dead);
       if (marked) {
@@ -3304,11 +3304,11 @@
       else if (remoteDt > 0) { const rk = 1 - Math.exp(-remoteDt * 14); p.x += rdx * rk; p.y += rdy * rk; }
       const inParty = !!(partyIds && partyIds.has(p.id));
       const isDuelOpponent = activeDuel && p.id === activeDuel.opponentId;
-      const offscreen = p.x < cam.x - 90 || p.y < cam.y - 70 || p.x > cam.x + canvas.width + 90 || p.y > cam.y + canvas.height + 130; /* margem externa pela altura do sprite/nome: parcial na borda desenha, sem pop; seta so fora de verdade */
+      const offscreen = p.x < cam.x - 90 || p.y < cam.y - 70 || p.x > cam.x + canvas.width / CAMERA_ZOOM + 90 || p.y > cam.y + canvas.height / CAMERA_ZOOM + 130; /* margem externa pela altura do sprite/nome: parcial na borda desenha, sem pop; seta so fora de verdade */
       if (offscreen) {
         if ((inParty && game.settings.partyArrows !== false) || isDuelOpponent) {
-          const sx = Math.max(cam.x + 54, Math.min(cam.x + canvas.width - 54, p.x));
-          const sy = Math.max(cam.y + 74, Math.min(cam.y + canvas.height - 64, p.y));
+          const sx = Math.max(cam.x + 54, Math.min(cam.x + canvas.width / CAMERA_ZOOM - 54, p.x));
+          const sy = Math.max(cam.y + 74, Math.min(cam.y + canvas.height / CAMERA_ZOOM - 64, p.y));
           const ang = Math.atan2(p.y - game.player.y, p.x - game.player.x);
           const distM = Math.round(Math.hypot(p.x - game.player.x, p.y - game.player.y) / 50);
           const low = p.maxHp && p.hp / p.maxHp < .32;
@@ -3448,7 +3448,7 @@
   }, true);
   canvas.addEventListener('mousedown', e => {
     if (!e.altKey || !game) return;
-    const wx = e.clientX + game.camera.x, wy = e.clientY + game.camera.y;
+    const wx = e.clientX / CAMERA_ZOOM + game.camera.x, wy = e.clientY / CAMERA_ZOOM + game.camera.y;
     const target = [...remotes.values()].sort((a, b) => Math.hypot(a.x - wx, a.y - wy) - Math.hypot(b.x - wx, b.y - wy))[0];
     if (target && Math.hypot(target.x - wx, target.y - wy) < 90) {
       e.preventDefault();
