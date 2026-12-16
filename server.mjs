@@ -512,7 +512,7 @@ function normalizeChest(raw) {
   if (Array.isArray(raw)) return { items: raw.slice(0, 500).map(normalizeItem).filter(Boolean), capacity: CHEST_BASE_CAP };
   if (isObj(raw)) {
     const capacity = int(raw.capacity, CHEST_BASE_CAP, 10000, CHEST_BASE_CAP);
-    return { items: (Array.isArray(raw.items) ? raw.items : []).slice(0, capacity).map(normalizeItem).filter(Boolean), capacity };
+    return { items: (Array.isArray(raw.items) ? raw.items : []).slice(0, 10000).map(normalizeItem).filter(Boolean), capacity }; // overflow nunca corta item
   }
   return { items: [], capacity: CHEST_BASE_CAP };
 }
@@ -1219,9 +1219,10 @@ export function createGameServer(options = {}) {
     const nextRevision = storeRevision + 1;
     const nextLastBackupAt = backupDue ? now : lastBackupAt;
     const text = serializeStore(nextRevision, nextLastBackupAt);
-    const slot = (nextRevision % BACKUP_SLOTS) + 1;
+    const slot = (Math.floor(now / Math.max(1, backupIntervalMs || 1)) % BACKUP_SLOTS) + 1; // rotacao por janela de tempo: 7 backups de periodos distintos
     const conflict = currentText => {
-      if (currentText) { try { adoptParsed(parseStoreText(currentText), currentText); } catch { /* mantem estado local */ } }
+      const localBefore = clone(store);
+      if (currentText) { try { adoptParsed(parseStoreText(currentText), currentText); mergeProgressionIntoStore(localBefore); } catch { /* mantem estado local */ } }
       const err = new Error('banco foi atualizado por outra instancia');
       err.code = 'STORE_CONFLICT';
       return err;
@@ -1264,17 +1265,64 @@ export function createGameServer(options = {}) {
   // a de antes); pedidos durante a gravacao viram UMA gravacao extra no fim,
   // que ja captura todas as mutacoes feitas no meio. saveStore direto
   // (commit/admin) continua imediato e sem coalescencia.
-  let saveSoonRunning = false, saveSoonDirty = false;
+  let saveSoonRunning = false, saveSoonDirty = false, saveSoonRetries = 0;
   const saveSoon = () => {
     if (saveSoonRunning) { saveSoonDirty = true; return; }
     saveSoonRunning = true;
+    const beforeSave = clone(store);
     saveStore()
-      .catch(e => console.error('Falha ao salvar store:', e && e.message ? e.message : e))
+      .then(() => { saveSoonRetries = 0; })
+      .catch(e => {
+        console.error('Falha ao salvar store:', e && e.message ? e.message : e);
+        // Conflito entre instancias (deploy sobreposto): a versao fresca foi
+        // adotada; reaplica progressao monotonica local p/ nao perder XP/item.
+        if (e && e.code === 'STORE_CONFLICT') { try { mergeProgressionIntoStore(beforeSave); saveSoonDirty = true; } catch {} }
+        else if (saveSoonRetries < 5) { saveSoonRetries++; setTimeout(() => { saveSoonDirty = true; if (!saveSoonRunning) saveSoon(); }, 1000 * saveSoonRetries).unref?.(); }
+      })
       .finally(() => {
         saveSoonRunning = false;
         if (saveSoonDirty) { saveSoonDirty = false; saveSoon(); }
       });
   };
+  // Merge monotonico pos-conflito: nunca rebaixa nivel/XP/kills/pocoes, une
+  // itens registrados por id no bau, capacidade e pets so crescem.
+  function mergeProgressionIntoStore(local) {
+    if (!local || !local.accounts) return;
+    const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += xpForLevel(l); return t; };
+    for (const [key, la] of Object.entries(local.accounts)) {
+      const a = store.accounts[key]; if (!a || !la.profile) continue;
+      const lp = la.profile, p = a.profile;
+      for (let slot = 0; slot < 3; slot++) {
+        const lc = lp.characters?.[slot], c = p.characters?.[slot];
+        if (lc && !c) {
+          if (store.tombstones.some(t => t.accountKey === key && t.createdAt && t.createdAt === lc.createdAt)) continue; // morto/excluido nao ressuscita
+          p.characters[slot] = clone(lc); continue;
+        }
+        if (!lc || !c || lc.createdAt !== c.createdAt) continue;
+        if (totalXp(lc) > totalXp(c)) { c.level = lc.level; c.xp = lc.xp; }
+        c.kills = Math.max(c.kills || 0, lc.kills || 0);
+        c.potHp = Math.max(c.potHp || 0, lc.potHp || 0);
+        c.potMp = Math.max(c.potMp || 0, lc.potMp || 0);
+        c.playSeconds = Math.max(c.playSeconds || 0, lc.playSeconds || 0);
+      }
+      if (lp.chest && p.chest) {
+        p.chest.capacity = Math.max(p.chest.capacity || 20, lp.chest.capacity || 20);
+        const have = new Set(collectItems(p).map(({ item }) => item.id));
+        for (const { item } of escrowItems()) have.add(item.id);
+        for (const { item } of collectItems(lp)) {
+          if (item.stackable || have.has(item.id)) continue;
+          if (p.chest.items.length < p.chest.capacity) { p.chest.items.push(clone(item)); have.add(item.id); }
+        }
+      }
+      if (la.server?.pets && a.server?.pets) {
+        for (const [pet, v] of Object.entries(la.server.pets.unlocked || {})) if (v) a.server.pets.unlocked[pet] = true;
+        for (const [pet, v] of Object.entries(la.server.pets.kills || {})) a.server.pets.kills[pet] = Math.max(a.server.pets.kills[pet] || 0, v || 0);
+      }
+      a.revision = Math.max(a.revision || 0, la.revision || 0);
+    }
+    if (local.world) store.world.unlockedMap = Math.max(store.world?.unlockedMap || 1, local.world.unlockedMap || 1);
+    recomputeLedger();
+  }
   // Fila de mutacao: checar + alterar + gravar + desfazer sem corrida dentro
   // desta instancia (registro, perfil, guild, mercado, admin import/backup).
   let mutationQueue = Promise.resolve();
@@ -1297,7 +1345,7 @@ export function createGameServer(options = {}) {
           if (lastPersistedText === snapshotText) store = snapshot; // fresca ilegivel: nao adota
           return { ok: false, conflict: true, status: 409, reason: 'Banco foi atualizado por outra instancia. Recarregando a versao salva.' };
         }
-        store = snapshot;
+        const duringAwait = clone(store); store = snapshot; mergeProgressionIntoStore(duringAwait); saveSoon();
         return { ok: false, reason: 'Não consegui salvar no banco de contas. Tente de novo.', status: 503 };
       }
       return result;
@@ -1625,7 +1673,16 @@ export function createGameServer(options = {}) {
     for (let slot = 0; slot < 3; slot++) {
       const old = stored.characters[slot], inc = incoming.characters[slot];
       if (old && !inc) {
-        // exclusao voluntaria pelo cliente: tombstone impede ressuscitar igual
+        const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
+        const explicit = explicitList ? explicitList.some(d => d && d.slot === slot && d.createdAt === old.createdAt)
+          : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
+        if (!explicit) {
+          // Snapshot velho/incompleto NUNCA apaga personagem: so exclusao
+          // explicita confirmada pelo jogador apaga. Progresso nao se perde.
+          incoming.characters[slot] = clone(old);
+          corr(`personagem do slot ${slot} restaurado: exclusao exige confirmacao explicita`);
+          continue;
+        }
         store.tombstones.push({ id: newId('tombstone'), accountKey, accountId: account.id, name: old.name, classId: old.classId, level: old.level, cause: 'excluido pelo jogador', seconds: old.playSeconds || 0, at: new Date().toISOString(), reservedUntil: Date.now() + 2 * 60 * 60 * 1000, createdAt: old.createdAt, slotIndex: slot, reason: 'deleted' });
         corr(`personagem do slot ${slot} excluido; itens dele foram destruidos`);
         continue;
@@ -1646,17 +1703,18 @@ export function createGameServer(options = {}) {
       // identidade imutavel
       if (inc.name !== old.name || inc.classId !== old.classId || inc.createdAt !== old.createdAt) {
         corr(`identidade do slot ${slot} restaurada (${old.name}/${old.classId})`);
-        inc.name = old.name; inc.classId = old.classId; inc.createdAt = old.createdAt; inc.accelerated = old.accelerated;
+        incoming.characters[slot] = clone(old); continue;
       }
       // progressao: servidor manda
       if (inc.level !== old.level || inc.xp !== old.xp) corr(`nivel/XP do slot ${slot} restaurados do credito do servidor (Nv ${old.level}, XP ${old.xp})`);
       inc.level = old.level; inc.xp = old.xp;
       if (inc.kills !== old.kills) { inc.kills = old.kills; corr(`abates do slot ${slot} restaurados do servidor`); }
-      for (const k of ['elites', 'bossKills', 'rareItems']) if (inc.stats[k] > old.stats[k]) inc.stats[k] = old.stats[k];
+      for (const k of ['elites', 'bossKills', 'rareItems']) inc.stats[k] = Math.max(inc.stats[k] || 0, old.stats[k] || 0); // monotonico: snapshot velho nao rebaixa
       for (const [type, b] of Object.entries(inc.bestiary)) {
         const ob = old.bestiary?.[type] || { seen: 0, kills: 0 };
-        b.kills = Math.min(b.kills, ob.kills); b.seen = Math.min(b.seen, Math.max(ob.seen, ob.kills));
+        b.kills = Math.max(b.kills || 0, ob.kills || 0); b.seen = Math.max(b.seen || 0, ob.seen || 0, b.kills);
       }
+      for (const [type, ob] of Object.entries(old.bestiary || {})) if (!inc.bestiary[type]) inc.bestiary[type] = clone(ob);
       // atributos: gastar pontos e livre; diminuir exige pergaminho de reset
       const attrDecreased = ATTRS.some(k => inc.attrs[k] < old.attrs[k]);
       if (attrDecreased && consumedKind('reset') < 1) { inc.attrs = clone(old.attrs); corr(`atributos do slot ${slot} restaurados: redistribuir exige Pergaminho de Reset`); }
@@ -1684,16 +1742,17 @@ export function createGameServer(options = {}) {
         if (!isWalkable(inc.x, inc.y, 12)) { inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 180; }
       }
       inc.hp = clamp(inc.hp, 1, d.maxHp); inc.mana = clamp(inc.mana, 0, d.maxMana);
-      if (inc.playSeconds > (old.playSeconds || 0) + elapsedSec + 120) inc.playSeconds = Math.round((old.playSeconds || 0) + elapsedSec + 120);
+      inc.playSeconds = Math.max(old.playSeconds || 0, Math.min(inc.playSeconds || 0, Math.round((old.playSeconds || 0) + elapsedSec + 120)));
     }
 
     // --- bau: capacidade so cresce com expansao consumida ---
     const oldCap = stored.chest.capacity;
+    if (incoming.chest.capacity < oldCap) { incoming.chest.capacity = oldCap; corr('capacidade do bau restaurada: nunca encolhe'); }
     if (incoming.chest.capacity > oldCap + consumedKind('chest_expansion')) {
       incoming.chest.capacity = oldCap + consumedKind('chest_expansion');
       corr('capacidade do bau limitada: expansao exige item de drop consumido');
     }
-    if (incoming.chest.items.length > incoming.chest.capacity) { incoming.chest.items = incoming.chest.items.slice(0, incoming.chest.capacity); corr('bau acima da capacidade: excedente removido'); }
+    if (incoming.chest.items.length > incoming.chest.capacity) corr('bau com overflow mantido: item nunca some por capacidade');
 
     // --- itens: registro, duplicados, nucleo imutavel, stacks ---
     const escrowQtyByStack = {};
@@ -1705,7 +1764,9 @@ export function createGameServer(options = {}) {
     }
     const seenIds = new Set();
     const stackUsed = {};
+    const escrowIdSet = new Set(escrowItems().map(({ item }) => item.id));
     const validateList = (list, where) => list.filter(item => {
+      if (!item.stackable && escrowIdSet.has(item.id) && !beforeAgg.ids.has(item.id)) { corr(`item em escrow nao volta ao perfil: ${item.name}`); return false; }
       if (!item.stackable) {
         if (seenIds.has(item.id)) { corr(`item duplicado removido: ${item.name}`); return false; }
         seenIds.add(item.id);
@@ -1717,6 +1778,7 @@ export function createGameServer(options = {}) {
         if (item.kind === 'equipment') {
           Object.assign(item, { slot: core.slot, classReq: core.classReq, perfect: core.perfect, damage: core.damage, defense: core.defense, hp: core.hp, mana: core.mana, main: core.main, crit: core.crit });
           const oldFortify = oldItem?.fortify || 0;
+          if (item.fortify < oldFortify) item.fortify = oldFortify; // snapshot velho nao rebaixa
           if (item.fortify > oldFortify) {
             const steps = item.fortify - oldFortify;
             const materials = consumedKind('material_tear') + consumedKind('material_sun');
@@ -1727,6 +1789,7 @@ export function createGameServer(options = {}) {
           while (item.sockets.length < sockCap) item.sockets.push(null);
           item.sockets = item.sockets.map((g, i) => {
             const oldGem = oldItem?.sockets?.[i] || null;
+            if (!g && oldGem) return oldGem; // snapshot velho nao tira gema encaixada
             if (g && (!oldGem || oldGem.gem !== g.gem || oldGem.gemLevel !== g.gemLevel)) {
               if (consumedStack(`gem:${g.gem}:${g.gemLevel}`) < 1) { corr(`gema sem origem removida do socket de ${item.name}`); return oldGem; }
             }
@@ -1755,6 +1818,24 @@ export function createGameServer(options = {}) {
       }
     }
     incoming.chest.items = validateList(incoming.chest.items, 'chest');
+    // Item registrado sumido do snapshot (velho/incompleto) volta p/ o bau:
+    // nao existe descarte de equipamento; sumico legitimo e escrow/mercado.
+    {
+      const present = new Set(collectItems(incoming).map(({ item }) => item.id));
+      const escrowIds = new Set(escrowItems().map(({ item }) => item.id));
+      const deletedSlots = new Set(Array.isArray(incomingRaw.__deletedSlots) ? incomingRaw.__deletedSlots : []);
+      for (const { item, where, slot } of collectItems(stored)) {
+        if (item.stackable || present.has(item.id) || escrowIds.has(item.id)) continue;
+        if (slot !== null && deletedSlots.has(slot)) continue;
+        const reg = store.items[item.id];
+        if (!reg || reg.owner !== accountKey) continue;
+        if (incoming.chest.items.length < incoming.chest.capacity) { incoming.chest.items.push(clone(item)); present.add(item.id); corr(`item restaurado ao bau: ${item.name}`); }
+        else {
+          const char = incoming.characters.find(c => c && c.inventory.length < INVENTORY_CAP);
+          if (char) { char.inventory.push(clone(item)); present.add(item.id); corr(`item restaurado a mochila: ${item.name}`); }
+        }
+      }
+    }
 
     // --- conta: conquistas cosmeticas entram; pets/mortes sao do servidor ---
     const accProfile = normalizeAccountProfile(incomingRaw.account, account);
@@ -2461,7 +2542,8 @@ export function createGameServer(options = {}) {
       char.hp = Math.round(c.player.hp); char.mana = Math.round(c.player.mana);
       bumpRevisionLight(c.accountKey, 'xp');
     }
-    send(c, { type: 'xpGain', rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), levelsGained, source: source?.netId || null });
+    char.points = Math.max(0, attrBudget(char.level) - ATTRS.reduce((sum,k)=>sum+(char.attrs[k]||5),0));
+    send(c, { type: 'xpGain', slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), levelsGained, source: source?.netId || null });
     return { amount, levelsGained };
   }
   function endDuel(duel, winnerId, reason) {
@@ -4000,6 +4082,7 @@ export function createGameServer(options = {}) {
     get tombstones() { return store.tombstones; },
     snapshotStore,
     saveStore,
+    flushStore: async () => { for (const c of clients.values()) if (c.player) persistLiveChar(c); return saveStore(); },
     unlockNextMap,
     getUnlockedMap: () => store.world?.unlockedMap || 1,
     getStoreState: () => ({ schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt, recovered: storageRecovered, migrated: storageMigrated, savedAccounts: Object.keys(store.accounts).length, storageOk: !storageError }),
@@ -4008,7 +4091,15 @@ export function createGameServer(options = {}) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.argv[2] || process.env.PORT || 8765);
-  const { server, dataFile, storageMode } = createGameServer();
+  const gameServer = createGameServer();
+  const { server, dataFile, storageMode } = gameServer;
+  // Deploy/restart: grava tudo antes de sair, XP recente nao se perde.
+  let shuttingDown = false;
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => {
+    if (shuttingDown) return; shuttingDown = true;
+    try { await Promise.race([gameServer.flushStore(), new Promise(r => setTimeout(r, 8000))]); } catch {}
+    process.exit(0);
+  });
   server.listen(port, '0.0.0.0', () => {
     console.log('War of the Holy Grail - servidor autoritativo');
     console.log(storageMode === 'external' ? 'Contas e personagens salvos no banco externo configurado por variável de ambiente.' : 'Contas e personagens salvos em: ' + dataFile);

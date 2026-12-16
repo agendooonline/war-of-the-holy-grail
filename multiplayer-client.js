@@ -254,6 +254,7 @@
       chest: parseStored(CHEST_KEY + suffix), market: parseStored(MARKET_KEY + suffix),
       guild: parseStored(GUILD_KEY + suffix), account: parseStored(ACCOUNT_KEY + suffix),
       memorial: parseStored(MEMORIAL_KEY + suffix) || [],
+      __deletedSlots: [...pendingDeletedSlots], __deletedCharacters: [...pendingDeletedCharacters],
     };
   }
   function profileHasData(profile) {
@@ -279,35 +280,112 @@
     store.sessionUserId = user.id;
     saveAuthStore(store);
   }
-  async function syncProfileNow(token = serverToken, keepalive = false) {
+  // Merge monotonico: perfil do servidor nunca apaga progresso local ainda
+  // nao salvo, e progresso local velho nunca apaga o do servidor.
+  function mergeProfilesMonotonic(local, server) {
+    if (!server) return local; if (!local) return server;
+    const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += Math.round(1200 * Math.pow(l, 1.35)); return t; };
+    const out = clone(server);
+    out.characters = [0, 1, 2].map(slot => {
+      const lc = (local.characters || [])[slot], sc = (server.characters || [])[slot];
+      if (pendingDeletedSlots.has(slot)) return null;
+      if (!sc) {
+        const dead = (server.memorial || []).some(m => m && lc && m.createdAt && m.createdAt === lc.createdAt);
+        return dead ? null : (lc || null);
+      }
+      if (!lc) return sc;
+      if (lc.createdAt !== sc.createdAt) return sc;
+      const merged = clone(sc);
+      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = lc.xp; }
+      merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
+      merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);
+      merged.potMp = Math.max(lc.potMp || 0, sc.potMp || 0);
+      // atributos: soma maior vence (pontos gastos nao somem)
+      const sum = c => Object.values(c.attrs || {}).reduce((a, b) => a + (b || 0), 0);
+      if (sum(lc) > sum(sc)) merged.attrs = clone(lc.attrs);
+      const byId = new Map();
+      for (const item of [...(sc.inventory || []), ...(lc.inventory || [])]) {
+        if (!item || !item.id) continue;
+        const prev = byId.get(item.id);
+        byId.set(item.id, prev && item.stackable ? { ...prev, count: Math.max(prev.count || 1, item.count || 1) } : (prev && (prev.fortify || 0) > (item.fortify || 0) ? prev : item));
+      }
+      merged.inventory = [...byId.values()];
+      merged.equipment = { ...(lc.equipment || {}), ...(sc.equipment || {}) };
+      return merged;
+    });
+    const chestById = new Map();
+    for (const item of [...(server.chest?.items || []), ...(local.chest?.items || [])]) {
+      if (!item || !item.id) continue;
+      const prev = chestById.get(item.id);
+      chestById.set(item.id, prev && item.stackable ? { ...prev, count: Math.max(prev.count || 1, item.count || 1) } : item);
+    }
+    out.chest = { items: [...chestById.values()], capacity: Math.max(server.chest?.capacity || 20, local.chest?.capacity || 20) };
+    out.__deletedSlots = [...pendingDeletedSlots]; out.__deletedCharacters = [...pendingDeletedCharacters];
+    return out;
+  }
+  function applyAuthoritativeProfile(profile) {
+    if (!profile) return;
+    const user = currentAuthUser(); if (!user) return;
+    const merged = mergeProfilesMonotonic(snapshotProfile(user.id), profile);
+    applyServerProfile(merged);
+    if (game && game.player) {
+      const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
+      const saved = (merged.characters || [])[slot];
+      if (saved && saved.name === game.player.name) {
+        const keep = { x: game.player.x, y: game.player.y, hp: game.player.hp, mana: game.player.mana };
+        Object.assign(game.player, clone(saved), keep);
+      }
+      if (merged.chest) { game.chest = merged.chest.items || []; game.chestCapacity = merged.chest.capacity || 20; }
+      if (merged.guild !== undefined) game.guild = merged.guild;
+      if (merged.market) game.market = merged.market;
+      if (merged.account) game.account = merged.account;
+      if (typeof updateHud === 'function') updateHud();
+    }
+  }
+  let syncInFlight = null, syncDirty = false;
+  async function syncProfileNow(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
+    if (syncInFlight && !explicitSnapshot) { syncDirty = true; return syncInFlight; }
+    const run = syncProfileOnce(token, keepalive, explicitSnapshot, explicitUserId);
+    if (!explicitSnapshot) {
+      syncInFlight = run;
+      try { return await run; } finally {
+        syncInFlight = null;
+        if (syncDirty) { syncDirty = false; queueProfileSync(true); }
+      }
+    }
+    return run;
+  }
+  async function syncProfileOnce(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
     if (!token || !(await probeServer())) return false;
-    const user = currentAuthUser(); if (!user) return false;
+    const user = explicitUserId ? { id: explicitUserId } : currentAuthUser(); if (!user) return false;
     syncStatus = 'Salvando conta no servidor...'; renderPanel();
     try {
       const { status, data } = await api('/api/profile', {
         method: 'PUT', keepalive,
-        body: JSON.stringify({ profile: snapshotProfile(user.id), baseRevision: serverRevision }),
+        body: JSON.stringify({ profile: explicitSnapshot || snapshotProfile(user.id), baseRevision: serverRevision }),
       }, token);
       if (status === 200 && data.ok) {
-        serverRevision = data.revision; lastSyncAt = Date.now();
+        serverRevision = data.revision; lastSyncAt = Date.now(); pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
         if (data.profile && Array.isArray(data.corrections) && data.corrections.length) {
           // Servidor autoritativo corrigiu o espelho local: adota a versão dele
           // para não ressuscitar item/nível removido no próximo salvamento.
-          applyServerProfile(data.profile);
-          if (game && game.player) {
-            const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
-            const saved = Array.isArray(data.profile.characters) ? data.profile.characters[slot] : null;
-            if (saved && saved.name === game.player.name) Object.assign(game.player, saved);
-            if (data.profile.chest) { game.chest = data.profile.chest.items || []; game.chestCapacity = data.profile.chest.capacity || 20; }
-            if (data.profile.guild !== undefined) game.guild = data.profile.guild;
-            if (data.profile.market) game.market = data.profile.market;
-            if (data.profile.account) game.account = data.profile.account;
-          }
+          applyAuthoritativeProfile(data.profile);
         }
         syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
       }
       if (status === 409 && data.profile) {
-        serverRevision = data.revision; applyServerProfile(data.profile);
+        // Conflito nao descarta nada: merge monotonico local+servidor e reenvia.
+        serverRevision = data.revision;
+        const merged = mergeProfilesMonotonic(explicitSnapshot || snapshotProfile(user.id), data.profile);
+        applyServerProfile(merged);
+        syncStatus = 'Conta mesclada com o servidor, salvando de novo...'; renderPanel();
+        const retry = await api('/api/profile', { method: 'PUT', keepalive, body: JSON.stringify({ profile: merged, baseRevision: serverRevision }) }, token);
+        if (retry.status === 200 && retry.data.ok) {
+          serverRevision = retry.data.revision; lastSyncAt = Date.now(); pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
+          if (retry.data.profile) applyAuthoritativeProfile(retry.data.profile);
+          syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
+        }
+        if (retry.data && retry.data.profile) { serverRevision = retry.data.revision; applyAuthoritativeProfile(retry.data.profile); }
         syncStatus = 'Conta recarregada do servidor'; renderPanel(); return false;
       }
       syncStatus = 'Falha ao salvar no servidor'; renderPanel(); return false;
@@ -346,23 +424,38 @@
       applyServerProfile(migration);
       migrated = await syncProfileNow();
     } else {
-      applyServerProfile(result.data.profile);
+      applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile));
+      queueProfileSync(true);
     }
     syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor';
     return { ok: true, user: result.data.user, migrated, server: true };
   }
   createLocalAccount = (login, password, confirmPassword) => serverAuth('create', login, password, confirmPassword);
   loginLocalAccount = (login, password) => serverAuth('login', login, password);
-  logoutLocalAccount = function () {
+  logoutLocalAccount = function () { pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
     const token = serverToken;
+    const userBefore = currentAuthUser();
+    const snapshotBefore = userBefore ? snapshotProfile(userBefore.id) : null;
     serverToken = null; authFailed = true; intentionalClose = true;
     clearTimeout(reconnectTimer);
     if (ws) { try { ws.close(); } catch {} ws = null; }
     myId = null; party = null; partyTarget = null; activeDuel = null; remotes.clear(); renderPanel();
     clearRememberedSession();
-    if (token) syncProfileNow(token).finally(() => api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {}));
+    if (token) syncProfileNow(token, false, snapshotBefore, userBefore?.id || null).finally(() => api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {}));
     return originalLogoutLocalAccount();
   };
+  // Exclusao explicita de personagem: servidor so apaga slot marcado aqui.
+  const pendingDeletedSlots = new Set();
+  const pendingDeletedCharacters = [];
+  if (typeof deleteCharacterSlot === 'function') {
+    const originalDeleteCharacterSlot = deleteCharacterSlot;
+    deleteCharacterSlot = function (index) {
+      const before = (typeof loadCharacters === 'function' ? loadCharacters() : [])[index];
+      pendingDeletedSlots.add(index);
+      if (before) pendingDeletedCharacters.push({ slot: index, createdAt: before.createdAt });
+      return originalDeleteCharacterSlot(index);
+    };
+  }
   const originalSaveCharacters = saveCharacters;
   saveCharacters = function (slots) { const r = originalSaveCharacters(slots); queueProfileSync(); return r; };
   const originalSaveChest = saveChest;
@@ -373,7 +466,7 @@
   saveGuildData = function (guild) { const r = originalSaveGuildData(guild); queueProfileSync(); return r; };
   const originalSaveAccount = saveAccount;
   saveAccount = function (account) { const r = originalSaveAccount(account); queueProfileSync(); return r; };
-  addEventListener('beforeunload', () => { if (serverToken && currentAuthUser()) syncProfileNow(serverToken, true); });
+  addEventListener('beforeunload', () => { const u = currentAuthUser(); if (serverToken && u) syncProfileNow(serverToken, true, snapshotProfile(u.id), u.id); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) queueProfileSync(true); });
   const originalRenderAuth = renderAuth;
   renderAuth = function () {
@@ -1598,6 +1691,7 @@
       for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
       if (msg.self || msg.you || msg.player) applyCorrection(msg.self || msg.you || msg.player);
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       if (msg.profile?.guild !== undefined && msg.guild === undefined) applyGuildState(msg.profile.guild);
       if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market);
       if (msg.party !== undefined) { party = msg.party; partyTarget = party?.target || null; }
@@ -1639,7 +1733,7 @@
       if (!xpId || !rewardAlreadyApplied('xp:' + xpId)) {
         if (xpId) markRewardApplied('xp:' + xpId);
         const amount = num(msg.amount ?? msg.xp);
-        if (game && game.player && Number.isFinite(+msg.level) && Number.isFinite(+msg.xp)) { const beforeLevel = game.player.level; game.player.level = +msg.level; game.player.xp = +msg.xp; if (amount > 0 && typeof addText === 'function') addText(game.player.x, game.player.y - 58, '+' + Math.round(amount * 10) / 10 + ' XP', '#ffffff'); if (game.player.level > beforeLevel) { game.player.points = (game.player.points || 0) + 5 * (game.player.level - beforeLevel); if (typeof toastSafe === 'function') toastSafe('Nível ' + game.player.level + '!', 3600); } if (typeof saveGame === 'function') saveGame(true); if (typeof updateHud === 'function') updateHud(); } else if (amount > 0 && typeof gainXp === 'function') gainXp(amount);
+        if (game && game.player && (msg.slotIndex === undefined || msg.slotIndex === game.player.slotIndex) && Number.isFinite(+msg.level) && Number.isFinite(+msg.xp)) { const beforeLevel = game.player.level; game.player.level = +msg.level; game.player.xp = +msg.xp; if (amount > 0 && typeof addText === 'function') addText(game.player.x, game.player.y - 58, '+' + Math.round(amount * 10) / 10 + ' XP', '#ffffff'); if (game.player.level > beforeLevel) { game.player.points = (game.player.points || 0) + 5 * (game.player.level - beforeLevel); if (typeof toastSafe === 'function') toastSafe('Nível ' + game.player.level + '!', 3600); } if (typeof saveGame === 'function') saveGame(true); if (typeof updateHud === 'function') updateHud(); } else if (amount > 0 && typeof gainXp === 'function') gainXp(amount);
         if (msg.contribution) applyContribution(msg.contribution);
       }
     }
@@ -1655,7 +1749,13 @@
       if (party && !hadTarget && !partyTarget) toastSafe('Party com ' + party.members.length + ' jogadores.');
     }
     else if (msg.type === 'attackAck') { /* ack confirma intent; suppress segue cobrindo voo local */ }
-    else if (msg.type === 'profileSaved') { serverRevision = msg.revision; syncStatus = 'Conta salva no servidor'; renderPanel(); }
+    else if (msg.type === 'profileSaved') {
+      // Perfil autoritativo junto: aplica merge, nunca so a revisao (snapshot
+      // velho com revisao nova apagava item/XP no proximo PUT).
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile); serverRevision = msg.revision; }
+      // sem perfil: revisao nao avanca, proximo PUT mescla via 409 sem perder
+      syncStatus = 'Conta salva no servidor'; renderPanel();
+    }
     else if (msg.type === 'authError') {
       authFailed = true; connectionStatus = 'conta não autenticada';
       toastSafe(msg.message || 'Conta não autenticada no servidor.', 6000);
