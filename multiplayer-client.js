@@ -403,7 +403,7 @@
   // nao salvo, e progresso local velho nunca apaga o do servidor.
   function mergeProfilesMonotonic(local, server) {
     if (!server) return local; if (!local) return server;
-    const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += Math.round(2000 * Math.pow(l, 1.35)); return t; };
+    const xpCoeff = c => (c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 500 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 500 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(500 * Math.pow(l, 1.35)); return t; }; // XP x5 temporario: compara curvas na mesma escala
     const out = clone(server);
     const normalCount = chars => (chars || []).filter(c => c && !c.reviveExtra).length;
     const serverUnlocked = Number.isInteger(server.account?.characterSlotsUnlocked) ? server.account.characterSlotsUnlocked : 1;
@@ -430,7 +430,7 @@
       if (!lc) return sc;
       if (lc.createdAt !== sc.createdAt) return sc;
       const merged = clone(sc);
-      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = lc.xp; merged.xpCurveVersion = lc.xpCurveVersion || merged.xpCurveVersion; }
+      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = xpCurrent(lc); merged.xpCurveVersion = 21; }
       merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
       merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
       merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);

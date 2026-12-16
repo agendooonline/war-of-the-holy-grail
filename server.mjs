@@ -1066,14 +1066,26 @@ function glorysReconciliationOf(s) {
     alert: circulation !== expected, counters, discrepancies };
 }
 const itemCategory = item => item.kind === 'equipment' ? 'equipment' : item.kind === 'gem' ? 'gem' : ['material_tear', 'material_sun', 'pliers'].includes(item.kind) ? 'material' : item.kind === 'visual_boss' ? 'visual' : 'consumable';
-// Marcelo 2026-12-16: dificuldade x20 para upar (era x12), igual ao cliente.
-// Migracao proporcional: personagem antigo mantem level e fracao da barra;
-// xp dentro do nivel e total sao convertidos por 20/12 uma unica vez
-// (xpCurveVersion=20), sem perder item, kill, ponto ou atributo.
-const XP_CURVE_VERSION = 20;
-const xpForLevel = level => Math.round(2000 * Math.pow(level, 1.35));
-const xpForLevelV12 = level => Math.round(1200 * Math.pow(level, 1.35));
-const migrateXpV12toV20 = (level, xp) => level >= MAX_LEVEL ? 0 : Math.min(xpForLevel(level) - 1, Math.round(clamp(num(xp), 0, xpForLevelV12(level) - 1) * XP_CURVE_VERSION / 12));
+// Marcelo 2026-12-16: XP temporario x5 para upar rapido e testar mapas.
+// A curva vigente era x20 (nao x25): coeficiente 2000 -> 500, ou seja
+// nivel 1 pede 500 XP. XP_CURVE_VERSION e marcador monotonico de migracao
+// (21), nao a dificuldade. Migracao proporcional: personagem mantem level
+// e fracao da barra, sem downgrade nem level gratis; xp dentro do nivel e
+// total convertem pelo coeficiente da curva de origem (x12=1200, x20=2000)
+// para x5=500 uma unica vez, sem perder item, kill, ponto ou atributo.
+const XP_DIFFICULTY = 5;
+const XP_CURVE_VERSION = 21;
+const xpForLevel = level => Math.round(500 * Math.pow(level, 1.35));
+const xpCoeffForVersion = version => version >= XP_CURVE_VERSION ? 500 : version >= 20 ? 2000 : 1200;
+const migrateXpToCurrent = (level, xp, version) => {
+  if (level >= MAX_LEVEL) return 0;
+  const coeff = xpCoeffForVersion(version);
+  if (coeff === 500) return clamp(num(xp), 0, xpForLevel(level) - 1);
+  const oldNeed = Math.round(coeff * Math.pow(level, 1.35));
+  return Math.min(xpForLevel(level) - 1, Math.round(clamp(num(xp), 0, oldNeed - 1) * 500 / coeff));
+};
+// Total comparavel entre curvas: converte o xp parcial p/ escala x5.
+const totalXpCurrent = c => { let t = migrateXpToCurrent(c?.level || 1, c?.xp || 0, c?.xpCurveVersion); for (let l = 1; l < (c?.level || 1); l++) t += xpForLevel(l); return t; };
 const attrBudget = level => 5 * ATTRS.length + 5 + 5 * (clamp(level, 1, MAX_LEVEL) - 1);
 
 function gemBonus(gem) {
@@ -1350,7 +1362,7 @@ function normalizeCharacter(raw, slotIndex) {
   const name = clean(raw.name, 24);
   if (name.length < 2 || !CLASSES[raw.classId]) return null;
   const level = int(raw.level, 1, MAX_LEVEL, 1);
-  const migratedXp = raw.xpCurveVersion >= XP_CURVE_VERSION ? (level >= MAX_LEVEL ? 0 : clamp(num(raw.xp), 0, xpForLevel(level) - 1)) : migrateXpV12toV20(level, raw.xp);
+  const migratedXp = migrateXpToCurrent(level, raw.xp, raw.xpCurveVersion);
   const attrs = {};
   for (const k of ATTRS) attrs[k] = int(raw.attrs?.[k], 5, 100000, 5);
   const inventory = (Array.isArray(raw.inventory) ? raw.inventory : []).slice(0, 1000).map(normalizeItem).filter(Boolean); // corte de 40 nunca apaga item: excedente vai ao bau no reconcile
@@ -2530,7 +2542,7 @@ export function createGameServer(options = {}) {
       s.glorysWithdrawals = normalizeGlorysWithdrawals(raw.glorysWithdrawals);
       s.glorysLedger = normalizeGlorysLedger(raw.glorysLedger);
       s.memorial = (Array.isArray(raw.memorial) ? raw.memorial.filter(isObj) : []).slice(-1000);
-      for (const m of s.memorial) { const snap = m.snapshot?.character || m.snapshot || m.character; if (snap && !(snap.xpCurveVersion >= XP_CURVE_VERSION)) { snap.xp = migrateXpV12toV20(snap.level || m.level || 1, snap.xp); snap.xpCurveVersion = XP_CURVE_VERSION; } }
+      for (const m of s.memorial) { const snap = m.snapshot?.character || m.snapshot || m.character; if (snap && !(snap.xpCurveVersion >= XP_CURVE_VERSION)) { snap.xp = migrateXpToCurrent(snap.level || m.level || 1, snap.xp, snap.xpCurveVersion); snap.xpCurveVersion = XP_CURVE_VERSION; } }
       s.tombstones = (Array.isArray(raw.tombstones) ? raw.tombstones.filter(isObj) : []).slice(-1000);
       s.items = isObj(raw.items) ? Object.fromEntries(Object.entries(raw.items).filter(([, v]) => isObj(v))) : {};
       s.pendingDrops = {};
@@ -2583,10 +2595,10 @@ export function createGameServer(options = {}) {
         normalizeLegacyMigrationState(account);
         account.server.pets = normalizePets(account.server.pets);
         account.server.deaths = int(account.server.deaths, 0, 100000, 0);
-        // Migracao XP x12->x20 na carga (deploy): proporcional, idempotente
-        // pelo marcador; level/item/kills intactos. Snapshot de memorial
-        // antigo tambem converte para revive futuro nao voltar na curva velha.
-        for (const c of account.profile.characters || []) if (c && !(c.xpCurveVersion >= XP_CURVE_VERSION)) { c.xp = migrateXpV12toV20(c.level || 1, c.xp); c.xpCurveVersion = XP_CURVE_VERSION; }
+        // Migracao XP p/ x5 temporario na carga (deploy): proporcional,
+        // idempotente pelo marcador; level/item/kills intactos. Snapshot
+        // de memorial antigo tambem converte p/ revive nao voltar velho.
+        for (const c of account.profile.characters || []) if (c && !(c.xpCurveVersion >= XP_CURVE_VERSION)) { c.xp = migrateXpToCurrent(c.level || 1, c.xp, c.xpCurveVersion); c.xpCurveVersion = XP_CURVE_VERSION; }
         // Sacerdote melee na carga: build antiga de Fe ganha 1 redistribuicao gratis.
         for (const c of account.profile.characters || []) if (c && c.classId === 'priest' && !(c.priestBuildVersion >= 3)) { c.priestFreeRespec = true; c.priestBuildVersion = 3; }
         syncSummaries(key);
@@ -2969,7 +2981,7 @@ export function createGameServer(options = {}) {
   // duplicar stack/pocao da transacao, senao o anuncio reabre vendido.
   function mergeProgressionIntoStore(local, exclusion = null) {
     if (!local || !local.accounts) return;
-    const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += xpForLevel(l); return t; };
+    const totalXp = totalXpCurrent;
     const excludedIds = new Set(exclusion?.itemIds || []);
     const escrowById = new Map(escrowItems().map(({ item, owner }) => [item.id, { item, owner }]));
     const freshItemIds = new Set(escrowById.keys());
@@ -3029,7 +3041,7 @@ export function createGameServer(options = {}) {
         if (lc && !c) {
           if (lc.reviveExtra) continue; // extra so nasce no revive admin, merge nao cria
           if (store.tombstones.some(t => t.accountKey === key && t.createdAt && t.createdAt === lc.createdAt)) continue; // morto/excluido nao ressuscita
-          const mergedChar = clone(lc);
+          const mergedChar = clone(lc); mergedChar.xp = migrateXpToCurrent(mergedChar.level || 1, mergedChar.xp, mergedChar.xpCurveVersion); mergedChar.xpCurveVersion = XP_CURVE_VERSION;
           // Item em escrow/excluido nao entra junto com o personagem.
           mergedChar.inventory = (mergedChar.inventory || []).filter(i => provenItemIds.has(i.id) && !excludedIds.has(i.id) && !escrowById.has(i.id) && !freshItemIds.has(i.id));
           for (const equipSlot of Object.keys(mergedChar.equipment || {}))
@@ -3038,7 +3050,7 @@ export function createGameServer(options = {}) {
           p.characters[slot] = mergedChar; continue;
         }
         if (!lc || !c || lc.createdAt !== c.createdAt) continue;
-        if (totalXp(lc) > totalXp(c)) { c.level = lc.level; c.xp = lc.xp; }
+        if (totalXp(lc) > totalXp(c)) { c.level = lc.level; c.xp = migrateXpToCurrent(lc.level || 1, lc.xp, lc.xpCurveVersion); c.xpCurveVersion = XP_CURVE_VERSION; }
         c.kills = Math.max(c.kills || 0, lc.kills || 0);
         const excludedPots = exclusion?.potions?.[key] || {};
         c.potHp = Math.max(c.potHp || 0, Math.min((lc.potHp || 0) - (excludedPots.potHp || 0), provenPotionQty[slot + ':potHp'] || 0));
@@ -6712,7 +6724,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION,
+      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -7701,7 +7713,7 @@ export function createGameServer(options = {}) {
     if (alive.length) return { ok: false, status: 409, reason: 'Já existe personagem vivo com esse nome; revive não duplica.' };
     const account = store.accounts[entry.accountKey];
     if (!account) return { ok: false, status: 404, reason: 'Conta do memorial não existe mais.' };
-    const totalXp = c => { let t = c?.xp || 0; for (let l = 1; l < (c?.level || 1); l++) t += xpForLevel(l); return t; };
+    const totalXp = totalXpCurrent;
     const candidates = [];
     if (isObj(entry.snapshot)) candidates.push({ source: 'memorial-snapshot', char: entry.snapshot, backupSlot: null, storeRevision: null });
     let backups = [];
@@ -8725,7 +8737,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -9941,7 +9953,7 @@ export function createGameServer(options = {}) {
   };
   return {
     server, clients, parties, monsters, dataFile, ready, storageMode,
-    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
+    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
     get guilds() { return store.guilds; },
     get market() { return store.market; },
     get glorysOrders() { return store.glorysOrders; },
