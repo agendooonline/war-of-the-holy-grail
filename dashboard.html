@@ -3,14 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dashboard admin: Glorys</title>
+<meta name="referrer" content="no-referrer">
+<title>Dashboard admin: War of the Holy Grail</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#17110b;color:#fff7d6;margin:0;padding:20px}
 main{max-width:1180px;margin:auto}
 .panel{background:#24170f;border:2px solid #8a6a3b;border-radius:18px;padding:18px;margin:0 0 16px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
 .grid .panel{margin:0}
-h1{margin:0 0 6px} h2{margin:0 0 10px;font-size:19px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:0 0 16px}
+.stat{background:#24170f;border:2px solid #8a6a3b;border-radius:16px;padding:14px}
+.stat .label{color:#d8c49a;font-size:13px;font-weight:700}
+.stat .value{font-size:30px;font-weight:900;margin-top:4px}
+h1{margin:0 0 6px} h2{margin:0 0 10px;font-size:19px} h3{margin:16px 0 8px}
 label{display:block;margin:12px 0 6px;font-weight:700}
 input,textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #8a6a3b;background:#120c07;color:#fff7d6}
 button{margin:10px 8px 0 0;padding:10px 14px;border:0;border-radius:12px;background:#f6c453;color:#24170f;font-weight:900;cursor:pointer}
@@ -23,35 +28,75 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #4a3520;vertical-a
 .okbox{background:#17351c;border:2px solid #4f9d5d;border-radius:14px;padding:14px;font-weight:800}
 pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;overflow:auto}
 .clickable{cursor:pointer;text-decoration:underline}
+.topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.topbar .actions button{margin-top:0}
+#loginPanel{max-width:460px;margin:8vh auto 0}
+.error{color:#ff9a9a;font-weight:800;min-height:1.2em}
+[hidden]{display:none!important}
+.scroll{overflow:auto;max-height:560px}
 </style>
 </head>
 <body>
 <main>
+<!-- Login admin: a senha vai uma vez para o servidor e a sessao fica em
+     cookie HttpOnly. Nenhum segredo fica guardado nesta pagina. -->
+<section class="panel" id="loginPanel">
+<h1>Dashboard admin</h1>
+<p class="small">Acesso só do Marcelo. Entre com login e senha de admin; a sessão fica no servidor, em cookie HttpOnly.</p>
+<form id="loginForm">
+<label for="loginUser">Login</label>
+<input id="loginUser" autocomplete="username" required>
+<label for="loginPassword">Senha</label>
+<input id="loginPassword" type="password" autocomplete="current-password" required>
+<button id="loginBtn" type="submit">Entrar</button>
+<p class="error" id="loginError" role="alert"></p>
+<p class="small" id="loginStatus">Verificando sessão…</p>
+</form>
+</section>
+
+<div id="app" hidden>
 <section class="panel">
+<div class="topbar">
+<div>
 <h1>Dashboard admin: Glorys</h1>
-<p class="small">Manual, só para Marcelo. O token é digitado aqui, usado só nas requisições desta tela e nunca é salvo. Atualização automática a cada 10 segundos depois de carregar.</p>
-<label>Token admin</label>
-<input id="token" type="password" autocomplete="off">
-<button id="load">Carregar dashboard</button>
+<p class="small">Sessão de <strong id="sessionUser">admin</strong>. Atualização automática a cada 10 segundos.</p>
+</div>
+<div class="actions">
+<button class="sec" id="refreshBtn" type="button">Atualizar agora</button>
+<button class="sec" id="logoutBtn" type="button">Sair</button>
+</div>
+</div>
 <span id="status" class="small"></span>
 </section>
+
+<div class="stats">
+<div class="stat"><div class="label">Online agora</div><div class="value" id="statOnline">-</div></div>
+<div class="stat"><div class="label">Contas</div><div class="value" id="statAccounts">-</div></div>
+<div class="stat"><div class="label">Personagens</div><div class="value" id="statCharacters">-</div></div>
+<div class="stat"><div class="label">Glorys comprados hoje</div><div class="value" id="statPurchasedToday">-</div></div>
+<div class="stat"><div class="label">Lucro de taxas hoje</div><div class="value" id="statFeesToday">-</div></div>
+<div class="stat"><div class="label">Lucro de taxas total</div><div class="value" id="statFeesTotal">-</div></div>
+</div>
+
+<section class="panel" id="overviewPanel" hidden><h2>Visão geral</h2><div id="overview"></div></section>
 
 <div class="grid">
 <section class="panel"><h2>Online agora</h2><div class="big" id="onlineNow">-</div>
 <p class="small" id="onlinePeak">Pico do dia: -</p><div id="onlineList"></div></section>
 
-<section class="panel"><h2>Reconciliação de Glorys</h2><div id="recon">Carregue com o token.</div></section>
+<section class="panel"><h2>Reconciliação de Glorys</h2><div id="recon">Carregando…</div></section>
 
 <section class="panel"><h2>Creditar Glorys manual</h2>
-<label>Conta alvo (login, email ou personagem)</label><input id="creditAccount" autocomplete="off">
-<label>Quantidade inteira positiva</label><input id="creditAmount" type="number" min="1" step="1">
-<label>Motivo obrigatório</label><textarea id="creditReason" rows="2"></textarea>
-<button id="creditBtn">Creditar agora</button>
+<label for="creditAccount">Conta alvo (login, email ou personagem)</label><input id="creditAccount" autocomplete="off">
+<label for="creditAmount">Quantidade inteira positiva</label><input id="creditAmount" type="number" min="1" step="1">
+<label for="creditReason">Motivo obrigatório</label><textarea id="creditReason" rows="2"></textarea>
+<button id="creditBtn" type="button">Creditar agora</button>
+<button class="sec" id="transactionsBtn" type="button">Ver transações</button>
 <p class="small">Clique duplo com a mesma intenção credita uma vez só. O jogador online vê na hora, sem relogar.</p>
 </section>
 
 <section class="panel"><h2>Comprados por dia</h2><div id="purchased">-</div>
-<h2 style="margin-top:16px">Taxas do Vendedor</h2><div id="fees">-</div></section>
+<h2 style="margin-top:16px">Lucro de taxas do Vendedor</h2><div id="fees">-</div></section>
 </div>
 
 <section class="panel" style="margin-top:16px"><h2>Pedidos de compra de Glorys</h2><div id="buyOrders">-</div></section>
@@ -60,63 +105,212 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="small">Destino completo não é revelado neste dashboard. Para pagar, use o canal que você decidir para ver o destino, pague fora daqui e registre a referência do pagamento ao marcar como pago. Conversão da retirada ainda é decisão pendente.</p>
 <div id="withdrawals">-</div></section>
 
-<section class="panel"><h2>Contas (mascaradas)</h2><p class="small">Clique numa conta para ver a trilha de movimentos dela.</p><div id="accounts">-</div></section>
+<section class="panel"><h2>Contas (mascaradas)</h2><p class="small">Clique numa conta para ver a trilha de movimentos dela.</p><div class="scroll" id="accounts">-</div></section>
+
+<section class="panel"><h2>Personagens</h2><div class="scroll" id="characters">-</div></section>
 
 <section class="panel"><h2>Trilha por conta</h2><div id="trail">Nenhuma conta selecionada.</div></section>
 
 <section class="panel"><h2>Resultado da última ação</h2><pre id="out"></pre></section>
+</div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = v => Number(v || 0).toLocaleString('pt-BR');
 const when = v => v ? new Date(v).toLocaleString('pt-BR') : '-';
-const headers = () => ({ 'content-type': 'application/json', 'x-admin-token': $('token').value });
+const todaySP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 let creditKey = null;
 let timer = null;
+let authenticated = false;
 const newKey = () => 'dash-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2));
+
+// Sessao segura no servidor: cookie HttpOnly + header proprio em toda
+// chamada admin (protege contra CSRF). Nenhum segredo no cliente.
 async function api(path, options = {}) {
-  const res = await fetch(path, { ...options, headers: headers() });
+  const res = await fetch(path, {
+    ...options,
+    credentials: 'same-origin',
+    headers: { 'x-wohg-admin': '1', ...(options.body ? { 'content-type': 'application/json' } : {}) },
+  });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.reason || ('Erro ' + res.status));
+  if (!res.ok) {
+    const err = new Error(data.reason || data.error || ('Erro ' + res.status));
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
+function showLogin(message) {
+  authenticated = false;
+  if (timer) { clearInterval(timer); timer = null; }
+  $('app').hidden = true;
+  $('loginPanel').hidden = false;
+  $('loginPassword').value = '';
+  $('loginStatus').textContent = message || '';
+}
+function showApp(login) {
+  authenticated = true;
+  $('loginPanel').hidden = true;
+  $('app').hidden = false;
+  $('sessionUser').textContent = login || 'admin';
+  $('loginError').textContent = '';
+}
+function sessionLoginOf(data) {
+  return data.login || data.user || data.username || (data.session && (data.session.login || data.session.user)) || 'admin';
+}
+async function checkSession() {
+  try {
+    const d = await api('/api/admin/session');
+    if (d.authenticated === false || d.ok === false) { showLogin('Entre para ver o dashboard.'); return false; }
+    showApp(sessionLoginOf(d));
+    await load();
+    return true;
+  } catch (err) {
+    showLogin(err.status === 401 || err.status === 403 ? 'Entre para ver o dashboard.' : err.message);
+    return false;
+  }
+}
+$('loginForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const login = $('loginUser').value.trim();
+  const password = $('loginPassword').value;
+  $('loginPassword').value = '';
+  if (!login || !password) { $('loginError').textContent = 'Digite login e senha.'; return; }
+  $('loginBtn').disabled = true;
+  $('loginError').textContent = '';
+  try {
+    const d = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ login, password }) });
+    showApp(sessionLoginOf(d) === 'admin' ? login : sessionLoginOf(d));
+    await load();
+  } catch (err) {
+    $('loginError').textContent = err.status === 401 || err.status === 403
+      ? 'Login ou senha inválidos.' : err.message;
+  } finally { $('loginBtn').disabled = false; }
+});
+$('logoutBtn').onclick = async () => {
+  $('logoutBtn').disabled = true;
+  try { await api('/api/admin/logout', { method: 'POST', body: '{}' }); } catch (err) { /* sessao ja caiu */ }
+  $('logoutBtn').disabled = false;
+  $('out').textContent = '';
+  showLogin('Sessão encerrada.');
+};
+$('refreshBtn').onclick = () => load();
+
 function table(head, rows) {
   if (!rows.length) return '<p class="small">Nada aqui ainda.</p>';
   return '<table><thead><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
     rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
 }
 const chars = list => (list || []).map(c => esc(c.name) + ' Nv' + esc(c.level)).join(', ') || '-';
+const CLASS_NAMES = { warrior: 'Guerreiro', archer: 'Arqueira', mage: 'Mago', priest: 'Sacerdote' };
+
+// Campos extras de summary.overview, se o servidor mandar: mostra tudo
+// que vier, menos qualquer chave com cara de segredo.
+function overviewValue(v) {
+  if (v == null) return '-';
+  if (typeof v === 'number') return fmt(v);
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (typeof v === 'string') return esc(v);
+  if (Array.isArray(v)) {
+    if (!v.length) return '<span class="small">vazio</span>';
+    if (v.every(x => x == null || typeof x !== 'object')) return v.map(x => overviewValue(x)).join(', ');
+    const keys = [...new Set(v.flatMap(x => Object.keys(x || {})))]
+      .filter(k => !/token|password|secret|cookie/i.test(k)).slice(0, 8);
+    return table(keys, v.slice(0, 50).map(x => keys.map(k => overviewValue(x ? x[k] : null))));
+  }
+  const entries = Object.entries(v).filter(([k]) => !/token|password|secret|cookie/i.test(k));
+  if (!entries.length) return '-';
+  return table(['Campo', 'Valor'], entries.map(([k, x]) => [esc(k), overviewValue(x)]));
+}
+function renderOverview(overview) {
+  const entries = overview && typeof overview === 'object' && !Array.isArray(overview)
+    ? Object.entries(overview).filter(([k]) => !/token|password|secret|cookie/i.test(k)) : [];
+  $('overviewPanel').hidden = !entries.length;
+  if (entries.length) $('overview').innerHTML = table(['Campo', 'Valor'],
+    entries.map(([k, v]) => [esc(k), overviewValue(v)]));
+}
+// Lucro de taxa por dia: usa overview se vier pronto, senao agrupa as
+// transacoes de taxa que o resumo ja traz.
+function feesByDay(d) {
+  const fromOverview = d.overview && (d.overview.feesByDay || d.overview.feeProfitByDay || d.overview.feesProfitByDay);
+  if (Array.isArray(fromOverview) && fromOverview.length) {
+    return fromOverview.map(x => ({ day: x.day, glorys: x.glorys ?? x.feeGlorys ?? x.total ?? x.amount ?? 0,
+      count: x.count ?? x.transactions ?? 0 }));
+  }
+  const byDay = new Map();
+  for (const t of (d.fees && d.fees.transactions) || []) {
+    const day = t.day || (t.at ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(t.at)) : '-');
+    const entry = byDay.get(day) || { day, glorys: 0, count: 0 };
+    entry.glorys += Number(t.feeGlorys || 0); entry.count++;
+    byDay.set(day, entry);
+  }
+  return [...byDay.values()].sort((a, b) => String(b.day).localeCompare(String(a.day)));
+}
 function render(d) {
-  $('onlineNow').textContent = fmt(d.onlineCount);
-  $('onlinePeak').textContent = 'Pico do dia: ' + fmt(d.onlinePeakToday.count) +
-    (d.onlinePeakToday.at ? ' às ' + when(d.onlinePeakToday.at) : '') +
-    ' | Contas: ' + fmt(d.accountsCount) + ' | Personagens: ' + fmt(d.charactersCount);
+  const overview = d.overview || {};
+  const onlineCount = d.onlineCount ?? overview.onlineCount ?? (d.online || []).length;
+  const accountsCount = d.accountsCount ?? overview.accountsCount ?? (d.accounts || []).length;
+  const charactersCount = d.charactersCount ?? overview.charactersCount ?? 0;
+  const purchasedByDay = d.purchasedByDay || overview.purchasedByDay || [];
+  const feeDays = feesByDay(d);
+  const today = todaySP();
+  const purchasedToday = purchasedByDay.find(x => x.day === today);
+  const feesToday = feeDays.find(x => x.day === today);
+  $('statOnline').textContent = fmt(onlineCount);
+  $('statAccounts').textContent = fmt(accountsCount);
+  $('statCharacters').textContent = fmt(charactersCount);
+  $('statPurchasedToday').textContent = fmt(purchasedToday ? purchasedToday.glorys : 0);
+  $('statFeesToday').textContent = fmt(feesToday ? feesToday.glorys : 0);
+  $('statFeesTotal').textContent = fmt(d.fees ? d.fees.total : 0);
+  renderOverview(d.overview);
+
+  $('onlineNow').textContent = fmt(onlineCount);
+  $('onlinePeak').textContent = 'Pico do dia: ' + fmt(d.onlinePeakToday ? d.onlinePeakToday.count : 0) +
+    (d.onlinePeakToday && d.onlinePeakToday.at ? ' às ' + when(d.onlinePeakToday.at) : '') +
+    ' | Contas: ' + fmt(accountsCount) + ' | Personagens: ' + fmt(charactersCount);
   $('onlineList').innerHTML = table(['Personagem', 'Conta', 'Mapa'],
-    d.online.map(o => [esc(o.name) + ' Nv' + esc(o.level), esc(o.login || '-'), esc(o.biome || o.map || '-')]));
+    (d.online || []).map(o => [esc(o.name) + ' Nv' + esc(o.level), esc(o.login || '-'), esc(o.biome || o.map || '-')]));
+
   const r = d.reconciliation;
-  const box = r.alert
-    ? '<div class="alert">ALERTA: diferença de ' + fmt(r.difference) + ' Glorys. Circulação não bate com o esperado. Veja a conta divergente e a trilha dela.</div>'
-    : '<div class="okbox">Economia fechada: diferença zero.</div>';
-  $('recon').innerHTML = box + table(['Item', 'Glorys'], [
-    ['Baseline de abertura (' + esc(when(r.baseline.at)) + ')', fmt(r.baseline.circulation)],
-    ['Creditado manual acumulado', fmt(r.counters.manualCredited)],
-    ['Comprado creditado acumulado', fmt(r.counters.purchasedCredited)],
-    ['Taxas queimadas acumuladas', fmt(r.counters.feesBurned)],
-    ['Retiradas pagas acumuladas', fmt(r.counters.withdrawalsPaid)],
-    ['Esperado', fmt(r.expected)],
-    ['Circulação (disponível ' + fmt(r.available) + ' + reservado ' + fmt(r.held) + ')', fmt(r.circulation)],
-    ['Diferença', fmt(r.difference)],
-  ]) + (r.discrepancies.length ? '<h3>Contas divergentes</h3>' + table(['Conta', 'Personagens', 'Diferença', 'Total', 'Esperado'],
-    r.discrepancies.map(x => ['<span class="clickable" data-account="' + esc(x.login) + '">' + esc(x.login) + '</span>',
-      esc((x.characters || []).join(', ')), fmt(x.discrepancy), fmt(x.total), fmt(x.expected)])) : '');
-  $('purchased').innerHTML = table(['Dia', 'Glorys comprados', 'Pedidos'],
-    d.purchasedByDay.map(x => [esc(x.day), fmt(x.glorys), fmt(x.count)]));
-  $('fees').innerHTML = '<p>Total queimado: <strong>' + fmt(d.fees.total) + '</strong> em ' + fmt(d.fees.count) + ' vendas.</p>' +
-    table(['Quando', 'Vendedor', 'Item', 'Preço', 'Taxa'],
-      d.fees.transactions.slice(0, 20).map(t => [esc(when(t.at)), esc(t.sellerLogin || '-'), esc(t.itemName || '-'), fmt(t.priceGlorys), fmt(t.feeGlorys)]));
+  if (r) {
+    const box = r.alert
+      ? '<div class="alert">ALERTA: diferença de ' + fmt(r.difference) + ' Glorys. Circulação não bate com o esperado. Veja a conta divergente e a trilha dela.</div>'
+      : '<div class="okbox">Economia fechada: diferença zero.</div>';
+    $('recon').innerHTML = box + table(['Item', 'Glorys'], [
+      ['Baseline de abertura (' + esc(when(r.baseline.at)) + ')', fmt(r.baseline.circulation)],
+      ['Creditado manual acumulado', fmt(r.counters.manualCredited)],
+      ['Comprado creditado acumulado', fmt(r.counters.purchasedCredited)],
+      ['Taxas queimadas acumuladas', fmt(r.counters.feesBurned)],
+      ['Retiradas pagas acumuladas', fmt(r.counters.withdrawalsPaid)],
+      ['Esperado', fmt(r.expected)],
+      ['Circulação (disponível ' + fmt(r.available) + ' + reservado ' + fmt(r.held) + ')', fmt(r.circulation)],
+      ['Diferença', fmt(r.difference)],
+    ]) + ((r.discrepancies || []).length ? '<h3>Contas divergentes</h3>' + table(['Conta', 'Personagens', 'Diferença', 'Total', 'Esperado'],
+      r.discrepancies.map(x => ['<span class="clickable" data-account="' + esc(x.login) + '">' + esc(x.login) + '</span>',
+        esc((x.characters || []).join(', ')), fmt(x.discrepancy), fmt(x.total), fmt(x.expected)])) : '');
+  }
+
+  const purchasedTotal = r ? r.counters.purchasedCredited
+    : purchasedByDay.reduce((n, x) => n + Number(x.glorys || 0), 0);
+  $('purchased').innerHTML = '<p>Total comprado acumulado: <strong>' + fmt(purchasedTotal) +
+    ' Glorys</strong> | Hoje: <strong>' + fmt(purchasedToday ? purchasedToday.glorys : 0) + '</strong></p>' +
+    table(['Dia', 'Glorys comprados', 'Pedidos'],
+      [...purchasedByDay].sort((a, b) => String(b.day).localeCompare(String(a.day)))
+        .map(x => [esc(x.day), fmt(x.glorys), fmt(x.count)]));
+
+  $('fees').innerHTML = '<p>Lucro total de taxas: <strong>' + fmt(d.fees ? d.fees.total : 0) +
+    ' Glorys</strong> em ' + fmt(d.fees ? d.fees.count : 0) + ' vendas | Hoje: <strong>' +
+    fmt(feesToday ? feesToday.glorys : 0) + '</strong></p>' +
+    '<h3>Por dia</h3>' + table(['Dia', 'Lucro de taxa', 'Vendas'],
+      feeDays.map(x => [esc(x.day), fmt(x.glorys), fmt(x.count)])) +
+    '<h3>Por transação</h3>' + table(['Quando', 'Vendedor', 'Comprador', 'Item', 'Preço', 'Taxa'],
+      ((d.fees && d.fees.transactions) || []).slice(0, 20).map(t => [esc(when(t.at)),
+        esc(t.sellerLogin || '-'), esc(t.buyerLogin || '-'), esc(t.itemName || '-'),
+        fmt(t.priceGlorys), fmt(t.feeGlorys)]));
+
   $('buyOrders').innerHTML = table(['Quando', 'Conta', 'Personagens', 'Glorys', 'USD', 'BRL', 'Estado', 'Pagamento Pix', 'Revisão manual'],
-    d.buyOrders.map(o => {
+    (d.buyOrders || []).map(o => {
       const review = o.manualReview
         ? '<strong>' + esc(o.manualReview.reason) + '</strong><br><span class="small">pagamento ' +
           esc(o.manualReview.paymentId || '-') + ' | recebido ' +
@@ -132,8 +326,9 @@ function render(d) {
         'US$ ' + (o.usdCents / 100).toFixed(2), 'R$ ' + (o.brlCents / 100).toFixed(2),
         esc(o.status), payment, review];
     }));
+
   $('withdrawals').innerHTML = table(['Quando', 'Conta', 'Glorys', 'Destino mascarado', 'Estado', 'Ações'],
-    d.withdrawals.map(w => {
+    (d.withdrawals || []).map(w => {
       const dest = w.destination && w.destination.type === 'bank'
         ? esc(w.destination.bank) + ' ag ' + esc(w.destination.agencyMasked) + ' conta ' + esc(w.destination.accountMasked) + ' CPF ' + esc(w.destination.holderCpfMasked)
         : 'Pix CPF ' + esc(w.destination ? w.destination.cpfMasked : '-');
@@ -145,21 +340,36 @@ function render(d) {
       return [esc(when(w.createdAt)), esc(w.login || '-') + '<br><span class="small">' + chars(w.characters) + '</span>',
         fmt(w.glorys), dest, esc(w.status), actions || '-'];
     }));
+
   $('accounts').innerHTML = table(['Conta', 'Personagens', 'Email', 'CPF', 'Disponível', 'Reservado', 'Total', 'Online'],
-    d.accounts.map(a => ['<span class="clickable" data-account="' + esc(a.login) + '">' + esc(a.login) + '</span>',
+    (d.accounts || []).map(a => ['<span class="clickable" data-account="' + esc(a.login) + '">' + esc(a.login) + '</span>',
       chars(a.characters), esc(a.emailMasked || '-'), esc(a.cpfMasked || '-'),
       fmt(a.glorys), fmt(a.glorysHeld), fmt(a.glorysTotal), a.online ? 'sim' : 'não']));
+
+  const onlineNames = new Set((d.online || []).map(o => o.name));
+  const allCharacters = (d.accounts || []).flatMap(a => (a.characters || [])
+    .map(c => ({ ...c, login: a.login, online: onlineNames.has(c.name) })))
+    .sort((a, b) => (b.level || 0) - (a.level || 0) || String(a.name).localeCompare(String(b.name)));
+  $('characters').innerHTML = '<p class="small">' + fmt(charactersCount) + ' personagem(ns) em ' +
+    fmt(accountsCount) + ' conta(s).</p>' + table(['Personagem', 'Classe', 'Nível', 'Conta', 'Online'],
+    allCharacters.map(c => [esc(c.name), esc(CLASS_NAMES[c.classId] || c.classId || '-'),
+      fmt(c.level), '<span class="clickable" data-account="' + esc(c.login) + '">' + esc(c.login) + '</span>',
+      c.online ? 'sim' : 'não']));
+
   document.querySelectorAll('[data-account]').forEach(el => el.onclick = () => loadTrail(el.dataset.account));
   document.querySelectorAll('[data-act]').forEach(el => el.onclick = () => withdrawalAction(el.dataset.id, el.dataset.act));
 }
 async function load() {
-  if (!$('token').value) { $('status').textContent = 'Digite o token admin.'; return; }
+  if (!authenticated) return;
   try {
     const d = await api('/api/admin/dashboard');
     render(d);
     $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
     if (!timer) timer = setInterval(load, 10000);
-  } catch (err) { $('status').textContent = err.message; }
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else $('status').textContent = err.message;
+  }
 }
 async function loadTrail(account) {
   try {
@@ -172,7 +382,10 @@ async function loadTrail(account) {
         d.movements.map(m => [esc(m.day) + '<br>' + esc(when(m.at)), esc(m.type), fmt(m.amount),
           fmt(m.balanceAfter) + ' <span class="small">(disp ' + fmt(m.availableAfter) + ', res ' + fmt(m.heldAfter) + ')</span>',
           esc(m.reason || '-') + '<br><span class="small">' + esc(m.reference || '') + '</span>', esc(m.source || '-')]));
-  } catch (err) { $('out').textContent = err.message; }
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else $('out').textContent = err.message;
+  }
 }
 async function withdrawalAction(id, action) {
   let body = {};
@@ -189,9 +402,11 @@ async function withdrawalAction(id, action) {
       { method: 'POST', body: JSON.stringify(body) });
     $('out').textContent = JSON.stringify(d, null, 2);
     await load();
-  } catch (err) { $('out').textContent = err.message; }
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else $('out').textContent = err.message;
+  }
 }
-$('load').onclick = load;
 $('creditBtn').onclick = async () => {
   const account = $('creditAccount').value.trim();
   const amount = Number($('creditAmount').value);
@@ -208,9 +423,21 @@ $('creditBtn').onclick = async () => {
     $('out').textContent = JSON.stringify(d, null, 2);
     creditKey = null;
     await load();
-  } catch (err) { $('out').textContent = err.message; }
-  finally { $('creditBtn').disabled = false; }
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else $('out').textContent = err.message;
+  } finally { $('creditBtn').disabled = false; }
 };
+$('transactionsBtn').onclick = async () => {
+  try {
+    const d = await api('/api/admin/glorys/transactions');
+    $('out').textContent = JSON.stringify(d, null, 2);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else $('out').textContent = err.message;
+  }
+};
+checkSession();
 </script>
 </body>
 </html>

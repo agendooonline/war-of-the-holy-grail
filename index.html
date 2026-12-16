@@ -441,7 +441,7 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 .characterSelect .classes{grid-template-columns:repeat(4,minmax(0,1fr))}
 .characterSelect .classBtn{min-height:190px;align-items:center;justify-content:center}
 .characterSelect .classSpriteWrap{height:128px;width:100%}
-.characterSelect .skillPreview{grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0;text-align:left}
+.characterSelect .skillPreview{grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0;text-align:left}
 .characterSelect #charName{width:min(460px,100%);min-height:54px;text-align:center;font-size:20px}
 .savedCharacters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;justify-content:center;margin:14px 0 4px}
 .slotCard{display:flex;flex-direction:column;align-items:center;gap:5px;min-height:158px;padding:10px 7px;border:1px solid rgba(232,194,106,.5);border-radius:14px;background:linear-gradient(180deg,rgba(255,236,190,.10),transparent 42%),linear-gradient(180deg,#2e2113,#171008);color:#ffe2a0;text-align:center;box-shadow:0 8px 18px rgba(0,0,0,.34)}
@@ -458,7 +458,7 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 .savedChip button{min-height:34px;padding:5px 10px}
 .characterSelect .enterBtn{width:min(460px,100%);margin-top:16px}
 .titleLayout.authLocked .characterSelect{display:none}
-@media(max-width:760px){.characterSelect .classes{grid-template-columns:repeat(2,minmax(0,1fr))}.characterSelect .skillPreview{grid-template-columns:1fr}.characterSelect .classBtn{min-height:160px}}
+@media(max-width:760px){.characterSelect .classes{grid-template-columns:repeat(2,minmax(0,1fr))}.characterSelect .skillPreview{grid-template-columns:repeat(2,minmax(0,1fr))}.characterSelect .classBtn{min-height:160px}}
 .deltaGood{color:#4ade80;font-weight:900}.deltaBad{color:#fca5a5;font-weight:900}.powerBadge{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid #c49a4e;border-radius:999px;background:linear-gradient(180deg,#4a3212,#211506);color:#ffe2a0;font-weight:900;box-shadow:var(--ui-bevel)}
 .socketPips{display:inline-flex;gap:4px;vertical-align:middle}.socketPip{width:15px;height:15px;display:inline-grid;place-items:center;border:1px solid #8a6a3b;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7d6,#7c5a24 45%,#1d1308);color:#ffe2a0;font-size:10px}.socketPip.empty{opacity:.45;background:#171008}
 .attrHint{display:block;color:var(--muted);font-size:12px;margin-top:3px}.progressTrack{height:10px;border:1px solid var(--line-soft);border-radius:999px;overflow:hidden;background:#120c06}.progressFill{height:100%;background:linear-gradient(90deg,#7c3aed,#facc15)}
@@ -1796,6 +1796,21 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
  #inventoryPanel .dollFigure{width:208px!important;height:208px!important;bottom:70px!important}
  #inventoryPanel .dollFigure .spritePreview{width:208px!important;height:208px!important}
 }
+
+/* Marcelo 2026-12-16 16:17: HUD Lv inteiro, atalhos ao lado do minimapa, Comprar Glorys chamativo */
+.hudPortrait{overflow:visible!important}
+.hudPortraitClip{position:absolute;inset:0;display:block;border-radius:50%;overflow:hidden}
+.hudPortraitClip .spritePreview.hudSprite{width:114px;height:114px;margin:-6px auto 0}
+.hudPortrait em{left:50%!important;right:auto!important;bottom:-10px!important;transform:translateX(-50%)!important;z-index:6!important;white-space:nowrap!important;min-width:66px!important;padding:3px 12px!important;line-height:1.15!important}
+#topInfo .topActions{display:flex!important;position:fixed;right:188px;top:14px;z-index:8;flex-direction:column;gap:7px;padding:7px;border:2px solid rgba(201,162,78,.75);border-radius:18px;background:linear-gradient(180deg,rgba(43,32,18,.92),rgba(16,12,8,.92));box-shadow:0 14px 34px rgba(0,0,0,.5)}
+#topInfo .topActions button{width:44px;height:44px;min-height:44px;border-radius:50%}
+.buyGlorysCta{margin-left:auto;padding:12px 20px;border:2px solid #fff3c4;border-radius:999px;background:linear-gradient(180deg,#ffe59a,#f6c453 55%,#b9822e);color:#241605;font-weight:900;font-size:17px;cursor:pointer;box-shadow:0 8px 22px rgba(246,196,83,.45),inset 0 2px 0 rgba(255,255,255,.8)}
+.buyGlorysCta:hover{filter:brightness(1.07);transform:translateY(-1px)}
+#createCharacterForm .fieldLabel{display:block;margin:4px 0 8px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#ffe2a0}
+#createCharacterForm #charName{margin:0 auto 16px}
+@media(max-width:900px){#topInfo .topActions{right:152px;top:14px;padding:5px;gap:5px}#topInfo .topActions button{width:38px;height:38px;min-height:38px}}
+@media(max-width:680px){.buyGlorysCta{margin-left:0;width:100%}}
+@media(max-height:620px) and (orientation:landscape){#topInfo .topActions{right:140px;top:14px}}
 </style>
 </head>
 <body>
@@ -1810,9 +1825,8 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <button onclick="toggleAchievements()" title="Conquistas e memorial (J)" aria-label="Abrir conquistas e memorial"><span data-ui-icon="achievements"></span></button>
     <button onclick="toggleRanking()" title="Ranking Guild Level Mobs" aria-label="Abrir ranking"><span data-ui-icon="trophy"></span></button>
     <button onclick="togglePets()" title="Pets (P)" aria-label="Abrir pets"><span data-ui-icon="pets"></span></button>
-    <button id="soundBtn" onclick="toggleSound()" title="Som (M)" aria-label="Ligar ou desligar som"><span data-ui-icon="sound"></span></button>
     <button onclick="toggleSettings()" title="Configurações (O)" aria-label="Abrir configurações"><span data-ui-icon="settings"></span></button>
-    <button onclick="toggleBigMap()" title="Mapa grande dos seis biomas (N)" aria-label="Abrir mapa grande"><span data-ui-icon="map"></span></button>
+    <button onclick="toggleBigMap()" title="Mapa grande dos seis biomas (M)" aria-label="Abrir mapa grande"><span data-ui-icon="map"></span></button>
     <button onclick="toggleHelp()" title="Ajuda (H)" aria-label="Abrir ajuda"><span data-ui-icon="help"></span></button>
     <button onclick="logoutToTitle()" title="Sair da conta" aria-label="Sair da conta"><span data-ui-icon="close"></span></button>
   </div>
@@ -1849,13 +1863,17 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
       <img class="gameLogo" src="assets/ext-src.webp" alt="War of the Holy Grail">
     </header>
     <section id="authPanel" class="authPanel" aria-label="Conta local"></section>
-    <main class="characterSelect" aria-label="Escolha do personagem">
-      <div class="classes" id="classChoices" role="listbox" aria-label="Personagens"></div>
-      <div id="heroSkillPreview" class="skillPreview" aria-label="Habilidades do personagem selecionado"></div>
-      <label class="fieldLabel" for="charName">Nome</label>
-      <input id="charName" type="text" maxlength="24" placeholder="Nome do personagem" autocomplete="off">
+    <main class="characterSelect" id="characterSelect" aria-label="Escolha do personagem">
       <div id="characterSlots" class="savedCharacters" aria-label="Personagens salvos"></div>
-      <button id="startBtn" class="action enterBtn">Entrar no jogo</button>
+      <button id="showCreateBtn" class="action enterBtn" onclick="showCharacterCreate()">CRIAR PERSONAGEM</button>
+      <div id="createCharacterForm" class="hidden">
+        <label class="fieldLabel" for="charName">Nome</label>
+        <input id="charName" type="text" maxlength="24" placeholder="Nome do personagem" autocomplete="off">
+        <div class="classes" id="classChoices" role="listbox" aria-label="Personagens"></div>
+        <div id="heroSkillPreview" class="skillPreview" aria-label="Habilidades do personagem selecionado"></div>
+        <button id="startBtn" class="action enterBtn">CRIAR PERSONAGEM</button>
+        <button id="backToCharactersBtn" class="action secondary" onclick="showCharacterList()">Voltar aos personagens</button>
+      </div>
       <button id="continueBtn" class="action secondary hidden">Continuar</button>
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
@@ -2164,7 +2182,8 @@ async function saveAccountDetails(details={}){
 // Valores do formulario ficam so em memoria (nada vai p/ localStorage).
 // CPF e nascimento sao limpos da memoria apos cada tentativa e o CPF
 // completo nunca volta para o campo depois de erro.
-let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,detailsSubmitting=false;
+let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,detailsSubmitting=false,accountDetailsOpen=false;
+function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus()}
 const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',birthDate:'',adultDeclaration:false,remember:true};
 const accountFormValues={name:'',email:'',cpf:'',birthDate:'',adultDeclaration:false,currentPassword:''};
 const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration',currentPassword:'accountCurrentPassword'};
@@ -2229,13 +2248,14 @@ function renderAuth(){
   return;
  }
  if(user){
-  panel.innerHTML=`<div class="accountBar"><div><span class="small">Conta local conectada</span><br><b>${escapeHtml(user.name||user.login)}</b><br><span class="small">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada<br>Personagens, baú, anúncios e guild desta conta.</span></div><button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></div>
-  <form id="accountDetailsForm" novalidate><div class="authGrid">
+  panel.innerHTML=`<div class="accountBar"><div><span class="small">Conta local conectada</span><br><b>${escapeHtml(user.name||user.login)}</b></div><span><button type="button" class="action secondary" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${accountDetailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button> <button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></span></div>
+  ${accountDetailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada<br>Personagens, baú, anúncios e guild desta conta.</div>
+  <form id="accountDetailsForm" novalidate>`:'<form id="accountDetailsForm" class="hidden" novalidate>'}<div class="authGrid">
    ${user.name?'':`<label for="accountName">Nome<input id="accountName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Seu nome" value="${escapeHtml(accountFormValues.name)}"${inv('name')}></label>`}
    ${user.email?'':`<label for="accountEmail">Email<input id="accountEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" placeholder="voce@email.com" value="${escapeHtml(accountFormValues.email)}"${inv('email')}></label>`}
    <label for="accountCpf">Trocar CPF<input id="accountCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" placeholder="${escapeHtml(user.cpfMasked||'000.000.000-00')}" value=""${inv('cpf')}></label>
    <label for="accountCurrentPassword">Senha atual (só para trocar o CPF)<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="done" placeholder="Sua senha atual" value=""${inv('currentPassword')}></label>
-  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action secondary">Salvar dados da conta</button></div></form>
+  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action secondary">Salvar dados da conta</button></div></form>${accountDetailsOpen?'':''}
   <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
   const form=$('accountDetailsForm');if(form)form.onsubmit=submitAccountDetails;
   bindCpfMask();
@@ -2292,7 +2312,7 @@ async function submitAuth(event){
 function logoutToTitle(){
  if(game)saveGame(true);logoutLocalAccount();game=null;
  ['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));
- closePanels();$('deathScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');authMode='login';authMessage='';authErrorField=null;clearSensitiveFormValues();buildClassChoices();toast('Você saiu da conta.');
+ closePanels();$('deathScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');authMode='login';authMessage='';authErrorField=null;accountDetailsOpen=false;characterCreateMode=false;clearSensitiveFormValues();buildClassChoices();toast('Você saiu da conta.');
 }
 function requireAuth(){
  const user=currentAuthUser();
@@ -3692,6 +3712,9 @@ function drawBiomePortal(br,now){
  ctx.restore();
 }
 
+let characterCreateMode=false;
+function showCharacterCreate(){characterCreateMode=true;buildClassChoices();const el=$('charName');if(el)el.focus()}
+function showCharacterList(){characterCreateMode=false;buildClassChoices();const b=$('showCreateBtn');if(b&&!b.classList.contains('hidden'))b.focus()}
 function buildClassChoices(){
  renderAuth();
  const selected=CLASSES[selectedClass];
@@ -3701,6 +3724,12 @@ function buildClassChoices(){
  const slots=currentAuthUser()?loadCharacters():[null,null,null];
  const unlocked=currentAuthUser()?characterSlotsUnlocked(loadAccount(),slots):BASE_CHARACTER_SLOTS;
  const freeSlots=currentAuthUser()?freeCharacterSlots(loadAccount(),slots):0;
+ const hasCharacters=slots.some(Boolean);
+ const creating=(characterCreateMode&&freeSlots>0)||!hasCharacters;
+ if($('createCharacterForm'))$('createCharacterForm').classList.toggle('hidden',!creating);
+ if($('characterSlots'))$('characterSlots').classList.toggle('hidden',creating);
+ if($('showCreateBtn')){$('showCreateBtn').classList.toggle('hidden',creating);$('showCreateBtn').disabled=freeSlots<=0;$('showCreateBtn').textContent=freeSlots>0?'CRIAR PERSONAGEM':'SEM SLOT LIVRE'}
+ if($('backToCharactersBtn'))$('backToCharactersBtn').classList.toggle('hidden',!hasCharacters);
  if($('characterSlots')){
   const normalSlots=slots.map((save,i)=>save&&!save.reviveExtra?{save,i}:null).filter(Boolean);
   const reviveSlots=slots.map((save,i)=>save&&save.reviveExtra?{save,i}:null).filter(Boolean);
@@ -3722,7 +3751,7 @@ function buildClassChoices(){
   }
   $('characterSlots').innerHTML=cards;
  }
- if($('startBtn')){$('startBtn').disabled=!!currentAuthUser()&&freeSlots<=0;$('startBtn').textContent=freeSlots>0?'Criar personagem':'Sem slot livre';$('startBtn').title=freeSlots>0?'Criar personagem no slot livre':'Use uma Chave do Novo Herói para liberar outro slot'}
+ if($('startBtn')){$('startBtn').disabled=!!currentAuthUser()&&freeSlots<=0;$('startBtn').textContent=freeSlots>0?'CRIAR PERSONAGEM':'SEM SLOT LIVRE';$('startBtn').title=freeSlots>0?'Criar personagem no slot livre':'Use uma Chave do Novo Herói para liberar outro slot'}
  if($('continueBtn'))$('continueBtn').classList.add('hidden');
  if($('deleteSaveBtn'))$('deleteSaveBtn').classList.add('hidden');
 }
@@ -3772,8 +3801,7 @@ addEventListener('keydown',e=>{
  if(!game||e.repeat)return;
  if(e.code==='Space'){e.preventDefault();pressDash()}
  if(e.code==='Digit1')pressSkill(0);if(e.code==='Digit2')pressSkill(1);if(e.code==='Digit3')pressSkill(2);
- if(e.code==='KeyQ')usePotion('hp');if(e.code==='KeyR')usePotion('mp');if(e.code==='KeyE')interactOrPickup();if(e.code==='KeyH')toggleHelp();if(e.code==='KeyM')toggleSound();
- if(e.code==='KeyN')toggleBigMap();
+ if(e.code==='KeyQ')usePotion('hp');if(e.code==='KeyR')usePotion('mp');if(e.code==='KeyE')interactOrPickup();if(e.code==='KeyH')toggleHelp();if(e.code==='KeyM')toggleBigMap();
  if(e.code==='KeyI')togglePanel('inventory');if(e.code==='KeyC')togglePanel('attributes');if(e.code==='KeyJ')toggleAchievements();if(e.code==='KeyP')togglePets();if(e.code==='KeyO')toggleSettings();
  if(e.code==='Escape'){closePanels();toggleTopMenu(false)}
 });
@@ -3795,6 +3823,8 @@ canvas.addEventListener('pointerdown',e=>{
  if(!game||game.paused){mouse.down=false;return}
  if(game&&!game.paused){
   const wx=e.clientX+game.camera.x,wy=e.clientY+game.camera.y;
+ const npcClick=NPCS.find(n=>Math.hypot(n.x-wx,n.y-wy)<=70);
+ if(npcClick&&inCity(game.player)&&dist(npcClick,game.player)<=150){mouse.down=false;openService(npcClick.id);return}
   const drop=game.drops.filter(d=>Math.hypot(d.x-wx,d.y-wy)<=48&&dist(d,game.player)<=140)
    .sort((a,b)=>Math.hypot(a.x-wx,a.y-wy)-Math.hypot(b.x-wx,b.y-wy))[0];
   if(drop){mouse.down=false;pickupDrop(drop);return}
@@ -3899,7 +3929,7 @@ function updateHud(){
  const hudKey=p.classId+'|'+p.level+'|'+p.name;
  const identity=hudEl('identity');
  if(identity.dataset.hudKey!==hudKey){identity.dataset.hudKey=hudKey;
-  identity.innerHTML=`<span class="hudPortrait" title="${escapeHtml(p.name)} • ${CLASSES[p.classId].name} nível ${p.level}">${classSpriteHtml(p.classId,'hud')}<em>Lv. ${p.level}</em></span><span class="hudMeta"><span class="hudName">${escapeHtml(p.name)}</span><span class="hudClass">${CLASSES[p.classId].name}</span></span>`}
+  identity.innerHTML=`<span class="hudPortrait" title="${escapeHtml(p.name)} • ${CLASSES[p.classId].name} nível ${p.level}"><span class="hudPortraitClip">${classSpriteHtml(p.classId,'hud')}</span><em>Lv. ${p.level}</em></span><span class="hudMeta"><span class="hudName">${escapeHtml(p.name)}</span><span class="hudClass">${CLASSES[p.classId].name}</span></span>`}
  const hud=hudEl('hud'),quality=typeof effectiveQuality==='function'?effectiveQuality():(game.settings.quality||'medium');
  if(hud.dataset.quality!==quality)hud.dataset.quality=quality;
  hudSetWidth(hudEl('hpBar'),(p.hp/d.maxHp*100)+'%');hudSetText(hudEl('hpText'),`HP ${Math.ceil(p.hp)} / ${d.maxHp}`);
@@ -5880,6 +5910,7 @@ function drawGround(cam){
      ctx.fillStyle='#fff7d6';ctx.font='17px serif';ctx.textAlign='center';ctx.fillText(bridgeBiome.icon,x+22,-br.halfWidth-54)}}
    ctx.restore();
    const b=BIOMES.find(v=>v.id===br.biomeId);
+   const mx=(bx1+bx2)/2,my=(by1+by2)/2; // rotulo no meio da ponte (mx/my nao existiam: erro quebrava draw/bioma)
    ctx.save();ctx.translate(mx,my);ctx.font='bold 21px Georgia';ctx.textAlign='center';
    ctx.fillStyle='#fff7d6';ctx.shadowColor='#000';ctx.shadowBlur=5;
    ctx.fillText(b.bossBiome?`🌉 ${b.name} • BOSS Nv 50`:`🌉 ${b.name} Nv ${b.minLevel}-${b.maxLevel}`,0,-br.halfWidth-34);ctx.restore();
@@ -7004,7 +7035,7 @@ function drawNpcBadge(id,x,y,color,near){
  ctx.restore();
 }
 function drawNpcs(){
- const near=game?nearestNpc(game.player,150):null,now=Date.now(); // balao [E] so onde o E abre
+ const near=game?nearestNpc(game.player,150):null,now=Date.now(); // balao de fala perto do NPC, sem tecla desenhada
  for(const n of NPCS){
    const isNear=near&&near.id===n.id;
    const look=game?angleTo(n,game.player):0;
@@ -7036,9 +7067,7 @@ function drawNpcs(){
      ctx.beginPath();ctx.roundRect(bubbleX,bubbleY,bubbleW,48,14);ctx.fill();ctx.stroke();
      ctx.beginPath();ctx.moveTo(n.x-11,bubbleY+47);ctx.lineTo(n.x+11,bubbleY+47);ctx.lineTo(n.x,bubbleY+64);ctx.closePath();ctx.fill();ctx.stroke();
      ctx.shadowBlur=0;ctx.shadowOffsetY=0;
-     ctx.font='12px Georgia';ctx.fillStyle='#6b4f2a';const speech=npcLine(n,now);ctx.fillText(speech.length>34?speech.slice(0,34)+'…':speech,n.x+14,bubbleY+29);
-     ctx.fillStyle='#241605';ctx.beginPath();ctx.roundRect(n.x-55,bubbleY+7,24,20,5);ctx.fill();
-     ctx.fillStyle='#ffe2a0';ctx.font='bold 14px Georgia';ctx.fillText('E',n.x-43,bubbleY+22);
+     ctx.font='12px Georgia';ctx.fillStyle='#6b4f2a';const speech=npcLine(n,now);ctx.fillText(speech.length>38?speech.slice(0,38)+'…':speech,n.x,bubbleY+29); // Marcelo: sem prompt E sobreposto; interacao continua no E/clique
    }
    ctx.restore();
  }
@@ -8085,7 +8114,7 @@ function renderService(id){
    .filter(l=>{const q=normalizeSearchText(uiState.marketSearch).trim();if(!q)return true;return (itemSearchText(l.item)+' '+normalizeSearchText(l.ownerName)+' '+l.priceGlorys).includes(q)})
    .filter(l=>!uiState.marketOnlyAffordable||glorys>=l.priceGlorys)
    .sort((a,b)=>(rarityRank[b.item.rarity]||0)-(rarityRank[a.item.rarity]||0)||a.priceGlorys-b.priceGlorys);
-  html+=`<div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b><span class="small">Vendas entre jogadores. Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory.</span></div>
+  html+=`<div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b><button type="button" class="buyGlorysCta" onclick="setMarketTab('buyGlorys')">💎 Comprar Glorys</button><span class="small">Vendas entre jogadores. Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory.</span></div>
   ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab',others.length+' anúncios')}`;
   if(uiState.marketTab==='others'){
    html+=`<div class="toolbar"><input id="marketSearch" type="text" placeholder="Buscar item ou jogador" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
@@ -8244,7 +8273,7 @@ function renderBigMap(){
  const bridgeSvg=BRIDGES.map(br=>`<line x1="${CITY_CENTER.x+br.ux*br.from}" y1="${CITY_CENTER.y+br.uy*br.from}" x2="${CITY_CENTER.x+br.ux*br.to}" y2="${CITY_CENTER.y+br.uy*br.to}" stroke="#8a6a42" stroke-width="150" stroke-linecap="round" transform="scale(${scale})"/><line x1="${CITY_CENTER.x+br.ux*br.from}" y1="${CITY_CENTER.y+br.uy*br.from}" x2="${CITY_CENTER.x+br.ux*br.to}" y2="${CITY_CENTER.y+br.uy*br.to}" stroke="#c9a45c" stroke-width="86" stroke-dasharray="70 46" stroke-linecap="round" transform="scale(${scale})"/>`).join('');
  const waves=Array.from({length:26},(_,i)=>{const x=(i*173)%610+15,y=(i*241)%610+15;return `<path d="M${x} ${y} q10-7 20 0 q10 7 20 0" stroke="rgba(191,242,255,.28)" stroke-width="2.4" fill="none" stroke-linecap="round"/>`}).join('');
  const cityPath=blob(CENTRAL_ISLAND.x*scale,CENTRAL_ISLAND.y*scale,CENTRAL_ISLAND.r*scale,7.3);
- $('bigMapPanel').innerHTML=`${panelHeader('map','Mapa','Tecla N abre e fecha.')}
+ $('bigMapPanel').innerHTML=`${panelHeader('map','Mapa','Tecla M abre e fecha.')}
  <div style="display:flex;justify-content:center"><svg viewBox="0 0 640 640" width="min(680px,94vw,calc(100dvh - 170px))" role="img" aria-label="Mapa dos seis biomas" style="background:radial-gradient(circle at 50% 42%,#2a86b8,#174f68 58%,#0d3549);border:3px solid #8a6a42;border-radius:14px">
  <defs>${defs}</defs>${waves}${bridgeSvg}${biomeSvg}
  <path d="${cityPath}" fill="#5f7f35" stroke="#d6b36a" stroke-width="3" stroke-linejoin="round"/>
@@ -8260,7 +8289,7 @@ function toggleHelp(){
  panel.innerHTML=`${panelHeader('map','Ajuda: War of the Holy Grail','Controles, cidade, pontes, biomas, regra de nível e vendas em Glorys entre players.')}
  <div class="panelGrid"><div>
  <h3>Controles</h3>
- <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash de 15s, atravessa monstro mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> habilidades<br><kbd>Q</kbd> poção HP • <kbd>R</kbd> poção mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>I</kbd> Mochila e equipamentos • <kbd>C</kbd> atributos<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets • <kbd>N</kbd> mapa grande dos seis biomas • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>M</kbd> som • <kbd>Esc</kbd> fechar</div></div>
+ <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash de 15s, atravessa monstro mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> habilidades<br><kbd>Q</kbd> poção HP • <kbd>R</kbd> poção mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>I</kbd> Mochila e equipamentos • <kbd>C</kbd> atributos<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets • <kbd>M</kbd> mapa grande dos seis biomas • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar</div></div>
  <h3>Cidade e NPCs</h3>
  ${[['chest','Baú da Cidade','Guardar e retirar. Compartilhado e preservado na morte.'],['smith','Ferreiro Bruno','Somente fortalecimento, sockets, gemas e síntese.'],['guild','Mestre das Guildas','Criar e cuidar da guild local.'],['market','Vendedor do Mercado','Anunciar item para vender em Glorys a outros players. Sem estoque.']].map(([icon,name,desc])=>`<div class="listCard"><div class="listMain">${pixelIcon(icon,'','largeIcon')}<div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`).join('')}
  <div class="note"><b>Nenhum NPC vende item e nenhum NPC compra item.</b> Poção, equipamento, material, gema e consumível vêm de drop e circulam entre players. Baú, anúncios e guild não se perdem na morte. O personagem, sim.</div>
@@ -8270,7 +8299,7 @@ function toggleHelp(){
  <h3>Sockets, gemas e fortificação</h3>
  <div class="listCard"><div class="listText">Arma primária até 3 sockets, secundária nenhum, conjunto até 12. Encaixe gemas pela mochila, sintetize 3 iguais e remova com alicate imperfeito de 40%. Fortifique no ferreiro: Lágrima até +9, Sol Divino de +10 a +15. Material e alicate só vêm de drop ou de compra de outro player em Glorys.</div></div>
  </div><div>
- <h3>Mapa, pontes e os seis biomas</h3><p class="small">A Cidade Central fica numa ilha no meio do mapa. São seis biomas em ilhas separadas, acessíveis só por ponte: cinco de progressão e o sexto, as Terras do Cálice Partido, é o bioma do Boss nível 50 com domo vermelho. Água bloqueia a passagem. Aperte N para o mapa grande.</p>
+ <h3>Mapa, pontes e os seis biomas</h3><p class="small">A Cidade Central fica numa ilha no meio do mapa. São seis biomas em ilhas separadas, acessíveis só por ponte: cinco de progressão e o sexto, as Terras do Cálice Partido, é o bioma do Boss nível 50 com domo vermelho. Água bloqueia a passagem. Aperte M para o mapa grande.</p>
  <div class="biomeGrid" style="grid-template-columns:1fr">${biomeCardsHtml()}</div>
  <h3>PvE frenético</h3><div class="listCard"><div class="listText">Elite e chefe defendem de frente. Acerte pelas costas, quebre a guarda com habilidade ou espere a abertura dourada.<br>Área marcada no chão é aviso: saia ou use dash. Desviar abre contra-ataque de <b>+25%</b>.<br>Boss muda de padrão ao longo da luta, sem marca na barra e sem aviso de fase. Perto do fim, leia o corpo dele e se mova.<br>No nível do Boss é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura. Solo acima do nível demanda muita habilidade, conhecer o personagem e bons itens, nunca fácil. Você percebe no meio da porrada.</div></div>
  <h3>Domo do chefe</h3>
@@ -8314,7 +8343,7 @@ function renderSettings(){
  const settings=game?game.settings:loadSettings();
  $('settingsPanel').innerHTML=`${panelHeader('smith','Configurações','Som, qualidade gráfica e leitura do combate. As escolhas ficam salvas neste navegador.')}
  ${[
-  ['🔊 Som ligado','Tecla M também alterna.',`<input type="checkbox" aria-label="Som ligado" ${soundOn?'checked':''} onchange="toggleSound()">`],
+  ['🔊 Som ligado','Desligamento manual aqui nas configurações.',`<input type="checkbox" aria-label="Som ligado" ${soundOn?'checked':''} onchange="toggleSound()">`],
   ['Volume dos efeitos',Math.round(settings.volume*100)+'%',`<input type="range" aria-label="Volume dos efeitos" min="0" max="100" value="${Math.round(settings.volume*100)}" oninput="setSetting('volume',this.value/100)">`],
   ['🎵 Música ambiente','Gerada no navegador, sem arquivo externo. Muda na cidade, nos biomas e perto do chefe.',`<input type="checkbox" aria-label="Música ambiente" ${settings.music?'checked':''} onchange="setSetting('music',this.checked)">`],
   ['Volume da música',Math.round(settings.musicVolume*100)+'%',`<input type="range" aria-label="Volume da música" min="0" max="100" value="${Math.round(settings.musicVolume*100)}" oninput="setSetting('musicVolume',this.value/100)">`],

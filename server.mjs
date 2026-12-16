@@ -1960,6 +1960,15 @@ export function createGameServer(options = {}) {
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
   const externalToken = options.upstashToken || process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN || '';
   const adminToken = String(options.adminToken || process.env.WOHG_ADMIN_TOKEN || '');
+  // Dashboard admin com login/senha (Marcelo 2026-12-16): credencial so
+  // de variavel do servidor/cofre, nunca no cliente. Senha pode vir como
+  // hash scrypt (WOHG_ADMIN_PASSWORD_HASH=scrypt:saltHex:hashHex) ou
+  // senha de servidor (WOHG_ADMIN_PASSWORD) comparada em tempo constante.
+  const adminLogin = String(options.adminLogin || process.env.WOHG_ADMIN_LOGIN || '').trim();
+  const adminPassword = String(options.adminPassword || process.env.WOHG_ADMIN_PASSWORD || '');
+  const adminPasswordHash = String(options.adminPasswordHash || process.env.WOHG_ADMIN_PASSWORD_HASH || '').trim();
+  const adminLoginConfigured = !!adminLogin && (!!adminPassword || /^scrypt:[0-9a-f]+:[0-9a-f]+$/i.test(adminPasswordHash));
+  const adminSessions = new Map(); // sha256(sessao) -> expiresAt (memoria, 8h)
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const rng = options.random || Math.random;
   const storageMode = externalUrl && externalToken ? 'external' : 'local';
@@ -3566,12 +3575,33 @@ export function createGameServer(options = {}) {
     // derrubar a reconexao legitima que esta entrando agora.
     return activateSession(token, ipHash, exceptClient, opts)?.accountKey || null;
   }
+  const sha256buf = v => crypto.createHash('sha256').update(String(v)).digest();
+  function adminCookieSession(req) {
+    const cookie = String(req.headers.cookie || '');
+    const match = cookie.match(/(?:^|;\s*)wohg_admin_session=([A-Za-z0-9_-]{32,128})/);
+    if (!match) return null;
+    const hash = sha256buf(match[1]).toString('hex');
+    const expiresAt = adminSessions.get(hash);
+    if (!expiresAt || expiresAt <= Date.now()) { adminSessions.delete(hash); return null; }
+    return { hash, expiresAt };
+  }
   function isAdmin(req) {
-    if (adminToken.length < 32) return false; // sem token forte no host, admin nao existe
+    if (adminCookieSession(req)) return true;
+    if (adminToken.length < 32) return false; // sem token forte no host, token nao existe
     const given = String(req.headers['x-admin-token'] || req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    const a = crypto.createHash('sha256').update(given).digest();
-    const b = crypto.createHash('sha256').update(adminToken).digest();
-    return crypto.timingSafeEqual(a, b);
+    return crypto.timingSafeEqual(sha256buf(given), sha256buf(adminToken));
+  }
+  function verifyAdminPassword(password) {
+    if (!adminLoginConfigured || typeof password !== 'string' || !password || password.length > 256) return false;
+    if (/^scrypt:[0-9a-f]+:[0-9a-f]+$/i.test(adminPasswordHash)) {
+      const [, saltHex, hashHex] = adminPasswordHash.split(':');
+      try {
+        const expected = Buffer.from(hashHex, 'hex');
+        const derived = crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), expected.length);
+        return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+      } catch { return false; }
+    }
+    return crypto.timingSafeEqual(sha256buf(password), sha256buf(adminPassword));
   }
   // Sessao restrita: conta incompleta (sem CPF e/ou sem confirmacao de
   // maioridade) loga normal, mas nao entra no mundo nem atua em
@@ -7470,6 +7500,40 @@ export function createGameServer(options = {}) {
       accountsCount: Object.keys(store.accounts).length,
       charactersCount: Object.values(store.accounts)
         .reduce((n, a) => n + (a.profile?.characters || []).filter(Boolean).length, 0),
+      overview: (() => {
+        const chars = Object.values(store.accounts).flatMap(a => (a.profile?.characters || []).filter(Boolean));
+        const classes = {};
+        for (const c of chars) classes[c.classId] = (classes[c.classId] || 0) + 1;
+        const sales = store.glorysLedger.movements.filter(m => m.type === 'market_fee');
+        const feesByDayMap = new Map();
+        for (const m of sales) { const e = feesByDayMap.get(m.day) || { day: m.day, fees: 0, sales: 0, volume: 0 };
+          e.fees += Math.abs(m.amount); e.sales++; e.volume += m.priceGlorys || 0; feesByDayMap.set(m.day, e); }
+        const itemCounts = new Map();
+        for (const m of sales) if (m.itemName) itemCounts.set(m.itemName, (itemCounts.get(m.itemName) || 0) + 1);
+        const now = Date.now();
+        const lastSeen = new Map();
+        for (const sess of sessions.values()) if (sess.accountKey)
+          lastSeen.set(sess.accountKey, Math.max(lastSeen.get(sess.accountKey) || 0, sess.lastSeenAt || sess.createdAt || 0));
+        return {
+          classes, guildsCount: Object.keys(store.guilds).length,
+          guildMembers: Object.values(store.guilds).reduce((n, g) => n + Object.keys(g.members || {}).length, 0),
+          deaths: (store.memorial || []).length,
+          drops: chars.reduce((n, c) => n + (c.stats?.drops || 0), 0),
+          kills: chars.reduce((n, c) => n + (c.kills || 0), 0),
+          unlockedMap: store.world?.unlockedMap || 1,
+          circulation: reconciliation.circulation,
+          salesCount: sales.length,
+          salesVolume: sales.reduce((n, m) => n + (m.priceGlorys || 0), 0),
+          feeAverage: sales.length ? reconciliation.counters.feesBurned / sales.length : 0,
+          feesByDay: [...feesByDayMap.values()].sort((a, b) => a.day.localeCompare(b.day)).slice(-31),
+          topItems: [...itemCounts.entries()].map(([name, count]) => ({ name, count }))
+            .sort((a, b) => b.count - a.count).slice(0, 10),
+          activeToday: [...lastSeen.values()].filter(t => now - t < 86400000).length,
+          active7d: [...lastSeen.values()].filter(t => now - t < 7 * 86400000).length,
+          withdrawalsPending: Object.values(store.glorysWithdrawals || {}).filter(w => w.status === 'pending').length,
+          marketListingsOpen: Object.values(store.market.listings).filter(l => l.status === 'open').length,
+        };
+      })(),
       reconciliation: {
         baseline: { circulation: reconciliation.baseline.circulation,
           at: new Date(reconciliation.baseline.at).toISOString() },
@@ -7984,7 +8048,38 @@ export function createGameServer(options = {}) {
         }
         if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, protocol: 2, capabilities: CAPABILITIES, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
         if (url.pathname.startsWith('/api/admin/')) {
+          if (req.method === 'POST' && url.pathname === '/api/admin/login') {
+            if (!adminLoginConfigured) return json(503, { ok: false, code: 'admin_login_not_configured',
+              reason: 'Login do dashboard ainda não configurado no servidor. Configure WOHG_ADMIN_LOGIN e WOHG_ADMIN_PASSWORD_HASH (ou WOHG_ADMIN_PASSWORD) nas variáveis do servidor.' });
+            const retry = authRateHit('admin-login:' + clientIpFromRequest(req), 10, 15 * 60 * 1000);
+            if (retry) return json(429, { ok: false, code: 'rate_limited', retryAfter: retry, reason: 'Muitas tentativas. Tente de novo mais tarde.' });
+            const body = await readBody(100_000);
+            const loginOk = typeof body.login === 'string' &&
+              crypto.timingSafeEqual(sha256buf(body.login.trim().toLowerCase()), sha256buf(adminLogin.toLowerCase()));
+            if (!loginOk || !verifyAdminPassword(body.password))
+              return json(401, { ok: false, code: 'invalid_admin_credentials', reason: 'Login ou senha incorretos.' });
+            const sessionToken = crypto.randomBytes(32).toString('base64url');
+            const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+            adminSessions.set(sha256buf(sessionToken).toString('hex'), expiresAt);
+            const host = String(req.headers.host || '');
+            const secure = !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+            return json(200, { ok: true, login: adminLogin, expiresAt },
+              { 'set-cookie': 'wohg_admin_session=' + sessionToken + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800' + (secure ? '; Secure' : '') });
+          }
+          if (req.method === 'GET' && url.pathname === '/api/admin/session') {
+            const sess = adminCookieSession(req);
+            return json(200, { ok: true, authenticated: !!sess, configured: adminLoginConfigured,
+              login: sess ? adminLogin : null, expiresAt: sess ? sess.expiresAt : null });
+          }
+          if (req.method === 'POST' && url.pathname === '/api/admin/logout') {
+            const sess = adminCookieSession(req);
+            if (sess) adminSessions.delete(sess.hash);
+            return json(200, { ok: true },
+              { 'set-cookie': 'wohg_admin_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
+          }
           if (!isAdmin(req)) return json(403, { ok: false, reason: 'Administração do banco não autorizada.' });
+          if (req.method === 'POST' && adminCookieSession(req) && req.headers['x-wohg-admin'] !== '1')
+            return json(403, { ok: false, code: 'csrf_header_required', reason: 'Pedido recusado. Recarregue o dashboard.' });
           if (storageError) return json(503, { ok: false, reason: 'Banco de contas indisponível no momento.' });
           if (req.method === 'GET' && url.pathname === '/api/admin/status') {
             // Online p/ dashboard: mesma funcao do contador do jogo.

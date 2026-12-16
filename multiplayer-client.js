@@ -1609,6 +1609,14 @@
     lastPanelSignature = signature;
     const fields = preservePanelFields();
     panel.style.display = 'block'; chat.style.display = 'block'; // historico legivel reconectando, nao some
+    // Marcelo 2026-12-16: painel online so com a contagem, sem party/
+    // guild/duelo/vendedor aqui (isso fica nos NPCs e nas telas proprias).
+    panel.style.width = 'auto';
+    panel.innerHTML = '<div class="mpOnlineCount" role="status" aria-label="Jogadores online">👥 ' +
+      onlineCountLabel() + ' online</div>' +
+      (!myId ? '<div class="mpPartyCompact">Reconectando...</div>' : '');
+    restorePanelFields(fields);
+    return;
     const online = [...remotes.values()];
     if (!panelOpen) {
       const countAria = serverOnlineCount === null

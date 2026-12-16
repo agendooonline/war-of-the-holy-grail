@@ -36,3 +36,9 @@ services:
       # instancia so cai no proximo comando/tick dela (sem pub/sub).
       - key: WOHG_TRUST_PROXY
         value: "1"
+      # Login do dashboard admin. Valores so no painel/cofre, nunca aqui.
+      # Hash scrypt no formato scrypt:saltHex:hashHex.
+      - key: WOHG_ADMIN_LOGIN
+        sync: false
+      - key: WOHG_ADMIN_PASSWORD_HASH
+        sync: false
