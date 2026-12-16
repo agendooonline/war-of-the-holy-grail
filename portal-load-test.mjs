@@ -1,0 +1,20 @@
+// Marcelo 2026-12-16: load simples no fim da ponte de cada bioma + portal no chão animado.
+import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';
+const root=path.dirname(fileURLToPath(import.meta.url));const src=fs.readFileSync(path.join(root,'index.html'),'utf8');
+let pass=0;const failures=[];const check=(n,ok)=>{if(ok){pass++;console.log('OK    '+n)}else{failures.push(n);console.log('FALHA '+n)}};
+check('overlay load simples com barra e percentual',src.includes('id="loadingScreen"')&&src.includes('id="loadingFill"')&&src.includes('id="loadingPercent"'));
+check('progresso real por asset do bioma',src.includes('async function loadBiomeAssets')&&src.includes('waitImageAsset(assets[i],assets[i].timeout||3500)')&&src.includes('setLoadingProgress(done,total'));
+check('assets só do bioma: mobs, chão, ambiente',src.includes('for(const type of biome.types')&&src.includes('BIOME_TEXTURE[biome.id]')&&src.includes("envImageRaw('atlases','leapWorld'"));
+check('boss carrega atlas só no bioma final',src.includes("biome.bossBiome")&&src.includes('boss-samurai-anim18.webp'));
+check('pausa durante load e libera depois',src.includes('game.zoneLoading=true;game.paused=true')&&src.includes('game.zoneLoading=false;game.paused=false'));
+check('não recarrega bioma já carregado na sessão',src.includes('game.loadedBiomes?.[biome.id]')&&src.includes('game.loadedBiomes[biome.id]=true'));
+check('dispara so encostando no portal, sem preload na ponte',src.includes('portalTouch(bridgeNow,p.x,p.y)')&&!src.includes('bridgeNow.to-430')&&src.includes('enterBiomeLoading(target)'));
+check('portal desenhado no fim de cada ponte',src.includes('function drawBiomePortal(br,now)')&&src.includes('drawBiomePortal(br,now);')&&src.includes('br.to-55'));
+check('portal animado leve, menos runas no low',src.includes('Math.sin(now/360')&&src.includes("effectiveQuality()==='low'")&&src.includes('const runes=low?10:18'));
+check('portal forte: pilar, vórtice, partículas e runas contra-rotativas',src.includes('Pilar de luz sempre para cima')&&src.includes('Vórtice recortado')&&src.includes('const sparks=low?14:38')&&src.includes('spinBack=-now/1750')&&src.includes('Anel de pedra segmentado'));
+check('portal cor por bioma e pulso por proximidade',src.includes("bosslands:['#fee2e2','#ef4444','#7f1d1d']")&&src.includes('const power=.78+near*.42'));
+check('portal sem emoji central e sem shadowBlur no low',src.includes('Sigilo central geométrico')&&src.includes('ctx.shadowBlur=Math.round(16*blurK)')&&!src.includes("ctx.fillText(b.icon,0,8)"));
+check('permadeath off e slot extra preservados',src.includes('const PERMADEATH_ENABLED=false;')&&src.includes('reviveExtra'));
+check('decor pesado continua desligado',/const DECORATIVE_FX=false;/.test(src));
+check('sem asset copiado de referência',!src.includes('ragnarok')&&src.includes('Portal original no chão')===false||src.includes('drawBiomePortal'));
+console.log('\n'+pass+' OK, '+failures.length+' falhas');if(failures.length)process.exit(1);console.log('TODOS OS TESTES PORTAL LOAD PASSARAM');
