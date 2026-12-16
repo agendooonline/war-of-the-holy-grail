@@ -36,6 +36,7 @@
   const pendingOps = new Map();       // requestId -> operacao aguardando servidor
   const appliedRewards = new Set();   // dedupe em memoria; espelho persistente na conta
   let ws = null, myId = null, myAccountId = null, party = null, partyTarget = null;
+  let friendsState = { code: null, friends: [] }, socialTab = null;
   let joinedFor = null, panelOpen = false, chatFadeTimer = null, lastSend = 0, lastMonsterSync = 0;
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
@@ -150,13 +151,20 @@
   #mpInvite{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:60;max-width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.97),rgba(42,25,11,.97));border:2px solid #ffd978;border-radius:16px;padding:14px 18px;font-family:Georgia,serif;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center}
   #mpInvite button{margin:8px 5px 0;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 16px;cursor:pointer;font-family:Georgia,serif}
   #mpDuelBanner{position:fixed;left:50%;top:152px;transform:translateX(-50%);z-index:45;color:#fff7d6;background:linear-gradient(180deg,rgba(127,29,29,.95),rgba(69,10,10,.95));border:2px solid #fca5a5;border-radius:999px;padding:7px 16px;font-family:Georgia,serif;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;text-align:center}
+  #mpSocial{position:fixed;right:64px;top:214px;z-index:41;width:min(320px,calc(100vw - 76px));max-height:calc(100dvh - 230px);overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.97),rgba(28,17,9,.97));border:2px solid #c9a45c;border-radius:14px;padding:12px;font-family:Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+  #mpSocial h3{margin:0;color:#ffd978;font-size:17px}#mpSocial .mpRow{display:flex;justify-content:space-between;gap:6px;align-items:center;margin:4px 0;font-size:13px}
+  #mpSocial button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 10px;min-height:38px;cursor:pointer;font-family:Georgia,serif}
+  #mpSocial button:disabled{opacity:.45}#mpSocial input{flex:1;min-width:0;background:#1c1109;color:#fff7d6;border:1px solid #c9a45c;border-radius:8px;padding:9px;font-size:16px;letter-spacing:2px}
+  #mpSocial .mpCard{border:1px solid rgba(201,164,92,.55);border-radius:10px;padding:7px 8px;margin:6px 0;background:rgba(0,0,0,.22)}
+  #mpSocial .mpSmall{font-size:11px;opacity:.92}.mpFriendCode{font-size:24px;font-weight:900;letter-spacing:4px;color:#ffd978}
+  @media(max-width:900px){#mpSocial{top:180px;right:56px;max-height:calc(100dvh - 196px)}}
   @media(max-width:760px){#mpChat{bottom:104px;width:72vw}#mpPanel{top:14px;right:132px;max-width:92vw;max-height:calc(100dvh - 166px)}}`;
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
   const chat = document.createElement('div'); chat.id = 'mpChat'; chat.style.display = 'none';
   chat.innerHTML = '<div id="mpChatLog" aria-label="Histórico do chat"></div><button id="mpChatNew" type="button" aria-label="Ir para as mensagens novas"></button><input id="mpChatInput" maxlength="160" placeholder="Conversar (Enter)" aria-label="Conversar">';
   const duelBanner = document.createElement('div'); duelBanner.id = 'mpDuelBanner'; duelBanner.style.display = 'none';
-  document.body.append(panel, chat, duelBanner);
+  const socialPanel=document.createElement('div');socialPanel.id='mpSocial';socialPanel.style.display='none';document.body.append(panel, chat, duelBanner, socialPanel);
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v, fallback = 0) => Number.isFinite(+v) ? +v : fallback;
@@ -514,6 +522,27 @@
         else out.chest.items.push(clone(item));
         serverIds.add(item.id);
       }
+    }
+    // Dedupe do resultado (braçadeira fantasma, Marcelo 2026-12-16):
+    // merged.equipment junta local+servidor e merged.inventory vem do
+    // servidor, entao item equipado local e ainda na mochila do servidor
+    // entrava nos dois lugares e cada sync/merge recriava a copia que o
+    // anti-dupe do servidor tinha removido. Item unico fica uma vez so:
+    // equipado vence, depois mochila, depois bau. Empilhavel nao entra.
+    {
+      const seenUnique = new Set();
+      const claim = item => {
+        if (!item || !item.id || item.stackable) return true;
+        if (seenUnique.has(item.id)) return false;
+        seenUnique.add(item.id); return true;
+      };
+      for (const c of out.characters) {
+        if (!c) continue;
+        for (const [slot, item] of Object.entries(c.equipment || {}))
+          if (item && !claim(item)) delete c.equipment[slot];
+      }
+      for (const c of out.characters) if (c) c.inventory = (c.inventory || []).filter(claim);
+      if (out.chest) out.chest.items = (out.chest.items || []).filter(claim);
     }
     {
       let lastOccupied = -1; out.characters.forEach((c, i) => { if (c) lastOccupied = i; });
@@ -1471,6 +1500,7 @@
     const op = findPendingOp(o => (msg.requestId && o.requestId === msg.requestId) ||
       (msg.listingId && o.listingId === msg.listingId && o.kind === 'marketBuy'));
     if (op) finishPendingOp(op.requestId);
+    if (msg.lootGuardId) recordLootAck(msg.lootGuardId);
     if (rewardId) markRewardApplied(rewardId);
     applyGlorysBalance(msg.glorys);
     if (msg.listingId) {
@@ -1600,6 +1630,51 @@
       try { el.setSelectionRange(state.start, state.end); } catch {}
     }
   }
+
+  function renderSocial() {
+    if (!socialTab || !game) { socialPanel.style.display='none'; return; }
+    socialPanel.style.display='block';
+    const close='<button id="mpSocialClose" aria-label="Fechar">×</button>';
+    let html='';
+    if (socialTab==='friends') {
+      html='<div class="mpRow"><h3>Amigos</h3>'+close+'</div>'+
+        '<div class="mpCard"><div class="mpSmall">Seu código de amigo</div><div class="mpRow"><span class="mpFriendCode">'+esc(friendsState.code||'-------')+'</span><button id="mpCopyCode">Copiar</button></div>'+
+        '<div class="mpSmall">Passe esse código para seu amigo adicionar este personagem.</div></div>'+
+        '<div class="mpRow"><input id="mpFriendCode" inputmode="numeric" maxlength="7" placeholder="Código de 7 dígitos" aria-label="Código de amigo de 7 dígitos"><button id="mpAddFriend">Adicionar</button></div>';
+      if (!friendsState.friends?.length) html+='<div class="mpCard">Nenhum amigo ainda.</div>';
+      for (const f of friendsState.friends||[]) html+='<div class="mpCard"><div class="mpRow"><span>'+(f.online?'🟢':'⚪')+' <b>'+esc(f.name)+'</b> • Nv '+esc(f.level)+'<br><span class="mpSmall">'+esc(f.code)+' • '+(f.online?'online':'offline')+'</span></span><span>'+
+        (f.online&&!f.sameParty?'<button data-friend-pt="'+esc(f.playerId)+'">PT</button> ':'')+'<button data-friend-remove="'+esc(f.code)+'">Remover</button></span></div></div>';
+    } else {
+      const members=party?.members||[];
+      html='<div class="mpRow"><h3>PT '+(party?members.length+'/10':'0/10')+'</h3>'+close+'</div>';
+      if (party) {
+        for (const m of members) html+='<div class="mpCard"><div class="mpRow"><span>'+(m.id===party.leaderId?'👑 ':'')+'<b>'+esc(m.name)+'</b> • Nv '+esc(m.level??'?')+'</span><span>'+hpText(m)+'</span></div>'+hpBar(m.hp,m.maxHp)+'</div>';
+        html+='<div class="mpSmall">Limite da PT: 10 personagens.</div><button id="mpLeaveParty">Sair da PT</button>';
+      } else html+='<div class="mpCard">Você não está em uma PT. Convide um amigo online ou um jogador abaixo. Limite: 10 personagens.</div>';
+      const onlineFriends=(friendsState.friends||[]).filter(f=>f.online&&!f.sameParty);
+      if (onlineFriends.length) { html+='<h3 style="font-size:14px;margin-top:10px">Amigos online</h3>';
+        for (const f of onlineFriends) html+='<div class="mpRow"><span>🟢 '+esc(f.name)+'</span><button data-friend-pt="'+esc(f.playerId)+'">Convidar</button></div>'; }
+      const others=[...remotes.values()].filter(p=>!p.ghost);
+      if (others.length) { html+='<h3 style="font-size:14px;margin-top:10px">Online perto de você</h3>';
+        for (const p of others) html+='<div class="mpRow"><span>'+esc(p.name)+' • Nv '+esc(p.level??'?')+'</span><button data-friend-pt="'+esc(p.id)+'">Convidar</button></div>'; }
+    }
+    const prevCode=document.getElementById('mpFriendCode')?.value||'';
+    socialPanel.innerHTML=html;
+    const codeInput=document.getElementById('mpFriendCode'); if(codeInput)codeInput.value=prevCode;
+    document.getElementById('mpSocialClose').onclick=()=>{socialTab=null;renderSocial();};
+    const copy=document.getElementById('mpCopyCode'); if(copy)copy.onclick=()=>{navigator.clipboard?.writeText(friendsState.code||'');toastSafe('Código copiado: '+(friendsState.code||''));};
+    const add=document.getElementById('mpAddFriend');
+    const doAdd=()=>{const code=(document.getElementById('mpFriendCode')?.value||'').replace(/\D/g,'');
+      if(code.length!==7)return toastSafe('Código de amigo precisa ter 7 dígitos.');
+      sendGuarded({type:'friendAdd',code});};
+    if(add)add.onclick=doAdd;
+    if(codeInput)codeInput.onkeydown=e=>{if(e.key==='Enter')doAdd();e.stopPropagation();};
+    socialPanel.querySelectorAll('[data-friend-remove]').forEach(b=>b.onclick=()=>sendGuarded({type:'friendRemove',code:b.dataset.friendRemove}));
+    socialPanel.querySelectorAll('[data-friend-pt]').forEach(b=>b.onclick=()=>sendGuarded({type:'partyInvite',targetId:b.dataset.friendPt}));
+    const leave=document.getElementById('mpLeaveParty'); if(leave)leave.onclick=()=>sendGuarded({type:'partyLeave'});
+  }
+  function toggleSocial(tab){socialTab=socialTab===tab?null:tab;if(socialTab)sendGuarded({type:'friendsSync'});renderSocial();}
+  window.toggleSocialTab=toggleSocial;
   function renderPanel(force = false) {
     duelBanner.style.display = activeDuel ? 'block' : 'none';
     if (activeDuel) duelBanner.textContent = '⚔️ DUELO contra ' + activeDuel.opponentName + ' • sem permadeath • mire nele para atacar';
@@ -2297,7 +2372,7 @@
     if (!isOnline() || syncRequestedFor === myId) return;
     syncRequestedFor = myId;
     // Servidor antigo ignora mensagens desconhecidas. Novo pode responder guildState/marketState/duelState.
-    if (hasCap('syncRequest')) send({ type: 'syncRequest', systems: ['guild', 'market', 'duel', 'party', 'bossChest'] });
+    if (hasCap('syncRequest')) send({ type: 'syncRequest', systems: ['guild', 'market', 'duel', 'party', 'friends', 'bossChest'] });
     else { send({ type: 'guildSync' }); send({ type: 'marketSync' }); send({ type: 'duelSync' }); }
   }
   function applyCapabilities(raw) {
@@ -2351,6 +2426,7 @@
       if (msg.profile?.guild !== undefined && msg.guild === undefined) applyGuildState(msg.profile.guild);
       if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market, msg.profile.market?.glorys ?? msg.profile.account?.glorys);
       if (msg.party !== undefined) { party = msg.party; partyTarget = party?.target || null; }
+      if (msg.friends !== undefined) friendsState = msg.friends || {code:null,friends:[]};
       if (msg.guild !== undefined) applyGuildState(msg.guild);
       if (msg.market !== undefined) applyMarketState(msg.market?.listings || msg.market, msg.market?.glorys ?? msg.profile?.account?.glorys);
       if (msg.duel !== undefined) applyDuelState(msg.duel);
@@ -2475,11 +2551,12 @@
       rollbackSkillPrediction(msg);
       toastSafe(msg.message || 'Habilidade recusada pelo servidor.', 4000);
     }
+    else if (msg.type === 'friends') { friendsState = msg.friends || {code:null,friends:[]}; renderSocial(); }
     else if (msg.type === 'partyInvite') showPartyInvite(msg);
     else if (msg.type === 'party') {
       const hadTarget = partyTarget?.netId;
       party = msg.party; partyTarget = party?.target || null;
-      renderPanel();
+      renderPanel(); renderSocial();
       if (partyTarget && partyTarget.netId !== hadTarget && typeof sfx === 'function') sfx('partyMark');
       if (party && !hadTarget && !partyTarget) toastSafe('Party com ' + party.members.length + ' jogadores.');
     }
@@ -2554,6 +2631,7 @@
     else if (msg.type === 'marketCancelled' || msg.type === 'listingCancelled') {
       const op = findPendingOp(o => o.requestId === msg.requestId || o.listingId === msg.listingId);
       if (op) finishPendingOp(op.requestId);
+      if (msg.lootGuardId) recordLootAck(msg.lootGuardId);
       const listing = marketListings.find(l => l.id === msg.listingId) || normalizeServerListing(msg.listing);
       marketListings = marketListings.filter(l => l.id !== msg.listingId);
       if (game && game.market) {
@@ -3461,6 +3539,7 @@
   window.__MP_TEST__ = {
     remotes,
     get party() { return party; },
+    get friends() { return friendsState; }, toggleSocial, renderSocial,
     get partyTarget() { return partyTarget; },
     get myId() { return myId; },
     get syncStatus() { return syncStatus; },

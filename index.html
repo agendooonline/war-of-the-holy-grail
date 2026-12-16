@@ -1861,6 +1861,16 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .dollSlot.pos-boots:hover,.dollSlot.pos-boots:focus-visible{transform:translateX(-50%)!important}
 .dollSlot .itemArt{transition:none!important}
 .dollSlot:hover .itemArt,.dollSlot:focus-visible .itemArt{transform:scale(1.02)!important}
+/* Marcelo 18:58: sem barra dourada no canto da tela inicial.
+   As barras eram as scrollbars do titleScreen e do titleLayout
+   sobre o fundo. Fundo cobre a tela sem repetir nem emendar,
+   rolagem continua na roda/toque, sem barra visivel. */
+.titleScreen{overflow:hidden!important;scrollbar-width:none!important}
+.titleScene{inset:-2px!important;background-size:cover!important;background-repeat:no-repeat!important;background-position:center 38%!important}
+.titleShade{inset:0!important}
+.titleLayout{width:min(1240px,100%)!important;max-width:100%!important;height:100dvh;max-height:100dvh!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-gutter:auto!important;scrollbar-width:none!important;-ms-overflow-style:none!important}
+.titleScreen::-webkit-scrollbar,.titleLayout::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+.authPanel,.characterSelect{max-width:100%}
 </style>
 </head>
 <body>
@@ -1873,6 +1883,8 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <button onclick="togglePanel('attributes')" title="Atributos (C)" aria-label="Abrir atributos"><span data-ui-icon="attributes"></span></button>
     <button onclick="toggleAchievements()" title="Conquistas e memorial (J)" aria-label="Abrir conquistas e memorial"><span data-ui-icon="achievements"></span></button>
     <button onclick="toggleRanking()" title="Ranking Guild Level Mobs" aria-label="Abrir ranking"><span data-ui-icon="trophy"></span></button>
+    <button onclick="window.toggleSocialTab&&toggleSocialTab('friends')" title="Amigos" aria-label="Abrir amigos" style="font-size:20px">👥</button>
+    <button onclick="window.toggleSocialTab&&toggleSocialTab('party')" title="PT (party até 10)" aria-label="Abrir PT" style="font-weight:900;font-size:13px;color:#ffd978">PT</button>
     <button onclick="togglePets()" title="Pets (P)" aria-label="Abrir pets"><span data-ui-icon="pets"></span></button>
     <button onclick="toggleSettings()" title="Configurações (O)" aria-label="Abrir configurações"><span data-ui-icon="settings"></span></button>
     <button onclick="toggleBigMap()" title="Mapa grande dos seis biomas (M)" aria-label="Abrir mapa grande"><span data-ui-icon="map"></span></button>
@@ -2259,12 +2271,27 @@ async function createLocalAccount(login,password,confirmPassword,details={}){
  return{ok:true,user:publicLocalUser(user),migrated,cpfNotSaved:true};
 }
 async function loginLocalAccount(login,password){
- const identifier=String(login||'').trim().toLowerCase();
+ // Mesmo criterio do servidor: email, login, nome da conta ou nome de
+ // personagem. Nome repetido gera candidatos e a senha decide; se casar
+ // com mais de uma conta local, recusa generico sem revelar qual existe.
+ const raw=String(login||'').trim(),identifier=raw.toLowerCase();
+ const normName=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+ const wanted=normName(raw);
  const store=loadAuthStore();
- const user=identifier.includes('@')?Object.values(store.users).find(u=>typeof u.email==='string'&&u.email.trim().toLowerCase()===identifier):store.users[identifier];
- if(!user)return{ok:false,reason:'Login ou senha incorretos.'};
- const hashed=await hashPassword(password,user.salt);
- if(hashed.hash!==user.hash)return{ok:false,reason:'Login ou senha incorretos.'};
+ const candidates=Object.values(store.users).filter(u=>{
+  if(identifier.includes('@'))return typeof u.email==='string'&&u.email.trim().toLowerCase()===identifier;
+  if(u.login&&u.login.toLowerCase()===identifier)return true;
+  if(wanted.length>=2&&normName(u.name)===wanted)return true;
+  if(wanted.length>=2){try{const chars=JSON.parse(localStorage.getItem(CHARACTERS_KEY+':'+u.id));if(Array.isArray(chars)&&chars.some(c=>c&&normName(c.name)===wanted))return true}catch{}}
+  return false;
+ }).slice(0,8);
+ const matched=[];
+ for(const candidate of candidates){
+  const hashed=await hashPassword(password,candidate.salt);
+  if(hashed.hash===candidate.hash)matched.push(candidate);
+ }
+ if(matched.length!==1)return{ok:false,reason:'Login ou senha incorretos.'};
+ const user=matched[0];
  store.sessionUserId=user.id;saveAuthStore(store);const migrated=claimLegacyProfile(user.id);
  // Login local nao marca CPF nem maioridade como confirmados: vale so
  // o que o servidor ja confirmou antes no espelho.
@@ -2387,7 +2414,7 @@ function renderAuth(){
   <label for="authEmail">Email<input id="authEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" required placeholder="voce@email.com" value="${escapeHtml(authFormValues.email)}"${inv('email')}></label>
   <label for="authCpf">CPF<input id="authCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" required placeholder="000.000.000-00" value=""${inv('cpf')}></label>
   <label for="authBirthDate">Data de nascimento<input id="authBirthDate" name="birthDate" type="date" autocomplete="bday" max="${maxBirthDateClient()}" enterkeyhint="next" required value=""${inv('birthDate')}></label>`
-  :`<label for="authLogin">Login ou email<input id="authLogin" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required placeholder="Seu login ou email" value="${escapeHtml(authFormValues.login)}"${inv('login')}></label>`}
+  :`<label for="authLogin">Personagem, conta ou email<input id="authLogin" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required placeholder="Nome do personagem, da conta ou email" value="${escapeHtml(authFormValues.login)}"${inv('login')}></label>`}
   <label for="authPassword">Senha<span class="passWrap"><input id="authPassword" name="password" type="password" maxlength="${creating?'128':'1024'}" autocomplete="${creating?'new-password':'current-password'}" autocapitalize="none" enterkeyhint="${creating?'next':'done'}" required placeholder="Sua senha" value="${escapeHtml(authFormValues.password)}"${inv('password')}><button type="button" class="passToggle" aria-label="Mostrar ou esconder senha" onclick="const el=document.getElementById('authPassword');el.type=el.type==='password'?'text':'password';el.focus()">◉</button></span></label>
   ${creating?`<label for="authPasswordConfirm">Confirmar senha<input id="authPasswordConfirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" required placeholder="Repita a senha" value="${escapeHtml(authFormValues.confirmPassword)}"${inv('confirmPassword')}></label>
   <label class="authDeclaration authFull" for="authAdultDeclaration"><input id="authAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
@@ -3060,9 +3087,9 @@ const POTION_DROP_RATE=.0667;
 const EQUIPMENT_DROP_RATE=1/475;
 function dropRates(diff=0,elite=false,boss=false){
  const levelMod=levelDiffModifiers(diff).drop,mod=levelMod/DROP_DIFFICULTY;
- if(boss)return{potHp:.25*levelMod,potMp:.15*levelMod,equipment:225*EQUIPMENT_DROP_RATE*mod,material_tear:.20*mod,material_sun:.08*mod,gem:.25*mod,reset:.03*mod,chest_expansion:.02*mod,character_slot:.02*mod,elixir_damage:.10*mod,food:.10*mod,pliers:.05*mod};
- if(elite)return{potHp:.09*levelMod,potMp:.05*levelMod,equipment:15*EQUIPMENT_DROP_RATE*mod,material_tear:.012*mod,material_sun:.004*mod,gem:.018*mod,reset:.002*mod,chest_expansion:.001*mod,character_slot:.001*mod,elixir_damage:.008*mod,food:.008*mod,pliers:.003*mod};
- return{potHp:.045*levelMod,potMp:.0217*levelMod,equipment:3*EQUIPMENT_DROP_RATE*mod,material_tear:.0025*mod,material_sun:.0008*mod,gem:.0035*mod,reset:.0005*mod,chest_expansion:.0003*mod,character_slot:.00015*mod,elixir_damage:.002*mod,food:.002*mod,pliers:.0005*mod};
+ if(boss)return{potHp:.25*levelMod,potMp:.15*levelMod,equipment:75*EQUIPMENT_DROP_RATE*levelMod,material_tear:.20*mod,material_sun:.08*mod,gem:.25*mod,reset:.03*mod,chest_expansion:.02*mod,character_slot:.02*mod,elixir_damage:.10*mod,food:.10*mod,pliers:.05*mod};
+ if(elite)return{potHp:.09*levelMod,potMp:.05*levelMod,equipment:5*EQUIPMENT_DROP_RATE*levelMod,material_tear:.012*mod,material_sun:.004*mod,gem:.018*mod,reset:.002*mod,chest_expansion:.001*mod,character_slot:.001*mod,elixir_damage:.008*mod,food:.008*mod,pliers:.003*mod};
+ return{potHp:.045*levelMod,potMp:.0217*levelMod,equipment:EQUIPMENT_DROP_RATE*levelMod,material_tear:.0025*mod,material_sun:.0008*mod,gem:.0035*mod,reset:.0005*mod,chest_expansion:.0003*mod,character_slot:.00015*mod,elixir_damage:.002*mod,food:.002*mod,pliers:.0005*mod};
 }
 function rollDrop(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random){
  const rates=dropRates(diff,elite,boss);let roll=rng();
@@ -6961,13 +6988,47 @@ function socketStripHtml(){
  ${gems.length?`<div class="socketGemRow">${gems.map(({g,idx})=>itemTileHtml(g,{source:'socketGem',index:idx,hints:['<kbd>Clique</kbd> encaixar'],actions:[{label:'Encaixar',onclick:`hideItemTooltip(true);doSocketGem(${idx})`}]})).join('')}</div>`:''}
  <div class="small">Clique numa gema para encaixar. Clique numa gema encaixada para remover com alicate: 40% de sucesso, falha perde a gema.</div></div>`;
 }
+/* Render idempotente da mochila (Marcelo 2026-12-16): item unico
+   (nao empilhavel) com mesmo id aparecia 2-6x ao abrir/fechar, copias
+   fantasmas que nao equipavam nem guardavam. O render mostra uma copia
+   so: equipado vence a mochila e a primeira copia da mochila vence as
+   demais, sempre com o indice original p/ equipar/guardar funcionar.
+   Nao apaga dado aqui; quem limpa o salvo e o anti-dupe do servidor e
+   o dedupe do merge no cliente multiplayer. */
+function uniqueItemRows(items,seenIds=new Set()){
+ const rows=[];
+ (items||[]).forEach((item,index)=>{
+  if(item&&item.id&&!item.stackable){
+   if(seenIds.has(item.id))return;
+   seenIds.add(item.id);
+  }
+  rows.push({item,index});
+ });
+ return rows;
+}
+function equippedItemIds(p){
+ const ids=new Set();
+ for(const item of Object.values(p?.equipment||{}))if(item&&item.id&&!item.stackable)ids.add(item.id);
+ return ids;
+}
+function visibleBagRows(p){return uniqueItemRows(p?.inventory||[],equippedItemIds(p))}
+function filterItemRows(rows,search='',filter='all'){
+ const q=normalizeSearchText(search).trim();
+ return rows.filter(({item})=>{
+  if(!item)return false;
+  if(filter==='locked'&&!item.locked)return false;
+  if(filter!=='all'&&filter!=='locked'&&itemCategory(item)!==filter)return false;
+  if(q&&!itemSearchText(item).includes(q))return false;
+  return true;
+ });
+}
 function renderInventory(keepSearchFocus){
  if(!game)return;
  hideItemTooltip(true);
- const p=game.player,filtered=filterItems(p.inventory,uiState.invSearch,uiState.invFilter);
+ const p=game.player,visibleRows=visibleBagRows(p),filtered=filterItemRows(visibleRows,uiState.invSearch,uiState.invFilter);
  const showEmpties=uiState.invFilter==='all'&&!uiState.invSearch.trim();
  const tiles=filtered.map(({item,index})=>itemTileHtml(item,{source:'bag',index,drop:'bagTile:'+index,selected:uiState.socketItemId===item.id,actions:bagTileActions(item,index,'bag'),hints:bagTileHints(item,'bag')})).join('');
- const empties=showEmpties?Array.from({length:Math.max(0,40-p.inventory.length)},()=>emptyTileHtml({drop:'bag'})).join(''):'';
+ const empties=showEmpties?Array.from({length:Math.max(0,40-visibleRows.length)},()=>emptyTileHtml({drop:'bag'})).join(''):'';
  $('inventoryPanel').innerHTML=`
  <div class="heroHead"><span class="rewardTile">${typeArtHtml('bag')}</span><h2>Herói</h2><span class="heroHeadSpacer"></span>
  <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${p.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${p.potMp}</span></span></span>
@@ -6979,7 +7040,7 @@ function renderInventory(keepSearchFocus){
   <div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div>
  </div>
  ${filterBarHtml(uiState.invFilter,'setInventoryFilter','invSearch',uiState.invSearch,"uiState.invSearch=this.value;renderInventory(true)",'<button class="sortBtn" title="Ordenar por raridade" aria-label="Ordenar mochila" onclick="sortInventory()">⇅</button>')}
- <div class="bagHead"><h3>Mochila ${p.inventory.length}/40</h3><span class="bagHint">clique equipa • arraste para o corpo • passe o mouse para ver o item</span></div>
+ <div class="bagHead"><h3>Mochila ${visibleRows.length}/40</h3><span class="bagHint">clique equipa • arraste para o corpo • passe o mouse para ver o item</span></div>
  <div class="bagGrid" data-drop="bag">${tiles}${empties}${!filtered.length&&!showEmpties?'<div class="emptyState" style="grid-column:1/-1">Nada neste filtro. <button onclick="uiState.invSearch=\'\';uiState.invFilter=\'all\';renderInventory()">Limpar busca</button></div>':''}</div>
  ${socketStripHtml()}`;
  if(keepSearchFocus){const input=$('invSearch');if(input){input.focus();input.setSelectionRange(input.value.length,input.value.length)}}
@@ -8131,7 +8192,7 @@ function renderService(id){
   /* Ferreiro como inventário: herói | bigorna | mochila.
      Quadradinho só arte, escrita só no tooltip do mouse. */
   const tears=countInventory(p,i=>i.kind==='material_tear'),suns=countInventory(p,i=>i.kind==='material_sun'),pliers=countInventory(p,i=>i.kind==='pliers');
-  const candidates=[...Object.entries(p.equipment).filter(([,i])=>i).map(([slot,i])=>({item:i,where:'Equipado',index:-1,slot})),...p.inventory.map((item,index)=>({item,index})).filter(({item})=>item.kind==='equipment').map(({item,index})=>({item,where:'Mochila',index}))];
+  const smithBagRows=visibleBagRows(p);const candidates=[...Object.entries(p.equipment).filter(([,i])=>i).map(([slot,i])=>({item:i,where:'Equipado',index:-1,slot})),...smithBagRows.filter(({item})=>item.kind==='equipment').map(({item,index})=>({item,where:'Mochila',index}))];
   const gems=p.inventory.map((item,index)=>({item,index})).filter(({item})=>item.kind==='gem');
   const sel=candidates.find(c=>c.item.id===uiState.smithItemId)||candidates[0];
   const gemSel=gems.find(g=>g.index===uiState.smithGemIndex)||gems[0];
@@ -8148,7 +8209,7 @@ function renderService(id){
     <span class="rewardTile${suns?'':' dim'}" title="Sol Divino: ${suns}">${typeArtHtml('sun')}<span class="iconQty">${suns}</span></span>
     <span class="rewardTile${pliers?'':' dim'}" title="Alicate Imperfeito: ${pliers}">${typeArtHtml('pliers')}<span class="iconQty">${pliers}</span></span>
    </div></div>`;
-  const bagTiles=p.inventory.map((item,index)=>{
+  const bagTiles=smithBagRows.map(({item,index})=>{
    if(item.kind==='equipment')return itemTileHtml(item,{source:'smith',index,selected:!!sel&&sel.item.id===item.id,
     hints:['<kbd>Clique</kbd> pôr na bigorna','<kbd>Direito</kbd> ações'],
     actions:[{label:'Pôr na bigorna',onclick:`hideItemTooltip(true);selectSmithItem('${onclickArg(item.id)}')`},
@@ -8158,8 +8219,8 @@ function renderService(id){
     actions:[{label:'Pôr na bigorna',onclick:`hideItemTooltip(true);selectSmithGem(${index})`}]});
    return itemTileHtml(item,{source:'smithBag',index,className:'dim',hints:['<kbd>Direito</kbd> detalhes'],actions:[]});
   }).join('');
-  const bagEmpties=Array.from({length:Math.max(0,25-p.inventory.length)},()=>emptyTileHtml({})).join('');
-  const bagCol=`<div class="smithCol"><p class="smithBagCount">${p.inventory.length}/40</p>
+  const bagEmpties=Array.from({length:Math.max(0,25-smithBagRows.length)},()=>emptyTileHtml({})).join('');
+  const bagCol=`<div class="smithCol"><p class="smithBagCount">${smithBagRows.length}/40</p>
    <div class="smithBagGrid">${bagTiles}${bagEmpties}</div></div>`;
   let anvilCol='';
   if(mode==='fortify'){
@@ -8222,24 +8283,25 @@ function renderService(id){
  }
 
  if(id==='chest'){
-  const pageSize=20,pages=Math.max(1,Math.ceil(Math.max(game.chestCapacity,game.chest.length)/pageSize)); // overflow do bau tambem tem pagina: item alem da capacidade nunca fica invisivel
+  const chestRows=uniqueItemRows(game.chest),bagRows=visibleBagRows(p);
+  const pageSize=20,pages=Math.max(1,Math.ceil(Math.max(game.chestCapacity,chestRows.length)/pageSize)); // overflow do bau tambem tem pagina: item alem da capacidade nunca fica invisivel
   uiState.chestPage=clamp(uiState.chestPage||1,1,pages);
-  const invFiltered=filterItems(p.inventory,uiState.chestSearch,uiState.chestFilter);
-  const chestFiltered=filterItems(game.chest,uiState.chestSearch,uiState.chestFilter)
+  const invFiltered=filterItemRows(bagRows,uiState.chestSearch,uiState.chestFilter);
+  const chestFiltered=filterItemRows(chestRows,uiState.chestSearch,uiState.chestFilter)
    .filter(({index})=>uiState.chestSearch||uiState.chestFilter!=='all'||(index>=(uiState.chestPage-1)*pageSize&&index<uiState.chestPage*pageSize));
   const chestTiles=chestFiltered.map(({item,index})=>itemTileHtml(item,{source:'chest',index,drop:'chestTile:'+index,actions:bagTileActions(item,index,'chest'),hints:bagTileHints(item,'chest')})).join('');
   const chestEmpties=(!uiState.chestSearch&&uiState.chestFilter==='all')
    ?Array.from({length:Math.max(0,Math.min(pageSize,game.chestCapacity-(uiState.chestPage-1)*pageSize)-chestFiltered.length)},()=>emptyTileHtml({drop:'chest'})).join(''):'';
   const bagTiles=invFiltered.map(({item,index})=>itemTileHtml(item,{source:'chestBag',index,drop:'bagTile:'+index,actions:bagTileActions(item,index,'chestBag'),hints:bagTileHints(item,'chestBag')})).join('');
   const bagEmpties=(!uiState.chestSearch&&uiState.chestFilter==='all')
-   ?Array.from({length:Math.max(0,40-p.inventory.length)},()=>emptyTileHtml({drop:'chestBag'})).join(''):'';
-  html+=`<div class="serviceNote">Baú da conta <b>${game.chest.length}/${game.chestCapacity}</b> • Mochila <b>${p.inventory.length}/40</b>. Morte não apaga o baú.</div>
+   ?Array.from({length:Math.max(0,40-bagRows.length)},()=>emptyTileHtml({drop:'chestBag'})).join(''):'';
+  html+=`<div class="serviceNote">Baú da conta <b>${chestRows.length}/${game.chestCapacity}</b> • Mochila <b>${bagRows.length}/40</b>. Morte não apaga o baú.</div>
   ${filterBarHtml(uiState.chestFilter,'setChestFilter','chestSearch',uiState.chestSearch,"uiState.chestSearch=this.value;renderService('chest');const el=document.getElementById('chestSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)")}
   <div class="stashLayout">
-   <div class="stashCol"><h3>Baú ${game.chest.length}/${game.chestCapacity}</h3>
+   <div class="stashCol"><h3>Baú ${chestRows.length}/${game.chestCapacity}</h3>
     <div class="stashTabs">${Array.from({length:pages},(_,i)=>`<button class="stashTab" aria-selected="${uiState.chestPage===i+1}" onclick="setChestPage(${i+1})" aria-label="Página ${i+1} do baú">${i+1}</button>`).join('')}</div>
     <div class="stashGrid stashGridChest" data-drop="chest">${chestTiles}${chestEmpties}${!chestFiltered.length&&!chestEmpties?'<div class="emptyState" style="grid-column:1/-1">Baú vazio neste filtro.</div>':''}</div></div>
-   <div class="stashCol"><h3>Mochila ${p.inventory.length}/40</h3>
+   <div class="stashCol"><h3>Mochila ${bagRows.length}/40</h3>
     <div class="stashTabs"><span class="small" style="align-self:center">clique guarda • arraste para o baú</span></div>
     <div class="stashGrid" data-drop="chestBag">${bagTiles}${bagEmpties}${!invFiltered.length&&!bagEmpties?'<div class="emptyState" style="grid-column:1/-1">Mochila vazia neste filtro.</div>':''}</div></div>
   </div>
@@ -8300,7 +8362,7 @@ function renderService(id){
    html+=`<div class="createGrid">
     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potHp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de HP, você tem ${p.potHp}" onclick="selectMarketCreatePotion('potHp')"><span class="itemArt">${typeArtHtml('potionHp')}</span><span class="tileQty">${p.potHp}</span></article>
     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potMp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de Mana, você tem ${p.potMp}" onclick="selectMarketCreatePotion('potMp')"><span class="itemArt">${typeArtHtml('potionMp')}</span><span class="tileQty">${p.potMp}</span></article>
-    ${p.inventory.map((item,index)=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,hints:['<kbd>Clique</kbd> anunciar este'],actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
+    ${visibleBagRows(p).map(({item,index})=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,hints:['<kbd>Clique</kbd> anunciar este'],actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
    </div>
    ${selItem?`<div class="marketCreateBar">${itemTileHtml(selItem,{staticTile:true})}
     <div><b>${escapeHtml(cleanItemName(selItem))}</b>${selItem.locked&&selItem.kind!=='visual_boss'?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
@@ -10609,7 +10671,7 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,DROP_DIFFICULTY,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};
+ BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};
 </script>
 <script src="multiplayer-client.js"></script>
 </body>

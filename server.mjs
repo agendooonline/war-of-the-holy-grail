@@ -1253,9 +1253,9 @@ const EQUIPMENT_DROP_RATE = 1 / 475; // Marcelo 2026-12-16: equipamento comum me
 function dropRates(diff, elite, boss) {
   const levelMod = levelDiffModifiers(diff).drop;
   const mod = levelMod / DROP_DIFFICULTY;
-  if (boss) return { potHp: 0.25 * levelMod, potMp: 0.15 * levelMod, equipment: 225 * EQUIPMENT_DROP_RATE * mod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, character_slot: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod };
-  if (elite) return { potHp: 0.09 * levelMod, potMp: 0.05 * levelMod, equipment: 15 * EQUIPMENT_DROP_RATE * mod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, character_slot: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod };
-  return { potHp: 0.045 * levelMod, potMp: 0.0217 * levelMod, equipment: 3 * EQUIPMENT_DROP_RATE * mod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
+  if (boss) return { potHp: 0.25 * levelMod, potMp: 0.15 * levelMod, equipment: 75 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, character_slot: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod };
+  if (elite) return { potHp: 0.09 * levelMod, potMp: 0.05 * levelMod, equipment: 5 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, character_slot: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod };
+  return { potHp: 0.045 * levelMod, potMp: 0.0217 * levelMod, equipment: EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
 }
 function rollDrop(monsterLevel, diff, elite, boss, playerClass, rng) {
   let roll = rng();
@@ -1379,7 +1379,7 @@ function normalizeCharacter(raw, slotIndex) {
     buffUntil: 0, playSeconds: int(raw.playSeconds, 0, 100_000_000, 0),
     stats: { elites: int(stats.elites, 0, 10_000_000, 0), bossKills: int(stats.bossKills, 0, 100000, 0), bridges: isObj(stats.bridges) ? Object.fromEntries(Object.entries(stats.bridges).slice(0, 16).map(([k, v]) => [clean(k, 24), !!v])) : {}, rareItems: int(stats.rareItems, 0, 10_000_000, 0), drops: int(stats.drops, 0, 100_000_000, 0), deaths: 0 },
     tutorial: isObj(raw.tutorial) ? { step: int(raw.tutorial.step, 0, 99, 0), done: !!raw.tutorial.done, skipped: !!raw.tutorial.skipped } : { step: 0, done: level > 1, skipped: false },
-    slotIndex, worldScale170: raw.worldScale170 === true, cityScale2: raw.cityScale2 === true, reviveExtra: raw.reviveExtra === true, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
+    slotIndex, friendCode: /^\d{7}$/.test(String(raw.friendCode||'')) ? String(raw.friendCode) : null, friends: (Array.isArray(raw.friends)?raw.friends:[]).filter(f=>isObj(f)&&typeof f.accountKey==='string'&&Number.isInteger(f.slotIndex)).slice(0,200).map(f=>({accountKey:clean(f.accountKey,80),slotIndex:int(f.slotIndex,0,12,0),code:/^\d{7}$/.test(String(f.code||''))?String(f.code):null,addedAt:int(f.addedAt,0,Date.now()+86400000,0)||Date.now()})), worldScale170: raw.worldScale170 === true, cityScale2: raw.cityScale2 === true, reviveExtra: raw.reviveExtra === true, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
     bestiary,
   };
   // Orcamento de atributos: base 5 em cada + 5 livres + 5 por nivel acima do 1.
@@ -1580,6 +1580,39 @@ function normalizePrivateDetails(raw) {
   return (out.name || out.email || out.cpf) ? out : null;
 }
 const emailKeyOf = account => typeof account?.private?.email === 'string' ? account.private.email.trim().toLowerCase() : null;
+// Login aceita email, login interno, nome de personagem vivo ou nome da
+// conta (Marcelo 2026-12-16). Nome de personagem e unico entre vivos;
+// nome da conta NAO e unico, entao pode gerar varios candidatos: quem
+// decide e a senha (scrypt igual), e se a mesma senha casar com mais de
+// uma conta o login e recusado como generico, sem revelar qual existe.
+// Teto de candidatos limita custo de scrypt por tentativa (rate limit
+// de falha continua valendo por identificador e por IP).
+const normalizeLoginName = value => String(value || '').normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+const LOGIN_CANDIDATE_LIMIT = 8;
+function loginCandidateKeys(accounts, identifier) {
+  const raw = String(identifier || '').trim();
+  if (!raw || raw.length > 254) return [];
+  const keys = [], seen = new Set();
+  const push = key => { if (key && accounts[key] && !seen.has(key) && keys.length < LOGIN_CANDIDATE_LIMIT) { seen.add(key); keys.push(key); } };
+  if (raw.includes('@')) {
+    const email = raw.toLowerCase();
+    for (const [key, account] of Object.entries(accounts)) if (emailKeyOf(account) === email) push(key);
+    return keys;
+  }
+  const lower = raw.toLowerCase();
+  if (/^[A-Za-z0-9_.-]{3,24}$/.test(raw)) push(lower);
+  for (const [key, account] of Object.entries(accounts))
+    if (typeof account?.login === 'string' && account.login.toLowerCase() === lower) push(key);
+  const wanted = normalizeLoginName(raw);
+  if (wanted.length >= 2) {
+    for (const [key, account] of Object.entries(accounts))
+      if ((account?.profile?.characters || []).some(c => c && normalizeLoginName(c.name) === wanted)) push(key);
+    for (const [key, account] of Object.entries(accounts))
+      if (normalizeLoginName(account?.private?.name) === wanted) push(key);
+  }
+  return keys;
+}
 function hashServerPassword(password, salt) { return crypto.scryptSync(String(password), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex'); }
 function passwordMatches(password, account) {
   const expected = Buffer.from(account.hash, 'hex');
@@ -2194,7 +2227,7 @@ export function createGameServer(options = {}) {
     for (const id of Object.keys(store.items)) if (!seen.has(id)) delete store.items[id];
   }
   const guildOfAccount = key => { for (const id in store.guilds) { const g = store.guilds[id]; if (g.members[key]) return g; } return null; };
-  const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
+  const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'friends', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
   // Membro de guild e a CONTA; o personagem exibido resolve ao vivo: o
   // representativo (charName) se vivo, senao o vivo de maior nivel. Snapshot
   // velho (morto/excluido/nivel antigo) nunca aparece em ranking/guild.
@@ -2283,6 +2316,7 @@ export function createGameServer(options = {}) {
   }
   function syncSummaries(accountKey, light = false) {
     const account = store.accounts[accountKey]; if (!account) return;
+    if (ensureFriendCodes()) saveSoon();
     if (!isObj(account.profile)) account.profile = emptyProfile();
     if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
     const glorys = gloryBalanceOf(account);
@@ -2882,6 +2916,19 @@ export function createGameServer(options = {}) {
     for (const [key, la] of Object.entries(local.accounts)) {
       const a = store.accounts[key]; if (!a || !la.profile) continue;
       const lp = la.profile, p = a.profile;
+      // Anti-dupe CAS: stack/pocao/item so sobem com PROVENIENCIA (guarda
+      // de loot/entrega nova da instancia que perdeu o CAS). Total local
+      // maior sem guarda e snapshot velho de item vendido/consumido na
+      // instancia fresca: nao ressuscita.
+      const freshGuardIds = new Set((Array.isArray(a.server?.lootGuards) ? a.server.lootGuards : []).map(g => g.id));
+      const newGuards = (Array.isArray(la.server?.lootGuards) ? la.server.lootGuards : []).filter(g => g && !freshGuardIds.has(g.id));
+      const provenItemIds = new Set(newGuards.map(g => g.itemId).filter(Boolean));
+      const provenStackQty = {}, provenPotionQty = {};
+      for (const g of newGuards) {
+        if (g.stackKey && Number.isFinite(g.stackQty)) { const k = canonicalStackKey(g.stackKey); provenStackQty[k] = Math.max(provenStackQty[k] || 0, g.stackQty); }
+        for (const kind of ['potHp', 'potMp']) if (Number.isFinite(g[kind])) { const k = g.slotIndex + ':' + kind; provenPotionQty[k] = Math.max(provenPotionQty[k] || 0, g[kind]); }
+        if (typeof g.id === 'string' && g.id.startsWith('loot:')) delete store.pendingDrops[g.id.slice(5)];
+      }
       const localEligibility = normalizeEligibility(la.eligibility);
       if (localEligibility && !normalizeEligibility(a.eligibility)) a.eligibility = localEligibility;
       if (!isObj(a.server)) a.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
@@ -2922,9 +2969,9 @@ export function createGameServer(options = {}) {
           if (store.tombstones.some(t => t.accountKey === key && t.createdAt && t.createdAt === lc.createdAt)) continue; // morto/excluido nao ressuscita
           const mergedChar = clone(lc);
           // Item em escrow/excluido nao entra junto com o personagem.
-          mergedChar.inventory = (mergedChar.inventory || []).filter(i => !excludedIds.has(i.id) && !escrowById.has(i.id));
+          mergedChar.inventory = (mergedChar.inventory || []).filter(i => provenItemIds.has(i.id) && !excludedIds.has(i.id) && !escrowById.has(i.id) && !freshItemIds.has(i.id));
           for (const equipSlot of Object.keys(mergedChar.equipment || {}))
-            if (mergedChar.equipment[equipSlot] && (excludedIds.has(mergedChar.equipment[equipSlot].id) || escrowById.has(mergedChar.equipment[equipSlot].id)))
+            if (mergedChar.equipment[equipSlot] && (!provenItemIds.has(mergedChar.equipment[equipSlot].id) || excludedIds.has(mergedChar.equipment[equipSlot].id) || escrowById.has(mergedChar.equipment[equipSlot].id) || freshItemIds.has(mergedChar.equipment[equipSlot].id)))
               delete mergedChar.equipment[equipSlot];
           p.characters[slot] = mergedChar; continue;
         }
@@ -2932,8 +2979,8 @@ export function createGameServer(options = {}) {
         if (totalXp(lc) > totalXp(c)) { c.level = lc.level; c.xp = lc.xp; }
         c.kills = Math.max(c.kills || 0, lc.kills || 0);
         const excludedPots = exclusion?.potions?.[key] || {};
-        c.potHp = Math.max(c.potHp || 0, (lc.potHp || 0) - (excludedPots.potHp || 0));
-        c.potMp = Math.max(c.potMp || 0, (lc.potMp || 0) - (excludedPots.potMp || 0));
+        c.potHp = Math.max(c.potHp || 0, Math.min((lc.potHp || 0) - (excludedPots.potHp || 0), provenPotionQty[slot + ':potHp'] || 0));
+        c.potMp = Math.max(c.potMp || 0, Math.min((lc.potMp || 0) - (excludedPots.potMp || 0), provenPotionQty[slot + ':potMp'] || 0));
         c.playSeconds = Math.max(c.playSeconds || 0, lc.playSeconds || 0);
         c.stats = c.stats || {};
         for (const k of ['elites', 'bossKills', 'rareItems', 'drops']) c.stats[k] = Math.max(c.stats[k] || 0, lc.stats?.[k] || 0);
@@ -2944,7 +2991,7 @@ export function createGameServer(options = {}) {
         // escrow ou drop pendente nao entra de novo em outra conta.
         const have = freshItemIds;
         for (const { item } of collectItems(lp)) {
-          if (item.stackable || have.has(item.id) || excludedIds.has(item.id)) continue;
+          if (item.stackable || !provenItemIds.has(item.id) || have.has(item.id) || excludedIds.has(item.id)) continue;
           p.chest.items.push(clone(item)); have.add(item.id); // overflow: item nunca some no merge
         }
         // Stacks: total local maior vence (pickup/troca da instancia que
@@ -2969,7 +3016,7 @@ export function createGameServer(options = {}) {
         for (const { item } of collectItems(lp)) {
           if (!item.stackable) continue;
           const k = stackKeyOf(item);
-          let missing = (localStacks[k] || 0) - (freshStacks[k] || 0) - (escrowStacks[k] || 0) - (otherEscrowStacks[k] || 0) - (excludedStacks[k] || 0)
+          let missing = Math.min(localStacks[k] || 0, provenStackQty[k] || 0) - (freshStacks[k] || 0) - (escrowStacks[k] || 0) - (otherEscrowStacks[k] || 0) - (excludedStacks[k] || 0)
             - (k === 'character_slot' ? slotKeysConsumedInFresh : 0);
           if (missing <= 0) continue;
           for (const ex of p.chest.items) {
@@ -2998,12 +3045,15 @@ export function createGameServer(options = {}) {
     if (isObj(local.pendingDrops)) {
       const localProfileItemIds = new Set();
       for (const la of Object.values(local.accounts)) if (la.profile) for (const { item } of collectItems(la.profile)) localProfileItemIds.add(item.id);
+      const collectedDropIds = new Set();
+      for (const la of Object.values(local.accounts)) for (const g of la.server?.lootGuards || [])
+        if (typeof g.id === 'string' && g.id.startsWith('loot:')) collectedDropIds.add(g.id.slice(5));
       for (const [dropId, drop] of Object.entries(store.pendingDrops || {}))
-        if (drop.item && localProfileItemIds.has(drop.item.id)) delete store.pendingDrops[dropId];
+        if (collectedDropIds.has(dropId) || (drop.item && localProfileItemIds.has(drop.item.id))) delete store.pendingDrops[dropId];
       const freshIdsNow = new Set(escrowById.keys());
       for (const a of Object.values(store.accounts)) for (const { item } of collectItems(a.profile)) freshIdsNow.add(item.id);
       for (const drop of Object.values(local.pendingDrops)) {
-        if (!isObj(drop) || !drop.id || store.pendingDrops[drop.id] || !drop.item) continue;
+        if (!isObj(drop) || !drop.id || collectedDropIds.has(drop.id) || store.pendingDrops[drop.id] || !drop.item) continue;
         if (freshIdsNow.has(drop.item.id) || excludedIds.has(drop.item.id)) continue;
         const protectedKey = drop.item.kind === 'character_slot';
         if (!protectedKey && !(drop.expiresAt > Date.now())) continue;
@@ -3344,15 +3394,21 @@ export function createGameServer(options = {}) {
     for (const [hash, sess] of sessions) offer(hash, sess);
     const ordered = [...candidates.entries()].sort((a, b) =>
       (b[1].lastSeenAt - a[1].lastSeenAt) || (b[1].createdAt - a[1].createdAt) || (a[0] < b[0] ? -1 : 1));
-    const kept = new Map();
+    const kept = new Map(); const keptAccounts = new Set();
     for (const [hash, sess] of ordered) {
+      if (sess.accountKey && keptAccounts.has(sess.accountKey)) {
+        if (!mergedRevoked.has(hash)) mergedRevoked.set(hash, { reason: 'session-ended',
+          reasonCode: sessionReasonCode('session-ended'), message: sessionReplacedMessage('session-ended'),
+          at: now, expiresAt: now + 30 * 24 * 60 * 60 * 1000 });
+        continue;
+      }
       if (kept.size >= 10000) {
         if (!mergedRevoked.has(hash)) mergedRevoked.set(hash, { reason: 'session-ended',
           reasonCode: sessionReasonCode('session-ended'), message: sessionReplacedMessage('session-ended'),
           at: now, expiresAt: now + 30 * 24 * 60 * 60 * 1000 });
         continue;
       }
-      kept.set(hash, sess);
+      kept.set(hash, sess); if (sess.accountKey) keptAccounts.add(sess.accountKey);
     }
     while (mergedRevoked.size > 1000) mergedRevoked.delete(mergedRevoked.keys().next().value);
     const dropped = [...sessions.keys()].filter(hash => !kept.has(hash));
@@ -3881,7 +3937,7 @@ export function createGameServer(options = {}) {
     const byStack = {}, byKind = {}, ids = new Map();
     for (const { item } of collectItems(profile)) {
       ids.set(item.id, item);
-      byKind[item.kind] = (byKind[item.kind] || 0) + (item.stackable ? item.count || 1 : 1);
+      byKind[item.kind] = (byKind[item.kind] || 0) + (item.stackable || item.kind === 'potion_hp' || item.kind === 'potion_mp' ? item.count || 1 : 1);
       if (item.stackable) { const k = stackKeyOf(item); byStack[k] = (byStack[k] || 0) + (item.count || 1); }
     }
     return { byStack, byKind, ids };
@@ -4043,8 +4099,74 @@ export function createGameServer(options = {}) {
 
     // --- diferencas de consumo (explicam transformacoes legitimas) ---
     const beforeAgg = aggregateItems(stored), afterAgg = aggregateItems(incoming);
-    const consumedKind = kind => Math.max(0, (beforeAgg.byKind[kind] || 0) - (afterAgg.byKind[kind] || 0) - (importedEscrowByKind[kind] || 0));
-    const consumedStack = key => Math.max(0, (beforeAgg.byStack[key] || 0) - (afterAgg.byStack[key] || 0) - (importedEscrowByStack[key] || 0));
+    const explicitDeletedEarly = slot => {
+      const old = stored.characters[slot]; if (!old) return false;
+      const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
+      return explicitList ? explicitList.some(d => d && d.slot === slot && d.createdAt === old.createdAt)
+        : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
+    };
+    // Consumo fantasma nao financia transformacao: stack de personagem
+    // omitido/identidade trocada (restaurado intacto), de personagem
+    // excluido (itens destruidos) e faltante de loot guard sem ack
+    // (restaurado depois) nao foi consumido de verdade.
+    const phantomKind = {}, phantomStack = {};
+    const addPhantom = item => {
+      const qty = item.stackable || item.kind === 'potion_hp' || item.kind === 'potion_mp' ? item.count || 1 : 1;
+      phantomKind[item.kind] = (phantomKind[item.kind] || 0) + qty;
+      if (item.stackable) { const k = stackKeyOf(item); phantomStack[k] = (phantomStack[k] || 0) + qty; }
+    };
+    stored.characters.forEach((old, slot) => {
+      if (!old) return;
+      const inc = incoming.characters[slot];
+      const restored = !explicitDeletedEarly(slot) && (!inc || inc.name !== old.name || inc.classId !== old.classId || inc.createdAt !== old.createdAt);
+      if (!restored && !explicitDeletedEarly(slot)) return;
+      for (const item of old.inventory || []) addPhantom(item);
+      for (const item of Object.values(old.equipment || {})) if (item) addPhantom(item);
+    });
+    for (const guard of guards) {
+      if (lootAcks.has(guard.id) || !guard.stackKey || !Number.isFinite(guard.stackQty)) continue;
+      const presentQty = collectItems(incoming).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
+        .reduce((n, { item }) => n + (item.count || 1), 0)
+        + escrowItems().filter(({ item, owner }) => owner === accountKey && item.stackable && stackKeyOf(item) === guard.stackKey)
+          .reduce((n, { item }) => n + (item.count || 1), 0);
+      const missingRaw = Math.max(0, guard.stackQty - presentQty);
+      // Faltante com efeito explicado no snapshot e consumo legitimo
+      // (expansao virou capacidade etc.), nao fantasma.
+      // So guarda de entrega (mercado) aceita efeito explicado sem ack:
+      // pickup tem ack do cliente no PUT; sem ack, omitir+efeito e forja.
+      let explainedGuard = 0;
+      const deliveryGuard = typeof guard.id === 'string' && guard.id.startsWith('loot:delivery');
+      if (!deliveryGuard) explainedGuard = 0;
+      else if (guard.stackKey === 'chest_expansion') explainedGuard = Math.max(0, incoming.chest.capacity - stored.chest.capacity);
+      else if (guard.stackKey === 'reset') explainedGuard = stored.characters.filter((old, slot) => {
+        const inc = incoming.characters[slot];
+        return old && inc && inc.createdAt === old.createdAt && ATTRS.some(k => inc.attrs[k] < old.attrs[k]);
+      }).length;
+      else if (guard.stackKey.startsWith('gem:')) {
+        const [, gem, lv] = guard.stackKey.split(':');
+        const gainNext = Math.max(0, (afterAgg.byStack[`gem:${gem}:${Number(lv) + 1}`] || 0) - (beforeAgg.byStack[`gem:${gem}:${Number(lv) + 1}`] || 0));
+        let newSockets = 0;
+        for (const { item } of collectItems(incoming)) if (item.kind === 'equipment') {
+          const oldItem = beforeAgg.ids.get(item.id);
+          (item.sockets || []).forEach((g, i) => { const og = oldItem?.sockets?.[i];
+            if (g && g.gem === gem && g.gemLevel === Number(lv) && (!og || og.gem !== g.gem || og.gemLevel !== g.gemLevel)) newSockets++; });
+        }
+        explainedGuard = gainNext * 3 + newSockets;
+      } else if (guard.stackKey === 'material_tear' || guard.stackKey === 'material_sun') {
+        let steps = 0;
+        for (const { item } of collectItems(incoming)) if (item.kind === 'equipment')
+          steps += Math.max(0, (item.fortify || 0) - (beforeAgg.ids.get(item.id)?.fortify || 0));
+        explainedGuard = steps;
+      }
+      const missing = Math.max(0, missingRaw - explainedGuard);
+      if (missing > 0) {
+        phantomStack[guard.stackKey] = (phantomStack[guard.stackKey] || 0) + missing;
+        const kind = guard.stackKey.split(':')[0];
+        phantomKind[kind] = (phantomKind[kind] || 0) + missing;
+      }
+    }
+    const consumedKind = kind => Math.max(0, (beforeAgg.byKind[kind] || 0) - (afterAgg.byKind[kind] || 0) - (importedEscrowByKind[kind] || 0) - (phantomKind[kind] || 0));
+    const consumedStack = key => Math.max(0, (beforeAgg.byStack[key] || 0) - (afterAgg.byStack[key] || 0) - (importedEscrowByStack[key] || 0) - (phantomStack[key] || 0));
     const gainedStack = key => Math.max(0, (afterAgg.byStack[key] || 0) - (beforeAgg.byStack[key] || 0));
 
     // Chave do Novo Heroi NAO libera slot por sumico no snapshot. Omitir
@@ -4244,6 +4366,18 @@ export function createGameServer(options = {}) {
     }
     const seenIds = new Set();
     const stackUsed = {};
+    // Anti-dupe (Marcelo 2026-12-16): orcamentos CUMULATIVOS do snapshot.
+    // Pocao de drop e nao-stackable mas tem count: sem teto, count 2 virava
+    // 100 no PUT e vendia 100 no mercado. Material/gema consumidos valem
+    // uma vez no total, nao uma vez por item fortificado/encaixado.
+    const potionBudget = {}, potionUsed = {};
+    for (const kind of ['potion_hp', 'potion_mp']) {
+      const escrowQty = escrowItems().filter(({ item, owner }) => owner === accountKey && item.kind === kind)
+        .reduce((n, { item }) => n + (item.count || 1), 0);
+      potionBudget[kind] = Math.max(0, (beforeAgg.byKind[kind] || 0) - escrowQty - (importedEscrowByKind[kind] || 0));
+    }
+    let tearLeft = consumedKind('material_tear'), sunLeft = consumedKind('material_sun'); let fortifyMaterialLeft = tearLeft + sunLeft;
+    const socketGemLeft = {};
     const escrowIdSet = new Set(escrowItems().map(({ item }) => item.id));
     const validateList = (list, where) => list.filter(item => {
       if (!item.stackable && escrowIdSet.has(item.id) && !beforeAgg.ids.has(item.id)) { corr(`item em escrow nao volta ao perfil: ${item.name}`); return false; }
@@ -4261,8 +4395,15 @@ export function createGameServer(options = {}) {
           if (item.fortify < oldFortify) item.fortify = oldFortify; // snapshot velho nao rebaixa
           if (item.fortify > oldFortify) {
             const steps = item.fortify - oldFortify;
-            const materials = consumedKind('material_tear') + consumedKind('material_sun');
-            if (steps > materials) { item.fortify = oldFortify + materials; corr(`fortificacao de ${item.name} limitada ao material consumido`); }
+            let allowed = 0;
+            while (allowed < steps) {
+              const target = oldFortify + allowed + 1;
+              if (target <= 9) { if (tearLeft <= 0) break; tearLeft--; }
+              else { if (sunLeft <= 0) break; sunLeft--; }
+              allowed++;
+            }
+            fortifyMaterialLeft = tearLeft + sunLeft;
+            if (allowed < steps) { item.fortify = oldFortify + allowed; corr(`fortificacao de ${item.name} limitada ao material consumido`); }
           }
           const sockCap = core.socketCap ?? (item.sockets || []).length;
           item.sockets = (item.sockets || []).slice(0, sockCap);
@@ -4271,10 +4412,19 @@ export function createGameServer(options = {}) {
             const oldGem = oldItem?.sockets?.[i] || null;
             if (!g && oldGem) return oldGem; // snapshot velho nao tira gema encaixada
             if (g && (!oldGem || oldGem.gem !== g.gem || oldGem.gemLevel !== g.gemLevel)) {
-              if (consumedStack(`gem:${g.gem}:${g.gemLevel}`) < 1) { corr(`gema sem origem removida do socket de ${item.name}`); return oldGem; }
+              const gk = `gem:${g.gem}:${g.gemLevel}`;
+              if (socketGemLeft[gk] === undefined) socketGemLeft[gk] = Math.max(0, consumedStack(gk) - 3 * (explainedGain[`gem:${g.gem}:${g.gemLevel + 1}`] || 0));
+              if (socketGemLeft[gk] < 1) { corr(`gema sem origem removida do socket de ${item.name}`); return oldGem; }
+              socketGemLeft[gk]--;
             }
             return g;
           });
+        }
+        if (item.kind === 'potion_hp' || item.kind === 'potion_mp') {
+          const left = Math.max(0, (potionBudget[item.kind] || 0) - (potionUsed[item.kind] || 0));
+          if (left <= 0) { corr(`pocao acima do registrado removida: ${item.name}`); return false; }
+          if ((item.count || 1) > left) { item.count = left; corr(`pocao limitada ao registrado: ${item.name} x${item.count}`); }
+          potionUsed[item.kind] = (potionUsed[item.kind] || 0) + (item.count || 1);
         }
         return true;
       }
@@ -4303,7 +4453,7 @@ export function createGameServer(options = {}) {
     {
       const present = new Set(collectItems(incoming).map(({ item }) => item.id));
       const escrowIds = new Set(escrowItems().map(({ item }) => item.id));
-      const deletedSlots = new Set(Array.isArray(incomingRaw.__deletedSlots) ? incomingRaw.__deletedSlots : []);
+      const deletedSlots = new Set(stored.characters.map((c, slot) => explicitDeletedEarly(slot) ? slot : -1).filter(slot => slot >= 0));
       for (const { item, where, slot } of collectItems(stored)) {
         if (item.stackable || present.has(item.id) || escrowIds.has(item.id)) continue;
         if (slot !== null && deletedSlots.has(slot)) continue;
@@ -4328,6 +4478,19 @@ export function createGameServer(options = {}) {
       for (const guard of guards) {
         if (lootAcks.has(guard.id)) continue;
         if (guard.stackKey && Number.isFinite(guard.stackQty)) {
+          // Consumo explicado pelo efeito no snapshot nao e snapshot velho:
+          // expansao virou capacidade, reset virou redistribuicao, gema
+          // sintetizada/encaixada e material fortificado ja foram debitados.
+          let explained = 0;
+          if (guard.stackKey === 'chest_expansion') explained = Math.max(0, incoming.chest.capacity - stored.chest.capacity);
+          else if (guard.stackKey === 'reset') explained = scrollRespecSlots.size;
+          else if (guard.stackKey.startsWith('gem:')) {
+            const [, gem, lv] = guard.stackKey.split(':');
+            explained = (explainedGain[`gem:${gem}:${Number(lv) + 1}`] || 0) * 3
+              + Math.max(0, consumedStack(guard.stackKey) - (socketGemLeft[guard.stackKey] ?? consumedStack(guard.stackKey)));
+          } else if (guard.stackKey === 'material_tear' || guard.stackKey === 'material_sun')
+            explained = Math.max(0, consumedKind('material_tear') + consumedKind('material_sun') - fortifyMaterialLeft);
+          if (explained > 0) guard.stackQty = Math.max(0, guard.stackQty - explained);
           const presentQty = collectItems(incoming).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
             .reduce((n, { item }) => n + (item.count || 1), 0) + (escrowStackQty[guard.stackKey] || 0);
           let missing = guard.stackQty - presentQty;
@@ -4436,6 +4599,10 @@ export function createGameServer(options = {}) {
     else if (incomingPets.recalled) { account.server.pets.active = null; account.server.pets.recalled = true; }
 
     { let lastOccupied = -1; incoming.characters.forEach((c, i) => { if (c) lastOccupied = i; }); incoming.characters.length = Math.min(MAX_CHARACTER_SLOTS, Math.max(3, characterSlotsUnlocked, lastOccupied + 1)); }
+    // Amigos/codigo sao do servidor: snapshot velho nao apaga nem troca.
+    incoming.characters.forEach((inc, slot) => { const old = stored.characters[slot];
+      if (inc && old && inc.name === old.name && inc.classId === old.classId && inc.createdAt === old.createdAt) {
+        inc.friendCode = old.friendCode || inc.friendCode; inc.friends = clone(old.friends || []); } });
     account.profile = { characters: incoming.characters, chest: incoming.chest, market: stored.market, guild: stored.guild, account: { ...(stored.account || {}), achievements: mergedAchievements }, memorial: stored.memorial };
     // HP/mana maximos online acompanham atributo/equipamento novo na
     // hora, com clamp do atual. Sem isso reset/equip deixava max velho.
@@ -4577,7 +4744,7 @@ export function createGameServer(options = {}) {
 
   // ---------- Vendedor: vendas em Glorys com escrow ----------
   function deliverOrOverflow(accountKey, item, quantity, preferredSlot = null) {
-    if (deliverToAccount(accountKey, item, quantity, preferredSlot)) { recordDeliveryGuard(accountKey, preferredSlot, item); return true; }
+    if (deliverToAccount(accountKey, item, quantity, preferredSlot)) return recordDeliveryGuard(accountKey, preferredSlot, item) || true;
     const account = store.accounts[accountKey];
     if (!account) return false;
     if (item === 'potHp' || item === 'potMp') {
@@ -4603,8 +4770,7 @@ export function createGameServer(options = {}) {
       registerItem(accountKey, copy, 'deliver-overflow', { transfer: true });
       lastCopy = copy; remaining -= chunk; firstChunk = false;
     }
-    if (lastCopy) recordDeliveryGuard(accountKey, preferredSlot, lastCopy);
-    return true;
+    return (lastCopy && recordDeliveryGuard(accountKey, preferredSlot, lastCopy)) || true;
   }
   function findOwnedItem(accountKey, itemId, slotIndex = null) {
     const profile = store.accounts[accountKey].profile;
@@ -4630,13 +4796,21 @@ export function createGameServer(options = {}) {
     } else found.list.splice(found.index, 1);
     return item;
   }
-  function marketCreateListing(accountKey, { slotIndex = null, sourceType = 'item', itemId = null, quantity = 1, priceGlorys = null } = {}) {
+  function marketCreateListing(accountKey, { slotIndex = null, sourceType = 'item', itemId = null, quantity = 1, priceGlorys = null, requestId = null } = {}) {
     const account = store.accounts[accountKey];
     if (!account) return { ok: false, reason: 'Conta não encontrada.' };
     if (!['item', 'potHp', 'potMp'].includes(sourceType)) return { ok: false, reason: 'Tipo de anúncio inválido.' };
     // Preco escolhido por quem anuncia: inteiro positivo em Glorys. Texto,
     // fracao, zero e negativo sao recusados sem tirar item de ninguem.
     if (!validGlorysPrice(priceGlorys)) return { ok: false, reason: 'Preço em Glorys inválido. Use um número inteiro maior que zero.' };
+    const rid = typeof requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(requestId) ? requestId : null;
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+    if (!isObj(account.server.marketCreateRequests)) account.server.marketCreateRequests = {};
+    if (rid && account.server.marketCreateRequests[rid]) {
+      const prev = account.server.marketCreateRequests[rid];
+      const open = store.market.listings[prev.listingId];
+      return { ok: true, duplicate: true, requestId: rid, listing: open ? listingPublic(open) : prev.listing, glorys: gloryBalanceOf(account) };
+    }
     quantity = int(quantity, 1, 100, 1);
     if (Object.values(store.market.listings).filter(l => l.sellerAccountKey === accountKey && l.status === 'open').length >= 20)
       return { ok: false, reason: 'Limite de 20 anúncios abertos por conta.' };
@@ -4660,7 +4834,10 @@ export function createGameServer(options = {}) {
     store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar?.name || account.login, sellerClassId: validClassId(sellerChar?.classId), sourceType, item, quantity, priceGlorys, status: 'open', createdAt: Date.now() };
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    return { ok: true, listing: listingPublic(store.market.listings[lid]), glorys: gloryBalanceOf(account) };
+    const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid]), glorys: gloryBalanceOf(account) };
+    if (rid) { account.server.marketCreateRequests[rid] = { listingId: lid, listing: created.listing, at: Date.now() };
+      const keys = Object.keys(account.server.marketCreateRequests); if (keys.length > 200) for (const k of keys.slice(0, keys.length - 200)) delete account.server.marketCreateRequests[k]; }
+    return created;
   }
   // So para a migracao de propostas antigas em escrow (carga do banco).
   function returnOfferPayment(offer) {
@@ -4671,13 +4848,14 @@ export function createGameServer(options = {}) {
     const listing = store.market.listings[listingId];
     if (!listing || (listing.status !== 'open' && listing.status !== 'closed-legacy')) return { ok: false, reason: 'Anúncio não encontrado.' };
     if (listing.sellerAccountKey !== accountKey) return { ok: false, reason: 'Anúncio de outro jogador.' };
-    if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') deliverOrOverflow(accountKey, listing.sourceType, listing.quantity);
-    else deliverOrOverflow(accountKey, listing.item, listing.quantity);
+    const guard = (listing.sourceType === 'potHp' || listing.sourceType === 'potMp')
+      ? deliverOrOverflow(accountKey, listing.sourceType, listing.quantity)
+      : deliverOrOverflow(accountKey, listing.item, listing.quantity);
     const returned = bundleOfListing(listing);
     delete store.market.listings[listingId];
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    return { ok: true, cancelled: listingId, listingId, returned, glorys: gloryBalanceOf(store.accounts[accountKey]) };
+    return { ok: true, cancelled: listingId, listingId, returned, lootGuardId: guard?.id || null, glorys: gloryBalanceOf(store.accounts[accountKey]) };
   }
   // Compra em Glorys, atomica e idempotente: o anuncio fecha na primeira
   // compra; clique duplo/reconexao na segunda nao debita nem duplica item.
@@ -4693,14 +4871,14 @@ export function createGameServer(options = {}) {
     const feeGlorys = marketFeeGlorys(priceGlorys);
     const sellerNetGlorys = priceGlorys - feeGlorys;
     if (gloryBalanceOf(buyer) < priceGlorys) return { ok: false, reason: 'Saldo de Glorys insuficiente.', glorys: gloryBalanceOf(buyer), priceGlorys };
-    const buyerReceived = bundleOfListing(listing);
+    const buyerReceived = bundleOfListing(listing); let buyerGuard = null;
     // Entrega primeiro: se nao couber, saldo e anuncio ficam intactos.
     if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') {
       deliverOrOverflow(accountKey, listing.sourceType, listing.quantity, slotIndex);
     } else {
       if (!deliverToAccount(accountKey, listing.item, listing.quantity, slotIndex))
         return { ok: false, reason: 'Comprador sem espaço na mochila e no baú.', glorys: gloryBalanceOf(buyer), priceGlorys };
-      recordDeliveryGuard(accountKey, slotIndex, listing.item);
+      buyerGuard = recordDeliveryGuard(accountKey, slotIndex, listing.item);
       lowerLootGuardsForStack(listing.sellerAccountKey, listing.item, listing.quantity);
     }
     ensureGlorysLedger(store); // baseline antes de qualquer saldo mexer
@@ -4743,7 +4921,7 @@ export function createGameServer(options = {}) {
     bumpRevision(sellerAccountKey, 'market');
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, itemLabel: itemLabelOf(listing.item, listing.quantity), transactionId: transaction.id };
+    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: itemLabelOf(listing.item, listing.quantity), transactionId: transaction.id };
   }
 
   // Compra de pocao no Vendedor NPC (estoque do sistema, infinito):
@@ -4950,6 +5128,53 @@ export function createGameServer(options = {}) {
     return true;
   }
   function storedChar(c) { return c.accountKey && c.slotIndex !== null ? store.accounts[c.accountKey]?.profile.characters[c.slotIndex] : null; }
+
+  // Amigos por personagem (Marcelo 16/12): codigo aleatorio unico de 7
+  // digitos por personagem; adicionar pelo codigo cria amizade mutua e
+  // persistente nos dois personagens. Codigo nao e segredo de conta.
+  function ensureFriendCodes() {
+    const used = new Set(); let changed = false;
+    for (const account of Object.values(store.accounts)) for (const ch of account.profile?.characters || []) {
+      if (!ch) continue;
+      if (!/^\d{7}$/.test(String(ch.friendCode || '')) || used.has(ch.friendCode)) {
+        let code; do { code = String(crypto.randomInt(0, 10000000)).padStart(7, '0'); } while (used.has(code));
+        ch.friendCode = code; changed = true;
+      }
+      used.add(ch.friendCode);
+      if (!Array.isArray(ch.friends)) { ch.friends = []; changed = true; }
+    }
+    return changed;
+  }
+  function findCharacterByFriendCode(code) {
+    ensureFriendCodes();
+    for (const [accountKey, account] of Object.entries(store.accounts)) {
+      const slotIndex = (account.profile?.characters || []).findIndex(ch => ch && ch.friendCode === code);
+      if (slotIndex >= 0) return { accountKey, slotIndex, char: account.profile.characters[slotIndex] };
+    }
+    return null;
+  }
+  function friendsStateFor(c) {
+    ensureFriendCodes();
+    const me = storedChar(c);
+    if (!me) return { code: null, friends: [] };
+    const friends = [];
+    for (const ref of me.friends || []) {
+      const other = store.accounts[ref.accountKey]?.profile?.characters?.[ref.slotIndex];
+      if (!other) continue; // personagem apagado (permadeath) some da lista
+      const onlineClient = [...clients.values()].find(o => o.accountKey === ref.accountKey && o.slotIndex === ref.slotIndex && o.player && !o.superseded);
+      friends.push({ code: other.friendCode, name: other.name, classId: other.classId, level: other.level || 1,
+        online: !!onlineClient, playerId: onlineClient?.id || null,
+        inParty: !!onlineClient?.partyId, sameParty: !!onlineClient?.partyId && onlineClient.partyId === c.partyId, addedAt: ref.addedAt || null });
+    }
+    friends.sort((a,b)=>(b.online-a.online)||a.name.localeCompare(b.name));
+    return { code: me.friendCode, name: me.name, friends, partyCap: PARTY_CAP };
+  }
+  const sendFriends = c => { if (c?.player) send(c, { type: 'friends', friends: friendsStateFor(c) }); };
+  function notifyFriendsOf(c) {
+    const me = storedChar(c); if (!me) return;
+    for (const ref of me.friends || []) for (const o of clients.values())
+      if (o.accountKey === ref.accountKey && o.slotIndex === ref.slotIndex && o.player && !o.superseded) sendFriends(o);
+  }
   function persistLiveChar(c) {
     // Clone substituido nao grava por cima da sessao nova. Fantasma em
     // combate substituido ainda grava no fim do fantasma (HP/posicao da
@@ -6308,13 +6533,14 @@ export function createGameServer(options = {}) {
         return Math.hypot(d.x - c.player.x, d.y - c.player.y) <= 2600;
       }).map(dropPublic),
       bossContribution: contributionForClient(c, bossMonster),
-      party: partyPayload(partyOf(c), c), guild: guildStateFor(accountKey), duel: null, onlineCount: onlineCount(),
+      party: partyPayload(partyOf(c), c), friends: friendsStateFor(c), guild: guildStateFor(accountKey), duel: null, onlineCount: onlineCount(),
       market: marketStateFor(accountKey),
       chat: chatHistory.slice(-CHAT_HISTORY_LIMIT),
       memorial: store.memorial.slice(-50).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, at: m.at })),
       profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), buffs: buffStateFor(c),
     });
     c.mapId = clientMapId(c); broadcastMap(c.mapId, { type: 'playerJoined', player: publicPlayer(c), mapId: c.mapId, onlineCount: onlineCount() }, c.id);
+    sendFriends(c); notifyFriendsOf(c);
     if (partyOf(c)) sendParty(partyOf(c)); // membros veem o id novo/lider de volta
     // pendencias da conta: convites de guild e
     // bau de Boss ainda nao aberto sobrevivem a reconexao
@@ -6433,6 +6659,7 @@ export function createGameServer(options = {}) {
         if (want('market')) send(c, { type: 'marketState', requestId: msg.requestId || null, ...marketStateFor(accountKey) });
         if (want('duel')) send(c, { type: 'duelState', requestId: msg.requestId || null, duel: c.player ? duelStateFor(c) : null });
         if (msg.type === 'syncRequest' && want('party')) send(c, { type: 'party', party: partyPayload(partyOf(c)) });
+        if (msg.type === 'syncRequest' && want('friends')) sendFriends(c);
         if (msg.type === 'syncRequest' && want('bossChest')) {
           const drop = Object.values(store.pendingDrops).find(d => d.bossChest && d.reservedFor === accountKey && d.expiresAt > Date.now());
           if (drop) send(c, { type: 'bossChest', bossChest: { chestId: drop.id, eligible: true, claimed: false, contributionPct: contributionForClient(c, bossMonster).partyPct, myContributionPct: contributionForClient(c, bossMonster).minePct, items: drop.item ? [clone(drop.item)] : [], label: 'Baú do Chefe' } });
@@ -6546,6 +6773,37 @@ export function createGameServer(options = {}) {
         pushChat({ type: 'chat', fromId: c.id, name: c.player.name, text, at: Date.now() });
         return;
       }
+
+      case 'friendAdd': {
+        if (!rateAllow(c, 'friendAdd', 20, 60000)) return send(c, { type: 'error', message: 'Muitas tentativas. Espere um pouco.' });
+        const code = String(msg.code || '').replace(/\D/g, '');
+        if (!/^\d{7}$/.test(code)) return send(c, { type: 'error', message: 'Código de amigo precisa ter 7 dígitos.' });
+        const me = storedChar(c); if (!me) return send(c, { type: 'error', message: 'Personagem não encontrado.' });
+        ensureFriendCodes();
+        if (code === me.friendCode) return send(c, { type: 'error', message: 'Esse é o seu próprio código.' });
+        const target = findCharacterByFriendCode(code);
+        if (!target) return send(c, { type: 'error', message: 'Nenhum personagem com esse código.' });
+        if ((me.friends || []).some(f => f.accountKey === target.accountKey && f.slotIndex === target.slotIndex))
+          return send(c, { type: 'error', message: target.char.name + ' já é seu amigo.' });
+        const now = Date.now();
+        me.friends = [...(me.friends || []), { accountKey: target.accountKey, slotIndex: target.slotIndex, code, addedAt: now }];
+        target.char.friends = [...(target.char.friends || []).filter(f => !(f.accountKey === c.accountKey && f.slotIndex === c.slotIndex)),
+          { accountKey: c.accountKey, slotIndex: c.slotIndex, code: me.friendCode, addedAt: now }];
+        saveSoon(true); sendFriends(c); notifyFriendsOf(c);
+        send(c, { type: 'info', message: target.char.name + ' adicionado aos amigos.' });
+        return;
+      }
+      case 'friendRemove': {
+        const code = String(msg.code || '').replace(/\D/g, '');
+        const me = storedChar(c); if (!me) return;
+        const ref = (me.friends || []).find(f => f.code === code);
+        me.friends = (me.friends || []).filter(f => f.code !== code);
+        if (ref) { const other = store.accounts[ref.accountKey]?.profile?.characters?.[ref.slotIndex];
+          if (other) other.friends = (other.friends || []).filter(f => !(f.accountKey === c.accountKey && f.slotIndex === c.slotIndex)); }
+        saveSoon(true); sendFriends(c); notifyFriendsOf(c);
+        return;
+      }
+      case 'friendsSync': { sendFriends(c); return; }
       case 'partyInvite': {
         if (!rateAllow(c, 'partyInvite', 10, 60000)) return send(c, { type: 'error', message: 'Convites demais. Espere um pouco.' });
         let target = clients.get(String(msg.targetId || ''));
@@ -6706,7 +6964,7 @@ export function createGameServer(options = {}) {
         if (!rateAllow(c, 'market', 30, 60000)) return sendSpecificError('marketError', 'Operações de mercado demais. Espere um pouco.');
         const result = await commit(() => {
           if (c.superseded || !sessionStillValid(c.sessionHash, accountKey)) return { ok: false, reason: sessionReplacedMessage('session-ended') };
-          if (msg.type === 'marketCreate') return marketCreateListing(accountKey, { slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null), sourceType: msg.sourceType, itemId: msg.itemId || msg.item?.id, quantity: msg.quantity, priceGlorys: msg.priceGlorys });
+          if (msg.type === 'marketCreate') return marketCreateListing(accountKey, { slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null), sourceType: msg.sourceType, itemId: msg.itemId || msg.item?.id, quantity: msg.quantity, priceGlorys: msg.priceGlorys, requestId: msg.requestId || null });
           if (msg.type === 'marketCancel') return marketCancelListing(accountKey, clean(msg.listingId, 80));
           return marketBuyListing(accountKey, { listingId: clean(msg.listingId, 80), slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null) });
         }, { marketTransaction: true, accountKey });
@@ -6716,9 +6974,9 @@ export function createGameServer(options = {}) {
         if (msg.type === 'marketCreate' && result.listing)
           send(c, { type: 'marketCreated', requestId: msg.requestId || null, listing: result.listing, glorys: result.glorys });
         if (msg.type === 'marketCancel')
-          send(c, { type: 'marketCancelled', requestId: msg.requestId || null, listingId: result.listingId, returned: result.returned || null, glorys: result.glorys });
+          send(c, { type: 'marketCancelled', requestId: msg.requestId || null, listingId: result.listingId, returned: result.returned || null, lootGuardId: result.lootGuardId || null, glorys: result.glorys });
         if (msg.type === 'marketBuy' && result.completed) {
-          send(c, { type: 'marketSold', requestId: msg.requestId || null, listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.buyerGlorys, received: result.buyerReceived, itemLabel: result.itemLabel });
+          send(c, { type: 'marketSold', requestId: msg.requestId || null, listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.buyerGlorys, received: result.buyerReceived, lootGuardId: result.lootGuardId || null, itemLabel: result.itemLabel });
           if (result.sellerAccountKey && result.sellerAccountKey !== accountKey)
             notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel });
         }
@@ -8639,9 +8897,9 @@ export function createGameServer(options = {}) {
               ? json(401, { ok: false, sessionReplaced: true, reasonCode: err.revoked?.reasonCode || 'same-account', reason: sessionReplacedMessage(err.revoked?.reason || 'same-account') })
               : json(503, { ok: false, reason: 'Conta criada, mas não consegui abrir a sessão agora. Entre com seu email e senha em instantes.' }); }
           }
-          // Login: conta antiga entra pelo login de sempre; conta nova pode
-          // entrar pelo email ou pelo login interno. CPF nunca e pedido.
-          // Senha antiga nao passa pela regra nova (tamanho/espacos).
+          // Login: email, login interno, nome de personagem vivo ou nome
+          // da conta. CPF nunca e pedido. Senha antiga nao passa pela
+          // regra nova (tamanho/espacos). Sessao continua unica por conta.
           const identifier = typeof body.login === 'string' ? body.login.trim()
             : typeof body.email === 'string' ? body.email.trim() : '';
           const password = typeof body.password === 'string' ? body.password : null;
@@ -8649,14 +8907,18 @@ export function createGameServer(options = {}) {
           const ipFailKey = 'login-fail-ip:' + rateIp;
           const retry = authRateRetry(failKey, 10) || authRateRetry(ipFailKey, 30);
           if (retry) return json(429, { ok: false, reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
-          let accountKey = null;
-          if (identifier.includes('@')) {
-            const email = identifier.toLowerCase();
-            accountKey = Object.keys(store.accounts).find(k => emailKeyOf(store.accounts[k]) === email) || null;
-          } else if (/^[A-Za-z0-9_.-]{3,24}$/.test(identifier)) accountKey = identifier.toLowerCase();
+          // Candidatos por email/login/personagem/nome da conta: confere
+          // a senha em TODOS (sem parar no primeiro) e so entra se casar
+          // com exatamente uma conta. Zero ou ambiguidade = mesmo erro
+          // generico, sem revelar se o nome existe.
+          const candidateKeys = loginCandidateKeys(store.accounts, identifier);
+          const matchedKeys = [];
+          if (password === null || !candidateKeys.length) hashServerPassword(password || '', '0'.repeat(32)); // mesmo custo do login errado
+          else for (const key of candidateKeys)
+            if (passwordMatches(password, store.accounts[key])) matchedKeys.push(key);
+          const accountKey = matchedKeys.length === 1 ? matchedKeys[0] : null;
           const account = accountKey ? store.accounts[accountKey] : null;
-          if (!account || password === null) hashServerPassword(password || '', '0'.repeat(32)); // mesmo custo do login errado
-          if (!account || password === null || !passwordMatches(password, account)) {
+          if (!account) {
             authRateHit(failKey, 10, 5 * 60 * 1000);
             authRateHit(ipFailKey, 30, 15 * 60 * 1000);
             return json(401, { ok: false, field: 'password', reason: 'Login ou senha incorretos.' });
@@ -9061,7 +9323,7 @@ export function createGameServer(options = {}) {
           const result = await commit(() => {
             if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
             if (req.method === 'POST' && url.pathname === '/api/market/listings')
-              return marketCreateListing(accountKey, { slotIndex: Number.isInteger(body.slotIndex) ? body.slotIndex : null, sourceType: body.sourceType, itemId: body.itemId, quantity: body.quantity, priceGlorys: body.priceGlorys });
+              return marketCreateListing(accountKey, { slotIndex: Number.isInteger(body.slotIndex) ? body.slotIndex : null, sourceType: body.sourceType, itemId: body.itemId, quantity: body.quantity, priceGlorys: body.priceGlorys, requestId: body.requestId || null });
             if (parts[2] === 'listings' && parts[3] && (req.method === 'DELETE' || parts[4] === 'cancel'))
               return marketCancelListing(accountKey, clean(parts[3], 80));
             if (req.method === 'POST' && parts[2] === 'listings' && parts[3] && parts[4] === 'buy')
