@@ -1560,6 +1560,7 @@ function accountPrivatePublic(account) {
   const missingFields = accountMissingFields(account);
   return { name: priv.name || null, email: priv.email || null, hasCpf: !!cpf, cpfMasked: maskCpf(cpf),
     adultDeclared: !!normalizeEligibility(account?.eligibility),
+    mustChangePassword: account?.mustChangePassword === true,
     profileComplete: missingFields.length === 0, missingFields };
 }
 const CPF_MASK_RE = /^\*\*\*\.\*\*\*\.\*\*\*-\d{2}$/;
@@ -1576,6 +1577,17 @@ function normalizePrivateDetails(raw) {
       previousMasked: exactMask(e.previousMasked), newMasked: exactMask(e.newMasked),
     })).filter(e => e.at && (e.previousMasked || e.newMasked));
     if (!out.cpfAudit.length) delete out.cpfAudit;
+  }
+  // Auditoria de senha do dashboard sobrevive a reload/migracao. So
+  // metadados: senha temporaria/definitiva nunca entra aqui nem em log.
+  if (Array.isArray(raw.passwordAudit)) {
+    out.passwordAudit = raw.passwordAudit.filter(isObj).slice(-20).map(e => ({
+      at: clean(e.at, 40),
+      action: ['admin-temporary-password', 'password-changed'].includes(e.action) ? e.action : null,
+      source: clean(e.source, 40) || null,
+      adminLogin: clean(e.adminLogin, 80) || null,
+    })).filter(e => e.at && e.action);
+    if (!out.passwordAudit.length) delete out.passwordAudit;
   }
   return (out.name || out.email || out.cpf) ? out : null;
 }
@@ -2542,6 +2554,7 @@ export function createGameServer(options = {}) {
         if (eligibility) account.eligibility = eligibility; else delete account.eligibility;
         const passwordReset = normalizePasswordReset(account.passwordReset);
         if (passwordReset && passwordReset.expiresAt > Date.now()) account.passwordReset = passwordReset; else delete account.passwordReset;
+        if (account.mustChangePassword !== true) delete account.mustChangePassword;
         // Item antigo armazenado canoniza nome, descricao e raridade na carga.
         for (const c of account.profile.characters || []) {
           if (!c) continue;
@@ -2591,6 +2604,7 @@ export function createGameServer(options = {}) {
         private: normalizePrivateDetails(rawAccount.private),
         ...(normalizeEligibility(rawAccount.eligibility) ? { eligibility: normalizeEligibility(rawAccount.eligibility) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
+        ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
         server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
@@ -8012,6 +8026,33 @@ export function createGameServer(options = {}) {
       account.private?.email?.toLowerCase() === target ||
       (account.profile?.characters || []).some(c => c && c.name.toLowerCase() === target)) || null;
   }
+  // Busca do reset admin: conta, personagem ou email, sem caixa/acento.
+  // Nome repetido NAO escolhe a primeira conta: devolve todas p/ o
+  // dashboard pedir login/email exato antes de gerar qualquer senha.
+  function findAccountEntries(targetRaw) {
+    const raw = clean(targetRaw || '', 254).trim();
+    if (!raw) return [];
+    const lower = raw.toLowerCase(), wanted = normalizeLoginName(raw);
+    return Object.entries(store.accounts).filter(([key, account]) =>
+      key === lower || account.login?.toLowerCase() === lower || account.id === raw ||
+      emailKeyOf(account) === lower ||
+      (wanted.length >= 2 && normalizeLoginName(account.private?.name) === wanted) ||
+      (wanted.length >= 2 && (account.profile?.characters || []).some(c => c && normalizeLoginName(c.name) === wanted)));
+  }
+  function temporaryPassword() {
+    // 12 simbolos sem caracteres ambiguos, agrupados p/ Marcelo ditar/
+    // colar. Entropia ~59 bits; so o hash scrypt fica no banco.
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.randomBytes(12);
+    const chars = [...bytes].map(b => alphabet[b % alphabet.length]).join('');
+    return chars.slice(0, 4) + '-' + chars.slice(4, 8) + '-' + chars.slice(8, 12);
+  }
+  function appendPasswordAudit(account, entry) {
+    if (!isObj(account.private)) account.private = { name: null, email: null, cpf: null };
+    const audit = Array.isArray(account.private.passwordAudit) ? account.private.passwordAudit : [];
+    audit.push(entry);
+    account.private.passwordAudit = audit.slice(-20);
+  }
   function dashboardSummary() {
     const baselineCreated = ensureGlorysLedger(store);
     const online = onlineAdminList();
@@ -8579,7 +8620,8 @@ export function createGameServer(options = {}) {
           const allowed = (req.method === 'GET' && url.pathname === '/api/auth/me') ||
             (req.method === 'POST' && (url.pathname === '/api/auth/account-details' || url.pathname === '/api/auth/logout' ||
               url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login' ||
-              url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password')) ||
+              url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password' ||
+              url.pathname === '/api/auth/change-password')) ||
             (req.method === 'GET' && url.pathname === '/api/auth/status') ||
             isMercadoPagoWebhook ||
             url.pathname.startsWith('/api/admin/');
@@ -8713,6 +8755,47 @@ export function createGameServer(options = {}) {
             }
             const { accountKey: _hiddenAccountKey, ...publicResult } = result;
             return json(result.ok ? 200 : (result.status || 400), publicResult);
+          }
+          if (req.method === 'POST' && url.pathname === '/api/admin/accounts/temporary-password') {
+            // Marcelo gera senha temporaria p/ passar a pessoa. Auth admin
+            // + header CSRF ja foram exigidos acima. A senha crua volta
+            // UMA vez nesta resposta, nunca vai p/ banco, auditoria ou log.
+            const body = await readBody(16_384);
+            if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+            const target = clean(body.account || body.login || body.email || body.character || '', 254).trim();
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe conta, personagem ou email.' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira nome, personagem ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            const tempPassword = temporaryPassword();
+            const result = await commit(() => {
+              const account = store.accounts[accountKey];
+              if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+              const salt = crypto.randomBytes(16).toString('hex');
+              account.salt = salt;
+              account.hash = hashServerPassword(tempPassword, salt);
+              account.algo = 'scrypt';
+              account.mustChangePassword = true;
+              delete account.passwordReset;
+              account.updatedAt = Date.now();
+              appendPasswordAudit(account, { at: new Date().toISOString(),
+                action: 'admin-temporary-password', source: 'admin-dashboard',
+                adminLogin: adminCookieSession(req) ? adminLogin : 'admin-token' });
+              return { ok: true, account: accountAdminPublic(accountKey, account) };
+            });
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason });
+            // Troca derruba sessoes e clientes online da conta na hora.
+            revokeConflictingSessions({ accountKey, notify: false });
+            for (const c of [...clients.values()]) if (c.accountKey === accountKey) supersedeClient(c, 'session-ended');
+            try { await persistSessions(); } catch { /* proximo login revoga de novo */ }
+            return json(200, { ok: true, account: result.account, temporaryPassword: tempPassword,
+              mustChangePassword: true,
+              reason: 'Senha temporária gerada. Passe para a pessoa; ela troca em Dados da conta depois de entrar.' },
+              { 'cache-control': 'no-store, private' });
           }
           if (req.method === 'POST' && url.pathname === '/api/admin/glorys/credit') {
             // Credito manual so de Marcelo pelo dashboard com token.
@@ -8948,6 +9031,8 @@ export function createGameServer(options = {}) {
             account.hash = hashServerPassword(body.password, salt);
             account.algo = 'scrypt';
             delete account.passwordReset;
+            delete account.mustChangePassword;
+            appendPasswordAudit(account, { at: new Date(now).toISOString(), action: 'password-changed', source: 'email-reset', adminLogin: null });
             account.updatedAt = now;
             return { ok: true, accountKey };
           });
@@ -9180,6 +9265,60 @@ export function createGameServer(options = {}) {
           const updated = store.accounts[accountKey] || account;
           const priv = accountPrivatePublic(updated);
           return json(200, { ok: true, user: { id: updated.id, login: updated.login, ...priv }, profileComplete: priv.profileComplete, missingFields: priv.missingFields, profile: publicProfile(accountKey), revision: updated.revision || 0 });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/auth/change-password') {
+          // Troca da senha temporaria (e troca normal) em Dados da conta:
+          // exige sessao + senha atual, confirma a nova, limpa a flag e
+          // derruba as outras sessoes/clientes, mantendo esta sessao.
+          const body = await readBody(16_384);
+          if (sessionGone()) return sessionGoneJson();
+          const failKey = 'change-password-fail:' + clientIpFromRequest(req) + ':' + accountKey;
+          const retry = authRateRetry(failKey, 10);
+          if (retry) return json(429, { ok: false, code: 'rate_limited', reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
+          const fail = (status, payload) => { authRateHit(failKey, 10, 5 * 60 * 1000); return json(status, { ok: false, ...payload }); };
+          if (!isObj(body)) return fail(400, { reason: 'Pedido inválido.' });
+          if (typeof body.currentPassword !== 'string' || !passwordMatches(body.currentPassword, account))
+            return fail(403, { field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual (a temporária, se foi o suporte que gerou).' });
+          const pwV = validateNewPassword(body.password);
+          if (!pwV.ok) return fail(400, { field: pwV.field, code: pwV.code, reason: pwV.reason });
+          if (typeof body.confirmPassword !== 'string' || body.password !== body.confirmPassword)
+            return fail(400, { field: 'confirmPassword', code: 'password_mismatch', reason: 'As senhas não conferem.' });
+          if (passwordMatches(body.password, account))
+            return fail(400, { field: 'password', code: 'password_unchanged', reason: 'A senha nova precisa ser diferente da atual.' });
+          const result = await commit(() => {
+            if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
+            const fresh = store.accounts[accountKey];
+            if (!fresh) return { ok: false, status: 401, reason: 'Sessão expirada. Entre de novo.' };
+            // Recheca a senha atual dentro da fila: reset admin no meio
+            // do pedido nao deixa a temporaria antiga trocar a conta.
+            if (!passwordMatches(body.currentPassword, fresh))
+              return { ok: false, status: 403, field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual (a temporária, se foi o suporte que gerou).' };
+            const salt = crypto.randomBytes(16).toString('hex');
+            fresh.salt = salt;
+            fresh.hash = hashServerPassword(body.password, salt);
+            fresh.algo = 'scrypt';
+            delete fresh.mustChangePassword;
+            delete fresh.passwordReset;
+            appendPasswordAudit(fresh, { at: new Date().toISOString(), action: 'password-changed',
+              source: account.mustChangePassword === true ? 'temporary-password' : 'account-details', adminLogin: null });
+            fresh.updatedAt = Date.now();
+            return { ok: true };
+          });
+          if (!result.ok) {
+            if (result.sessionGone) return sessionGoneJson();
+            return fail(result.conflict ? 503 : (result.status || 503),
+              { field: result.field, code: result.code, reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason });
+          }
+          authRate.delete(failKey);
+          revokeConflictingSessions({ accountKey, keepHash: sessionHash, notify: false });
+          for (const c of [...clients.values()])
+            if (c.accountKey === accountKey && c.sessionHash !== sessionHash) supersedeClient(c, 'session-ended');
+          try { await persistSessions(); } catch { /* proxima troca/login revoga de novo */ }
+          const updated = store.accounts[accountKey] || account;
+          const priv = accountPrivatePublic(updated);
+          return json(200, { ok: true, user: { id: updated.id, login: updated.login, ...priv },
+            profileComplete: priv.profileComplete, missingFields: priv.missingFields,
+            mustChangePassword: false, reason: 'Senha trocada. Use a senha nova nos próximos logins.' });
         }
         if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
           await readBody(16_384).catch(() => ({}));

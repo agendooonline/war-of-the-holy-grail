@@ -373,7 +373,7 @@
   function mirrorServerSession(user) {
     const store = loadAuthStore();
     const missingFields = Array.isArray(user.missingFields) ? user.missingFields.filter(f => f === 'cpf' || f === 'birthDate') : [];
-    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, adultDeclared: !!user.adultDeclared, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
+    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, adultDeclared: !!user.adultDeclared, mustChangePassword: user.mustChangePassword === true, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
     store.sessionUserId = user.id;
     saveAuthStore(store);
   }
@@ -782,7 +782,21 @@
         return originalSaveAccountDetails(details);
       }
       try {
-        const payload = { ...details, cpf: present(details.cpf) ? String(details.cpf).replace(/\D/g, '') : details.cpf };
+        let passwordChanged = false;
+        if (present(details.newPassword) || present(details.confirmPassword)) {
+          const changed = await api('/api/auth/change-password', { method: 'POST',
+            body: JSON.stringify({ currentPassword: details.currentPassword || '',
+              password: details.newPassword || '', confirmPassword: details.confirmPassword || '' }) }, serverToken);
+          if (!changed.data.ok) return { ok: false, field: changed.data.field || null,
+            code: changed.data.code || null, reason: changed.data.reason || 'Não deu para trocar a senha.' };
+          passwordChanged = true;
+          if (changed.data.user) mirrorServerSession(changed.data.user);
+          const otherDetails = present(details.name) || present(details.email) ||
+            present(details.cpf) || present(details.birthDate);
+          if (!otherDetails) return { ok: true, user: changed.data.user || currentAuthUser(), passwordChanged };
+        }
+        const { newPassword: _newPassword, confirmPassword: _confirmPassword, ...restDetails } = details;
+        const payload = { ...restDetails, cpf: present(details.cpf) ? String(details.cpf).replace(/\D/g, '') : details.cpf };
         const result = await api('/api/auth/account-details', { method: 'POST', body: JSON.stringify(payload) }, serverToken);
         if (!result.data.ok) return { ok: false, field: result.data.field || null, code: result.data.code || null, reason: result.data.reason || 'Não deu para salvar.' };
         mirrorServerSession(result.data.user);
@@ -802,7 +816,7 @@
           }
           syncStatus = 'Conta salva no servidor';
         }
-        return { ok: true, user: result.data.user };
+        return { ok: true, user: result.data.user, passwordChanged };
       } catch { return { ok: false, reason: 'Servidor não respondeu. Tente de novo.' }; }
     };
   }

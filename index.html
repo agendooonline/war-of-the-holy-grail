@@ -2225,7 +2225,7 @@ function accountMissingFieldsClient(user){
  const missing=[];if(!user.hasCpf)missing.push('cpf');if(!user.adultDeclared)missing.push('birthDate');return missing;
 }
 const accountCompleteClient=user=>!!user&&accountMissingFieldsClient(user).length===0;
-function publicLocalUser(user){const missing=accountMissingFieldsClient(user);return{id:user.id,login:user.login,name:user.name||null,email:user.email||null,hasCpf:!!user.hasCpf,cpfMasked:user.cpfMasked||null,adultDeclared:!!user.adultDeclared,profileComplete:missing.length===0,missingFields:missing}}
+function publicLocalUser(user){const missing=accountMissingFieldsClient(user);return{id:user.id,login:user.login,name:user.name||null,email:user.email||null,hasCpf:!!user.hasCpf,cpfMasked:user.cpfMasked||null,adultDeclared:!!user.adultDeclared,mustChangePassword:user.mustChangePassword===true,profileComplete:missing.length===0,missingFields:missing}}
 function randomSalt(){try{const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')}catch{return Math.random().toString(16).slice(2)+Date.now().toString(16)}}
 function bytesToHex(bytes){return[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 async function hashPassword(password,salt){
@@ -2303,6 +2303,18 @@ async function saveAccountDetails(details={}){
  const store=loadAuthStore(),user=Object.values(store.users).find(u=>u.id===store.sessionUserId);
  if(!user)return{ok:false,reason:'Entre na conta primeiro.'};
  const present=v=>v!==undefined&&v!==null&&!(typeof v==='string'&&v.trim()==='');
+ if(present(details.newPassword)||present(details.confirmPassword)){
+  if(user.algo==='server-scrypt')return{ok:false,field:'newPassword',reason:'Sem conexão para trocar a senha. Conecte e tente de novo.'};
+  if(typeof details.currentPassword!=='string'||!details.currentPassword)return{ok:false,field:'currentPassword',reason:'Informe sua senha atual (a temporária, se foi o suporte que gerou).'};
+  const current=await hashPassword(details.currentPassword,user.salt);
+  if(current.hash!==user.hash)return{ok:false,field:'currentPassword',reason:'Informe sua senha atual (a temporária, se foi o suporte que gerou).'};
+  const pwV=validateNewPassword(details.newPassword);if(!pwV.ok)return{...pwV,field:'newPassword'};
+  if(details.newPassword!==details.confirmPassword)return{ok:false,field:'confirmPassword',reason:'As senhas não conferem.'};
+  if(details.newPassword===details.currentPassword)return{ok:false,field:'newPassword',reason:'A senha nova precisa ser diferente da atual.'};
+  const salt=randomSalt(),hashed=await hashPassword(details.newPassword,salt);
+  user.salt=salt;user.hash=hashed.hash;user.algo=hashed.algo;user.mustChangePassword=false;saveAuthStore(store);
+  if(!present(details.name)&&!present(details.email)&&!present(details.cpf)&&!present(details.birthDate))return{ok:true,user:publicLocalUser(user),passwordChanged:true};
+ }
  const missing=accountMissingFieldsClient(user);
  if(present(details.cpf)){const v=validateCpf(details.cpf);if(!v.ok)return v;}
  else if(missing.includes('cpf'))return validateCpf(details.cpf);
@@ -2327,9 +2339,9 @@ async function saveAccountDetails(details={}){
 let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,detailsSubmitting=false,accountDetailsOpen=false;
 function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus()}
 const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',birthDate:'',adultDeclaration:false,remember:true};
-const accountFormValues={name:'',email:'',cpf:'',birthDate:'',adultDeclaration:false,currentPassword:''};
-const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration',currentPassword:'accountCurrentPassword'};
-const ACCOUNT_FIELD_IDS={name:'accountName',email:'accountEmail',cpf:'accountCpf',birthDate:'accountBirthDate',adultDeclaration:'accountAdultDeclaration',currentPassword:'accountCurrentPassword'};
+const accountFormValues={name:'',email:'',cpf:'',birthDate:'',adultDeclaration:false,currentPassword:'',newPassword:'',confirmPassword:''};
+const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
+const ACCOUNT_FIELD_IDS={name:'accountName',email:'accountEmail',cpf:'accountCpf',birthDate:'accountBirthDate',adultDeclaration:'accountAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
 function clearSensitiveFormValues(){authFormValues.cpf='';authFormValues.birthDate='';authFormValues.adultDeclaration=false;accountFormValues.cpf='';accountFormValues.birthDate='';accountFormValues.adultDeclaration=false}
 function captureAuthForm(){
  const get=id=>{const el=$(id);return el?el.value:undefined};
@@ -2337,7 +2349,7 @@ function captureAuthForm(){
  for(const[k,id]of Object.entries(map)){const v=get(id);if(v!==undefined)authFormValues[k]=v}
  const decl=$('authAdultDeclaration');if(decl)authFormValues.adultDeclaration=!!decl.checked;
  const rem=$('authRemember');if(rem)authFormValues.remember=!!rem.checked;
- const amap={name:'accountName',email:'accountEmail',cpf:'accountCpf',birthDate:'accountBirthDate',currentPassword:'accountCurrentPassword'};
+ const amap={name:'accountName',email:'accountEmail',cpf:'accountCpf',birthDate:'accountBirthDate',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
  for(const[k,id]of Object.entries(amap)){const v=get(id);if(v!==undefined)accountFormValues[k]=v}
  const adecl=$('accountAdultDeclaration');if(adecl)accountFormValues.adultDeclaration=!!adecl.checked;
 }
@@ -2358,10 +2370,10 @@ async function submitAccountDetails(event){
  detailsSubmitting=true;
  const btn=$('accountDetailsSubmit');if(btn){btn.disabled=true;btn.textContent='Salvando...'}
  try{
-  const details={name:accountFormValues.name,email:accountFormValues.email,cpf:String(accountFormValues.cpf||'').replace(/\D/g,''),birthDate:accountFormValues.birthDate,adultDeclaration:accountFormValues.adultDeclaration,currentPassword:accountFormValues.currentPassword};
+  const details={name:accountFormValues.name,email:accountFormValues.email,cpf:String(accountFormValues.cpf||'').replace(/\D/g,''),birthDate:accountFormValues.birthDate,adultDeclaration:accountFormValues.adultDeclaration,currentPassword:accountFormValues.currentPassword,newPassword:accountFormValues.newPassword,confirmPassword:accountFormValues.confirmPassword};
   const result=await saveAccountDetails(details);
-  clearSensitiveFormValues();accountFormValues.currentPassword='';
-  authMessage=result.ok?(wasIncomplete?'Cadastro completo. Bom jogo!':'Dados da conta salvos.'):result.reason;
+  clearSensitiveFormValues();accountFormValues.currentPassword='';accountFormValues.newPassword='';accountFormValues.confirmPassword='';
+  authMessage=result.ok?(result.passwordChanged?'Senha trocada. Use a senha nova nos próximos logins.':wasIncomplete?'Cadastro completo. Bom jogo!':'Dados da conta salvos.'):result.reason;
   authErrorField=result.ok?null:(result.field||null);
   if(result.ok&&wasIncomplete&&typeof buildClassChoices==='function')buildClassChoices();else renderAuth();
   if(result.ok)toast(authMessage);else focusAuthError(authErrorField);
@@ -2392,14 +2404,18 @@ function renderAuth(){
  }
  if(user){
   panel.innerHTML=`<div class="accountBar"><div><span class="small">Conta local conectada</span><br><b>${escapeHtml(user.name||user.login)}</b></div><button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></div>`;
-  if(accountFooter)accountFooter.innerHTML=`<button type="button" class="action secondary accountDetailsBtn" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${accountDetailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button>
-  ${accountDetailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada<br>Personagens, baú, anúncios e guild desta conta.</div>
+  const detailsOpen=accountDetailsOpen||user.mustChangePassword===true;
+  if(accountFooter)accountFooter.innerHTML=`<button type="button" class="action secondary accountDetailsBtn" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${detailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button>
+  ${user.mustChangePassword?'<div class="note" role="alert" style="margin:10px 0"><b>Troque sua senha temporária agora.</b> Informe a senha que o suporte passou e crie uma senha nova sua.</div>':''}
+  ${detailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada<br>Personagens, baú, anúncios e guild desta conta.</div>
   <form id="accountDetailsForm" novalidate>`:'<form id="accountDetailsForm" class="hidden" novalidate>'}<div class="authGrid">
    ${user.name?'':`<label for="accountName">Nome<input id="accountName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Seu nome" value="${escapeHtml(accountFormValues.name)}"${inv('name')}></label>`}
    ${user.email?'':`<label for="accountEmail">Email<input id="accountEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" placeholder="voce@email.com" value="${escapeHtml(accountFormValues.email)}"${inv('email')}></label>`}
    <label for="accountCpf">Trocar CPF<input id="accountCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" placeholder="${escapeHtml(user.cpfMasked||'000.000.000-00')}" value=""${inv('cpf')}></label>
-   <label for="accountCurrentPassword">Senha atual (só para trocar o CPF)<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="done" placeholder="Sua senha atual" value=""${inv('currentPassword')}></label>
-  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action secondary">Salvar dados da conta</button></div></form>${accountDetailsOpen?'':''}
+   <label for="accountCurrentPassword">${user.mustChangePassword?'Senha temporária':'Senha atual'}<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="next" placeholder="${user.mustChangePassword?'Senha que o suporte passou':'Sua senha atual'}" value=""${inv('currentPassword')}></label>
+   <label for="accountNewPassword">Senha nova<input id="accountNewPassword" name="newPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" placeholder="Crie sua senha nova" value=""${inv('newPassword')}></label>
+   <label for="accountConfirmPassword">Confirmar senha nova<input id="accountConfirmPassword" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="done" placeholder="Repita a senha nova" value=""${inv('confirmPassword')}></label>
+  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action secondary">${user.mustChangePassword?'Trocar senha temporária':'Salvar dados da conta'}</button></div></form>${detailsOpen?'':''}
   <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
   const form=$('accountDetailsForm');if(form)form.onsubmit=submitAccountDetails;
   bindCpfMask();

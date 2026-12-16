@@ -87,6 +87,20 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 
 <section class="panel"><h2>Reconciliação de Glorys</h2><div id="recon">Carregando…</div></section>
 
+<section class="panel"><h2>Senha temporária da conta</h2>
+<label for="tempPasswordAccount">Conta, personagem ou email</label><input id="tempPasswordAccount" autocomplete="off" placeholder="Nome, personagem, login ou email">
+<button id="tempPasswordBtn" type="button">Gerar senha temporária</button>
+<p class="small">Gera uma senha aleatória, derruba as sessões antigas e mostra aqui <b>uma vez só</b> para você passar para a pessoa. Depois de entrar, ela troca em <b>Dados da conta</b>.</p>
+<div id="tempPasswordResult" class="okbox" hidden>
+<p style="margin:0 0 8px">Conta: <b id="tempPasswordAccountLabel"></b></p>
+<p style="margin:0 0 8px">Senha temporária: <code id="tempPasswordValue" style="font-size:24px;font-weight:900;letter-spacing:1px"></code></p>
+<button class="sec" id="tempPasswordCopy" type="button">Copiar senha</button>
+<button class="sec" id="tempPasswordHide" type="button">Ocultar</button>
+<p class="small">Copie agora. Ao ocultar, sair ou recarregar, ela não aparece de novo. Se perder, gere outra.</p>
+</div>
+<p class="error" id="tempPasswordError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Creditar Glorys manual</h2>
 <label for="creditAccount">Conta alvo (login, email ou personagem)</label><input id="creditAccount" autocomplete="off">
 <label for="creditAmount">Quantidade inteira positiva</label><input id="creditAmount" type="number" min="1" step="1">
@@ -139,11 +153,18 @@ async function api(path, options = {}) {
   if (!res.ok) {
     const err = new Error(data.reason || data.error || ('Erro ' + res.status));
     err.status = res.status;
+    err.data = data;
     throw err;
   }
   return data;
 }
+function clearTemporaryPassword() {
+  $('tempPasswordValue').textContent = '';
+  $('tempPasswordAccountLabel').textContent = '';
+  $('tempPasswordResult').hidden = true;
+}
 function showLogin(message) {
+  clearTemporaryPassword();
   authenticated = false;
   if (timer) { clearInterval(timer); timer = null; }
   $('app').hidden = true;
@@ -447,6 +468,40 @@ $('creditBtn').onclick = async () => {
     if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
     else $('out').textContent = err.message;
   } finally { $('creditBtn').disabled = false; }
+};
+$('tempPasswordHide').onclick = () => clearTemporaryPassword();
+$('tempPasswordCopy').onclick = async () => {
+  const value = $('tempPasswordValue').textContent;
+  if (!value) return;
+  try { await navigator.clipboard.writeText(value); $('tempPasswordError').textContent = 'Senha copiada.'; }
+  catch { $('tempPasswordError').textContent = 'Não consegui copiar automaticamente. Selecione a senha e copie manualmente.'; }
+};
+$('tempPasswordBtn').onclick = async () => {
+  const account = $('tempPasswordAccount').value.trim();
+  $('tempPasswordError').textContent = '';
+  if (!account) { $('tempPasswordError').textContent = 'Informe conta, personagem ou email.'; return; }
+  if (!confirm('Gerar senha temporária para ' + account + '? A senha antiga para de funcionar e as sessões antigas caem.')) return;
+  clearTemporaryPassword();
+  $('tempPasswordBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/temporary-password', { method: 'POST',
+      body: JSON.stringify({ account }) });
+    const chars = (d.account?.characters || []).map(c => c.name).join(', ');
+    $('tempPasswordAccountLabel').textContent =
+      (d.account?.login || account) + (chars ? ' (' + chars + ')' : '') +
+      (d.account?.emailMasked ? ' - ' + d.account.emailMasked : '');
+    $('tempPasswordValue').textContent = d.temporaryPassword || '';
+    $('tempPasswordResult').hidden = false;
+  } catch (err) {
+    clearTemporaryPassword();
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.code === 'account_ambiguous') {
+      const candidates = (err.data.candidates || []).map(c =>
+        c.login + ((c.characters || []).length ? ' (' + c.characters.map(x => x.name).join(', ') + ')' : '') +
+        (c.emailMasked ? ' - ' + c.emailMasked : '')).join('; ');
+      $('tempPasswordError').textContent = err.message + (candidates ? ' Candidatas: ' + candidates : '');
+    } else $('tempPasswordError').textContent = err.message;
+  } finally { $('tempPasswordBtn').disabled = false; }
 };
 $('transactionsBtn').onclick = async () => {
   try {
