@@ -17,8 +17,12 @@
 //   Error, marketState/Created/Cancelled, tradeProposal/Proposed/Accepted/
 //   ConfirmState/Completed/Rejected/Cancelled/Expired, duelInvite/State/Hp/Ended,
 //   profileSaved, chat, info, error, authError.
-// Regras duras: sem moeda; monstro so da XP/drop raro; permadeath apaga so o
-// personagem; bau/anuncios/guild/pets/memorial ficam na conta; 6 biomas (sexto
+// Regras duras: sem moeda; monstro so da XP/drop raro; permadeath TEMPORARIAMENTE
+// DESATIVADO (PERMADEATH_ENABLED=false, ordem do Marcelo 2026-12-16): morrer
+// para mob volta para a cidade com HP/mana cheios, sem apagar personagem,
+// itens, XP, guild ou ranking e sem registrar no memorial. Religar a flag
+// restaura o permadeath (apaga so o personagem; bau/anuncios/guild/pets/
+// memorial ficam na conta). Duelo nunca teve permadeath. 6 biomas (sexto
 // e o do Boss); velocidade base 340 (Destreza ate 408); dash cd 15s; parede de nivel; pets so de mob
 // comum (50.000 abates, +1% XP cada); 12 sockets; mochila 40; bau 20+.
 //
@@ -58,6 +62,14 @@ const angleDiff = (a, b) => Math.abs(((a - b + Math.PI * 3) % (Math.PI * 2)) - M
 // ---------- Mundo / catalogos (espelho deterministico do cliente) ----------
 const WORLD = { w: 15000, h: 15000, city: { x: 6900, y: 6900, w: 1200, h: 1200 } };
 const CITY_CENTER = { x: 7500, y: 7500 };
+// Permadeath desligado temporariamente (Marcelo, 2026-12-16). Com false,
+// morte normal (mob/boss) = respawn na cidade, HP/mana cheios, personagem,
+// itens, XP, guild e ranking intactos, sem memorial/tombstone. O caminho de
+// permadeath continua inteiro em finalizeDeath: religar e so voltar p/ true
+// aqui e nos clientes (index.html e multiplayer-client.js). Duelo e revive
+// admin nao dependem desta flag.
+const PERMADEATH_ENABLED = false;
+const CITY_RESPAWN = { x: CITY_CENTER.x, y: CITY_CENTER.y + 180 };
 const CENTRAL_ISLAND = { x: 7500, y: 7500, r: 1550 };
 const BIOME_ISLAND_RADIUS = 2150, BIOME_CENTER_DISTANCE = 4700;
 const PLAYER_SPEED = 340, DASH_SPEED = 980, DASH_MS = 240, DASH_CD_MS = 15000;
@@ -116,7 +128,7 @@ function isWalkable(x, y, margin = 0) {
   return false;
 }
 const inCity = p => !!p && p.x > WORLD.city.x && p.x < WORLD.city.x + WORLD.city.w && p.y > WORLD.city.y && p.y < WORLD.city.y + WORLD.city.h;
-const inDome = p => !!p && Math.hypot(p.x - BOSS_DOME.x, p.y - BOSS_DOME.y) <= BOSS_DOME.r;
+const inDome = p => { if (!p) return false; const dx = p.x - BOSS_DOME.x, dy = p.y - BOSS_DOME.y; return dx * dx + dy * dy <= BOSS_DOME.r * BOSS_DOME.r; };
 
 const CLASSES = {
   warrior: { name: 'Guerreiro', range: 168, rate: 0.62, damage: 24, main: 'forca', eff: 1.4, projectile: 0, projectileR: 0 },
@@ -565,25 +577,78 @@ function passwordMatches(password, account) {
 // tem acesso ao banco pode recalcular), por isso o token do banco e segredo.
 const STORE_SCHEMA_VERSION = 2;
 const BACKUP_SLOTS = 7;
-function canonicalJson(value) {
-  if (value === null || value === undefined) return 'null';
-  if (Array.isArray(value)) return '[' + value.map(v => canonicalJson(v === undefined ? null : v)).join(',') + ']';
-  if (isObj(value)) return '{' + Object.keys(value).sort()
-    .filter(k => value[k] !== undefined && typeof value[k] !== 'function')
-    .map(k => JSON.stringify(k) + ':' + canonicalJson(value[k])).join(',') + '}';
-  const text = JSON.stringify(value);
-  return text === undefined ? 'null' : text;
+// Checksum canonico rapido: MESMO texto canonico e MESMO hash de antes
+// (chaves ordenadas; store antigo e rollback continuam lendo), sem clonar o
+// payload via JSON e sem map/join/JSON.stringify por token. Formato do
+// objeto (itens/personagens repetem) cacheia pares chave+prefixo ordenados.
+// Medido num store sintetico de 2,9MB: ~123ms -> ~76ms so de checksum, e o
+// clone removido economiza outros ~38ms por save.
+const canonicalShapeCache = new Map();
+function canonicalShape(obj) {
+  const keys = Object.keys(obj);
+  const sig = keys.length + ':' + keys[0] + ':' + keys[keys.length - 1];
+  let list = canonicalShapeCache.get(sig);
+  if (list) for (const entry of list)
+    if (entry.keys.length === keys.length && entry.keys.every((k, i) => k === keys[i])) return entry;
+  const entry = { keys, pairs: [...keys].sort().map(k => [k, JSON.stringify(k) + ':']) };
+  if (!list) { list = []; canonicalShapeCache.set(sig, list); }
+  if (canonicalShapeCache.size < 512) list.push(entry);
+  return entry;
 }
-const storePayloadOf = (src, storeRevision) => clone({
+const CANONICAL_SAFE_STR = /^[^\u0000-\u001f"\\\ud800-\udfff]*$/;
+function canonicalPrimitive(v) {
+  const t = typeof v;
+  if (t === 'string') return CANONICAL_SAFE_STR.test(v) ? '"' + v + '"' : JSON.stringify(v);
+  if (t === 'number') return Number.isFinite(v) ? String(v) : 'null';
+  if (t === 'boolean') return v ? 'true' : 'false';
+  return 'null';
+}
+function writeCanonical(parts, value) {
+  if (value === null || value === undefined) { parts.push('null'); return; }
+  if (Array.isArray(value)) {
+    parts.push('[');
+    for (let i = 0; i < value.length; i++) {
+      if (i) parts.push(',');
+      const v = value[i];
+      if (v !== null && typeof v === 'object') writeCanonical(parts, v);
+      else parts.push(canonicalPrimitive(v));
+    }
+    parts.push(']');
+    return;
+  }
+  if (isObj(value)) {
+    parts.push('{');
+    let first = true;
+    for (const [k, prefix] of canonicalShape(value).pairs) {
+      const v = value[k];
+      if (v === undefined || typeof v === 'function') continue; // igual ao JSON gravado
+      if (!first) parts.push(',');
+      first = false;
+      parts.push(prefix);
+      if (v !== null && typeof v === 'object') writeCanonical(parts, v);
+      else parts.push(canonicalPrimitive(v));
+    }
+    parts.push('}');
+    return;
+  }
+  parts.push(canonicalPrimitive(value));
+}
+const canonicalHash = value => {
+  const parts = [];
+  writeCanonical(parts, value);
+  return crypto.createHash('sha256').update(parts.join('')).digest('hex');
+};
+// Sem clone: o checksum so le o payload, nunca muta.
+const storePayloadOf = (src, storeRevision) => ({
   schemaVersion: STORE_SCHEMA_VERSION, storeRevision,
   accounts: src.accounts, guilds: src.guilds, market: src.market,
   memorial: src.memorial, tombstones: src.tombstones, items: src.items,
   stackTotals: src.stackTotals, pendingDrops: src.pendingDrops, boss: src.boss, world: src.world,
 });
-const storeChecksum = payload => crypto.createHash('sha256').update(canonicalJson(payload)).digest('hex');
+const storeChecksum = payload => canonicalHash(payload);
 // Formula antiga da frente de banco: checksum so sobre accounts sanitizadas.
 const legacyDbChecksum = (storeRevision, accounts) =>
-  crypto.createHash('sha256').update(canonicalJson({ schemaVersion: STORE_SCHEMA_VERSION, storeRevision, accounts })).digest('hex');
+  canonicalHash({ schemaVersion: STORE_SCHEMA_VERSION, storeRevision, accounts });
 // Perfil como a frente de banco sanitizava (so p/ conferir checksum antigo).
 function sanitizeProfileLegacy(input) {
   if (!isObj(input)) return null;
@@ -669,12 +734,16 @@ function parseStoreText(text) {
   throw new Error('versao de banco nao suportada: ' + raw.version);
 }
 function encodeFrame(text) {
-  const payload = Buffer.from(text);
-  let header;
-  if (payload.length < 126) { header = Buffer.from([0x81, payload.length]); }
-  else if (payload.length < 65536) { header = Buffer.alloc(4); header[0] = 0x81; header[1] = 126; header.writeUInt16BE(payload.length, 2); }
-  else { header = Buffer.alloc(10); header[0] = 0x81; header[1] = 127; header.writeBigUInt64BE(BigInt(payload.length), 2); }
-  return Buffer.concat([header, payload]);
+  // Um buffer so (sem Buffer.concat de header+payload a cada mensagem).
+  const payloadLen = Buffer.byteLength(text);
+  const headerLen = payloadLen < 126 ? 2 : payloadLen < 65536 ? 4 : 10;
+  const frame = Buffer.allocUnsafe(headerLen + payloadLen);
+  frame[0] = 0x81;
+  if (headerLen === 2) frame[1] = payloadLen;
+  else if (headerLen === 4) { frame[1] = 126; frame.writeUInt16BE(payloadLen, 2); }
+  else { frame[1] = 127; frame.writeBigUInt64BE(BigInt(payloadLen), 2); }
+  frame.write(text, headerLen);
+  return frame;
 }
 const encodeControl = (opcode, payload = Buffer.alloc(0)) => Buffer.concat([Buffer.from([0x80 | opcode, payload.length]), payload]);
 
@@ -889,6 +958,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
+export { PERMADEATH_ENABLED };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -911,6 +981,7 @@ export function createGameServer(options = {}) {
   let storeRevision = 0;
   let lastBackupAt = 0;
   let lastPersistedText = null; // texto exato gravado; base do compare-and-set
+  let externalCasLegacy = false; // banco sem sha1hex/COPY: script CAS antigo
   let storageError = null;
   let storageRecovered = false;
   let storageMigrated = false;
@@ -923,6 +994,14 @@ export function createGameServer(options = {}) {
   const duels = new Map();
   const duelInvites = new Map();
   const monsters = buildMonsterCatalog(options.bossHpMultiplier ?? 1);
+  // Indices estaticos do catalogo (netId/bioma nunca mudam; respawn troca
+  // tipo/nivel/categoria no mesmo objeto): sem filter de 781 por kill/respawn.
+  const monstersByBiome = {};
+  let bossMonster = null;
+  for (const m of monsters.values()) {
+    (monstersByBiome[m.biome] ||= []).push(m);
+    if (m.boss) bossMonster = m;
+  }
   let nextId = 1;
   const bossState = { domeEnteredAt: new Map(), active: false };
   // Mapa liberado do servidor (mundo unico, persistente): teto de ataque
@@ -932,7 +1011,7 @@ export function createGameServer(options = {}) {
     store.world.unlockedMap = Math.max(1, Math.floor(store.world.unlockedMap || 1)) + 1;
     const unlockedMap = store.world.unlockedMap;
     broadcast({ type: 'mapUnlocked', unlockedMap, attackSpeedCap: attackSpeedCapForMap(unlockedMap) });
-    saveSoon();
+    saveSoon(true);
     return unlockedMap;
   }
 
@@ -956,21 +1035,45 @@ export function createGameServer(options = {}) {
     return out;
   }
   function recomputeLedger() {
+    // Roda a cada kill/pickup/morte: iteracao direta sem montar lista de
+    // {item,where,slot} de todas as contas (collectItems) nem de escrow.
     const totals = {};
     const seen = new Set();
     const add = (owner, item) => {
       if (!owner || !item) return;
       seen.add(item.id);
-      if (item.stackable) { totals[owner] = totals[owner] || {}; const k = stackKeyOf(item); totals[owner][k] = (totals[owner][k] || 0) + (item.count || 1); }
+      if (item.stackable) { const t = totals[owner] || (totals[owner] = {}); const k = stackKeyOf(item); t[k] = (t[k] || 0) + (item.count || 1); }
       if (!store.items[item.id]) registerItem(owner, item, 'recompute');
       else store.items[item.id].owner = owner;
     };
-    for (const [key, account] of Object.entries(store.accounts)) for (const { item } of collectItems(account.profile || emptyProfile())) add(key, item);
-    for (const { item, owner } of escrowItems()) add(owner, item);
+    for (const key in store.accounts) {
+      const profile = store.accounts[key].profile;
+      if (!profile) continue;
+      for (const char of profile.characters || []) {
+        if (!char) continue;
+        for (const item of char.inventory || []) add(key, item);
+        const equipment = char.equipment || {};
+        for (const slot in equipment) if (equipment[slot]) add(key, equipment[slot]);
+      }
+      for (const item of profile.chest?.items || []) add(key, item);
+    }
+    for (const id in store.market.listings) {
+      const l = store.market.listings[id];
+      if (l.item) add(l.sellerAccountKey, l.item);
+      for (const offerId in l.offers || {}) {
+        const offer = l.offers[offerId];
+        if (offer.status === 'pending' || offer.status === 'accepted')
+          for (const item of offer.paymentItems || []) add(offer.buyerAccountKey, item);
+      }
+    }
+    for (const id in store.pendingDrops) {
+      const d = store.pendingDrops[id];
+      if (d.item) add(d.ownerAccountKey, d.item);
+    }
     store.stackTotals = totals;
     for (const id of Object.keys(store.items)) if (!seen.has(id)) delete store.items[id];
   }
-  const guildOfAccount = key => Object.values(store.guilds).find(g => g.members[key]) || null;
+  const guildOfAccount = key => { for (const id in store.guilds) { const g = store.guilds[id]; if (g.members[key]) return g; } return null; };
   const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
   // Membro de guild e a CONTA; o personagem exibido resolve ao vivo: o
   // representativo (charName) se vivo, senao o vivo de maior nivel. Snapshot
@@ -1001,14 +1104,16 @@ export function createGameServer(options = {}) {
   }
   function guildSummary(guild) {
     if (!guild) return null;
+    const onlineByAccount = new Map();
+    for (const c of clients.values()) if (c.player && c.accountKey) onlineByAccount.set(c.accountKey, c);
     const members = Object.values(guild.members).map(m => {
-      const onlineClient = [...clients.values()].find(c => c.accountKey === m.accountKey && c.player);
+      const onlineClient = onlineByAccount.get(m.accountKey);
       const char = resolveGuildMemberChar(guild, m.accountKey);
       return { name: char?.name || m.charName, classId: char?.classId || m.classId, level: char?.level || m.level, role: m.role === 'leader' ? 'Líder' : m.role === 'officer' ? 'Oficial' : 'Membro', simulated: false, accountId: m.accountId, playerId: onlineClient?.id || null, online: !!onlineClient };
     });
     const leader = guild.members[guild.leaderAccountKey];
     const leaderChar = resolveGuildMemberChar(guild, guild.leaderAccountKey);
-    const leaderClient = [...clients.values()].find(c => c.accountKey === guild.leaderAccountKey && c.player);
+    const leaderClient = onlineByAccount.get(guild.leaderAccountKey);
     return { id: guild.id, name: guild.name, emblem: guild.emblem, leaderName: leaderChar?.name || leader?.charName || '', leaderId: leaderClient?.id || leader?.accountId || null, leaderAccountId: leader?.accountId || null, members, createdAt: guild.createdAt, server: true };
   }
   function guildStateFor(accountKey) {
@@ -1055,7 +1160,7 @@ export function createGameServer(options = {}) {
       opponentHp: Math.round(opponent?.player?.hp || 0), opponentMaxHp: opponent?.player?.maxHp || 1,
     };
   }
-  function syncSummaries(accountKey) {
+  function syncSummaries(accountKey, light = false) {
     const account = store.accounts[accountKey]; if (!account) return;
     if (!isObj(account.profile)) account.profile = emptyProfile();
     if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false };
@@ -1065,8 +1170,13 @@ export function createGameServer(options = {}) {
       : [null, null, null];
     if (!isObj(p.chest)) p.chest = { items: [], capacity: CHEST_BASE_CAP };
     p.guild = guildSummary(guildOfAccount(accountKey));
-    p.market = { seeded: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic) };
-    p.memorial = store.memorial.filter(m => m.accountKey === accountKey).slice(-100).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId }));
+    // light (XP/pocao a cada kill): mercado/memorial nao mudam nesse caminho
+    // e reconstruir listings clonados + filtrar memorial era custo por kill.
+    // publicProfile/join/login usam a versao completa e refrescam tudo.
+    if (!light || !isObj(p.market))
+      p.market = { seeded: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic) };
+    if (!light || !Array.isArray(p.memorial))
+      p.memorial = store.memorial.filter(m => m.accountKey === accountKey).slice(-100).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId }));
     const acc = normalizeAccountProfile(p.account, account);
     acc.deaths = account.server.deaths || 0;
     acc.pets = clone(account.server.pets || emptyPets());
@@ -1270,16 +1380,47 @@ export function createGameServer(options = {}) {
       return err;
     };
     if (storageMode === 'external') {
-      const script = [
-        "local current = redis.call('GET', KEYS[1])",
-        "if ARGV[1] == '' then if current then return {0, current} end",
-        "elseif current ~= ARGV[1] then return {0, current or ''} end",
-        "if ARGV[3] ~= '' then redis.call('SET', KEYS[2], ARGV[3]) end",
-        "redis.call('SET', KEYS[1], ARGV[2])",
-        'return {1, ARGV[2]}',
-      ].join('\n');
-      const result = await externalCommand(['EVAL', script, '2', externalKeyName, backupKey(slot),
-        lastPersistedText || '', text, backupDue ? lastPersistedText : '']);
+      // CAS por hash + COPY do backup: antes cada save enviava o store
+      // inteiro 2-3x no corpo do EVAL (esperado + novo + backup) e recebia
+      // o texto novo de volta na resposta. Agora viaja so o texto novo; o
+      // esperado vai como SHA-1 (redis.sha1hex no Lua) e o backup e copia
+      // server-side da chave principal. Se o banco nao suportar sha1hex/
+      // COPY, cai uma vez p/ o script legado de texto inteiro e fica nele.
+      const legacyEval = () => {
+        const script = [
+          "local current = redis.call('GET', KEYS[1])",
+          "if ARGV[1] == '' then if current then return {0, current} end",
+          "elseif current ~= ARGV[1] then return {0, current or ''} end",
+          "if ARGV[3] ~= '' then redis.call('SET', KEYS[2], ARGV[3]) end",
+          "redis.call('SET', KEYS[1], ARGV[2])",
+          "return {1, ''}",
+        ].join('\n');
+        return externalCommand(['EVAL', script, '2', externalKeyName, backupKey(slot),
+          lastPersistedText || '', text, backupDue ? lastPersistedText : '']);
+      };
+      let result;
+      if (externalCasLegacy) {
+        result = await legacyEval();
+      } else {
+        const script = [
+          "local current = redis.call('GET', KEYS[1])",
+          "local curHash = current and redis.sha1hex(current) or ''",
+          "if curHash ~= ARGV[1] then return {0, current or ''} end",
+          "if ARGV[3] == '1' and current then redis.call('COPY', KEYS[1], KEYS[2], 'REPLACE') end",
+          "redis.call('SET', KEYS[1], ARGV[2])",
+          "return {1, ''}",
+        ].join('\n');
+        try {
+          result = await externalCommand(['EVAL', script, '2', externalKeyName, backupKey(slot),
+            lastPersistedText ? crypto.createHash('sha1').update(lastPersistedText).digest('hex') : '',
+            text, backupDue ? '1' : '']);
+        } catch (err) {
+          if (err && err.status) throw err; // rede/429/5xx: retry ja foi feito
+          externalCasLegacy = true;
+          console.error('Banco externo sem CAS por hash/COPY; usando script legado:', err && err.message ? err.message : err);
+          result = await legacyEval();
+        }
+      }
       if (!Array.isArray(result) || Number(result[0]) !== 1) {
         throw conflict(Array.isArray(result) && result[1] ? String(result[1]) : null);
       }
@@ -1302,29 +1443,60 @@ export function createGameServer(options = {}) {
     saveQueue = saveQueue.then(run, run);
     return saveQueue;
   }
-  // saveSoon coalescido: rajada de kills/pocoes/pickups nao enfileira N
-  // gravacoes completas do store. A primeira sai na hora (durabilidade igual
-  // a de antes); pedidos durante a gravacao viram UMA gravacao extra no fim,
-  // que ja captura todas as mutacoes feitas no meio. saveStore direto
-  // (commit/admin) continua imediato e sem coalescencia.
-  let saveSoonRunning = false, saveSoonDirty = false, saveSoonRetries = 0;
-  const saveSoon = () => {
-    if (saveSoonRunning) { saveSoonDirty = true; return; }
-    saveSoonRunning = true;
-    const beforeSave = clone(store);
+  // Snapshot parcial p/ merge pos-conflito: mergeProgressionIntoStore so le
+  // contas (perfil/server/revisao) e world. Clonar o store inteiro a cada
+  // saveSoon (guilds/market/memorial/ledger junto) era hitch gratuito.
+  function progressionSnapshot() {
+    const accounts = {};
+    for (const [key, a] of Object.entries(store.accounts))
+      accounts[key] = { profile: clone(a.profile), server: clone(a.server), revision: a.revision };
+    return { accounts, world: clone(store.world) };
+  }
+  // saveSoon coalescido com intervalo minimo: rajada de kills/pickups/pocoes
+  // vira no maximo 1 gravacao completa a cada 750ms (antes: 1 por evento,
+  // cada uma serializando+checksum+REST do store inteiro no meio do combate).
+  // A primeira de uma rajada sai na hora; as seguintes esperam a janela e
+  // capturam todas as mutacoes do meio. Critico (morte, desconexao, ghost,
+  // revive, mapa liberado) fura a janela e grava na hora. saveStore direto
+  // (commit/admin/shutdown) continua imediato e sem coalescencia.
+  const SAVE_SOON_MIN_MS = 750;
+  let saveSoonRunning = false, saveSoonDirty = false, saveSoonCritical = false;
+  let saveSoonRetries = 0, saveSoonLastStart = 0, saveSoonTimer = null, saveSoonRetryAt = 0;
+  function pumpSaveSoon() {
+    if (saveSoonRunning || saveSoonTimer || !saveSoonDirty) return;
+    const now = Date.now();
+    const waitMs = saveSoonCritical ? Math.max(0, saveSoonRetryAt - now)
+      : Math.max(saveSoonRetryAt - now, SAVE_SOON_MIN_MS - (now - saveSoonLastStart), 0);
+    if (waitMs > 0) {
+      saveSoonTimer = setTimeout(() => { saveSoonTimer = null; pumpSaveSoon(); }, waitMs);
+      if (saveSoonTimer.unref) saveSoonTimer.unref();
+      return;
+    }
+    saveSoonDirty = false; saveSoonCritical = false; saveSoonRetryAt = 0;
+    saveSoonRunning = true; saveSoonLastStart = now;
+    const beforeSave = progressionSnapshot();
     saveStore()
       .then(() => { saveSoonRetries = 0; })
       .catch(e => {
         console.error('Falha ao salvar store:', e && e.message ? e.message : e);
         // Conflito entre instancias (deploy sobreposto): a versao fresca foi
         // adotada; reaplica progressao monotonica local p/ nao perder XP/item.
-        if (e && e.code === 'STORE_CONFLICT') { try { mergeProgressionIntoStore(beforeSave); saveSoonDirty = true; } catch {} }
-        else if (saveSoonRetries < 5) { saveSoonRetries++; setTimeout(() => { saveSoonDirty = true; if (!saveSoonRunning) saveSoon(); }, 1000 * saveSoonRetries).unref?.(); }
+        if (e && e.code === 'STORE_CONFLICT') {
+          try { mergeProgressionIntoStore(beforeSave); } catch {}
+          saveSoonDirty = true; saveSoonCritical = true; saveSoonLastStart = 0;
+        } else if (saveSoonRetries < 5) {
+          saveSoonRetries++; saveSoonDirty = true; saveSoonRetryAt = Date.now() + 1000 * saveSoonRetries;
+        }
       })
-      .finally(() => {
-        saveSoonRunning = false;
-        if (saveSoonDirty) { saveSoonDirty = false; saveSoon(); }
-      });
+      .finally(() => { saveSoonRunning = false; pumpSaveSoon(); });
+  }
+  const saveSoon = (critical = false) => {
+    if (critical) {
+      saveSoonCritical = true;
+      if (saveSoonTimer) { clearTimeout(saveSoonTimer); saveSoonTimer = null; }
+    }
+    saveSoonDirty = true;
+    pumpSaveSoon();
   };
   // Merge monotonico pos-conflito: nunca rebaixa nivel/XP/kills/pocoes, une
   // itens registrados por id no bau, capacidade e pets so crescem.
@@ -1588,7 +1760,7 @@ export function createGameServer(options = {}) {
     const frame = encodeFrame(JSON.stringify(msg));
     for (const c of clients.values()) if (c.id !== exceptId && c.player && !c.ghostUntil) sendFrame(c, frame);
   }
-  const onlineCount = () => [...clients.values()].filter(c => c.player && !c.ghostUntil).length;
+  const onlineCount = () => { let n = 0; for (const c of clients.values()) if (c.player && !c.ghostUntil) n++; return n; };
   function pushChat(msg) {
     chatHistory.push(msg);
     if (chatHistory.length > CHAT_HISTORY_LIMIT) chatHistory.splice(0, chatHistory.length - CHAT_HISTORY_LIMIT);
@@ -2489,7 +2661,7 @@ export function createGameServer(options = {}) {
     if (!party) return null;
     return { id: party.id, leaderId: party.leaderId, target: party.target || null, members: [...party.members].map(id => publicPlayer(clients.get(id))).filter(Boolean) };
   }
-  function sendParty(party) { if (!party) return; const payload = partyPayload(party); for (const id of party.members) send(clients.get(id), { type: 'party', party: payload }); }
+  function sendParty(party) { if (!party) return; const frame = encodeFrame(JSON.stringify({ type: 'party', party: partyPayload(party) })); for (const id of party.members) sendFrame(clients.get(id), frame); }
   function leaveParty(c, notify = true) {
     const party = partyOf(c); if (!party) return;
     party.members.delete(c.id); c.partyId = null;
@@ -2525,7 +2697,7 @@ export function createGameServer(options = {}) {
     const account = store.accounts[accountKey]; if (!account) return;
     account.revision = (account.revision || 0) + 1;
     account.updatedAt = Date.now();
-    syncSummaries(accountKey);
+    syncSummaries(accountKey, true);
     for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', revision: account.revision, reason });
   }
   function tryMoveEntity(p, dx, dy) {
@@ -2671,7 +2843,11 @@ export function createGameServer(options = {}) {
     }
     if (c.stateFlushTimer) { clearTimeout(c.stateFlushTimer); c.stateFlushTimer = null; }
     const pub = publicPlayer(c);
-    const sig = JSON.stringify(pub);
+    // Assinatura sem JSON.stringify do objeto inteiro (era 2 stringify por
+    // broadcast: assinatura + frame). Estatico muda raro (nivel/guild/party/
+    // pet/maxHp); dinamico e posicao/vital/animacao.
+    const staticSig = [pub.accountId, pub.name, pub.classId, pub.level, pub.maxHp, pub.maxMana, pub.petType, pub.partyId, pub.guildId, pub.guildName, pub.slotIndex].join(':');
+    const sig = staticSig + '|' + [pub.x, pub.y, pub.hp, pub.mana, pub.facing, pub.moveAngle, pub.aimAngle, pub.moving ? 1 : 0, pub.dashing ? 1 : 0, pub.attacking ? 1 : 0, pub.petX, pub.petY, pub.petFacing, pub.petMoving ? 1 : 0, pub.petAttacking ? 1 : 0, pub.ghost ? 1 : 0].join(':');
     const duel = c.duelId ? duels.get(c.duelId) : null;
     const duelOpponentId = duel ? (duel.a === c.id ? duel.b : duel.a) : null;
     const partyIds = party ? party.members : null;
@@ -2697,7 +2873,20 @@ export function createGameServer(options = {}) {
     c.lastStateSig = sig;
     c.lastStateBroadcastAt = now;
     if (!recipients.length) return;
-    const frame = encodeFrame(JSON.stringify({ type: 'playerState', player: pub }));
+    // Payload enxuto no caminho quente: nome/classe/guild/party/conta ja
+    // foram no welcome/playerJoined e o cliente funde no remoto conhecido.
+    // Completo quando o estatico muda, alguem entra no raio ou a cada 5s
+    // (refresh: quem perdeu um frame droppable se corrige sozinho).
+    const full = hasNewNear || staticSig !== c.lastStateStaticSig || now - (c.lastStateFullAt || 0) >= 5000;
+    if (full) { c.lastStateStaticSig = staticSig; c.lastStateFullAt = now; }
+    const payload = full ? pub : {
+      id: pub.id, level: pub.level, x: pub.x, y: pub.y, hp: pub.hp, maxHp: pub.maxHp, mana: pub.mana, maxMana: pub.maxMana,
+      facing: pub.facing, moveAngle: pub.moveAngle, aimAngle: pub.aimAngle,
+      moving: pub.moving, dashing: pub.dashing, attacking: pub.attacking,
+      petType: pub.petType, petX: pub.petX, petY: pub.petY, petFacing: pub.petFacing, petMoving: pub.petMoving, petAttacking: pub.petAttacking,
+      ...(pub.ghost ? { ghost: true } : null),
+    };
+    const frame = encodeFrame(JSON.stringify({ type: 'playerState', player: payload }));
     for (const o of recipients) sendFrame(o, frame, true);
   }
   function handleMove(c, msg) {
@@ -2781,11 +2970,35 @@ export function createGameServer(options = {}) {
     broadcastState(c);
   }
   const monsterPublic = m => ({ netId: m.netId, type: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, elite: m.elite, boss: m.boss, x: Math.round(m.x), y: Math.round(m.y), homeX: Math.round(m.homeX), homeY: Math.round(m.homeY), hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, damage: Math.round(m.damage), defense: Math.round(m.defense), speed: Math.round(m.speed), range: m.range, radius: Math.round(m.radius), xp: m.xp, dead: Date.now() < m.deadUntil, deadUntil: m.deadUntil || 0, respawnSeconds: m.deadUntil ? Math.max(0, (m.deadUntil - Date.now()) / 1000) : 0 });
-  // monsterSync: identidade completa em TODO sync (parado voltando e chase),
-  // para a placa nome/estrela/Nv do cliente nunca depender do catalogo local
-  // divergente. O tipo do mob vai em monsterType: type e o tipo da MENSAGEM
-  // (chave duplicada type sobrescrevia 'monsterSync' e o cliente descartava).
+  // monsterSync: identidade completa (nome/estrela/Nv/tipo/categoria) no
+  // primeiro sync de cada cliente, a cada respawn (syncGen novo) e a cada
+  // 10s de refresh; entre isso vai so o delta (posicao/estado/HP), que o
+  // cliente funde no mob conhecido sem perder a placa. Antes a identidade
+  // inteira (~263B) repetia a 5Hz por mob em chase p/ todo mundo no raio:
+  // 40 mobs = ~55KB/s/cliente so de nome repetido. O tipo do mob vai em
+  // monsterType: type e o tipo da MENSAGEM (chave duplicada type
+  // sobrescrevia 'monsterSync' e o cliente descartava).
   const monsterSyncPublic = m => ({ type: 'monsterSync', netId: m.netId, monsterType: m.type, baseName: m.baseName, name: m.name, biome: m.biome, level: m.level, category: m.category, stars: m.stars, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, elite: !!m.elite, boss: !!m.boss });
+  const MONSTER_SYNC_FULL_MS = 10000;
+  function sendMonsterSync(m) {
+    const now = Date.now(), gen = m.syncGen || 0;
+    let fullFrame = null, deltaFrame = null;
+    for (const c of clients.values()) {
+      if (!c.player || c.ghostUntil) continue;
+      const dx = c.player.x - m.x, dy = c.player.y - m.y;
+      if (dx * dx + dy * dy > 2600 * 2600) continue;
+      if (!c.monsterSyncSeen) c.monsterSyncSeen = new Map();
+      const seen = c.monsterSyncSeen.get(m.netId);
+      if (!seen || seen.gen !== gen || now - seen.at >= MONSTER_SYNC_FULL_MS) {
+        c.monsterSyncSeen.set(m.netId, { gen, at: now });
+        if (!fullFrame) fullFrame = encodeFrame(JSON.stringify(monsterSyncPublic(m)));
+        sendFrame(c, fullFrame, true);
+      } else {
+        if (!deltaFrame) deltaFrame = encodeFrame(JSON.stringify({ type: 'monsterSync', netId: m.netId, x: Math.round(m.x), y: Math.round(m.y), state: m.state, hp: Math.max(0, Math.round(m.hp)) }));
+        sendFrame(c, deltaFrame, true);
+      }
+    }
+  }
   // Welcome enxuto: identidade + posicao + HP dos 781. Stats (dano/defesa/
   // velocidade/raio/xp) o cliente recalcula no spawnMonster pelo tipo/nivel/
   // categoria; nome vai porque a posicao atual pode estar fora do bioma de
@@ -2845,7 +3058,47 @@ export function createGameServer(options = {}) {
     }
   }
   function clearPendingBasic(c) { if (c.pendingBasic) { clearTimeout(c.pendingBasic); c.pendingBasic = null; } }
+  // Morte normal com permadeath DESATIVADO: volta para a Cidade Central com
+  // HP/mana cheios. Personagem (slot normal ou extra de revive), itens, XP,
+  // kills, guild, party e ranking ficam intactos; memorial/tombstone nao
+  // registram e o contador de mortes da conta nao sobe. Sai do domo do Boss
+  // (heat +12 igual a morte antiga) e encerra duelo em andamento, se houver.
+  function respawnInCity(c, cause) {
+    const account = store.accounts[c.accountKey];
+    const char = storedChar(c);
+    if (!account || !char || !c.player) return false;
+    const now = Date.now();
+    const d = derived(char, store.world?.unlockedMap || 1);
+    const boss = bossMonster;
+    if (boss?.participants.has(c.accountKey)) { applyBossHeat(boss, 12); boss.participants.get(c.accountKey).alive = false; }
+    bossState.domeEnteredAt.delete(c.accountKey);
+    if (c.duelId) { const duel = duels.get(c.duelId); if (duel) endDuel(duel, duel.a === c.id ? duel.b : duel.a, 'morte'); }
+    clearPendingBasic(c);
+    c.attackReadyAt = 0; c.skillReadyAt = [0, 0, 0]; c.petReadyAt = 0;
+    c.dashReadyAt = 0; c.dashStartAt = 0; c.dashUntil = 0;
+    c.buffUntil = 0; c.shieldUntil = 0; c.tankUntil = 0;
+    c.dead = false; c.ghostUntil = 0; c.lastCombatAt = 0;
+    c.player.x = CITY_RESPAWN.x; c.player.y = CITY_RESPAWN.y;
+    c.player.maxHp = d.maxHp; c.player.maxMana = d.maxMana;
+    c.player.hp = d.maxHp; c.player.mana = d.maxMana;
+    c.player.moving = false; c.player.dashing = false; c.player.attacking = false;
+    c.player.petX = CITY_RESPAWN.x; c.player.petY = CITY_RESPAWN.y;
+    char.hp = d.maxHp; char.mana = d.maxMana;
+    char.x = CITY_RESPAWN.x; char.y = CITY_RESPAWN.y;
+    if (c.sessionStartedAt) char.playSeconds = (char.playSeconds || 0) + Math.max(0, Math.round((now - c.sessionStartedAt) / 1000));
+    c.sessionStartedAt = now;
+    const cleanCause = clean(cause, 80) || 'monstro';
+    bumpRevision(c.accountKey, 'respawn');
+    saveSoon(true);
+    send(c, { type: 'respawn', permadeath: false, permadeathEnabled: false, name: char.name, cause: cleanCause, slotIndex: c.slotIndex, x: CITY_RESPAWN.x, y: CITY_RESPAWN.y, hp: d.maxHp, maxHp: d.maxHp, mana: d.maxMana, maxMana: d.maxMana, level: char.level, xp: Math.round((char.xp || 0) * 10) / 10, teleport: true, revision: account.revision, message: 'Você caiu para ' + cleanCause + ' e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.' });
+    pushChat({ type: 'chat', fromId: c.id, name: 'Sistema', text: char.name + ' caiu para ' + cleanCause + ' e voltou para a Cidade Central (permadeath desativado).', at: now });
+    broadcastState(c, true);
+    return true;
+  }
   function finalizeDeath(c, cause) {
+    // Flag desligada: nenhuma morte normal apaga personagem nem entra no
+    // memorial, venha ela do dano do mob ou do playerDead legado.
+    if (!PERMADEATH_ENABLED) { respawnInCity(c, cause); return; }
     const account = store.accounts[c.accountKey];
     const char = storedChar(c);
     if (!account || !char || !c.player) return;
@@ -2868,7 +3121,7 @@ export function createGameServer(options = {}) {
     if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
     account.server.deaths = (account.server.deaths || 0) + 1;
     account.profile.characters[c.slotIndex] = null; // permadeath: so o personagem apaga
-    const boss = [...monsters.values()].find(m => m.boss);
+    const boss = bossMonster;
     if (boss?.participants.has(c.accountKey)) { applyBossHeat(boss, 12); boss.participants.get(c.accountKey).alive = false; }
     const deadName = char.name, deadId = c.id;
     leaveParty(c);
@@ -2881,7 +3134,7 @@ export function createGameServer(options = {}) {
     bossState.domeEnteredAt.delete(c.accountKey);
     bumpRevision(c.accountKey, 'death');
     recomputeLedger();
-    saveSoon();
+    saveSoon(true);
     send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
     broadcast({ type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
@@ -2916,7 +3169,7 @@ export function createGameServer(options = {}) {
       return false;
     }
     c.player.hp -= amount;
-    send(c, { type: 'vitals', hp: Math.max(0, Math.round(c.player.hp)), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, damage: Math.round(amount), source });
+    send(c, { type: 'vitals', hp: Math.max(0, Math.round(c.player.hp)), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, damage: Math.round(amount), source, permadeathEnabled: PERMADEATH_ENABLED });
     if (c.player.hp <= 0) { finalizeDeath(c, source); return true; }
     broadcastState(c, true);
     return false;
@@ -2932,7 +3185,7 @@ export function createGameServer(options = {}) {
     const now = Date.now();
     m.hp = 0;
     m.deathX = m.x; m.deathY = m.y; m.respawnRetries = 0;
-    m.pendingSpawn = m.boss ? null : rollRespawnIdentity(BIOMES.find(b => b.id === m.biome) || BOSS_BIOME, [...monsters.values()].filter(o => o.biome === m.biome), rng, m);
+    m.pendingSpawn = m.boss ? null : rollRespawnIdentity(BIOMES.find(b => b.id === m.biome) || BOSS_BIOME, monstersByBiome[m.biome] || [], rng, m);
     m.deadUntil = now + respawnDelayMs(m.boss ? 'mapBoss' : m.pendingSpawn.category, rng, { ...options, bossRespawnMs });
     m.killerId = killer.id;
     m.targetId = null; m.pendingAttack = null;
@@ -3202,10 +3455,16 @@ export function createGameServer(options = {}) {
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
       const maxRange = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + (char.classId === 'warrior' && skillIndex < 0 ? 25 : 190);
       const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : (char.classId === 'warrior' ? MELEE_CONE : 0.65);
-      m = [...monsters.values()]
-        .filter(o => Date.now() >= o.deadUntil && Math.hypot(o.x - origin.x, o.y - origin.y) <= maxRange + o.radius)
-        .filter(o => Math.hypot(o.x - origin.x, o.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= cone)
-        .sort((a, b) => Math.hypot(a.x - origin.x, a.y - origin.y) - Math.hypot(b.x - origin.x, b.y - origin.y))[0] || null;
+      let bestDist = Infinity;
+      for (const o of monsters.values()) {
+        if (now < o.deadUntil) continue;
+        const dx = o.x - origin.x, dy = o.y - origin.y, lim = maxRange + o.radius;
+        if (dx > lim || dx < -lim || dy > lim || dy < -lim) continue;
+        const d = Math.hypot(dx, dy);
+        if (d > lim || d >= bestDist) continue;
+        if (d > 50 && angleDiff(aim, Math.atan2(dy, dx)) > cone) continue;
+        m = o; bestDist = d;
+      }
       if (!m) return; // golpe no ar: sem erro, sem dano
     }
     if (!m) return send(c, { type: 'error', message: 'Monstro não encontrado.' });
@@ -3225,13 +3484,20 @@ export function createGameServer(options = {}) {
     if (!pet && skillIndex < 0 && char.classId === 'warrior') {
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
       const clientTarget = (Number.isFinite(+msg.target?.x) && Number.isFinite(+msg.target?.y)) ? { x: +msg.target.x, y: +msg.target.y } : null;
-      const arcTargets = [...monsters.values()].filter(o => Date.now() >= o.deadUntil && !domeGate(c, o) && !(inDome(c.player) && !o.boss) && (
-        (Math.hypot(o.x - origin.x, o.y - origin.y) <= CLASSES.warrior.range + o.radius + 25 &&
-        (Math.hypot(o.x - origin.x, o.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= MELEE_CONE))
-        // Alvo mirado no cliente dentro do arco previsto, com divergencia
-        // de sincronizacao limitada: nao zera hit melee por lag de sync.
-        || (o.netId === netId && clientTarget && Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= CLASSES.warrior.range + o.radius + 40 && Math.hypot(o.x - clientTarget.x, o.y - clientTarget.y) <= 340 && (Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(clientTarget.y - origin.y, clientTarget.x - origin.x)) <= MELEE_CONE))
-      ));
+      const playerInDome = inDome(c.player);
+      const arcTargets = [];
+      for (const o of monsters.values()) {
+        if (now < o.deadUntil) continue;
+        const dx = o.x - origin.x, dy = o.y - origin.y;
+        if (dx > 600 || dx < -600 || dy > 600 || dy < -600) continue; // arco 273 + excecao do alvo mirado
+        if (domeGate(c, o) || (playerInDome && !o.boss)) continue;
+        const d = Math.hypot(dx, dy);
+        if ((d <= CLASSES.warrior.range + o.radius + 25 && (d <= 50 || angleDiff(aim, Math.atan2(dy, dx)) <= MELEE_CONE))
+          // Alvo mirado no cliente dentro do arco previsto, com divergencia
+          // de sincronizacao limitada: nao zera hit melee por lag de sync.
+          || (o.netId === netId && clientTarget && Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= CLASSES.warrior.range + o.radius + 40 && Math.hypot(o.x - clientTarget.x, o.y - clientTarget.y) <= 340 && (Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(clientTarget.y - origin.y, clientTarget.x - origin.x)) <= MELEE_CONE)))
+          arcTargets.push(o);
+      }
       if (!arcTargets.length) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
       for (const target of arcTargets) applyMonsterDamage(c, target, { mult, pet });
       return;
@@ -3297,11 +3563,22 @@ export function createGameServer(options = {}) {
     let pointY = clamp(num(msg.y, fallbackY), 30, WORLD.h - 30);
     const pointDist = Math.hypot(pointX - origin.x, pointY - origin.y), pointMax = skill.range + 160;
     if (pointDist > pointMax) { pointX = origin.x + (pointX - origin.x) / pointDist * pointMax; pointY = origin.y + (pointY - origin.y) / pointDist * pointMax; }
-    let targets = [...monsters.values()].filter(m => Date.now() >= m.deadUntil);
-    if (skill.radius) targets = targets.filter(m => Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.radius + m.radius);
-    else if (skill.explode) targets = targets.filter(m => Math.hypot(m.x - pointX, m.y - pointY) <= skill.explode + m.radius && Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.range + 160);
-    else if (skill.chain) targets = targets.filter(m => Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.range).sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y)).slice(0, skill.chain);
-    else targets = targets.filter(m => Math.hypot(m.x - origin.x, m.y - origin.y) <= skill.range + m.radius && (Math.hypot(m.x - origin.x, m.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(m.y - origin.y, m.x - origin.x)) <= (skill.cone || 0.8)));
+    // Varredura unica com caixa envolvente: sem array de 781 nem hypot
+    // repetido por monstro a cada skill. Mesmos criterios de alvo.
+    const nowSkill = Date.now();
+    const reach = Math.max(skill.range + 160, (skill.radius || 0) + 80, (skill.explode || 0) + 80);
+    const targets = [];
+    for (const m of monsters.values()) {
+      if (nowSkill < m.deadUntil) continue;
+      const dx = m.x - origin.x, dy = m.y - origin.y;
+      if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
+      const dist = Math.hypot(dx, dy);
+      if (skill.radius) { if (dist <= skill.radius + m.radius) targets.push(m); }
+      else if (skill.explode) { if (Math.hypot(m.x - pointX, m.y - pointY) <= skill.explode + m.radius && dist <= skill.range + 160) targets.push(m); }
+      else if (skill.chain) { if (dist <= skill.range) targets.push(m); }
+      else if (dist <= skill.range + m.radius && (dist <= 50 || angleDiff(aim, Math.atan2(dy, dx)) <= (skill.cone || 0.8))) targets.push(m);
+    }
+    if (skill.chain) targets.sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y)).splice(skill.chain);
     let hit = 0;
     for (const m of targets) {
       if (domeGate(c, m)) continue;
@@ -3380,7 +3657,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1),
+      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED,
       player: publicPlayer(c),
       players: [...clients.values()].map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].map(monsterWelcomePublic),
@@ -3678,6 +3955,9 @@ export function createGameServer(options = {}) {
           return;
         }
         if (c.player.hp <= 0) { finalizeDeath(c, clean(msg.cause, 80) || 'monstro'); return; }
+        // Com permadeath desativado, playerDead de cliente velho nunca apaga
+        // nada: HP autoritativo positivo so recebe correcao (e quem caiu de
+        // verdade ja voltou para a cidade pelo respawn do servidor).
         send(c, { type: 'error', message: 'Morte não confirmada pelo servidor: seu HP autoritativo é ' + Math.round(c.player.hp) + '.' });
         send(c, { type: 'correction', x: c.player.x, y: c.player.y, hp: c.player.hp, maxHp: c.player.maxHp, mana: c.player.mana, maxMana: c.player.maxMana });
         return;
@@ -3821,6 +4101,7 @@ export function createGameServer(options = {}) {
     m.aggro = (base.aggro + plan.level * 1.2) * (MONSTER_CATEGORIES[plan.category].aggroMult || 1);
     m.deadUntil = 0; m.killerId = null; m.targetId = null; m.pendingAttack = null;
     m.pendingSpawn = null; m.deathX = null; m.deathY = null; m.respawnRetries = 0; m.state = 'idle';
+    m.syncGen = (m.syncGen || 0) + 1; // identidade nova: proximo sync vai cheio
     m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear(); m.threat = new Map(); m.tauntUntil = 0; m.tauntTargetId = null;
   }
   // ---------- Tick autoritativo: monstros, regen, expiracoes, fantasma ----------
@@ -3844,8 +4125,12 @@ export function createGameServer(options = {}) {
       const prevX = pr.x, prevY = pr.y;
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
       if (pr.kind === 'player') {
+        // Caixa do passo expandida pelo maior raio: descarta ~todos os 781
+        // sem segmentDist/hypot (passo de 25ms anda ~19px).
+        const minX = Math.min(prevX, pr.x) - pr.r - 80, maxX = Math.max(prevX, pr.x) + pr.r + 80;
+        const minY = Math.min(prevY, pr.y) - pr.r - 80, maxY = Math.max(prevY, pr.y) + pr.r + 80;
         for (const m of monsters.values()) {
-          if (now < m.deadUntil) continue;
+          if (now < m.deadUntil || m.x < minX || m.x > maxX || m.y < minY || m.y > maxY) continue;
           if (segmentDist(m.x, m.y, prevX, prevY, pr.x, pr.y) < pr.r + m.radius) {
             pr.life = 0;
             const c = pr.owner;
@@ -3873,6 +4158,7 @@ export function createGameServer(options = {}) {
   const projectileTimer = setInterval(() => { try { stepServerProjectiles(); } catch (err) { console.error('Erro em projéteis:', err); } }, 25);
   if (projectileTimer.unref) projectileTimer.unref();
   let lastTickAt = Date.now(), tickCount = 0;
+  const aggroCount = new Map(); // reusado por tick, sem alloc novo
   function tick() {
     // Cork: monsterSync/telegraph/vitals do mesmo tick saem em menos
     // pacotes TCP por cliente (protocolo e mensagens identicos).
@@ -3885,14 +4171,28 @@ export function createGameServer(options = {}) {
     const dt = clamp((now - lastTickAt) / 1000, 0, 0.5);
     lastTickAt = now;
     tickCount++;
-    if (tickCount % 200 === 0) for (const c of [...clients.values()]) {
-      if (c.ghostUntil) continue;
-      if (!c.player && now - (c.joinedAt || now) > 15000) { try { c.socket.destroy(); } catch {} continue; }
-      if (now - (c.lastSeenAt || now) > 70000) { try { c.socket.destroy(); } catch {} continue; }
-      try { c.socket.write(encodeControl(9)); } catch {}
-      if (c.player) send(c, { type: 'onlineCount', onlineCount: onlineCount() });
+    if (tickCount % 200 === 0) {
+      const onlineNow = onlineCount();
+      for (const c of [...clients.values()]) {
+        if (c.ghostUntil) continue;
+        if (!c.player && now - (c.joinedAt || now) > 15000) { try { c.socket.destroy(); } catch {} continue; }
+        if (now - (c.lastSeenAt || now) > 70000) { try { c.socket.destroy(); } catch {} continue; }
+        try { c.socket.write(encodeControl(9)); } catch {}
+        if (c.player) send(c, { type: 'onlineCount', onlineCount: onlineNow });
+      }
     }
-    const players = [...clients.values()].filter(c => c.player && !c.dead);
+    const players = [];
+    // Caixa envolvente dos jogadores: monstro idle fora dela+2000 nao tem
+    // ninguem perto, sem varrer todos os jogadores p/ cada um dos 781.
+    let pMinX = Infinity, pMaxX = -Infinity, pMinY = Infinity, pMaxY = -Infinity;
+    for (const c of clients.values()) {
+      if (!c.player || c.dead) continue;
+      players.push(c);
+      if (c.player.x < pMinX) pMinX = c.player.x;
+      if (c.player.x > pMaxX) pMaxX = c.player.x;
+      if (c.player.y < pMinY) pMinY = c.player.y;
+      if (c.player.y > pMaxY) pMaxY = c.player.y;
+    }
     // domo do Boss: contagem de 10s por jogador; sair cancela
     for (const c of players) {
       if (inDome(c.player)) { if (!bossState.domeEnteredAt.has(c.accountKey)) { bossState.domeEnteredAt.set(c.accountKey, now); send(c, { type: 'domeCountdown', seconds: 10 }); } }
@@ -3908,7 +4208,7 @@ export function createGameServer(options = {}) {
         bossState.domeEnteredAt.delete(c.accountKey);
         clients.delete(c.id);
         broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
-        saveSoon();
+        saveSoon(true);
       }
     }
     // regen fora de combate (7s) ou na cidade, igual ao cliente
@@ -3923,11 +4223,12 @@ export function createGameServer(options = {}) {
       }
     }
     // monstros
-    const aggroCount = new Map();
+    aggroCount.clear();
     for (const m of monsters.values()) if (m.targetId && !m.boss) aggroCount.set(m.targetId, (aggroCount.get(m.targetId) || 0) + 1);
     for (const m of monsters.values()) {
-      // morte no meio do tick zera player: revalida a lista viva
-      for (let i = players.length - 1; i >= 0; i--) if (!players[i].player || players[i].dead) players.splice(i, 1);
+      // Morte no meio do tick zera player de quem morreu: as varreduras
+      // abaixo pulam !c.player (antes: splice da lista inteira por monstro,
+      // 781 x jogadores a cada tick de 100ms).
       if (m.deadUntil && now >= m.deadUntil) {
         if (m.boss) {
           m.deadUntil = 0; m.hp = m.maxHp; m.x = BOSS_HOME.x; m.y = BOSS_HOME.y; m.homeX = m.x; m.homeY = m.y; m.heat = 0; applyBossHeat(m, 0); m.threat?.clear(); m.tauntUntil = 0; m.tauntTargetId = null; m.pendingAttack = null;
@@ -3935,10 +4236,10 @@ export function createGameServer(options = {}) {
           broadcast({ type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m) }); // global igual morte: quem estava longe revive o mob
         } else {
           const biome = BIOMES.find(b => b.id === m.biome) || BOSS_BIOME;
-          const siblings = [...monsters.values()].filter(o => o.biome === m.biome);
+          const siblings = monstersByBiome[m.biome] || [];
           const plan = m.pendingSpawn || rollRespawnIdentity(biome, siblings, rng, m);
           const avoid = { x: m.deathX ?? m.x, y: m.deathY ?? m.y };
-          const point = chooseRespawnPoint(biome, siblings, players.map(c => c.player), avoid, rng, m, plan);
+          const point = chooseRespawnPoint(biome, siblings, players.filter(c => c.player).map(c => c.player), avoid, rng, m, plan);
           if (!point || (point.playerDist < 650 && (m.respawnRetries || 0) < 6)) {
             m.pendingSpawn = plan; m.respawnRetries = (m.respawnRetries || 0) + 1; m.deadUntil = now + 2500;
             continue;
@@ -3948,13 +4249,20 @@ export function createGameServer(options = {}) {
         }
       }
       if (now < m.deadUntil) continue;
-      let anyPlayerNear = false;
-      for (const c of players) {
-        const dx = c.player.x - m.x; if (dx > 2000 || dx < -2000) continue;
-        const dy = c.player.y - m.y; if (dy > 2000 || dy < -2000) continue;
-        if (dx * dx + dy * dy <= 4000000) { anyPlayerNear = true; break; }
+      if (!m.boss && !m.targetId) {
+        // Sem alvo: so acorda se alguem esta a ate 2000px. Caixa dos
+        // jogadores descarta a maioria dos 781 sem varrer a lista.
+        let anyPlayerNear = false;
+        if (players.length && m.x >= pMinX - 2000 && m.x <= pMaxX + 2000 && m.y >= pMinY - 2000 && m.y <= pMaxY + 2000) {
+          for (const c of players) {
+            if (!c.player) continue;
+            const dx = c.player.x - m.x; if (dx > 2000 || dx < -2000) continue;
+            const dy = c.player.y - m.y; if (dy > 2000 || dy < -2000) continue;
+            if (dx * dx + dy * dy <= 4000000) { anyPlayerNear = true; break; }
+          }
+        }
+        if (!anyPlayerNear) { m.state = 'idle'; m.pendingAttack = null; continue; }
       }
-      if (!m.boss && !m.targetId && !anyPlayerNear) { m.state = 'idle'; m.pendingAttack = null; continue; }
       let target = m.targetId ? clients.get(m.targetId) : null;
       if (target && (!target.player || target.dead || inCity(target.player) || (!m.boss && inDome(target.player)) || Math.hypot(target.player.x - m.homeX, target.player.y - m.homeY) > (m.boss ? BOSS_DOME.r + 200 : 1100))) target = null;
       if (m.category === 'boss' || m.boss) {
@@ -3975,7 +4283,7 @@ export function createGameServer(options = {}) {
         }
       }
       if (m.boss) {
-        const inside = players.filter(c => inDome(c.player) && now - (bossState.domeEnteredAt.get(c.accountKey) || now) >= BOSS_DOME.countdownMs);
+        const inside = players.filter(c => c.player && !c.dead && inDome(c.player) && now - (bossState.domeEnteredAt.get(c.accountKey) || now) >= BOSS_DOME.countdownMs);
         if (inside.length) applyBossHeat(m, dt * 0.55);
         if (!inside.length) {
           target = null;
@@ -3995,7 +4303,7 @@ export function createGameServer(options = {}) {
         if (m.level > 20) {
           let bestD2 = Infinity;
           for (const c of players) {
-            if (inCity(c.player) || inDome(c.player) || (aggroCount.get(c.id) || 0) >= 3) continue;
+            if (!c.player || inCity(c.player) || inDome(c.player) || (aggroCount.get(c.id) || 0) >= 3) continue;
             const dx = c.player.x - m.x, dy = c.player.y - m.y, d2 = dx * dx + dy * dy;
             if (d2 <= m.aggro * m.aggro && d2 < bestD2) { bestD2 = d2; target = c; }
           }
@@ -4012,7 +4320,7 @@ export function createGameServer(options = {}) {
           m.y += (m.homeY - m.y) / homeDist * step;
           if (homeDist - step <= 4 && m.hp < m.maxHp && !m.boss) { m.hp = m.maxHp; m.contribAccount.clear(); m.contribParty.clear(); }
         }
-        if (tickCount % 5 === 0 && (homeDist > 4 || m.hp < m.maxHp)) sendNearby(m.x, m.y, monsterSyncPublic(m), 2600);
+        if (tickCount % 5 === 0 && (homeDist > 4 || m.hp < m.maxHp)) sendMonsterSync(m);
         continue;
       }
       m.state = 'chase';
@@ -4058,7 +4366,7 @@ export function createGameServer(options = {}) {
       // monstro inteiro duplicado (monster + spread), o que fazia o mob
       // andar aos saltos e o dano parecer atrasado/zero na tela.
       if (tickCount % 2 === 0 && (m.state === 'chase' || m.state === 'alert' || m.state === 'return' || m.hp < m.maxHp)) {
-        sendNearby(m.x, m.y, monsterSyncPublic(m), 2600); // chase com identidade: nome/estrela/Nv sempre
+        sendMonsterSync(m); // chase: delta 5Hz, identidade cheia 1a vez/respawn/10s
       }
     }
     // expiracoes leves
@@ -4207,7 +4515,7 @@ export function createGameServer(options = {}) {
       return { ok: true, revived: true, alreadyAlive: false, partial: !exact, source: best?.source || 'memorial-partial', backupSlot: best?.backupSlot || null, backupStoreRevision: best?.storeRevision || null, skippedItems, guildPreserved: !!guild, guildRestored, guildName: guild?.name || null, partyRestored: false, slotIndex: slot, reviveExtra: slot === REVIVE_EXTRA_SLOT, extraSlot: slot === REVIVE_EXTRA_SLOT,
         character: { name: char.name, classId: char.classId, level: char.level, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0, inventoryItems: char.inventory.length, equippedItems: Object.keys(char.equipment).length, potHp: char.potHp, potMp: char.potMp } };
     });
-    if (result.ok && result.revived) { bumpRevision(entry.accountKey, 'admin-revive'); saveSoon(); }
+    if (result.ok && result.revived) { bumpRevision(entry.accountKey, 'admin-revive'); saveSoon(true); }
     return result;
   }
 
@@ -4242,7 +4550,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
+    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
     if (url.pathname.startsWith('/api/')) {
       try {
         await ready;
@@ -4512,7 +4820,7 @@ export function createGameServer(options = {}) {
         const maskLen = masked ? 4 : 0;
         if (buf.length < offset + maskLen + len) break;
         let payload = buf.subarray(offset + maskLen, offset + maskLen + len);
-        if (masked) { const mask = buf.subarray(offset, offset + 4); payload = Buffer.from(payload.map((b, i) => b ^ mask[i % 4])); }
+        if (masked) { const mask = buf.subarray(offset, offset + 4); payload = Buffer.from(payload); for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3]; }
         client.buffer = buf.subarray(offset + maskLen + len);
         if (opcode === 8) { socket.end(encodeControl(8)); return; }
         if (opcode === 9) { socket.write(encodeControl(10, payload)); continue; }
@@ -4545,7 +4853,7 @@ export function createGameServer(options = {}) {
       bossState.domeEnteredAt.delete(client.accountKey);
       clients.delete(client.id);
       broadcast({ type: 'playerLeft', id: client.id, onlineCount: onlineCount() });
-      saveSoon();
+      saveSoon(true);
     };
     socket.on('close', cleanup);
     socket.on('error', cleanup);
@@ -4558,6 +4866,7 @@ export function createGameServer(options = {}) {
   };
   return {
     server, clients, parties, monsters, dataFile, ready, storageMode,
+    permadeathEnabled: PERMADEATH_ENABLED,
     get guilds() { return store.guilds; },
     get market() { return store.market; },
     get memorial() { return store.memorial; },

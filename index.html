@@ -1797,13 +1797,18 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 
 <script>
 'use strict';
-const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const canvas=document.getElementById('game');let ctx=canvas.getContext('2d',{alpha:false}); // alpha:false: cena opaca, compositing mais barato no PC fraco; let p/ cache offscreen trocar o ctx
 const minimap=document.getElementById('minimap'),mctx=minimap.getContext('2d');
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),rand=(a,b)=>a+Math.random()*(b-a),irand=(a,b)=>Math.floor(rand(a,b+1)),choice=a=>a[Math.floor(Math.random()*a.length)];
 const angleTo=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
 const WORLD={w:15000,h:15000,city:{x:6900,y:6900,w:1200,h:1200}};
 const CITY_CENTER={x:WORLD.city.x+WORLD.city.w/2,y:WORLD.city.y+WORLD.city.h/2};
+// Permadeath DESATIVADO temporariamente (Marcelo, 2026-12-16), igual ao
+// servidor: morrer para mob volta para a cidade com HP/mana cheios, sem
+// apagar personagem/itens/XP e sem memorial. Religar: true aqui, em
+// multiplayer-client.js e em server.mjs.
+const PERMADEATH_ENABLED=false;
 const CENTRAL_ISLAND={x:CITY_CENTER.x,y:CITY_CENTER.y,r:1550};
 const BIOME_ISLAND_RADIUS=2150,BIOME_CENTER_DISTANCE=4700;
 // Seis biomas do mapa 1: cinco de progressao, um por faixa de 10 niveis, mais o sexto bioma do Boss.
@@ -2103,7 +2108,7 @@ function renderPets(){
   return `<section style="margin-top:18px"><h3 style="margin:0 0 4px">${biome.icon} ${biome.name} <span class="small">níveis ${biome.minLevel} a ${biome.maxLevel}</span></h3><div class="small">3 mobs comuns, 3 pets únicos: <b>${biomeUnlocked}/3 desbloqueados</b> • bônus deste bioma <b>+${biomeUnlocked}% de XP</b> de +3% possíveis.</div><div class="petGrid">${keys.map(cardFor).join('')}</div></section>`;
  }).join('');
  $('petsPanel').innerHTML=`${panelHeader('bag','Pets','Três mobs comuns em cada um dos seis biomas. Cada mob comum tem um pet único: mate 50.000 daquele mob comum naquele bioma para desbloquear uma vez e ganhar +1% de XP. Bônus é acumulativo: 3% por bioma, até +18% com os 18 pets. Elite, Boss e variantes não têm pet e não contam para a contagem.',`<div class="rewardRow" style="margin-top:8px">${rewardChip('trophy','Pets desbloqueados',unlocked+'/18')}${rewardChip('sun','Bônus total de XP','+'+unlocked+'%')}${rewardChip('bag','Pet ativo',pets.active?PET_DEFS[pets.active].name:'Nenhum')}</div>`)}
- <div class="note">Progresso e coleção ficam na <b>conta</b>, como baú e guild: personagem morre e apaga no permadeath, mas contagem e pets desbloqueados permanecem para o próximo personagem. Desbloqueou um pet, ele não desbloqueia de novo: é +1% uma vez por pet, somando com os outros mesmo se outro pet estiver andando com você. O pet ativo segue, ataca automaticamente seu alvo ou mob agrado próximo e ajuda com dano pequeno. Ele não tanka Boss, não substitui party e não mata mob muito acima do nível sozinho: a parede de nível continua valendo. Nas Configurações dá para esconder o desenho dos pets só na sua tela se pesar; bônus e ajuda continuam.</div>
+ <div class="note">Progresso e coleção ficam na <b>conta</b>, como baú e guild: permadeath está desativado por enquanto (morrer volta para a cidade), e contagem e pets desbloqueados permanecem na conta. Desbloqueou um pet, ele não desbloqueia de novo: é +1% uma vez por pet, somando com os outros mesmo se outro pet estiver andando com você. O pet ativo segue, ataca automaticamente seu alvo ou mob agrado próximo e ajuda com dano pequeno. Ele não tanka Boss, não substitui party e não mata mob muito acima do nível sozinho: a parede de nível continua valendo. Nas Configurações dá para esconder o desenho dos pets só na sua tela se pesar; bônus e ajuda continuam.</div>
  <div class="petToolbar" role="group" aria-label="Filtrar pets">${[['all','Todos'],['closest','Mais perto'],['unlocked','Desbloqueados'],['locked','Bloqueados']].map(([id,label])=>`<button class="${petFilter===id?'active':''}" onclick="setPetFilter('${id}')">${label}</button>`).join('')}${pets.active?`<button onclick="recallPet()">Recolher pet ativo</button>`:''}</div>
  ${closest?`<div class="petSpotlight"><div class="petPortrait" style="box-shadow:inset 0 0 24px ${closest.pet.color}66">${closest.pet.icon}</div><div><b>Mais perto de desbloquear: ${closest.pet.name}</b><br><span class="small">${closest.pet.biomeName} • ${formatPetNumber(closest.kills)} / 50.000 abates comuns • faltam ${formatPetNumber(closest.remaining)} • ${petMilestone(closest.kills)}</span><div class="petProgress"><i style="width:${closest.pct}%"></i><span>${closest.pct.toFixed(closest.pct>=10?0:1)}%</span></div></div><button onclick="setPetFilter('closest')">Ver este pet</button></div>`:`<div class="petSpotlight"><div class="petPortrait">🏆</div><div><b>Coleção completa</b><br><span class="small">Todos os 18 pets desbloqueados, +18% de XP acumulativo.</span></div></div>`}
  ${sections||'<div class="emptyState">Nenhum pet neste filtro ainda.</div>'}`;
@@ -3035,11 +3040,11 @@ const SPRITE_SHEETS={"warrior": "assets/ext-art5.webp", "archer": "assets/ext-ar
 
 // frame 0 das 4 classes olha para frente, Arqueira incluida
 const SPRITE_FRAME=256,SPRITE_FRAMES=24,SPRITE_IMAGES={};
-for(const [id,src] of Object.entries(SPRITE_SHEETS)){const img=new Image();img.src=src;SPRITE_IMAGES[id]=img}
+for(const [id,src] of Object.entries(SPRITE_SHEETS)){const img=new Image();img.decoding='async';img.src=src;SPRITE_IMAGES[id]=img}
 // Mobs originais em pixel art expressiva: 6 quadros por tipo (parado, andar 1, andar 2, ataque, dano, morte).
 const MOB_SPRITE_SHEETS={"goblin":"assets/ext-art9.webp","wolf":"assets/ext-art10.webp","cultist":"assets/ext-art11.webp","spider":"assets/ext-art12.webp","brute":"assets/ext-art13.webp","shaman":"assets/ext-art14.webp","ogre":"assets/ext-art15.webp"};
 const MOB_SPRITE_IMAGES={};
-for(const [id,src] of Object.entries(MOB_SPRITE_SHEETS)){const img=new Image();img.src=src;MOB_SPRITE_IMAGES[id]=img}
+for(const [id,src] of Object.entries(MOB_SPRITE_SHEETS)){const img=new Image();img.decoding='async';img.src=src;MOB_SPRITE_IMAGES[id]=img}
 
 // Atlas do Mestre Kaito externalizado (assets/boss-samurai-anim18.webp,
 // 4608x4608 = 18 frames x 18 linhas de 256px): fora do HTML para nao inflar
@@ -3097,7 +3102,6 @@ function loadingAssets(){
  const assets=[];
  for(const [id,img] of Object.entries(SPRITE_IMAGES||{}))assets.push({label:'personagem '+id,img});
  for(const [id,img] of Object.entries(MOB_SPRITE_IMAGES||{}))assets.push({label:'monstro '+id,img});
- try{ensureBossSamuraiAtlas();assets.push({label:'chefe do mapa',img:BOSS_SAMURAI_IMAGE})}catch{}
  try{
   for(const [id,data] of Object.entries(ENV_TEXTURE_DATA||{})){envImage('textures',id,data);assets.push({label:'chão '+id,img:ENV_IMAGES.textures[id]})}
   for(const [id,data] of Object.entries(ENV_ATLAS_DATA||{})){envImage('atlases',id,data);assets.push({label:'ambiente '+id,img:ENV_IMAGES.atlases[id]})}
@@ -3125,8 +3129,10 @@ function waitImageAsset(asset,timeoutMs=2800){
 // ext-* (6,4MB) ja carregados por SPRITE/MOB/ENV, disputando banda e
 // decode com o primeiro frame no PC fraco. Agora: critico com no maximo
 // 4 decodes simultaneos; secundarios um a um em idle (uso real tambem
-// dispara o load sob demanda, entao adiar nao atrasa a arte).
-const DEFERRED_PRELOAD=['assets/ext-ITEM_SPLASH_DATA.webp','assets/ext-NPC_SPRITE_DATA.webp','assets/ext-UI_ICON_DATA.webp','assets/ext-hammer.webp','assets/ext-gem.webp','assets/ext-anvil.webp','assets/ext-leapCity.webp','assets/ext-leapWorld.webp'];
+// dispara o load sob demanda, entao adiar nao atrasa a arte). Atlas do
+// boss (4,1MB, metade dos bytes criticos) tambem vai p/ idle: so aparece
+// no bioma final e drawBossSamurai dispara o load sob demanda.
+const DEFERRED_PRELOAD=['assets/boss-samurai-anim18.webp','assets/ext-ITEM_SPLASH_DATA.webp','assets/ext-NPC_SPRITE_DATA.webp','assets/ext-UI_ICON_DATA.webp','assets/ext-hammer.webp','assets/ext-gem.webp','assets/ext-anvil.webp','assets/ext-leapCity.webp','assets/ext-leapWorld.webp'];
 let deferredPreloadStarted=false;
 function scheduleDeferredPreload(){
  if(deferredPreloadStarted||typeof Image==='undefined')return;
@@ -3296,7 +3302,7 @@ function updateHud(){
  const identity=hudEl('identity');
  if(identity.dataset.hudKey!==hudKey){identity.dataset.hudKey=hudKey;
   identity.innerHTML=`<span class="hudPortrait" title="${escapeHtml(p.name)} • ${CLASSES[p.classId].name} nível ${p.level}">${classSpriteHtml(p.classId,'hud')}<em>Lv. ${p.level}</em></span><span class="hudMeta"><span class="hudName">${escapeHtml(p.name)}</span><span class="hudClass">${CLASSES[p.classId].name}</span></span>`}
- const hud=hudEl('hud'),quality=game.settings.quality||'medium';
+ const hud=hudEl('hud'),quality=typeof effectiveQuality==='function'?effectiveQuality():(game.settings.quality||'medium');
  if(hud.dataset.quality!==quality)hud.dataset.quality=quality;
  hudSetWidth(hudEl('hpBar'),(p.hp/d.maxHp*100)+'%');hudSetText(hudEl('hpText'),`HP ${Math.ceil(p.hp)} / ${d.maxHp}`);
  hudSetWidth(hudEl('mpBar'),(p.mana/d.maxMana*100)+'%');hudSetText(hudEl('mpText'),`Mana ${Math.floor(p.mana)} / ${d.maxMana}`);
@@ -3368,6 +3374,21 @@ function damagePlayer(amount,source='monstro',sourceLevel=null,sourceCategory=nu
 let deathFx=null;
 function die(source){
  const bossHeatTarget=game.monsters.find(m=>m.boss);if(bossHeatTarget&&game.dome?.active)applyBossHeat(bossHeatTarget,12);
+ if(!PERMADEATH_ENABLED){
+  // Sem permadeath: volta para a Cidade Central cheio, nada apaga e o
+  // memorial nao registra morte normal. Online quem manda e o servidor
+  // (mensagem respawn); este caminho cobre o solo e a degradacao local.
+  const p=game.player,d=derived(p);
+  deathFx={x:p.x,y:p.y,classId:p.classId,facing:p.facing||0,startedAt:Date.now(),particles:Array.from({length:42},(_,i)=>({a:i/42*Math.PI*2+Math.random()*.35,sp:55+Math.random()*190,r:2+Math.random()*5,life:.55+Math.random()*.5}))};
+  p.x=CITY_CENTER.x;p.y=CITY_CENTER.y+180;p.hp=d.maxHp;p.mana=d.maxMana;
+  game.dashCd=0;game.dashTime=0;game.skillCds=[0,0,0];game.attackTimer=0;
+  if(game.dome){game.dome.inside=false;game.dome.active=false;game.dome.countdown=BOSS_DOME.countdownSeconds;game.dome.event='outside'}
+  game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];
+  for(const m of game.monsters){if(m.state==='chase'||m.state==='alert'){m.state='return';m.pendingAttack=null}}
+  resetHeldInput();saveGame(true);updateHud();
+  toast(`Você caiu para ${source} e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.`,5200);
+  return;
+ }
  const p=game.player;deathFx={x:p.x,y:p.y,classId:p.classId,facing:p.facing||0,startedAt:Date.now(),particles:Array.from({length:42},(_,i)=>({a:i/42*Math.PI*2+Math.random()*.35,sp:55+Math.random()*190,r:2+Math.random()*5,life:.55+Math.random()*.5}))};const account=game.account||loadAccount();let memorial=loadMemorial();
  const now=Date.now();
  memorial.push({name:p.name,classId:p.classId,level:p.level,cause:source,seconds:Math.round(p.playSeconds||((now-p.createdAt)/1000)),at:new Date(now).toISOString(),reservedUntil:now+2*60*60*1000,ownerId:account.ownerId});
@@ -4652,7 +4673,7 @@ const ENV_IMAGES={textures:{},atlases:{}};
 function envImage(bucket,key,data){
  if(typeof Image==='undefined')return null;
  let img=ENV_IMAGES[bucket][key];
- if(!img){img=new Image();img.src=data;ENV_IMAGES[bucket][key]=img}
+ if(!img){img=new Image();img.decoding='async';img.src=data;ENV_IMAGES[bucket][key]=img}
  return img.complete&&img.naturalWidth?img:null;
 }
 function drawEnvSprite(name,x,y,height,flip=false,alpha=1){
@@ -4920,8 +4941,13 @@ function islandPath(cx,cy,r,scale=1,phase=0){
   if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}
  ctx.closePath();
 }
+const islandShadeCache=new Map();
 function drawGround(cam){
  const now=Date.now();
+ // Viewport fundo em terra (cidade/combate): agua, ondas e espuma ficam
+ // invisiveis sob a ilha; pular economiza ~45 tiles + loops por frame.
+ const landOnly=isLand(cam.x-90,cam.y-90)&&isLand(cam.x+canvas.width+90,cam.y-90)&&isLand(cam.x-90,cam.y+canvas.height+90)&&isLand(cam.x+canvas.width+90,cam.y+canvas.height+90);
+ if(!landOnly){
  // Água com textura e brilho animado por cima.
  ctx.fillStyle='#175a80';ctx.fillRect(cam.x,cam.y,canvas.width,canvas.height);
  fillGroundTexture('water',cam);
@@ -4934,18 +4960,27 @@ function drawGround(cam){
    const ripple=((now/1400+h)%1);ctx.strokeStyle=`rgba(224,242,254,${.34*(1-ripple)})`;ctx.beginPath();ctx.ellipse(ox+22,oy+24,8+ripple*38,3+ripple*13,0,0,Math.PI*2);ctx.stroke();
    ctx.fillStyle='rgba(255,255,255,.16)';ctx.fillRect(ox-18+Math.sin(now/500+h*8)*8,oy+34,42,3);
  }
+ }
  const drawIsland=(cx,cy,r,id,phase)=>{
    if(cx+r<cam.x-140||cx-r>cam.x+canvas.width+140||cy+r<cam.y-140||cy-r>cam.y+canvas.height+140)return;
+   // Fundo na ilha: anel de areia/espuma/borda fora da tela, so o miolo.
+   const farCorner=Math.max(Math.hypot(cam.x-cx,cam.y-cy),Math.hypot(cam.x+canvas.width-cx,cam.y-cy),Math.hypot(cam.x-cx,cam.y+canvas.height-cy),Math.hypot(cam.x+canvas.width-cx,cam.y+canvas.height-cy));
+   const deep=farCorner<r*.90;
+   if(!deep){
    // Sombra submersa, areia molhada, areia clara e espuma em bordas orgânicas.
    ctx.fillStyle='rgba(10,55,78,.48)';islandPath(cx+10,cy+18,r,1.045,phase);ctx.fill();
    ctx.save();islandPath(cx,cy,r,1.032,phase);ctx.clip();fillGroundTexture('sand',cam,1,{x:cx-r*1.05,y:cy-r*1.05,w:r*2.1,h:r*2.1});ctx.restore();
    ctx.fillStyle='rgba(146,110,62,.38)';islandPath(cx,cy,r,1.014,phase);ctx.fill();
+   }
    ctx.save();islandPath(cx,cy,r,1,phase);ctx.clip();
    if(!fillGroundTexture(id,cam,1,{x:cx-r*1.05,y:cy-r*1.05,w:r*2.1,h:r*2.1})){ctx.fillStyle=groundPalette(id)[0];ctx.fillRect(cam.x,cam.y,canvas.width,canvas.height)}
-   const shade=ctx.createRadialGradient(cx-r*.28,cy-r*.34,r*.1,cx,cy,r*1.05);
+   const shadeKey=cx+':'+cy+':'+r;let shade=islandShadeCache.get(shadeKey);
+   if(!shade){shade=ctx.createRadialGradient(cx-r*.28,cy-r*.34,r*.1,cx,cy,r*1.05);
    shade.addColorStop(0,'rgba(255,244,200,.16)');shade.addColorStop(.62,'rgba(255,244,200,0)');shade.addColorStop(1,'rgba(20,14,8,.24)');
+   islandShadeCache.set(shadeKey,shade)}
    ctx.fillStyle=shade;ctx.fillRect(cx-r,cy-r,r*2,r*2);
    ctx.restore();
+   if(deep)return;
    // Espuma quebrada em segmentos, não um anel perfeito.
    for(let i=0;i<56;i++){const a=i/56*Math.PI*2+phase,h=hash2(cx+i*13,cy-i*7);if(h<.28)continue;
      const rr=r*(1.035+Math.sin(a*3+phase)*.018+Math.sin(now/900+i)*.003);
@@ -4958,8 +4993,10 @@ function drawGround(cam){
  BIOMES.forEach((b,i)=>drawIsland(b.x,b.y,b.r,b.id,2.3+i*1.37));
  if(globalThis.LeapWorld?.drawWaterSparkle)LeapWorld.drawWaterSparkle(ctx,cam,canvas.width,canvas.height,now,game?.settings?.quality||'medium',(x,y)=>!isLand(x,y));
  // Cidade com pedra de praça por cima da grama central.
+ if(WORLD.city.x-40<cam.x+canvas.width&&WORLD.city.x+WORLD.city.w+40>cam.x&&WORLD.city.y-40<cam.y+canvas.height&&WORLD.city.y+WORLD.city.h+40>cam.y){
  ctx.save();ctx.beginPath();if(ctx.roundRect)ctx.roundRect(WORLD.city.x,WORLD.city.y,WORLD.city.w,WORLD.city.h,110);else ctx.rect(WORLD.city.x,WORLD.city.y,WORLD.city.w,WORLD.city.h);ctx.clip();
  fillGroundTexture('city',cam,1,{x:WORLD.city.x-20,y:WORLD.city.y-20,w:WORLD.city.w+40,h:WORLD.city.h+40});ctx.restore();
+ }
  // Transição orgânica pedra-grama: pedras irregulares e tufos na borda da cidade.
  {const c=WORLD.city;if(c.x-80<cam.x+canvas.width&&c.x+c.w+80>cam.x&&c.y-80<cam.y+canvas.height&&c.y+c.h+80>cam.y){ctx.save();
   for(let x=c.x-10;x<c.x+c.w+10;x+=46){[c.y-8,c.y+c.h+8].forEach((yy,side)=>{const h=hash2(x,yy);ctx.fillStyle=h>.5?'#9a8a72':'#7a6a55';ctx.beginPath();ctx.ellipse(x+h*18,yy+(h-.5)*10,24+h*14,11+h*6,h,0,Math.PI*2);ctx.fill();ctx.fillStyle='rgba(255,240,200,.3)';ctx.beginPath();ctx.ellipse(x+h*18-6,yy-4,13,4,-.2,0,Math.PI*2);ctx.fill()})}
@@ -5168,7 +5205,7 @@ function drawHouse(h,i){
  ctx.fillStyle='#966f42';ctx.fillRect(x+w-42,y+hh-8,34,30);ctx.strokeStyle='#4a2c16';ctx.lineWidth=3;ctx.strokeRect(x+w-42,y+hh-8,34,30);
  ctx.beginPath();ctx.moveTo(x+w-42,y+hh-8);ctx.lineTo(x+w-8,y+hh+22);ctx.moveTo(x+w-8,y+hh-8);ctx.lineTo(x+w-42,y+hh+22);ctx.stroke();
 }
-function drawCity(){
+function drawCityLive(){
  const c=WORLD.city,now=DECORATIVE_FX?Date.now():0; // fonte/bandeiras paradas sem DECORATIVE_FX
  if(game&&game.camera){const cam=game.camera;if(c.x-320>cam.x+canvas.width||c.x+c.w+320<cam.x||c.y-360>cam.y+canvas.height||c.y+c.h+320<cam.y)return}
  // Praça de pedra com anéis, mosaico e desgaste.
@@ -5301,6 +5338,37 @@ function drawCity(){
  drawEnvSprite('cerca',CITY_CENTER.x+520,CITY_CENTER.y-430,82);
  drawEnvSprite('placa',CITY_CENTER.x+330,CITY_CENTER.y+470,104,true);
  for(let i=0;i<8;i++){const a=i/8*Math.PI*2+Math.PI/8;drawEnvSprite('lanterna-curva',CITY_CENTER.x+Math.cos(a)*392,CITY_CENTER.y+Math.sin(a)*392+58,132,i%2===0)}
+}
+let cityLayerCache=null;
+function cityAtlasesSettled(){
+ // Cache so quando os atlas da cidade assentaram (carregaram ou
+ // falharam): antes disso a casa e procedural e o sprite entra depois;
+ // cachear cedo congelaria a versao sem arte.
+ try{
+  const check=(bucket,key,data)=>{envImage(bucket,key,data);const img=ENV_IMAGES[bucket][key];return !img||img.complete};
+  return check('atlases','leapCity',ENV_ATLAS_DATA.leapCity)&&check('atlases','city',ENV_ATLAS_DATA.city)&&check('textures','cidade-pedra',ENV_TEXTURE_DATA['cidade-pedra']);
+ }catch{return false}
+}
+function drawCity(){
+ const c=WORLD.city;
+ if(game&&game.camera){const cam=game.camera;if(c.x-320>cam.x+canvas.width||c.x+c.w+320<cam.x||c.y-360>cam.y+canvas.height||c.y+c.h+320<cam.y)return}
+ // Sem DECORATIVE_FX a cidade e estatica (now=0): milhares de ops/frame
+ // (casas, muralha, portoes, postes, flores) viram 1 drawImage da
+ // intersecao com a viewport. NPCs animados seguem ao vivo por cima.
+ if(DECORATIVE_FX||!game||!game.world){drawCityLive();drawNpcs();return}
+ const low=effectiveQuality()==='low';
+ if(!cityLayerCache||cityLayerCache.low!==low){
+  if(!cityAtlasesSettled()){drawCityLive();drawNpcs();return}
+  try{const margin=220,layer=document.createElement('canvas');layer.width=c.w+margin*2;layer.height=c.h+margin*2;const g=layer.getContext('2d');
+   if(!g)throw new Error('sem ctx offscreen');
+   const mainCtx=ctx;ctx=g;try{g.translate(margin-c.x,margin-c.y);drawCityLive()}finally{ctx=mainCtx}
+   cityLayerCache={canvas:layer,low,margin};
+  }catch{cityLayerCache=null;drawCityLive();drawNpcs();return}
+ }
+ const cam=game.camera,margin=cityLayerCache.margin;
+ const sx=Math.max(0,Math.floor(cam.x-(c.x-margin))),sy=Math.max(0,Math.floor(cam.y-(c.y-margin)));
+ const ex=Math.min(cityLayerCache.canvas.width,Math.ceil(cam.x+canvas.width-(c.x-margin))),ey=Math.min(cityLayerCache.canvas.height,Math.ceil(cam.y+canvas.height-(c.y-margin)));
+ if(ex>sx&&ey>sy)ctx.drawImage(cityLayerCache.canvas,sx,sy,ex-sx,ey-sy,c.x-margin+sx,c.y-margin+sy,ex-sx,ey-sy);
  drawNpcs();
 }
 
@@ -5333,7 +5401,7 @@ function drawDropArt(d){
   if(!ITEM_SPLASH_IMG){ITEM_SPLASH_IMG=new Image();ITEM_SPLASH_IMG.src=ITEM_SPLASH_DATA}
   if(ITEM_SPLASH_IMG.complete&&ITEM_SPLASH_IMG.naturalWidth){
    const cw=ITEM_SPLASH_IMG.naturalWidth/8,ch=ITEM_SPLASH_IMG.naturalHeight/5;
-   ctx.save();ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=10;ctx.shadowOffsetY=5;
+   ctx.save();ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=effectiveQuality()==='low'?0:10;ctx.shadowOffsetY=5;
    ctx.beginPath();ctx.roundRect(-26,-32,52,52,10);ctx.clip();
    ctx.drawImage(ITEM_SPLASH_IMG,cell[0]*cw,cell[1]*ch,cw,ch,-26,-32,52,52);
    ctx.restore();
@@ -5369,7 +5437,7 @@ function drawDropArt(d){
  ctx.restore();
 }
 function drawDrops(cam){
- if(!game)return;const p=game.player,now=Date.now(),near=nearestDrop(p,125);
+ if(!game)return;const p=game.player,now=Date.now(),near=nearestDrop(p,125),lowDrops=effectiveQuality()==='low';
  for(const d of game.drops){
    if(d.x<cam.x-180||d.x>cam.x+canvas.width+180||d.y<cam.y-220||d.y>cam.y+canvas.height+180)continue;
    const style=dropRarityStyle(d),distance=dist(d,p),isNear=near===d;
@@ -5377,15 +5445,19 @@ function drawDrops(cam){
    ctx.save();
    ctx.fillStyle=style.glow;ctx.beginPath();ctx.ellipse(d.x,d.y+24,(isNear?48:36)*pulse,(isNear?17:13)*pulse,0,0,Math.PI*2);ctx.fill();
    if(style.beam>0){
-     const beamGrad=ctx.createLinearGradient(d.x,d.y-style.beam,d.x,d.y+22);
-     beamGrad.addColorStop(0,'rgba(255,255,255,0)');beamGrad.addColorStop(.55,style.glow);beamGrad.addColorStop(1,style.color);
+     // Gradiente do feixe cacheado em coords locais (era 1 por drop/frame).
+     const beamKey=style.color+'|'+style.beam;let beamGrad=projectileGradCache.get(beamKey);
+     if(!beamGrad){beamGrad=ctx.createLinearGradient(0,-style.beam,0,22);
+      beamGrad.addColorStop(0,'rgba(255,255,255,0)');beamGrad.addColorStop(.55,style.glow);beamGrad.addColorStop(1,style.color);
+      projectileGradCache.set(beamKey,beamGrad)}
      ctx.globalAlpha=.5+Math.sin(now/210+d.x)*.14;ctx.fillStyle=beamGrad;
-     ctx.beginPath();ctx.moveTo(d.x-13,d.y+20);ctx.lineTo(d.x-5,d.y-style.beam);ctx.lineTo(d.x+5,d.y-style.beam);ctx.lineTo(d.x+13,d.y+20);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+     ctx.save();ctx.translate(d.x,d.y);
+     ctx.beginPath();ctx.moveTo(-13,20);ctx.lineTo(-5,-style.beam);ctx.lineTo(5,-style.beam);ctx.lineTo(13,20);ctx.closePath();ctx.fill();ctx.restore();ctx.globalAlpha=1;
    }
    if(style.beam>0)drawUiFx('drop-raro',d.x,d.y-54,150,now-(now%320),true);
-   if(effectiveQuality()!=='low')for(let i=0;i<6;i++){const a=now/430+i*1.047+d.x;ctx.fillStyle=style.color;ctx.globalAlpha=.55+Math.sin(now/180+i)*.35;ctx.fillRect(d.x+Math.cos(a)*34-2,d.y-8+Math.sin(a)*22+bob,4,4)}
+   if(!lowDrops)for(let i=0;i<6;i++){const a=now/430+i*1.047+d.x;ctx.fillStyle=style.color;ctx.globalAlpha=.55+Math.sin(now/180+i)*.35;ctx.fillRect(d.x+Math.cos(a)*34-2,d.y-8+Math.sin(a)*22+bob,4,4)}
    ctx.globalAlpha=1;ctx.translate(d.x,d.y+bob);
-   ctx.shadowColor=style.color;ctx.shadowBlur=isNear?26:16;
+   ctx.shadowColor=style.color;ctx.shadowBlur=lowDrops?0:(isNear?26:16);
    ctx.fillStyle='rgba(18,13,8,.92)';ctx.strokeStyle=style.color;ctx.lineWidth=isNear?4:3;
    ctx.beginPath();ctx.roundRect(-30,-36,60,60,16);ctx.fill();ctx.stroke();ctx.strokeStyle='rgba(255,244,200,.38)';ctx.lineWidth=1.5;ctx.beginPath();ctx.roundRect(-25,-31,50,50,12);ctx.stroke();ctx.shadowBlur=0;
    drawDropArt(d);
@@ -5416,14 +5488,12 @@ function drawDome(cam){
 }
 
 // ===== Lapidação de atmosfera: densidade de chão, ruína, musgo, poça e entulho por bioma =====
-function drawGroundDetail(cam){
- if(!game)return;const low=effectiveQuality()==='low',step=low?192:128,now=Date.now();
- const x0=Math.floor(cam.x/step)*step,y0=Math.floor(cam.y/step)*step;
- for(let gx=x0;gx<cam.x+canvas.width+step;gx+=step)for(let gy=y0;gy<cam.y+canvas.height+step;gy+=step){
-  const h=hash2(gx*.37,gy*.41);if(h<.30)continue;
-  const x=gx+24+h*(step-48),y=gy+24+hash2(gy,gx)*(step-48);
-  if(!isLand(x,y)||bridgeAt(x,y))continue;
-  const biome=biomeAt(x,y),id=biome.id,v=hash2(gx*3.1,gy*2.7);
+// Detalhe do chao e deterministico por celula (hash de gx,gy): cache
+// offscreen por celula, LRU 144 (~14MB). Era o maior custo de draw
+// (~3,7ms no stub, milhares de ops/frame redesenhando pedra/folha/raiz
+// identicas). Poca (v .34-.47) tem shimmer animado: continua ao vivo.
+const groundDetailCache=new Map();
+function drawGroundDetailCell(gx,gy,h,v,x,y,id,now){
   ctx.save();ctx.translate(x,y);ctx.rotate((h-.5)*1.4);
   if(v<.18){ // pedras e cascalho com luz de um lado
    for(let i=0;i<5;i++){const px=(hash2(gx+i,gy)-.5)*54,py=(hash2(gx,gy+i)-.5)*26,pr=4+hash2(i,gx)*9;
@@ -5475,6 +5545,26 @@ function drawGroundDetail(cam){
     for(let i=0;i<5;i++){ctx.beginPath();ctx.arc((hash2(gx+i,gy)-.5)*52,-8-hash2(gy,gx+i)*18,1.8,0,Math.PI*2);ctx.fill()}}
   }
   ctx.restore();
+}
+function drawGroundDetail(cam){
+ if(!game)return;const low=effectiveQuality()==='low',step=low?192:128,now=Date.now();
+ const x0=Math.floor(cam.x/step)*step,y0=Math.floor(cam.y/step)*step;
+ for(let gx=x0;gx<cam.x+canvas.width+step;gx+=step)for(let gy=y0;gy<cam.y+canvas.height+step;gy+=step){
+  const h=hash2(gx*.37,gy*.41);if(h<.30)continue;
+  const x=gx+24+h*(step-48),y=gy+24+hash2(gy,gx)*(step-48);
+  if(!isLand(x,y)||bridgeAt(x,y))continue;
+  const biome=biomeAt(x,y),id=biome.id,v=hash2(gx*3.1,gy*2.7);
+  if(v>=.34&&v<.47){drawGroundDetailCell(gx,gy,h,v,x,y,id,now);continue}
+  const key=step+':'+gx+':'+gy;let cell=groundDetailCache.get(key);
+  if(cell){groundDetailCache.delete(key);groundDetailCache.set(key,cell)}
+  else{
+   try{const c=document.createElement('canvas');c.width=176;c.height=144;const g=c.getContext('2d');
+    if(g){const mainCtx=ctx;ctx=g;try{g.translate(88-x,72-y);drawGroundDetailCell(gx,gy,h,v,x,y,id,now)}finally{ctx=mainCtx}cell=c;
+     groundDetailCache.set(key,cell);
+     while(groundDetailCache.size>144)groundDetailCache.delete(groundDetailCache.keys().next().value);
+    }}catch{cell=null}
+  }
+  if(cell)ctx.drawImage(cell,x-88,y-72);else drawGroundDetailCell(gx,gy,h,v,x,y,id,now);
  }
 }
 function drawBiomeAtmosphere(){
@@ -5509,6 +5599,7 @@ function drawBiomeAtmosphere(){
 const drawQueue=[],decorQueue=[],drawQueueFree=[];
 function queueDrawTo(arr,y,kind,ref){const e=drawQueueFree.pop()||{y:0,kind:0,ref:null};e.y=y;e.kind=kind;e.ref=ref;arr.push(e)}
 let vignetteCache=null;
+const projectileGradCache=new Map();
 function screenVignette(w,h){
  if(vignetteCache&&vignetteCache.w===w&&vignetteCache.h===h)return vignetteCache.grad;
  const grad=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.34,w/2,h/2,Math.max(w,h)*.78);
@@ -5591,32 +5682,33 @@ function draw(){
  }
  for(const e of drawQueue){e.ref=null;drawQueueFree.push(e)}drawQueue.length=0;game.world.houses.forEach((h,i)=>{if(h.y+h.h+34>p.y+18&&h.x+h.w>cam.x-90&&h.x<cam.x+canvas.width+90&&h.y+h.h>cam.y-160&&h.y<cam.y+canvas.height+90)drawHouse(h,i)});if(p.y<WORLD.city.y+WORLD.city.h&&p.y>WORLD.city.y+WORLD.city.h-260){ctx.save();ctx.strokeStyle='rgba(20,14,8,.30)';ctx.lineWidth=52;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(WORLD.city.x,WORLD.city.y+WORLD.city.h+12);ctx.lineTo(WORLD.city.x+WORLD.city.w,WORLD.city.y+WORLD.city.h+12);ctx.stroke();ctx.strokeStyle='#776c5e';ctx.lineWidth=40;ctx.beginPath();ctx.moveTo(WORLD.city.x,WORLD.city.y+WORLD.city.h);ctx.lineTo(WORLD.city.x+WORLD.city.w,WORLD.city.y+WORLD.city.h);ctx.stroke();ctx.strokeStyle='#a08d72';ctx.lineWidth=12;ctx.beginPath();ctx.moveTo(WORLD.city.x,WORLD.city.y+WORLD.city.h-10);ctx.lineTo(WORLD.city.x+WORLD.city.w,WORLD.city.y+WORLD.city.h-10);ctx.stroke();ctx.restore()}
  drawUiFxEvents();
+ const lowFx=effectiveQuality()==='low';
  for(const pr of game.projectiles){if(pr.x<cam.x-100||pr.x>cam.x+canvas.width+100||pr.y<cam.y-100||pr.y>cam.y+canvas.height+100)continue;const a=Math.atan2(pr.vy,pr.vx);ctx.save();ctx.translate(pr.x,pr.y);ctx.rotate(a);
    const trail=pr.kind==='archer'?58:pr.kind==='mage'?46:38;
-   const grad=ctx.createLinearGradient(-trail,0,0,0);grad.addColorStop(0,'rgba(255,255,255,0)');grad.addColorStop(1,pr.color);
-   ctx.strokeStyle=grad;ctx.lineWidth=Math.max(3,pr.r*.62);ctx.lineCap='round';ctx.shadowColor=pr.color;ctx.shadowBlur=12;
+   const gradKey=pr.color+'|'+trail;let grad=projectileGradCache.get(gradKey);if(!grad){grad=ctx.createLinearGradient(-trail,0,0,0);grad.addColorStop(0,'rgba(255,255,255,0)');grad.addColorStop(1,pr.color);if(projectileGradCache.size>64)projectileGradCache.clear();projectileGradCache.set(gradKey,grad)}
+   ctx.strokeStyle=grad;ctx.lineWidth=Math.max(3,pr.r*.62);ctx.lineCap='round';ctx.shadowColor=pr.color;ctx.shadowBlur=lowFx?0:12;
    ctx.beginPath();ctx.moveTo(-trail,0);ctx.lineTo(0,0);ctx.stroke();ctx.shadowBlur=0;
    if(pr.kind==='archer'){ctx.strokeStyle='#fef3c7';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-18,0);ctx.lineTo(10,0);ctx.stroke();ctx.fillStyle='#d9f99d';ctx.beginPath();ctx.moveTo(-18,0);ctx.lineTo(-28,-7);ctx.lineTo(-24,0);ctx.lineTo(-28,7);ctx.closePath();ctx.fill()}
    ctx.fillStyle=pr.color;ctx.beginPath();ctx.arc(0,0,pr.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=2;ctx.stroke();
    if(pr.kind==='priest'){ctx.strokeStyle='#fff7d6';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-pr.r,0);ctx.lineTo(pr.r,0);ctx.moveTo(0,-pr.r);ctx.lineTo(0,pr.r);ctx.stroke()}
    ctx.restore()}
- for(const pr of game.enemyProjectiles){if(pr.x<cam.x-100||pr.x>cam.x+canvas.width+100||pr.y<cam.y-100||pr.y>cam.y+canvas.height+100)continue;const a=Math.atan2(pr.vy,pr.vx);ctx.save();ctx.translate(pr.x,pr.y);ctx.rotate(a);ctx.strokeStyle=pr.color||'rgba(192,132,252,.65)';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-38,0);ctx.lineTo(0,0);ctx.stroke();ctx.fillStyle=pr.color||'#c084fc';ctx.shadowColor=pr.color||'#a855f7';ctx.shadowBlur=14;ctx.beginPath();ctx.arc(0,0,pr.r,0,Math.PI*2);ctx.fill();ctx.restore()}
- for(const pt of game.particles){if(pt.x<cam.x-80||pt.x>cam.x+canvas.width+80||pt.y<cam.y-80||pt.y>cam.y+canvas.height+80)continue;ctx.globalAlpha=clamp(pt.life*1.6,0,1);ctx.fillStyle=pt.color;ctx.beginPath();ctx.arc(pt.x,pt.y,pt.r,0,Math.PI*2);ctx.fill()}
- for(const r of game.rings||[]){if(r.x<cam.x-r.maxR-40||r.x>cam.x+canvas.width+r.maxR+40||r.y<cam.y-r.maxR-40||r.y>cam.y+canvas.height+r.maxR+40)continue;ctx.save();ctx.globalAlpha=clamp(r.life*1.7,0,1);ctx.strokeStyle=r.color;ctx.lineWidth=5;ctx.shadowColor=r.color;ctx.shadowBlur=14;ctx.beginPath();ctx.ellipse(r.x,r.y,r.r,r.r*.45,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ for(const pr of game.enemyProjectiles){if(pr.x<cam.x-100||pr.x>cam.x+canvas.width+100||pr.y<cam.y-100||pr.y>cam.y+canvas.height+100)continue;const a=Math.atan2(pr.vy,pr.vx);ctx.save();ctx.translate(pr.x,pr.y);ctx.rotate(a);ctx.strokeStyle=pr.color||'rgba(192,132,252,.65)';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-38,0);ctx.lineTo(0,0);ctx.stroke();ctx.fillStyle=pr.color||'#c084fc';ctx.shadowColor=pr.color||'#a855f7';ctx.shadowBlur=lowFx?0:14;ctx.beginPath();ctx.arc(0,0,pr.r,0,Math.PI*2);ctx.fill();ctx.restore()}
+ for(const pt of game.particles){if(pt.x<cam.x-80||pt.x>cam.x+canvas.width+80||pt.y<cam.y-80||pt.y>cam.y+canvas.height+80)continue;ctx.globalAlpha=clamp(pt.life*1.6,0,1);ctx.fillStyle=pt.color;if(lowFx)ctx.fillRect(pt.x-pt.r,pt.y-pt.r,pt.r*2,pt.r*2);else{ctx.beginPath();ctx.arc(pt.x,pt.y,pt.r,0,Math.PI*2);ctx.fill()}}
+ for(const r of game.rings||[]){if(r.x<cam.x-r.maxR-40||r.x>cam.x+canvas.width+r.maxR+40||r.y<cam.y-r.maxR-40||r.y>cam.y+canvas.height+r.maxR+40)continue;ctx.save();ctx.globalAlpha=clamp(r.life*1.7,0,1);ctx.strokeStyle=r.color;ctx.lineWidth=5;ctx.shadowColor=r.color;ctx.shadowBlur=lowFx?0:14;ctx.beginPath();ctx.ellipse(r.x,r.y,r.r,r.r*.45,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
  ctx.globalAlpha=1;
  for(const pt of game.particles){
    if(!pt.fx||pt.x<cam.x-90||pt.x>cam.x+canvas.width+90||pt.y<cam.y-90||pt.y>cam.y+canvas.height+90)continue;
    ctx.save();ctx.globalAlpha=clamp(pt.life*1.8,0,1);ctx.translate(pt.x,pt.y);ctx.rotate(pt.angle||0);
-   if(pt.fx==='slash'){ctx.strokeStyle=pt.color;ctx.lineWidth=6;ctx.lineCap='round';ctx.shadowColor=pt.color;ctx.shadowBlur=10;ctx.beginPath();ctx.arc(0,0,42,-.85,.85);ctx.stroke()}
+   if(pt.fx==='slash'){ctx.strokeStyle=pt.color;ctx.lineWidth=6;ctx.lineCap='round';ctx.shadowColor=pt.color;ctx.shadowBlur=lowFx?0:10;ctx.beginPath();ctx.arc(0,0,42,-.85,.85);ctx.stroke()}
    else if(pt.fx==='streak'){ctx.strokeStyle=pt.color;ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-30,0);ctx.lineTo(12,0);ctx.stroke()}
-   else if(pt.fx==='flame'){ctx.fillStyle=pt.color;ctx.shadowColor=pt.color;ctx.shadowBlur=14;ctx.beginPath();ctx.moveTo(14,0);ctx.quadraticCurveTo(-4,-11,-18,0);ctx.quadraticCurveTo(-4,11,14,0);ctx.fill()}
+   else if(pt.fx==='flame'){ctx.fillStyle=pt.color;ctx.shadowColor=pt.color;ctx.shadowBlur=lowFx?0:14;ctx.beginPath();ctx.moveTo(14,0);ctx.quadraticCurveTo(-4,-11,-18,0);ctx.quadraticCurveTo(-4,11,14,0);ctx.fill()}
    else if(pt.fx==='ice'){ctx.strokeStyle='#e0f2fe';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-13,0);ctx.lineTo(13,0);ctx.moveTo(0,-13);ctx.lineTo(0,13);ctx.moveTo(-9,-9);ctx.lineTo(9,9);ctx.moveTo(9,-9);ctx.lineTo(-9,9);ctx.stroke()}
-   else if(pt.fx==='ray'){ctx.strokeStyle=pt.color;ctx.lineWidth=4;ctx.lineCap='round';ctx.shadowColor=pt.color;ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(-18,0);ctx.lineTo(18,0);ctx.stroke();ctx.fillStyle='#fff7d6';ctx.beginPath();ctx.arc(0,0,3.5,0,Math.PI*2);ctx.fill()}
+   else if(pt.fx==='ray'){ctx.strokeStyle=pt.color;ctx.lineWidth=4;ctx.lineCap='round';ctx.shadowColor=pt.color;ctx.shadowBlur=lowFx?0:12;ctx.beginPath();ctx.moveTo(-18,0);ctx.lineTo(18,0);ctx.stroke();ctx.fillStyle='#fff7d6';ctx.beginPath();ctx.arc(0,0,3.5,0,Math.PI*2);ctx.fill()}
    else if(pt.fx==='leaf'){ctx.fillStyle=pt.color;ctx.beginPath();ctx.ellipse(0,0,7,3.5,.7,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(36,23,15,.45)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-6,2);ctx.lineTo(6,-2);ctx.stroke()}
-    else if(pt.fx==='lightning'){ctx.strokeStyle='rgba(250,204,21,.95)';ctx.lineWidth=3;ctx.shadowColor='#facc15';ctx.shadowBlur=10;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(rand(-24,24),rand(-24,24));ctx.lineTo(rand(-36,36),rand(-36,36));ctx.stroke()}
+    else if(pt.fx==='lightning'){ctx.strokeStyle='rgba(250,204,21,.95)';ctx.lineWidth=3;ctx.shadowColor='#facc15';ctx.shadowBlur=lowFx?0:10;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(rand(-24,24),rand(-24,24));ctx.lineTo(rand(-36,36),rand(-36,36));ctx.stroke()}
    ctx.restore();
  }
- ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=5;ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.82)';
+ ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=lowFx?0:5;ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.82)';
  {let lastTextSize=0;for(const t of game.texts){if(t.x<cam.x-160||t.x>cam.x+canvas.width+160||t.y<cam.y-80||t.y>cam.y+canvas.height+80)continue;const pop=t.popAt?1+.3*Math.exp(-(Date.now()-t.popAt)/90):1,tSize=Math.round((t.size||13)*pop);if(tSize!==lastTextSize){lastTextSize=tSize;ctx.font=`bold ${tSize}px Georgia`}ctx.globalAlpha=clamp(t.life/.35,0,1);ctx.fillStyle=t.color;ctx.strokeText(t.text,t.x,t.y);ctx.fillText(t.text,t.x,t.y)}}
  ctx.restore();
  if(game.settings.aimReticle!==false&&!game.paused){ctx.save();ctx.strokeStyle='rgba(255,247,214,.92)';ctx.lineWidth=2;ctx.shadowColor='#000';ctx.shadowBlur=4;ctx.beginPath();ctx.arc(mouse.x,mouse.y,13,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(mouse.x-20,mouse.y);ctx.lineTo(mouse.x-7,mouse.y);ctx.moveTo(mouse.x+7,mouse.y);ctx.lineTo(mouse.x+20,mouse.y);ctx.moveTo(mouse.x,mouse.y-20);ctx.lineTo(mouse.x,mouse.y-7);ctx.moveTo(mouse.x,mouse.y+7);ctx.lineTo(mouse.x,mouse.y+20);ctx.stroke();ctx.fillStyle='#facc15';ctx.beginPath();ctx.arc(mouse.x,mouse.y,2.5,0,Math.PI*2);ctx.fill();ctx.restore()}
@@ -5654,8 +5746,14 @@ function drawMinimapStatic(g,size,scale){
  g.fillStyle='rgba(32,20,10,.88)';g.beginPath();g.roundRect(size/2-cw/2,size/2-8,cw,16,5);g.fill();
  g.fillStyle='#fff7d6';g.textAlign='center';g.fillText('CIDADE',size/2,size/2+3.5);
 }
+let minimapLastDraw=0;
 function drawMinimap(){
- if(!game)return;const size=220,scale=size/WORLD.w;mctx.clearRect(0,0,size,size);
+ if(!game)return;
+ // 20Hz basta p/ minimapa (canvas persiste): corta 2/3 do loop de
+ // 781 monstros + drops que rodava a cada frame.
+ const nowMs=typeof performance!=='undefined'?performance.now():Date.now();
+ if(minimapStatic&&nowMs-minimapLastDraw<50)return;minimapLastDraw=nowMs;
+ const size=220,scale=size/WORLD.w;mctx.clearRect(0,0,size,size);
  if(!minimapStatic){
   try{const c=document.createElement('canvas');c.width=size;c.height=size;const g=c.getContext('2d');
    if(g){drawMinimapStatic(g,size,scale);minimapStatic=c}}catch{minimapStatic=null}
@@ -5676,8 +5774,9 @@ function drawMinimap(){
  mctx.fillStyle='rgba(255,255,255,.85)';mctx.font='bold 11px Georgia';mctx.textAlign='center';mctx.fillText('N',size/2,14);
 }
 let loopErrorShown=false;
+// Ja rebaixado (auto>=1): teto de 2 subpassos de update por frame.
 function loop(now){requestAnimationFrame(loop);if(typeof document!=='undefined'&&document.hidden){lastTime=now;return}const elapsed=Math.max(0,(now-lastTime)/1000);const rawDt=Math.min(.05,elapsed);lastTime=now;let dt=rawDt;if(game&&game.hitStop>0){game.hitStop=Math.max(0,game.hitStop-rawDt);dt*=.32}
- try{if(game)game._frameDtMs=elapsed*1000;updateAutoQuality(rawDt);const steps=Math.max(1,Math.min(3,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++){if(game)game._timerDt=Math.min(1,elapsed)/steps;update(dt/steps)}draw()}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
+ try{if(game)game._frameDtMs=elapsed*1000;updateAutoQuality(rawDt);const steps=Math.max(1,Math.min(autoQualityLevel>=1?2:3,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++){if(game)game._timerDt=Math.min(1,elapsed)/steps;update(dt/steps)}draw()}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
 
 function socketText(item){if(item.kind!=='equipment')return'';const sockets=item.sockets||[];return sockets.length?'Sockets: '+sockets.map(g=>g?`💎 ${g.gem} Nv ${g.gemLevel}`:'○ vazio').join(' • '):'Sem sockets'}
 function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e=itemEffectiveStats(item),parts=[];
@@ -7070,7 +7169,7 @@ function toggleHelp(){
  <h3>Domo do chefe</h3>
  <div class="listCard"><div class="listMain">${pixelIcon('skull','','largeIcon')}<div class="listText">O domo vermelho nunca fecha. Entrar mostra contagem de 10 segundos. Sair antes cancela. Depois que ativa, sair faz o chefe recuperar toda a vida.</div></div></div>
  <h3>Personagens e memorial</h3>
- <div class="listCard"><div class="listText">Até 3 personagens salvos, baú compartilhado, memorial local e nome reservado por 2 horas após a morte.</div></div>
+ <div class="listCard"><div class="listText">Até 3 personagens salvos e baú compartilhado. Permadeath desativado por enquanto: morrer para mob volta para a Cidade Central com HP e mana cheios, sem apagar personagem, itens ou XP e sem entrar no memorial.</div></div>
  </div></div>`;
 }
 function renderTutorial(){
@@ -8660,11 +8759,15 @@ function visualLeapPhase(period=68){return ((performance.now()%period)+period)%p
 const VISUAL_LEAP_TWEEN={classes:{},mobs:{}};
 try{
   if(typeof Image!=='undefined'){
-    for(const id of ['warrior','archer','mage','priest']){const img=new Image();img.src='assets/sprite-'+id+'-leap-tween.webp';VISUAL_LEAP_TWEEN.classes[id]=img}
-    for(const id of ['goblin','wolf','cultist','spider','brute','shaman','ogre']){const img=new Image();img.src='assets/mob-'+id+'-leap-tween.webp';VISUAL_LEAP_TWEEN.mobs[id]=img}
+    // Lazy: 3,5MB de tween de todas as classes/mobs disputavam banda e
+    // decode com o primeiro frame. src so no primeiro uso de cada um;
+    // ate carregar, a pose autoral do sprite base desenha (sem buraco).
+    for(const id of ['warrior','archer','mage','priest']){const img=new Image();img.decoding='async';img._tweenSrc='assets/sprite-'+id+'-leap-tween.webp';VISUAL_LEAP_TWEEN.classes[id]=img}
+    for(const id of ['goblin','wolf','cultist','spider','brute','shaman','ogre']){const img=new Image();img.decoding='async';img._tweenSrc='assets/mob-'+id+'-leap-tween.webp';VISUAL_LEAP_TWEEN.mobs[id]=img}
   }
 }catch{}
 function visualLeapDrawTween(img,frame,x,y,size,flip,alpha,anchor){
+  if(img&&img._tweenSrc&&!img.src)img.src=img._tweenSrc;
   if(!img||!img.complete||!img.naturalWidth)return false;
   const cols=5,sx=(frame%cols)*256,sy=Math.floor(frame/cols)*256;
   ctx.save();ctx.translate(x,y);ctx.scale(flip?-1:1,1);ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=true;
@@ -9045,7 +9148,7 @@ function anim24Canvas(kind,id,resolved){
   if(now-ANIM24.frameBudgetAt>16){ANIM24.frameBudgetAt=now;ANIM24.frameBudget=0}}
  // No maximo 2 morphs novos por frame (fluidez manda, ordem 18 frames/acao); o resto usa pose autoral solida e
  // entra no cache nos frames seguintes. Fluidez manda.
- if(ANIM24.frameBudget>=((typeof autoQualityLevel!=='undefined'&&autoQualityLevel>0)?1:2))return null;
+ if(ANIM24.frameBudget>=((typeof autoQualityLevel!=='undefined'&&autoQualityLevel>=2)?0:(typeof autoQualityLevel!=='undefined'&&autoQualityLevel>0)?1:2))return null;
  const fields=[];
  for(const corner of resolved.corners){
   const field=anim24Field(kind,id,corner.frame,corner.flip,corner.pose);
@@ -9147,10 +9250,10 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,dropRates,rollDrop,newPlayer,normalizePlayer,derived,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,CITY_CENTER,CENTRAL_ISLAND,BIOMES,BRIDGES,biomeAt,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,TRADE_WANTS,tradeWantText,normalizeTradeWant,findTradePayment,acceptMarketTrade,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,dropRates,rollDrop,newPlayer,normalizePlayer,derived,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,CITY_CENTER,CENTRAL_ISLAND,BIOMES,BRIDGES,biomeAt,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,TRADE_WANTS,tradeWantText,normalizeTradeWant,findTradePayment,acceptMarketTrade,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,
- BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawGround,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};
+ BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};
 </script>
 <script src="multiplayer-client.js"></script>
 </body>

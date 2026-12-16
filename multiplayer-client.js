@@ -18,6 +18,12 @@
 (function () {
   'use strict';
   if (!/^https?:$/.test(location.protocol)) return;
+  // Permadeath DESATIVADO temporariamente (Marcelo, 2026-12-16), igual ao
+  // servidor e ao index.html: morte normal vira respawn na cidade, nunca
+  // apaga personagem. O servidor confirma a flag no welcome/vitals/respawn;
+  // religar e voltar p/ true nos tres arquivos.
+  const PERMADEATH_ENABLED = false;
+  let serverPermadeathEnabled = PERMADEATH_ENABLED;
 
   const remotes = new Map();
   const capabilities = new Set();
@@ -1623,6 +1629,7 @@
   }
   function applyAuthoritativeVitals(msg) {
     if (!game) return;
+    if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
     const p = game.player;
     const maxHp = num(msg.maxHp, NaN);
     if (Number.isFinite(maxHp) && maxHp > 0) p.serverMaxHp = maxHp;
@@ -1645,6 +1652,10 @@
       } else if (msg.duelId || msg.permadeath === false || activeDuel) {
         p.hp = 1;
         if (activeDuel) activeDuel.myHp = Math.max(0, hp);
+      } else if (!PERMADEATH_ENABLED || serverPermadeathEnabled === false) {
+        // HP zerado sem permadeath: o respawn do servidor vem em seguida
+        // com cidade + HP/mana cheios. Nunca apagar localmente.
+        p.hp = 1;
       } else {
         dieFromServer(msg);
         return;
@@ -1754,9 +1765,44 @@
     if (typeof saveGame === 'function') saveGame();
     if (typeof updateHud === 'function') updateHud();
   }
+  // Respawn sem permadeath: servidor manda cidade + HP/mana cheios.
+  // Personagem, itens, XP, guild, party e ranking nao sao tocados aqui.
+  function applyRespawn(msg) {
+    if (!game) return;
+    if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
+    if (pendingDeath) { clearTimeout(pendingDeath.timer); pendingDeath = null; }
+    activeDuel = null; pendingDuelOut = null;
+    const p = game.player, d = derived(p);
+    p.x = num(msg.x, CITY_CENTER.x); p.y = num(msg.y, CITY_CENTER.y + 180);
+    p.hp = clampNum(num(msg.hp, d.maxHp), 1, num(msg.maxHp, d.maxHp));
+    p.mana = clampNum(num(msg.mana, d.maxMana), 0, num(msg.maxMana, d.maxMana));
+    if (Number.isFinite(+msg.level)) p.level = clampNum(Math.round(+msg.level), 1, 999);
+    if (Number.isFinite(+msg.xp)) p.xp = Math.max(0, +msg.xp);
+    correction = null;
+    game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0]; game.attackTimer = 0;
+    game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = [];
+    if (game.dome) { game.dome.inside = false; game.dome.active = false; }
+    for (const m of game.monsters) if (m.state === 'chase' || m.state === 'alert') { m.state = 'return'; m.pendingAttack = null; }
+    if (typeof resetHeldInput === 'function') resetHeldInput();
+    if (typeof updateCamera === 'function') updateCamera(0, true);
+    if (Number.isInteger(msg.revision)) serverRevision = msg.revision;
+    if (typeof saveGame === 'function') saveGame(true);
+    queueProfileSync(true);
+    scheduleHudUpdate();
+    toastSafe(msg.message || 'Você voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.', 5200);
+    logSystem(msg.message || 'Respawn na Cidade Central (permadeath desativado).');
+    renderPanel(true);
+  }
   function dieFromServer(msg) {
     if (!game || applyingServerDeath) return;
+    if (msg.type === 'respawn' || msg.permadeathEnabled === false) { applyRespawn(msg); return; }
     if (msg.duelId || msg.permadeath === false) { endDuel(msg); return; }
+    if (!PERMADEATH_ENABLED || serverPermadeathEnabled === false) {
+      // Servidor velho mandando death com a flag desligada aqui: nao apaga.
+      // Volta para a cidade cheio e sincroniza; o servidor novo manda respawn.
+      applyRespawn({ ...msg, permadeathEnabled: false });
+      return;
+    }
     applyingServerDeath = true;
     try { die(msg.cause || msg.source || 'servidor'); } finally { applyingServerDeath = false; }
   }
@@ -1789,7 +1835,12 @@
       if (id !== p.id && (sameAccount || legacyClone)) remotes.delete(id);
     }
     const old = remotes.get(p.id);
-    remotes.set(p.id, { ...p, tx: p.x, ty: p.y, x: old ? old.x : p.x, y: old ? old.y : p.y, hpKnown: p.maxHp > 1 });
+    // playerState enxuto (so dinamico) funde no remoto conhecido: nome/
+    // classe/guild/party/maxHp vieram no welcome/playerJoined e no refresh
+    // completo periodico. Ghost ausente = nao e mais fantasma.
+    const merged = { ...old, ...p, tx: p.x, ty: p.y, x: old ? old.x : p.x, y: old ? old.y : p.y, hpKnown: (p.maxHp ?? old?.maxHp) > 1 };
+    if (!p.ghost) delete merged.ghost;
+    remotes.set(p.id, merged);
   }
   function onMessage(msg) {
     if (!msg || typeof msg.type !== 'string') return;
@@ -1797,6 +1848,7 @@
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
       connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false;
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
+      if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
       remotes.clear();
@@ -2049,8 +2101,9 @@
       applyAuthoritativeVitals(msg);
       if (msg.attackerId && activeDuel && msg.attackerId === activeDuel.opponentId) renderPanel();
     }
+    else if (msg.type === 'respawn') applyRespawn(msg);
     else if (msg.type === 'playerDead' || msg.type === 'deathConfirmed' || msg.type === 'death') {
-      if (msg.playerId && msg.playerId !== myId) logSystem((msg.name || 'Um jogador') + ' morreu. Personagem apagado.');
+      if (msg.playerId && msg.playerId !== myId) logSystem((msg.name || 'Um jogador') + (!PERMADEATH_ENABLED || serverPermadeathEnabled === false ? ' caiu e voltou para a Cidade Central.' : ' morreu. Personagem apagado.'));
       else dieFromServer(msg);
     }
     else if (msg.type === 'monsterTelegraph') {
@@ -2252,7 +2305,9 @@
             game.player.hp = Math.max(1, game.player.hp);
             return;
           }
-          // Servidor antigo ignora playerDamageIntent: permadeath nao pode ser burlado offline dele.
+          // Servidor antigo ignora playerDamageIntent. Com permadeath
+          // desativado, die() local so volta para a cidade cheio; com a
+          // flag ligada, permadeath nao pode ser burlado offline dele.
           die(lethalSource);
         }, 1400);
         pendingDeath = { source: lethalSource, timer, at: Date.now(), beforeHp };
@@ -2265,6 +2320,15 @@
     const dead = game && game.player ? { name: game.player.name, slotIndex: game.player.slotIndex } : null;
     if (pendingDeath) { clearTimeout(pendingDeath.timer); pendingDeath = null; }
     const result = originalDie(source);
+    if (!PERMADEATH_ENABLED || serverPermadeathEnabled === false) {
+      // Sem permadeath: originalDie ja voltou para a cidade cheio (solo/
+      // degradacao) ou o respawn do servidor cuidou disso. Party, guild,
+      // trade e personagem ficam; nada de playerDead para o servidor.
+      activeDuel = null; pendingDuelOut = null;
+      queueProfileSync(true);
+      renderPanel(true);
+      return result;
+    }
     // Permadeath apaga personagem. Conta, bau, guild, anuncios e pets ficam no perfil/conta.
     party = null; partyTarget = null; activeDuel = null; pendingDuelOut = null; activeTrade = null;
     if (dead && !applyingServerDeath) {
