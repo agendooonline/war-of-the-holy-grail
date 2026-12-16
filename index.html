@@ -3202,7 +3202,15 @@ addEventListener('keyup',e=>keys[e.code]=false);
 function resetHeldInput(){Object.keys(keys).forEach(k=>keys[k]=false);mouse.down=false;if(game){game.inputBuffer=null;game.inputQueue=[]}}
 addEventListener('blur',resetHeldInput);document.addEventListener?.('visibilitychange',()=>{if(document.hidden){resetHeldInput();if(game)saveGame(true)}});addEventListener('beforeunload',()=>{if(game)saveGame(true)});
 canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.pointerType==='mouse'&&(e.buttons&1))mouse.down=true},{passive:true});
-canvas.addEventListener('pointerdown',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){mouse.down=true;try{canvas.setPointerCapture(e.pointerId)}catch{}if(game&&!game.paused)pressBasic()}});
+canvas.addEventListener('pointerdown',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){
+ if(game&&!game.paused){
+  const wx=e.clientX+game.camera.x,wy=e.clientY+game.camera.y;
+  const drop=game.drops.filter(d=>Math.hypot(d.x-wx,d.y-wy)<=48&&dist(d,game.player)<=140)
+   .sort((a,b)=>Math.hypot(a.x-wx,a.y-wy)-Math.hypot(b.x-wx,b.y-wy))[0];
+  if(drop){mouse.down=false;pickupDrop(drop);return}
+ }
+ mouse.down=true;try{canvas.setPointerCapture(e.pointerId)}catch{}if(game&&!game.paused)pressBasic()
+}});
 addEventListener('pointerup',e=>{if(e.button===0)mouse.down=false});
 addEventListener('pointercancel',()=>mouse.down=false);
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -3457,13 +3465,14 @@ function usePotion(kind){
  if(!game||game.paused)return;const p=game.player,d=derived(p);
  if(kind==='hp'){if(p.potHp<=0||game.potHpCd>0)return toast('Sem poção de HP ou em cooldown.');p.potHp--;game.potHpCd=10;p.hp=clamp(p.hp+d.maxHp*.32,0,d.maxHp);addText(p.x,p.y-45,'+HP','#4ade80')}
  else{if(p.potMp<=0||game.potMpCd>0)return toast('Sem poção de mana ou em cooldown.');p.potMp--;game.potMpCd=10;p.mana=clamp(p.mana+d.maxMana*.4,0,d.maxMana);addText(p.x,p.y-45,'+Mana','#60a5fa')}
- saveGame();updateHud();
+ saveGame(true);updateHud();if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();
 }
 function addToInventory(p,item){return addStackToList(p.inventory,item,40)}
-function pickupDrop(){
- if(!game)return;const p=game.player;let best=null,bd=95;
- game.drops.forEach(d=>{const dd=dist(d,p);if(dd<bd){bd=dd;best=d}});
+function pickupDrop(targetDrop=null){
+ if(!game)return;const p=game.player;let best=targetDrop||null,bd=140;
+ if(!best)game.drops.forEach(d=>{const dd=dist(d,p);if(dd<bd){bd=dd;best=d}});
  if(!best)return;
+ if(dist(best,p)>140)return toast('Chegue mais perto do drop para pegar.');
  if(best.type==='item'){
    const probe=best.item.stackable&&p.inventory.some(i=>stackKey(i)===stackKey(best.item)&&(i.count||1)<100);
    if(!probe&&p.inventory.length>=40)return toast('Inventário cheio (40 espaços).');
@@ -3474,7 +3483,9 @@ function pickupDrop(){
  if(best.type==='item'){addToInventory(p,best.item);toast(`<span class="lootToast"><span class="lootTile">${itemTileHtml(best.item,{staticTile:true})}</span><span>Pegou ${escapeHtml(best.item.name)}${best.item.fortify?' +'+best.item.fortify:''}</span></span>`);
    if(best.item.kind==='equipment'&&['rare','epic','legendary','mythic'].includes(best.item.rarity)){p.stats.rareItems=(p.stats.rareItems||0)+1;unlockAchievement('first_rare')}}
  if(advanceTutorial(p,'loot'))renderTutorial();
- burst(best.x,best.y-16,dropRarityStyle(best).color,18);sfx('pickup');saveGame();updateHud();
+ burst(best.x,best.y-16,dropRarityStyle(best).color,18);sfx('pickup');saveGame(true);updateHud();
+ if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();
+ if(!$('servicePanel').classList.contains('hidden')&&game.serviceId)renderService(game.serviceId);
 }
 function useSkill(i){
  if(!game||game.paused)return;const p=game.player,skill=SKILLS[p.classId][i],unlock=skillUnlockLevel(i,p.accelerated);
@@ -5873,7 +5884,7 @@ function tilePrimary(event,el){
  if(source==='marketOthers')return showItemTooltip(el.dataset.tooltipKey,0,0,el,true);
  if(source==='marketMine')return showItemTooltip(el.dataset.tooltipKey,0,0,el,true);
  if(item.kind==='equipment')return equipItem(index);
- if(['reset','chest_expansion','elixir_damage','food'].includes(item.kind))return useInventoryItem(index);
+ if(['reset','chest_expansion','elixir_damage','food','potion_hp','potion_mp'].includes(item.kind))return useInventoryItem(index);
  if(item.kind==='gem'){
   const sel=findPlayerItemById(uiState.socketItemId);
   if(sel&&sel.item.kind==='equipment'&&(sel.item.sockets||[]).some(g=>!g))return doSocketGem(index);
@@ -6586,6 +6597,8 @@ function updateMusic(force=false){
 // Interação e painéis de serviço
 function interactOrPickup(){
  if(!game||game.paused)return;
+ const nearDrop=game.drops.some(d=>dist(d,game.player)<=140);
+ if(nearDrop)return pickupDrop();
  const npc=nearestNpc(game.player);
  if(npc&&inCity(game.player)){if(advanceTutorial(game.player,'npc'))renderTutorial();return openService(npc.id)}
  pickupDrop();
@@ -7097,8 +7110,13 @@ function useInventoryItem(index){
  }else if(item.kind==='food'){
    if(Date.now()-game.lastCombat<7000&&!inCity(p))return toast('Banquete só fora de combate.');
    const d=derived(p);p.hp=clamp(p.hp+d.maxHp*.55,0,d.maxHp);consume();toast('HP recuperado.');sfx('trade');
+ }else if(item.kind==='potion_hp'||item.kind==='potion_mp'){
+   const qty=Math.max(1,item.count||1);
+   if(item.kind==='potion_hp')p.potHp=(p.potHp||0)+qty;else p.potMp=(p.potMp||0)+qty;
+   p.inventory.splice(index,1);
+   toast('Poção guardada no contador. Use com '+(item.kind==='potion_hp'?'Q':'R')+'.');sfx('pickup');
  }else return toast('Este item é para anunciar para troca com outro player ou guardar no baú.');
- saveGame();renderInventory();updateHud();
+ saveGame(true);renderInventory();updateHud();
 }
 function sortInventory(){
  const order={mythic:0,legendary:1,epic:2,rare:3,uncommon:4,common:5};
@@ -7174,15 +7192,23 @@ function addStackToList(list,item,capacity){
  normalizeItem(item);
  if(item.stackable){
    let remaining=item.count||1;
+   // Atomico: calcula espaco antes de mexer. Falha nao deixa metade na
+   // mochila e metade duplicada no bau. Primeiro chunk preserva o id do drop.
+   const roomInStacks=list.filter(existing=>stackKey(existing)===stackKey(item))
+     .reduce((n,existing)=>n+Math.max(0,100-(existing.count||1)),0);
+   const newSlotsNeeded=Math.ceil(Math.max(0,remaining-roomInStacks)/100);
+   if(list.length+newSlotsNeeded>capacity)return false;
    for(const existing of list){
      if(stackKey(existing)===stackKey(item)&&(existing.count||1)<100){
        const add=Math.min(100-(existing.count||1),remaining);existing.count=(existing.count||1)+add;remaining-=add;
        if(!remaining)return true;
      }
    }
+   let firstChunk=true;
    while(remaining>0){
-     if(list.length>=capacity)return false;
-     const chunk=Math.min(100,remaining);list.push({...item,id:Date.now()+'-'+Math.random().toString(16).slice(2),count:chunk});remaining-=chunk;
+     const chunk=Math.min(100,remaining);
+     list.push({...item,id:firstChunk?item.id:Date.now()+'-'+Math.random().toString(16).slice(2),count:chunk});
+     firstChunk=false;remaining-=chunk;
    }
    return true;
  }

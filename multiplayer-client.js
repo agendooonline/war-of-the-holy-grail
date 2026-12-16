@@ -247,6 +247,28 @@
     return probePromise;
   }
   function parseStored(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
+  const LOOT_ACK_KEY = 'wohg-loot-acks-v1';
+  function lootAcks(userId) {
+    const user = userId ? { id: userId } : currentAuthUser();
+    if (!user) return [];
+    const list = parseStored(LOOT_ACK_KEY + ':' + user.id);
+    return Array.isArray(list) ? list.filter(v => typeof v === 'string').slice(-200) : [];
+  }
+  function recordLootAck(id) {
+    if (!id) return;
+    const user = currentAuthUser(); if (!user) return;
+    const list = lootAcks(user.id);
+    if (!list.includes(id)) list.push(id);
+    try { localStorage.setItem(LOOT_ACK_KEY + ':' + user.id, JSON.stringify(list.slice(-200))); } catch {}
+  }
+  function refreshInventoryPanels() {
+    try {
+      const inv = document.getElementById('inventoryPanel');
+      if (inv && !inv.classList.contains('hidden') && typeof renderInventory === 'function') renderInventory();
+      const service = document.getElementById('servicePanel');
+      if (service && !service.classList.contains('hidden') && game?.serviceId && typeof renderService === 'function') renderService(game.serviceId);
+    } catch {}
+  }
   function snapshotProfile(userId) {
     const suffix = userId ? ':' + userId : '';
     const characters = parseStored(CHARACTERS_KEY + suffix);
@@ -256,6 +278,7 @@
       guild: parseStored(GUILD_KEY + suffix), account: parseStored(ACCOUNT_KEY + suffix),
       memorial: parseStored(MEMORIAL_KEY + suffix) || [],
       __deletedSlots: [...pendingDeletedSlots], __deletedCharacters: [...pendingDeletedCharacters],
+      __lootAcks: lootAcks(userId),
     };
   }
   function profileHasData(profile) {
@@ -305,29 +328,75 @@
       // atributos: soma maior vence (pontos gastos nao somem)
       const sum = c => Object.values(c.attrs || {}).reduce((a, b) => a + (b || 0), 0);
       if (sum(lc) > sum(sc)) merged.attrs = clone(lc.attrs);
-      const byId = new Map();
-      for (const item of [...(sc.inventory || []), ...(lc.inventory || [])]) {
-        if (!item || !item.id) continue;
-        const prev = byId.get(item.id);
-        byId.set(item.id, prev && item.stackable ? { ...prev, count: Math.max(prev.count || 1, item.count || 1) } : (prev && (prev.fortify || 0) > (item.fortify || 0) ? prev : item));
-      }
-      merged.inventory = [...byId.values()];
+      merged.inventory = clone(sc.inventory || []);
       merged.equipment = { ...(lc.equipment || {}), ...(sc.equipment || {}) };
       return merged;
     });
-    const chestById = new Map();
-    for (const item of [...(server.chest?.items || []), ...(local.chest?.items || [])]) {
-      if (!item || !item.id) continue;
-      const prev = chestById.get(item.id);
-      chestById.set(item.id, prev && item.stackable ? { ...prev, count: Math.max(prev.count || 1, item.count || 1) } : item);
+    out.chest = { items: clone(server.chest?.items || []), capacity: Math.max(server.chest?.capacity || 20, local.chest?.capacity || 20) };
+    // Dedupe global: mesmo item nao fica na mochila e no bau/equipado ao
+    // mesmo tempo. Stack soma por tipo com teto no maior total conhecido,
+    // nunca uniao de ids que duplica gema/material ao trocar de pilha.
+    const keyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : `${item.kind}:${item.name}`;
+    const collect = profile => {
+      const rows = [];
+      (profile.characters || []).forEach((c, slot) => {
+        if (!c) return;
+        (c.inventory || []).forEach(item => rows.push({ item, slot, where: 'inventory' }));
+        Object.entries(c.equipment || {}).forEach(([equipSlot, item]) => item && rows.push({ item, slot, where: 'equipment', equipSlot }));
+      });
+      (profile.chest?.items || []).forEach(item => rows.push({ item, slot: null, where: 'chest' }));
+      return rows;
+    };
+    const serverRows = collect(server), localRows = collect(local);
+    const serverIds = new Set(serverRows.map(r => r.item?.id).filter(Boolean));
+    const stackTotals = profile => {
+      const totals = {};
+      for (const { item } of collect(profile)) if (item?.stackable) totals[keyOf(item)] = (totals[keyOf(item)] || 0) + (item.count || 1);
+      return totals;
+    };
+    const serverStacks = stackTotals(server), localStacks = stackTotals(local);
+    const mergedStackQty = {};
+    for (const row of serverRows) if (row.item?.stackable) mergedStackQty[keyOf(row.item)] = (mergedStackQty[keyOf(row.item)] || 0) + (row.item.count || 1);
+    for (const row of localRows) {
+      const item = row.item; if (!item || !item.id) continue;
+      if (item.stackable) {
+        const key = keyOf(item);
+        const targetTotal = Math.max(serverStacks[key] || 0, localStacks[key] || 0);
+        let missing = targetTotal - (mergedStackQty[key] || 0);
+        if (missing <= 0) continue;
+        const lists = [];
+        if (row.slot !== null && out.characters[row.slot]) lists.push(out.characters[row.slot].inventory);
+        lists.push(out.chest.items);
+        for (const list of lists) for (const ex of list) {
+          if (!missing) break;
+          if (ex.stackable && keyOf(ex) === key && (ex.count || 1) < 100) {
+            const add = Math.min(100 - (ex.count || 1), missing);
+            ex.count = (ex.count || 1) + add; missing -= add; mergedStackQty[key] += add;
+          }
+        }
+        while (missing > 0) {
+          const chunk = Math.min(100, missing);
+          const copy = { ...clone(item), count: chunk };
+          if (row.slot !== null && out.characters[row.slot] && out.characters[row.slot].inventory.length < 40) out.characters[row.slot].inventory.push(copy);
+          else out.chest.items.push(copy);
+          mergedStackQty[key] += chunk; missing -= chunk;
+        }
+      } else if (!serverIds.has(item.id)) {
+        if (row.where === 'equipment' && row.slot !== null && out.characters[row.slot] && !out.characters[row.slot].equipment[row.equipSlot])
+          out.characters[row.slot].equipment[row.equipSlot] = clone(item);
+        else if (row.slot !== null && out.characters[row.slot]) out.characters[row.slot].inventory.push(clone(item));
+        else out.chest.items.push(clone(item));
+        serverIds.add(item.id);
+      }
     }
-    out.chest = { items: [...chestById.values()], capacity: Math.max(server.chest?.capacity || 20, local.chest?.capacity || 20) };
     out.__deletedSlots = [...pendingDeletedSlots]; out.__deletedCharacters = [...pendingDeletedCharacters];
+    out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])].slice(-200);
     return out;
   }
   function applyAuthoritativeProfile(profile) {
     if (!profile) return;
     const user = currentAuthUser(); if (!user) return;
+    if (game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
     const merged = mergeProfilesMonotonic(snapshotProfile(user.id), profile);
     applyServerProfile(merged);
     if (game && game.player) {
@@ -341,7 +410,9 @@
       if (merged.guild !== undefined) game.guild = merged.guild;
       if (merged.market) game.market = merged.market;
       if (merged.account) game.account = merged.account;
+      if (typeof saveGame === 'function') saveGame(true);
       if (typeof updateHud === 'function') updateHud();
+      refreshInventoryPanels();
     }
   }
   let syncInFlight = null, syncDirty = false;
@@ -521,7 +592,7 @@
         if (data.protocol >= 2) { serverProtocol = data.protocol; capabilities.add('authoritative'); }
         saveRememberedSession(serverToken, data.sessionExpiresAt, data.user?.login, rememberedInLocal);
         mirrorServerSession(data.user);
-        if (!game) { applyServerProfile(data.profile); buildClassChoices(); }
+        if (!game) { applyServerProfile(mergeProfilesMonotonic(snapshotProfile(data.user?.id || currentAuthUser()?.id), data.profile)); buildClassChoices(); }
         syncStatus = 'Conta salva no servidor';
       } else {
         serverToken = null; clearRememberedSession();
@@ -617,8 +688,9 @@
     }
     if (bundle.potHp && !givePotions('potHp', bundle.potHp)) ok = false;
     if (bundle.potMp && !givePotions('potMp', bundle.potMp)) ok = false;
-    if (game && typeof saveGame === 'function') saveGame();
+    if (game && typeof saveGame === 'function') saveGame(true);
     if (game && typeof updateHud === 'function') updateHud();
+    refreshInventoryPanels();
     return ok;
   }
   function escrowEmpty(escrow) {
@@ -806,23 +878,27 @@
     if (reward.recipientId && myId && reward.recipientId !== myId && reward.forMe !== true) return false;
     const rewardId = reward.rewardId || reward.id || context.rewardId || null;
     if (rewardId && rewardAlreadyApplied(rewardId)) return false;
-    if (rewardId) markRewardApplied(rewardId);
     let xp = Math.max(0, num(reward.xp));
     if (reward.partyXp && (reward.partyXpEligible !== false) && (context.partyEligible || reward.partyXpEligible === true)) xp += Math.max(0, num(reward.partyXp));
     if (xp > 0 && typeof gainXp === 'function') gainXp(xp);
     if (reward.drop) applyDropToGround(reward.drop, context.x ?? game.player.x, context.y ?? game.player.y);
     if (Array.isArray(reward.drops)) for (const drop of reward.drops) applyDropToGround(drop, context.x ?? game.player.x, context.y ?? game.player.y);
+    let delivered = true;
     if (reward.items || reward.item || reward.potions || reward.potHp || reward.potMp) {
-      if (!giveBundle(reward)) toastSafe('Recompensa recebida, mas mochila e baú estão cheios. Libere espaço.', 6000);
+      delivered = giveBundle(reward);
+      if (!delivered) toastSafe('Recompensa recebida, mas mochila e baú estão cheios. Libere espaço.', 6000);
     }
     if (reward.visualItem) {
       if (giveItem(reward.visualItem)) toastSafe('🏆 Item visual exclusivo da primeira derrota guardado.', 7000);
+      else delivered = false;
     }
     if (reward.bossChest) applyBossChest(reward.bossChest);
     if (reward.contribution) applyContribution(reward.contribution);
-    if (typeof saveGame === 'function') saveGame();
+    if (rewardId && delivered) markRewardApplied(rewardId);
+    if (typeof saveGame === 'function') saveGame(true);
     if (typeof updateHud === 'function') updateHud();
-    return true;
+    refreshInventoryPanels();
+    return delivered;
   }
   function applyContribution(contribution) {
     if (!contribution) return;
@@ -1548,6 +1624,14 @@
     if (Number.isFinite(+msg.level) && msg.level !== undefined) p.level = clampNum(Math.round(+msg.level), 1, 999);
     if (Number.isFinite(+msg.xp) && msg.xp !== undefined) p.xp = Math.max(0, +msg.xp);
     if (Number.isFinite(+msg.mana) && msg.mana !== undefined) p.mana = Math.max(0, +msg.mana);
+    if (msg.potHp !== undefined && Number.isFinite(+msg.potHp)) p.potHp = Math.max(0, Math.floor(+msg.potHp));
+    if (msg.potMp !== undefined && Number.isFinite(+msg.potMp)) p.potMp = Math.max(0, Math.floor(+msg.potMp));
+    if (msg.potionKind === 'potHp' || msg.potionKind === 'potMp') {
+      const cdKey = msg.potionKind === 'potHp' ? 'potHpCd' : 'potMpCd';
+      game[cdKey] = msg.potionRejected ? 0 : Math.max(game[cdKey] || 0, 10);
+      if (typeof saveGame === 'function') saveGame(true);
+      refreshInventoryPanels();
+    }
     if (msg.hp !== undefined && Number.isFinite(+msg.hp)) {
       const hp = +msg.hp;
       if (hp > 0) {
@@ -1895,7 +1979,23 @@
     else if (msg.type === 'bossChestReward' || msg.type === 'bossChestClaimed') {
       if (msg.requestId) finishPendingOp(msg.requestId);
       if (bossChest) bossChest.claimed = true;
-      applyReward(msg.reward || msg, { rewardId: msg.rewardId || (msg.chestId ? 'boss-chest:' + msg.chestId : null) });
+      if (msg.profile) {
+        // Perfil autoritativo ja contem o loot: aplicar uma vez, sem somar
+        // reward por cima (potion/stack duplicava ou sumia no sync).
+        applyAuthoritativeProfile(msg.profile);
+        if (Number.isInteger(msg.revision)) serverRevision = msg.revision;
+        recordLootAck(msg.lootGuardId);
+        const rewardId = msg.reward?.rewardId || msg.rewardId || (msg.chestId ? 'boss-chest:' + msg.chestId : null);
+        if (rewardId) markRewardApplied(rewardId);
+        if (game && msg.slotIndex === game.player.slotIndex) {
+          if (Number.isFinite(+msg.potHp)) game.player.potHp = Math.max(0, Math.floor(+msg.potHp));
+          if (Number.isFinite(+msg.potMp)) game.player.potMp = Math.max(0, Math.floor(+msg.potMp));
+        }
+        if (typeof saveGame === 'function') saveGame(true);
+        refreshInventoryPanels(); queueProfileSync();
+      } else {
+        applyReward(msg.reward || msg, { rewardId: msg.rewardId || (msg.chestId ? 'boss-chest:' + msg.chestId : null) });
+      }
       toastSafe('Baú do Chefe aberto com confirmação do servidor.');
       renderPanel(true);
     }
@@ -1903,14 +2003,30 @@
     else if (msg.type === 'dropClaimed' || msg.type === 'dropPickupConfirmed') {
       if (msg.requestId) finishPendingOp(msg.requestId);
       if (game && msg.dropId) game.drops = game.drops.filter(d => d.dropId !== msg.dropId);
-      if (msg.reward) applyReward(msg.reward, {});
+      if (msg.profile) {
+        applyAuthoritativeProfile(msg.profile);
+        if (Number.isInteger(msg.revision)) serverRevision = msg.revision;
+        recordLootAck(msg.lootGuardId);
+        if (msg.reward?.rewardId) markRewardApplied(msg.reward.rewardId);
+        if (game && msg.slotIndex === game.player.slotIndex) {
+          if (Number.isFinite(+msg.potHp)) game.player.potHp = Math.max(0, Math.floor(+msg.potHp));
+          if (Number.isFinite(+msg.potMp)) game.player.potMp = Math.max(0, Math.floor(+msg.potMp));
+        }
+        if (typeof saveGame === 'function') saveGame(true);
+        if (typeof updateHud === 'function') updateHud();
+        refreshInventoryPanels(); queueProfileSync();
+      } else if (msg.reward) applyReward(msg.reward, {});
       else if (msg.drop) {
         const drop = msg.drop;
         if (drop.type === 'potHp' || drop.type === 'potMp') givePotions(drop.type, drop.quantity || 1);
         else if (drop.item) giveItem(drop.item);
+        if (typeof saveGame === 'function') saveGame(true);
+        refreshInventoryPanels();
       }
-      toastSafe('Drop coletado com confirmação do servidor.');
-      if (game && typeof saveGame === 'function') saveGame();
+      const label = msg.label || msg.reward?.items?.[0]?.name || 'Drop';
+      const potionCount = /Poção de HP/.test(label) && game ? ' Agora você tem ' + game.player.potHp + '.' :
+        /Poção de Mana/.test(label) && game ? ' Agora você tem ' + game.player.potMp + '.' : '';
+      toastSafe('Pegou ' + label + '.' + potionCount);
     }
     else if (msg.type === 'dropRejected') {
       if (msg.requestId) rejectPendingOp(msg.requestId, msg.message || 'Servidor não liberou esse drop.');
@@ -2216,23 +2332,50 @@
   const originalUsePotion = usePotion;
   usePotion = function (kind) {
     if (serverProtocol >= 2 && isOnline()) {
-      // Pocao reservada em escrow ja saiu do contador. Servidor confirma HP/mana em vitals.
+      if (!game || game.paused) return;
+      const key = kind === 'mp' || kind === 'potMp' ? 'potMp' : 'potHp';
+      const cdKey = key === 'potHp' ? 'potHpCd' : 'potMpCd';
+      if ((game[cdKey] || 0) > 0) return toastSafe('Poção em cooldown (10s).');
+      // Decrementa na hora para HUD/inventario nao mentirem; vitals do
+      // servidor corrige o contador exato se o espelho local estiver velho.
+      if ((game.player[key] || 0) > 0) {
+        game.player[key]--;
+        game[cdKey] = 10;
+        if (typeof saveGame === 'function') saveGame(true);
+        if (typeof updateHud === 'function') updateHud();
+        refreshInventoryPanels();
+      }
       sendGuarded({ type: 'usePotion', kind, seq: ++seq });
       return;
     }
     return originalUsePotion(kind);
   };
   const originalPickupDrop = pickupDrop;
-  pickupDrop = function () {
-    if (!game || (!isOnline() && !isConnecting())) return originalPickupDrop();
+  pickupDrop = function (targetDrop = null) {
+    if (!game || (!isOnline() && !isConnecting())) return originalPickupDrop(targetDrop);
     const p = game.player;
-    let best = null, bestDist = 95;
-    for (const drop of game.drops) {
-      const d = Math.hypot(drop.x - p.x, drop.y - p.y);
-      if (d < bestDist) { bestDist = d; best = drop; }
+    let best = targetDrop || null, bestDist = 140;
+    if (!best) {
+      // Pega o mais perto que da para pegar: reservado/pendente nao bloqueia
+      // outro drop pegavel do lado.
+      for (const drop of game.drops) {
+        if (!drop.serverDrop || !drop.dropId || drop.claimPending) continue;
+        if (drop.ownerId && myId && drop.ownerId !== myId) continue;
+        const d = Math.hypot(drop.x - p.x, drop.y - p.y);
+        if (d < bestDist) { bestDist = d; best = drop; }
+      }
+      if (!best) {
+        const near = game.drops.find(drop => Math.hypot(drop.x - p.x, drop.y - p.y) <= 140);
+        if (near?.claimPending) toastSafe('Coleta aguardando confirmação do servidor.');
+        else if (near) toastSafe('Esse drop está reservado para outro jogador.');
+        return;
+      }
+    } else if (Math.hypot(best.x - p.x, best.y - p.y) > 140) {
+      toastSafe('Chegue mais perto do drop para pegar.');
+      return;
     }
     if (best && best.ownerId && myId && best.ownerId !== myId) { toastSafe('Esse drop está reservado para outro jogador.'); return; }
-    if (!best || !best.serverDrop || !best.dropId) return originalPickupDrop();
+    if (!best || !best.serverDrop || !best.dropId) { toastSafe('Drop aguardando confirmação do servidor.'); return; }
     if (best.claimPending) { toastSafe('Coleta aguardando confirmação do servidor.'); return; }
     best.claimPending = true;
     const req = requestId('drop');

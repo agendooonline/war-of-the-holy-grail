@@ -1551,10 +1551,10 @@ export function createGameServer(options = {}) {
       if (dx * dx + dy * dy <= r2) sendFrame(c, frame, droppable);
     }
   }
-  function notifyProfile(accountKey, reason) {
+  function notifyProfile(accountKey, reason, exceptClient = null) {
     const account = store.accounts[accountKey]; if (!account) return;
     const msg = { type: 'profileSaved', revision: account.revision || 0, reason, profile: publicProfile(accountKey) };
-    for (const c of clients.values()) if (c.accountKey === accountKey) send(c, msg);
+    for (const c of clients.values()) if (c.accountKey === accountKey && c !== exceptClient) send(c, msg);
   }
   function bumpRevision(accountKey, reason, notify = true) {
     const account = store.accounts[accountKey]; if (!account) return;
@@ -1562,6 +1562,37 @@ export function createGameServer(options = {}) {
     account.updatedAt = Date.now();
     syncSummaries(accountKey);
     if (notify) notifyProfile(accountKey, reason);
+  }
+
+  // Guarda de loot confirmado: pickup entra no perfil do servidor na hora,
+  // mas snapshot local velho (throttle, PUT em voo, beforeunload) nao pode
+  // apagar potion/stack/item recem-coletado. A guarda so sai quando o cliente
+  // confirma que aplicou aquele drop (__lootAcks) ou quando um snapshot ja
+  // traz a quantidade/item. Uso/troca autoritativo no servidor baixa a guarda.
+  function lootGuards(account) {
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false };
+    if (!Array.isArray(account.server.lootGuards)) account.server.lootGuards = [];
+    return account.server.lootGuards;
+  }
+  function recordLootGuard(accountKey, slotIndex, drop, char) {
+    const account = store.accounts[accountKey]; if (!account || !char) return null;
+    const guard = { id: 'loot:' + drop.id, revision: account.revision || 0, slotIndex, createdAt: Date.now() };
+    if (drop.type === 'potHp' || drop.type === 'potMp') guard[drop.type] = char[drop.type] || 0;
+    else if (drop.item?.stackable) {
+      guard.stackKey = stackKeyOf(drop.item);
+      guard.stackQty = collectItems(account.profile).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
+        .reduce((n, { item }) => n + (item.count || 1), 0);
+      guard.item = clone(drop.item);
+    } else if (drop.item) guard.itemId = drop.item.id;
+    const guards = lootGuards(account).filter(g => g.id !== guard.id);
+    guards.push(guard);
+    account.server.lootGuards = guards.slice(-200);
+    return guard;
+  }
+  function lowerLootGuardsForPotion(accountKey, slotIndex, kind, currentQty) {
+    const account = store.accounts[accountKey]; if (!account) return;
+    for (const guard of lootGuards(account))
+      if (guard.slotIndex === slotIndex && Number.isFinite(guard[kind])) guard[kind] = Math.min(guard[kind], currentQty);
   }
 
   // ---------- Reconciliacao de perfil (PUT /api/profile) ----------
@@ -1619,6 +1650,8 @@ export function createGameServer(options = {}) {
       characters: [0, 1, 2].map(i => normalizeCharacter(Array.isArray(incomingRaw.characters) ? incomingRaw.characters[i] : null, i)),
       chest: normalizeChest(incomingRaw.chest),
     };
+    const lootAcks = new Set(Array.isArray(incomingRaw.__lootAcks) ? incomingRaw.__lootAcks.map(v => clean(v, 100)) : []);
+    const guards = lootGuards(account);
     // --- imports do cliente antigo: guild/mercado locais viram estado global ---
     const rawListings = isObj(incomingRaw.market) && Array.isArray(incomingRaw.market.listings) ? incomingRaw.market.listings : null;
     if (rawListings) {
@@ -1749,9 +1782,19 @@ export function createGameServer(options = {}) {
         while (attrSum > budget) { const k = ATTRS.reduce((a, b) => inc.attrs[a] >= inc.attrs[b] ? a : b); if (inc.attrs[k] <= 5) break; inc.attrs[k]--; attrSum--; }
       }
       inc.points = Math.max(0, budget - attrSum);
-      // pocoes: so diminuem sem credito do servidor
+      // pocoes: so diminuem sem credito do servidor. Snapshot velho sem ack
+      // do pickup nao apaga potion recem-coletada; com ack, consumo vale.
       if (inc.potHp > old.potHp || inc.potMp > old.potMp) corr(`pocoes do slot ${slot} limitadas ao servidor`);
       inc.potHp = Math.min(inc.potHp, old.potHp); inc.potMp = Math.min(inc.potMp, old.potMp);
+      for (const guard of guards) {
+        if (guard.slotIndex !== slot || lootAcks.has(guard.id)) continue;
+        for (const kind of ['potHp', 'potMp']) {
+          if (Number.isFinite(guard[kind]) && inc[kind] < guard[kind]) {
+            inc[kind] = guard[kind];
+            corr(`potion coletada preservada no slot ${slot}: snapshot velho nao apaga drop`);
+          }
+        }
+      }
       // hp/mana/posicao: online manda o servidor; offline, regen plausivel
       const online = [...clients.values()].find(c => c.accountKey === accountKey && c.slotIndex === slot && c.player);
       const d = derived(inc, store.world?.unlockedMap || 1);
@@ -1858,6 +1901,73 @@ export function createGameServer(options = {}) {
           if (char) { char.inventory.push(clone(item)); present.add(item.id); corr(`item restaurado a mochila: ${item.name}`); }
         }
       }
+    }
+
+    // Stack/item recem-coletado: snapshot velho sem ack nao reduz nem apaga.
+    // Com ack do cliente, consumo/troca posterior e legitimo e a guarda sai.
+    {
+      const escrowStackQty = {};
+      for (const { item, owner } of escrowItems()) if (owner === accountKey && item.stackable) {
+        const k = stackKeyOf(item); escrowStackQty[k] = (escrowStackQty[k] || 0) + (item.count || 1);
+      }
+      for (const guard of guards) {
+        if (lootAcks.has(guard.id)) continue;
+        if (guard.stackKey && Number.isFinite(guard.stackQty)) {
+          const presentQty = collectItems(incoming).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
+            .reduce((n, { item }) => n + (item.count || 1), 0) + (escrowStackQty[guard.stackKey] || 0);
+          let missing = guard.stackQty - presentQty;
+          if (missing > 0 && guard.item) {
+            const template = normalizeItem(clone(guard.item));
+            if (template) {
+              const targetChar = incoming.characters[guard.slotIndex] || incoming.characters.find(Boolean);
+              const lists = targetChar ? [targetChar.inventory, incoming.chest.items] : [incoming.chest.items];
+              for (const list of lists) {
+                for (const ex of list) {
+                  if (!missing) break;
+                  if (ex.stackable && stackKeyOf(ex) === guard.stackKey && (ex.count || 1) < 100) {
+                    const add = Math.min(100 - (ex.count || 1), missing);
+                    ex.count = (ex.count || 1) + add; missing -= add;
+                  }
+                }
+              }
+              while (missing > 0) {
+                const chunk = Math.min(100, missing);
+                const restored = { ...clone(template), id: newId('item'), count: chunk };
+                if (targetChar && targetChar.inventory.length < INVENTORY_CAP) targetChar.inventory.push(restored);
+                else incoming.chest.items.push(restored); // overflow: item nunca some
+                registerItem(accountKey, restored, 'loot-guard-restore', { transfer: true });
+                missing -= chunk;
+              }
+              corr(`stack coletado preservado: ${template.name}`);
+            }
+          }
+        }
+        if (guard.itemId) {
+          const present = collectItems(incoming).some(({ item }) => item.id === guard.itemId);
+          const inEscrow = escrowItems().some(({ item, owner }) => owner === accountKey && item.id === guard.itemId);
+          if (!present && !inEscrow) {
+            const storedItem = collectItems(stored).find(({ item }) => item.id === guard.itemId)?.item;
+            if (storedItem) {
+              incoming.chest.items.push(clone(storedItem)); // overflow: nunca some
+              corr(`item coletado preservado no bau: ${storedItem.name}`);
+            }
+          }
+        }
+      }
+      // Guarda cumprida ou confirmada pelo cliente nao fica para sempre.
+      account.server.lootGuards = guards.filter(guard => {
+        if (lootAcks.has(guard.id)) return false;
+        if (guard.stackKey && Number.isFinite(guard.stackQty)) {
+          const qty = collectItems(incoming).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
+            .reduce((n, { item }) => n + (item.count || 1), 0) + (escrowStackQty[guard.stackKey] || 0);
+          if (qty >= guard.stackQty && incomingRaw.__lootAcks) return false;
+        }
+        if ((Number.isFinite(guard.potHp) || Number.isFinite(guard.potMp)) && incomingRaw.__lootAcks) {
+          const ch = incoming.characters[guard.slotIndex];
+          if (ch && (!Number.isFinite(guard.potHp) || ch.potHp >= guard.potHp) && (!Number.isFinite(guard.potMp) || ch.potMp >= guard.potMp)) return false;
+        }
+        return true;
+      });
     }
 
     // --- conta: conquistas cosmeticas entram; pets/mortes sao do servidor ---
@@ -2014,6 +2124,7 @@ export function createGameServer(options = {}) {
     if (sourceType === 'potHp' || sourceType === 'potMp') {
       if (!sellerChar || (sellerChar[sourceType] || 0) < quantity) return { ok: false, reason: 'Poções insuficientes.' };
       sellerChar[sourceType] -= quantity;
+      lowerLootGuardsForPotion(accountKey, account.profile.characters.indexOf(sellerChar), sourceType, sellerChar[sourceType]);
       item = normalizeItem({ id: newId('item'), kind: sourceType === 'potHp' ? 'potion_hp' : 'potion_mp', name: sourceType === 'potHp' ? '🧪 Poção de HP' : '🔵 Poção de Mana', rarity: 'common', level: 1, count: quantity });
       registerItem(accountKey, item, 'market-potion');
     } else {
@@ -3171,7 +3282,14 @@ export function createGameServer(options = {}) {
   async function handle(c, msg) {
     await ready;
     if (!isObj(msg) || typeof msg.type !== 'string' || msg.type.length > 40) return;
-    if (!rateAllow(c, 'all', 90, 1000)) return;
+    if (['pickupDrop', 'dropPickup', 'bossChestClaim'].includes(msg.type)) {
+      // Coleta nao pode sumir em silencio no rate limit de movimento: ou
+      // processa, ou responde recusado e o drop continua no chao.
+      if (!rateAllow(c, 'pickup', 120, 1000)) {
+        if (msg.requestId) send(c, { type: msg.type === 'bossChestClaim' ? 'error' : 'dropRejected', requestId: msg.requestId, dropId: msg.dropId || msg.chestId || null, message: 'Coleta rápida demais. Tente de novo.' });
+        return;
+      }
+    } else if (!rateAllow(c, 'all', 90, 1000)) return;
     if (msg.type === 'join') return handleJoin(c, msg);
     if (!c.player) {
       // guild/mercado tambem funcionam sem personagem no mundo, com token
@@ -3226,15 +3344,17 @@ export function createGameServer(options = {}) {
         const kind = msg.kind === 'mp' || msg.kind === 'potMp' ? 'potMp' : 'potHp';
         const now = Date.now();
         c.potReadyAt = c.potReadyAt || {};
-        if (now < (c.potReadyAt[kind] || 0)) return send(c, { type: 'error', message: 'Poção em cooldown (10s).' });
-        if ((char[kind] || 0) < 1) return send(c, { type: 'error', message: 'Sem poção.' });
+        const vitalsNow = rejected => ({ type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, potHp: char.potHp || 0, potMp: char.potMp || 0, potionKind: kind, potionRejected: !!rejected });
+        if (now < (c.potReadyAt[kind] || 0)) { send(c, vitalsNow(true)); return send(c, { type: 'error', message: 'Poção em cooldown (10s).' }); }
+        if ((char[kind] || 0) < 1) { send(c, vitalsNow(true)); return send(c, { type: 'error', message: 'Sem poção.' }); }
         char[kind]--;
+        lowerLootGuardsForPotion(accountKey, c.slotIndex, kind, char[kind]);
         c.potReadyAt[kind] = now + 10000;
         if (kind === 'potHp') c.player.hp = Math.min(c.player.maxHp, c.player.hp + c.player.maxHp * 0.32);
         else c.player.mana = Math.min(c.player.maxMana, c.player.mana + c.player.maxMana * 0.4);
         bumpRevisionLight(accountKey, 'potion');
         saveSoon();
-        send(c, { type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, potHp: char.potHp, potMp: char.potMp });
+        send(c, vitalsNow(false));
         broadcastState(c, true);
         return;
       }
@@ -3258,20 +3378,30 @@ export function createGameServer(options = {}) {
           char[drop.type] = (char[drop.type] || 0) + 1;
           reward = { rewardId: 'drop:' + drop.id, potions: { [drop.type]: 1 } };
         } else {
-          registerItem(accountKey, drop.item, 'drop-pickup', { transfer: true });
           if (!deliverToAccount(accountKey, drop.item, drop.item.count || 1, c.slotIndex)) return fail('Mochila e baú cheios.');
           if (['rare', 'epic', 'legendary', 'mythic'].includes(drop.item.rarity)) char.stats.rareItems++;
           reward = { rewardId: (isChestClaim ? 'boss-chest:' : 'drop:') + drop.id, items: [clone(drop.item)] };
         }
         char.stats = char.stats || {}; char.stats.drops = (char.stats.drops || 0) + 1;
         delete store.pendingDrops[drop.id];
-        bumpRevisionLight(accountKey, 'drop');
+        // Revisao avanca junto com o perfil completo no dropClaimed: cliente
+        // aplica o estado autoritativo uma vez, sem duplicar reward nem usar
+        // snapshot velho com revisao nova para apagar o loot.
+        const account = store.accounts[accountKey];
+        account.revision = (account.revision || 0) + 1;
+        account.updatedAt = Date.now();
+        const guard = recordLootGuard(accountKey, c.slotIndex, drop, char);
+        syncSummaries(accountKey);
         recomputeLedger();
         saveSoon();
+        const claimed = { requestId: msg.requestId || null, dropId: drop.id, label: drop.label, reward,
+          profile: publicProfile(accountKey), revision: account.revision, slotIndex: c.slotIndex,
+          potHp: char.potHp || 0, potMp: char.potMp || 0, lootGuardId: guard?.id || null };
         broadcast({ type: 'dropRemoved', dropId: drop.id, pickerId: c.id });
         send(c, { type: 'dropPicked', dropId: drop.id, label: drop.label });
-        if (isChestClaim) send(c, { type: 'bossChestClaimed', requestId: msg.requestId || null, chestId: drop.id, reward });
-        else send(c, { type: 'dropClaimed', requestId: msg.requestId || null, dropId: drop.id, reward });
+        if (isChestClaim) send(c, { type: 'bossChestClaimed', chestId: drop.id, ...claimed });
+        else send(c, { type: 'dropClaimed', ...claimed });
+        notifyProfile(accountKey, 'drop', c);
         return;
       }
       case 'chat': {
