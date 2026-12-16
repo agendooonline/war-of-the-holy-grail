@@ -1543,7 +1543,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .tipVerdict{display:inline-flex;padding:2px 9px;border-radius:999px;border:1px solid rgba(255,233,173,.5);font-size:12px;font-weight:900}
 .tipVerdict.good{color:#14532d;background:#bbf7d0}.tipVerdict.bad{color:#7f1d1d;background:#fecaca}.tipVerdict.same{color:#292524;background:#e7e5e4}
 #hud .xpWrap .barText{color:#fff!important;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.8)!important}
-body:has(.panel:not(.hidden)) #mpPanel,body:has(.panel:not(.hidden)) #mpChat{opacity:.12!important;pointer-events:none!important}
+body:has(.panel:not(.hidden)) #mpChat{opacity:.12!important;pointer-events:none!important}body:has(.panel:not(.hidden)) #mpPanel{opacity:.97!important;pointer-events:auto!important;z-index:65!important} /* confirmar troca com Vendedor aberto */
 #toast{position:fixed!important;left:50%!important;right:auto!important;top:auto!important;bottom:118px!important;transform:translateX(-50%)!important;z-index:95!important;max-width:min(560px,92vw)!important;pointer-events:none;text-align:center}
 #toast.uxEntry{top:14px!important;bottom:auto!important}
 #toast.uxAction{pointer-events:auto}
@@ -1847,7 +1847,7 @@ const BIOMES=[
 BIOMES.forEach(b=>{b.x=CITY_CENTER.x+Math.cos(b.angle)*BIOME_CENTER_DISTANCE;b.y=CITY_CENTER.y+Math.sin(b.angle)*BIOME_CENTER_DISTANCE;b.r=b.r||BIOME_ISLAND_RADIUS;b.ux=Math.cos(b.angle);b.uy=Math.sin(b.angle);b.vx=-b.uy;b.vy=b.ux;
  b.landing={x:CITY_CENTER.x+b.ux*(BIOME_CENTER_DISTANCE-b.r+180),y:CITY_CENTER.y+b.uy*(BIOME_CENTER_DISTANCE-b.r+180)};});
 const BRIDGES=BIOMES.map(b=>({biomeId:b.id,angle:b.angle,ux:b.ux,uy:b.uy,vx:b.vx,vy:b.vy,from:1250,to:BIOME_CENTER_DISTANCE-b.r+320,halfWidth:100,
- x1:CITY_CENTER.x+b.ux*1250,y1:CITY_CENTER.y+b.uy*1250,x2:CITY_CENTER.x+b.ux*2750,y2:CITY_CENTER.y+b.uy*2750}));
+ x1:CITY_CENTER.x+b.ux*1250,y1:CITY_CENTER.y+b.uy*1250,x2:CITY_CENTER.x+b.ux*(BIOME_CENTER_DISTANCE-b.r+320),y2:CITY_CENTER.y+b.uy*(BIOME_CENTER_DISTANCE-b.r+320)})); // ponte do minimapa chega na ilha (boss incluso)
 function bridgeAt(x,y){
  const dx=x-CITY_CENTER.x,dy=y-CITY_CENTER.y;
  for(const br of BRIDGES){const proj=dx*br.ux+dy*br.uy,perp=dx*br.vx+dy*br.vy;
@@ -1985,7 +1985,7 @@ const CLASSES={
  warrior:{name:'Guerreiro',icon:'🛡️',color:'#b45309',desc:'Tanque. Espada e escudo, segura aggro, defende a party e quebra guarda.',range:168,rate:.62,damage:24,projectile:0,main:'forca'},
  archer:{name:'Arqueira',icon:'🏹',color:'#65a30d',desc:'Arco e dano físico à distância. Mira manual, flecha pode errar.',range:560,rate:.48,damage:20,projectile:760,main:'destreza'},
  mage:{name:'Mago',icon:'🔮',color:'#7c3aed',desc:'Cajado e dano mágico em área. Full dano, frágil se cercado.',range:520,rate:.72,damage:27,projectile:620,main:'inteligencia'},
- priest:{name:'Sacerdote',icon:'✨',color:'#eab308',desc:'Healer. Cura, limpa maldição e sustenta a party com dano de luz.',range:500,rate:.66,damage:21,projectile:640,main:'fe'}
+ priest:{name:'Sacerdote',icon:'✨',color:'#eab308',desc:'Melee de luz. Força é o dano da maça; Fé é cura, buff e mana. Cura e limpa maldição da party de perto.',range:178,rate:.66,damage:24,projectile:0,main:'forca'}
 };
 const SKILLS={
  warrior:[
@@ -2001,8 +2001,8 @@ const SKILLS={
   {name:'Raio em Cadeia',icon:'⚡',mana:22,cd:8,desc:'Salta entre até 4 monstros.'},
   {name:'Nova de Gelo',icon:'🧊',mana:24,cd:11,desc:'Dano e lentidão ao redor.'}],
  priest:[
-  {name:'Cura em Área',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Healer: cura, limpa maldição e protege a party.'},
-  {name:'Bênção de Dano',icon:'☀️',mana:18,cd:14,desc:'Aumenta seu dano por 8s e causa dano em área.'},
+  {name:'Cura em Área',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Cura (Fé aumenta, teto 50% do HP), limpa maldição e protege a party.'},
+  {name:'Bênção de Dano',icon:'☀️',mana:18,cd:14,desc:'Buff de dano por 8s (Fé aumenta, teto +50%) e dano em área.'},
   {name:'Luz Sagrada',icon:'🌟',mana:26,cd:10,desc:'Grande dano de luz no cursor.'}]
 };
 const MONSTER_TYPES={
@@ -2319,7 +2319,7 @@ const MONSTER_CATEGORIES={
 };
 // Dano básico médio esperado por hit, média das 4 classes na build de
 // referência, sem equipamento: 34,73 no nível 1 e +4,125 por nível.
-const referenceHitDamage=level=>34.73+4.125*(Math.max(1,level)-1);
+const referenceHitDamage=level=>34.73+4.125*(Math.max(1,level)-1); // HP do mob inalterado: buff do Sacerdote melee nao pune as outras classes
 // Equipamento normal parcial (set incompleto, sem arma perfeita): nível 1
 // sem item = 1, nível 10 = 1,17, nível 50 = 1,47, mapas seguintes sobem
 // devagar com raridade, fortificação e gemas.
@@ -2492,7 +2492,7 @@ function resize(){canvas.width=innerWidth;canvas.height=innerHeight} addEventLis
 
 const MAX_LEVEL=50;
 const MAP_LEVEL_CAP_STEP=50; // cada mapa fecha em múltiplo de 50: 50, 100, 150...
-function xpForLevel(level){return Math.round(1200*Math.pow(level,1.35))} // Marcelo 2026-12-15: triplo e depois x4, total x12 para upar
+const XP_CURVE_VERSION=20;function xpForLevel(level){return Math.round(2000*Math.pow(level,1.35))} // Marcelo 2026-12-16: x20 para upar (era x12); migracao proporcional mantem level e fracao da barra
 function skillUnlockLevel(index,accelerated){return accelerated?[1,3,6][index]:[1,20,40][index]}
 const RARITIES={
  common:{name:'Comum',mult:1},uncommon:{name:'Incomum',mult:1.3},rare:{name:'Raro',mult:1.75},
@@ -2517,7 +2517,7 @@ function makeItem(level,source=false,playerClass=null,rng=Math.random){
  // para a sua classe para dar para testar; o resto pode ser trocado com outro player ou guardado no baú.
  const classReq=(slot==='weapon'||slot==='offhand')
    ?(playerClass&&rng()<.5?playerClass:choice(classIds)):null;
- const names={weapon:{warrior:'Espada',archer:'Arco',mage:'Cajado',priest:'Cetro'},offhand:{warrior:'Escudo',archer:'Aljava',mage:'Orbe',priest:'Relicário'},
+ const names={weapon:{warrior:'Espada',archer:'Arco',mage:'Cajado',priest:'Maça Sagrada'},offhand:{warrior:'Escudo',archer:'Aljava',mage:'Orbe',priest:'Relicário'},
   helmet:['Elmo','Capuz','Tiara'],armor:['Armadura','Manto','Couraça'],gloves:['Luvas','Manoplas'],boots:['Botas','Sandálias'],
   amulet:['Amuleto'],earring:['Brinco'],ring:['Anel'],bracelet:['Braçadeira']};
  const suffix={common:'do Aprendiz',uncommon:'da Floresta',rare:'do Herói',epic:'do Campeão',legendary:'da Lenda',mythic:'do Mito'};
@@ -2577,21 +2577,22 @@ function equipmentTotals(p){const t={damage:0,defense:0,hp:0,mana:0,main:0,crit:
 function derived(p){
  const a=p.attrs,e=equipmentTotals(p),cls=CLASSES[p.classId];
  const mainValue=a[cls.main]+e.main+(p.classId==='priest'?a.devocao*.45:0);
- const efficiency=p.classId==='mage'?1.45:p.classId==='warrior'?1.4:p.classId==='archer'?1.35:1.3;
- const damage=(cls.damage+mainValue*efficiency+e.damage)*(p.buffUntil>Date.now()?1.35:1)*(p.elixirUntil>Date.now()?1.2:1);
+ const efficiency=p.classId==='mage'||p.classId==='priest'?1.45:p.classId==='warrior'?1.4:1.35;
+ const feExtra=Math.max(0,a.fe-5),healPct=.34+Math.min(.16,feExtra*.0016),buffMult=1.35+Math.min(.15,feExtra*.0015); // Fé: cura/buff com teto, nunca dano
+ const damage=(cls.damage+mainValue*efficiency+e.damage)*(p.buffUntil>Date.now()?(p.buffMult||buffMult):1)*(p.elixirUntil>Date.now()?1.2:1);
  const defense=a.defesa*.75+e.defense,crit=clamp(5+a.destreza*.35+e.crit,5,60),attackMult=attackSpeedMultiplier(a.destreza),rate=cls.rate/attackMult;
  const maxHp=Math.round(125+a.vitalidade*13+a.defesa*2+e.hp),maxMana=Math.round(62+a.inteligencia*4+a.fe*5+e.mana);
  const mitigation=(1-100/(100+defense*2.2))*100,attacksPerSecond=1/rate,critDamage=1.75;
  const power=Math.round(damage*attacksPerSecond*4+maxHp*.22+maxMana*.12+defense*3+crit*1.4);
- return{maxHp,maxMana,damage,defense,crit,rate,attacksPerSecond,critDamage,mitigation,power,mainValue,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap),unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap)};
+ return{maxHp,maxMana,damage,defense,crit,rate,attacksPerSecond,critDamage,mitigation,power,mainValue,healPct,buffMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap),unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap)};
 }
 function attributeHint(p,key){
- const cls=CLASSES[p.classId],main=key===cls.main;
- const hints={forca:main?'Próximo ponto: dano principal do Guerreiro sobe mais.':'Próximo ponto: força bruta, melhor para Guerreiro.',
+ const cls=CLASSES[p.classId],main=key===cls.main,d0=derived(p);
+ const hints={forca:p.classId==='priest'?'Próximo ponto: +1,45 de dano melee da maça. É o atributo de dano do Sacerdote.':main?'Próximo ponto: dano principal do Guerreiro sobe mais.':'Próximo ponto: força bruta, melhor para Guerreiro e Sacerdote.',
  destreza:`Ataque ${attackSpeedMultiplier(p.attrs.destreza).toFixed(2).replace('.',',')}x/${attackSpeedCapForMap(unlockedMap)}x${attackSpeedMultiplier(p.attrs.destreza)>=attackSpeedCapForMap(unlockedMap)?' 🔒 teto do mapa':''} · Movimento +${dexMoveBonus(p.attrs.destreza)*100<10?(dexMoveBonus(p.attrs.destreza)*100).toFixed(1).replace('.',','):Math.round(dexMoveBonus(p.attrs.destreza)*100)}% (${Math.round(moveSpeedForDex(p.attrs.destreza))} px/s, teto 408). Próximo: +0,35% crítico${CLASSES[p.classId].main==='destreza'?', dano':''}.`,
  inteligencia:main?'Próximo ponto: dano principal do Mago e +4 de mana máxima.':'Próximo ponto: +4 de mana máxima.',
- fe:main?'Próximo ponto: dano principal do Sacerdote e +5 de mana máxima.':'Próximo ponto: +5 de mana máxima.',
- devocao:p.classId==='priest'?'Próximo ponto: reforça o dano sagrado do Sacerdote.':'Próximo ponto: devoção, aproveitada de verdade pelo Sacerdote.',
+ fe:p.classId==='priest'?`Fé não dá dano. Próximo ponto: +5 de mana, cura ${Math.round(d0.healPct*100)}% do HP (teto 50%) e buff +${Math.round((d0.buffMult-1)*100)}% (teto +50%).`:'Próximo ponto: +5 de mana máxima.',
+ devocao:p.classId==='priest'?'Próximo ponto: +0,65 de dano sagrado secundário. Força rende mais por ponto.':'Próximo ponto: devoção, aproveitada de verdade pelo Sacerdote.',
  defesa:'Próximo ponto: +13 de HP pela fórmula de vida e mais redução de dano.',
  vitalidade:'Próximo ponto: +13 de HP máximo.'};
  return hints[key]||'Próximo ponto melhora o personagem.';
@@ -2613,12 +2614,12 @@ function npcLine(npc,now=Date.now()){
  const list=lines[npc.id]||['Boa caçada.'];return list[Math.floor(now/6500)%list.length];
 }
 function aimTarget(){
- if(!game)return null;const p=game.player,target=screenToWorld(),ang=angleTo(p,target),cls=CLASSES[p.classId];
+ if(!game)return null;const p=game.player,target=screenToWorld(),ang=Math.hypot(target.x-p.x,target.y-p.y)>14?angleTo(p,target):(p.aimAngle??p.facing??0),cls=CLASSES[p.classId];
  // Reticulo le a mira manual: vence quem esta mais perto do raio do cursor
  // (distancia perpendicular), nao o mob mais perto do jogador. Histerese de
  // AIM_STICKY_PX evita pular entre mobs sobrepostos. Passe unico com
  // distancia ao quadrado, sem filter/map/sort por frame (perf).
- const maxRange=cls.range+(p.classId==='warrior'?0:PROJECTILE_RANGE_BONUS),cone=p.classId==='warrior'?MELEE_CONE:.5;
+ const melee=p.classId==='warrior'||p.classId==='priest',maxRange=cls.range+(melee?0:PROJECTILE_RANGE_BONUS),cone=melee?MELEE_CONE:.5;
  let best=null,bestPerp=Infinity,bestD2=Infinity,sticky=null,stickyPerp=Infinity;
  for(const m of game.monsters){
   if(m.dead)continue;
@@ -2636,7 +2637,7 @@ function aimTarget(){
 }
 function newPlayer(name,classId,accelerated){
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=5);
- const p={name,classId,accelerated,level:1,xp:0,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+180,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
+ const p={name,classId,accelerated,level:1,xp:0,xpCurveVersion:XP_CURVE_VERSION,priestBuildVersion:classId==='priest'?2:0,priestFreeRespec:false,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+180,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
  const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;return p;
 }
 function makeWorld(){
@@ -2649,18 +2650,22 @@ function makeWorld(){
    if(!isLand(x,y)||biome.id==='city')continue;
    if(BIOMES.some(b=>Math.hypot(x-b.landing.x,y-b.landing.y)<330))continue;
    if(bridgeAt(x,y))continue;
-   const roll=hash2(gx*3,gy*7);
+   const roll=hash2(gx*3,gy*7); // decor por hash: igual em toda sessao e espelhado no servidor
    const secondary={forest:['flowers','mushroom','grass'],desert:['bones','dune','ruin'],swamp:['reeds','lilypad','mushroom'],snow:['ice','snowdrift','crystal'],darkforest:['crystal','deadwood','mushroom'],bosslands:['emberrock','obsidian','banner']}[biome.id]||['grass'];
-   if(roll<.50)decor.push({x,y,r:rand(28,52),s:rand(.85,1.45),kind:biome.decor,biome:biome.id,seed:hash2(x,y)});
-   else if(roll<.72)decor.push({x,y,r:rand(18,40),s:rand(.8,1.3),kind:secondary[Math.floor(hash2(x*5,y*3)*secondary.length)],biome:biome.id,seed:hash2(y,x)});
-   else if(roll<.88)decor.push({x,y,r:rand(20,42),s:rand(.8,1.3),kind:'rock',biome:biome.id,seed:hash2(y,x)});
-   else decor.push({x,y,r:rand(18,34),s:rand(.8,1.2),kind:hash2(x,y)>.5?'bush':'grass',biome:biome.id,seed:hash2(x*2,y)});
+   // r/s por hash, nunca rand(): decor identico em todo cliente/reload e
+   // espelhado no servidor (colisao autoritativa). rand() rerolava o
+   // tamanho a cada sessao: arvore encolhia/sumia entre logins.
+   const dr=(salt,a,b)=>a+hash2(gx+salt*131.7,gy-salt*57.3)*(b-a);
+   if(roll<.50)decor.push({x,y,r:dr(1,28,52),s:dr(2,.85,1.45),kind:biome.decor,biome:biome.id,seed:hash2(x,y)});
+   else if(roll<.72)decor.push({x,y,r:dr(3,18,40),s:dr(4,.8,1.3),kind:secondary[Math.floor(hash2(x*5,y*3)*secondary.length)],biome:biome.id,seed:hash2(y,x)});
+   else if(roll<.88)decor.push({x,y,r:dr(5,20,42),s:dr(6,.8,1.3),kind:'rock',biome:biome.id,seed:hash2(y,x)});
+   else decor.push({x,y,r:dr(7,18,34),s:dr(8,.8,1.2),kind:hash2(x,y)>.5?'bush':'grass',biome:biome.id,seed:hash2(x*2,y)});
    // Prop companheiro: o lugar parece vivido, não cenário vazio com um objeto por clareira.
    if(hash2(gx*11,gy*13)<.62){
     const cx=x+(hash2(gx,gy*3)-.5)*230,cy=y+(hash2(gx*5,gy)-.5)*230;
     if(isLand(cx,cy)&&!bridgeAt(cx,cy)&&!BIOMES.some(b=>Math.hypot(cx-b.landing.x,cy-b.landing.y)<300)){
      const small={forest:['grass','flowers','mushroom','bush'],desert:['bones','grass','rock'],swamp:['reeds','mushroom','grass'],snow:['ice','grass','rock'],darkforest:['mushroom','crystal','grass'],bosslands:['emberrock','bones','rock']}[biome.id]||['grass'];
-     decor.push({x:cx,y:cy,r:rand(14,30),s:rand(.7,1.15),kind:small[Math.floor(hash2(cx,cy)*small.length)],biome:biome.id,seed:hash2(cx*3,cy)});
+     decor.push({x:cx,y:cy,r:14+hash2(gx+1181.3,gy-515.7)*16,s:.7+hash2(gx+1313.9,gy-573.1)*.45,kind:small[Math.floor(hash2(cx,cy)*small.length)],biome:biome.id,seed:hash2(cx*3,cy)});
     }
    }
   }
@@ -2699,7 +2704,7 @@ function routeAggroCounts(monsters,points){
 }
 function normalizePlayer(player){
  const p=player;
- p.level=clamp(p.level||1,1,MAX_LEVEL);p.xp=p.xp||0;p.points=p.points??5;
+ p.level=clamp(p.level||1,1,MAX_LEVEL);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){p.xp=p.level>=MAX_LEVEL?0:Math.min(xpForLevel(p.level)-1,Math.round(clamp(p.xp||0,0,Math.round(1200*Math.pow(p.level,1.35))-1)*XP_CURVE_VERSION/12));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=p.xp||0;p.points=p.points??5;
  p.inventory=p.inventory||[];p.equipment=p.equipment||{};
  delete p['gold'];delete p.quests;
  p.potHp=p.potHp??0;p.potMp=p.potMp??0;p.kills=p.kills||0;p.radius=23;p.playSeconds=p.playSeconds||0;
@@ -2707,6 +2712,7 @@ function normalizePlayer(player){
  p.tutorial=p.tutorial||{step:0,done:!!(p.level>1||p.kills>0),skipped:false};
  p.inventory=p.inventory.map(normalizeItem);Object.keys(p.equipment).forEach(k=>{if(p.equipment[k])p.equipment[k]=normalizeItem(p.equipment[k])});
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=(p.attrs&&p.attrs[k])||5);p.attrs=attrs;
+ if(p.classId==='priest'){if(!(p.priestBuildVersion>=2))p.priestFreeRespec=true;p.priestBuildVersion=2} // build antiga de Fé: 1 redistribuição grátis, sem perder ponto
  return p;
 }
 function startGame(player){
@@ -2719,7 +2725,7 @@ function startGame(player){
  $('startScreen').classList.add('hidden');$('deathScreen').classList.add('hidden');
  ['hud','skills','minimapWrap','topInfo'].forEach(id=>$(id).classList.remove('hidden'));
  updateSoundButton();ensurePetState(true);
- buildSkills();updateHud();renderTutorial();saveGame();toast('Cidade Central',1200);
+ buildSkills();updateHud();renderTutorial();saveGame();toast(player.priestFreeRespec?'Sacerdote mudou: Força é dano melee, Fé é cura/buff/mana. Aperte C e redistribua grátis uma vez.':'Cidade Central',player.priestFreeRespec?8000:1200);
 }
 function saveGame(force=false){if(!game)return;
  const nowSave=Date.now();
@@ -3134,7 +3140,7 @@ function waitImageAsset(asset,timeoutMs=2800){
 // dispara o load sob demanda, entao adiar nao atrasa a arte). Atlas do
 // boss (4,1MB, metade dos bytes criticos) tambem vai p/ idle: so aparece
 // no bioma final e drawBossSamurai dispara o load sob demanda.
-const DEFERRED_PRELOAD=['assets/boss-samurai-anim18.webp','assets/ext-ITEM_SPLASH_DATA.webp','assets/ext-NPC_SPRITE_DATA.webp','assets/ext-UI_ICON_DATA.webp','assets/ext-hammer.webp','assets/ext-gem.webp','assets/ext-anvil.webp','assets/ext-leapCity.webp','assets/ext-leapWorld.webp'];
+const DEFERRED_PRELOAD=['assets/ext-ITEM_SPLASH_DATA.webp','assets/ext-UI_ICON_DATA.webp','assets/ext-hammer.webp','assets/ext-gem.webp','assets/ext-anvil.webp']; // boss espera no portal do bioma final, ambiente/NPC ja vao no boot
 let deferredPreloadStarted=false;
 function scheduleDeferredPreload(){
  if(deferredPreloadStarted||typeof Image==='undefined')return;
@@ -3143,10 +3149,10 @@ function scheduleDeferredPreload(){
  const next=()=>{
   const src=queue.shift();if(!src)return;
   const img=new Image();img.decoding='async';img.src=src;
-  const idle=typeof requestIdleCallback==='function'?cb=>requestIdleCallback(cb,{timeout:4000}):cb=>setTimeout(cb,600);
+  const idle=typeof requestIdleCallback==='function'?cb=>requestIdleCallback(cb):cb=>setTimeout(cb,600); // sem timeout: nao forca decode no meio do combate
   if(img.decode)img.decode().catch(()=>{}).finally(()=>idle(next));else idle(next);
  };
- if(typeof requestIdleCallback==='function')requestIdleCallback(next,{timeout:4000});else setTimeout(next,1500);
+ if(typeof requestIdleCallback==='function')requestIdleCallback(next);else setTimeout(next,1500);
 }
 async function preloadGameAssets(onProgress){
  ensureSpritePreviewStyles();
@@ -3162,19 +3168,20 @@ async function preloadGameAssets(onProgress){
 }
 function showLoading(title,sub){const el=$('loadingScreen');if(!el)return;if($('zoneLoadTitle'))$('zoneLoadTitle').textContent=title||'Carregando...';if($('zoneLoadSub'))$('zoneLoadSub').textContent=sub||'';el.classList.remove('done');setLoadingProgress(0,1,'Preparando...')}
 function hideLoading(){const el=$('loadingScreen');if(el)el.classList.add('done')}
-async function bootLoadingScreen(){preloadGameAssets();return{loaded:0,total:0}}
+async function bootLoadingScreen(){setTimeout(()=>preloadGameAssets(),0);return{loaded:0,total:0}} // depois do parse: ENV_TEXTURE_DATA/ENV_ATLAS_DATA sao definidos mais abaixo no script
 const BIOME_TEXTURE={forest:'floresta',desert:'deserto',swamp:'pantano',snow:'neve',darkforest:'floresta-sombria',bosslands:'brasas'};
 function biomeLoadingAssets(biome){
  const assets=[];
  for(const type of biome.types||[]){const img=(typeof MOB_SPRITE_IMAGES!=='undefined')?MOB_SPRITE_IMAGES[type]:null;if(img)assets.push({label:'monstro '+(biome.names?.[type]||type),img})}
- try{const key=BIOME_TEXTURE[biome.id];if(key&&typeof ENV_TEXTURE_DATA!=='undefined'&&ENV_TEXTURE_DATA[key])assets.push({label:'chão do bioma',img:envImage('textures',key,ENV_TEXTURE_DATA[key])});
- if(typeof ENV_ATLAS_DATA!=='undefined'&&ENV_ATLAS_DATA.leapWorld)assets.push({label:'ambiente do bioma',img:envImage('atlases','leapWorld',ENV_ATLAS_DATA.leapWorld)});}catch{}
- if(biome.bossBiome&&typeof Image!=='undefined'){if(!biomeLoadingAssets._boss){biomeLoadingAssets._boss=new Image();biomeLoadingAssets._boss.decoding='async';biomeLoadingAssets._boss.src='assets/boss-samurai-anim18.webp'}assets.push({label:'Chefe do Mapa',img:biomeLoadingAssets._boss})}
+ try{if(typeof VISUAL_LEAP_TWEEN!=='undefined')for(const type of biome.types||[]){const img=VISUAL_LEAP_TWEEN.mobs?.[type];if(img){if(img._tweenSrc&&!img.src)img.src=img._tweenSrc;assets.push({label:'animação '+(biome.names?.[type]||type),img})}}
+ const key=BIOME_TEXTURE[biome.id];if(key&&typeof ENV_TEXTURE_DATA!=='undefined'&&ENV_TEXTURE_DATA[key])assets.push({label:'chão do bioma',img:envImageRaw('textures',key,ENV_TEXTURE_DATA[key])});
+ if(typeof ENV_ATLAS_DATA!=='undefined'&&ENV_ATLAS_DATA.leapWorld)assets.push({label:'ambiente do bioma',img:envImageRaw('atlases','leapWorld',ENV_ATLAS_DATA.leapWorld)});}catch{}
+ if(biome.bossBiome&&typeof Image!=='undefined'){if(!biomeLoadingAssets._boss){biomeLoadingAssets._boss=new Image();biomeLoadingAssets._boss.decoding='async';biomeLoadingAssets._boss.src='assets/boss-samurai-anim18.webp'}assets.push({label:'Chefe do Mapa',img:biomeLoadingAssets._boss,timeout:12000})}
  return assets;
 }
 async function loadBiomeAssets(biome,onProgress){
  const assets=biomeLoadingAssets(biome);let done=0;const results=new Array(assets.length);let cursor=0;
- const worker=async()=>{while(cursor<assets.length){const i=cursor++;results[i]=await waitImageAsset(assets[i],3500);done++;if(onProgress)onProgress(done,Math.max(1,assets.length),results[i])}};
+ const worker=async()=>{while(cursor<assets.length){const i=cursor++;results[i]=await waitImageAsset(assets[i],assets[i].timeout||3500);done++;if(onProgress)onProgress(done,Math.max(1,assets.length),results[i])}};
  await Promise.all(Array.from({length:Math.min(3,Math.max(1,assets.length))},worker));
  return{total:assets.length,loaded:results.filter(r=>r&&r.ok).length,failed:results.filter(r=>r&&!r.ok).map(r=>r.label)};
 }
@@ -3183,11 +3190,12 @@ async function enterBiomeLoading(biome){
  if(!game||!biome||game.zoneLoading||game.loadedBiomes?.[biome.id])return false;
  const seq=++zoneLoadSeq;game.zoneLoading=true;game.paused=true;resetHeldInput();
  showLoading(biome.icon+' '+biome.name,biome.bossBiome?'Nível 50':'Níveis '+biome.minLevel+' a '+biome.maxLevel);
- const started=Date.now();
- try{await loadBiomeAssets(biome,(done,total,r)=>setLoadingProgress(done,total,'Carregando '+(r?.label||'bioma')+'...'))}catch{}
- const wait=Math.max(0,420-(Date.now()-started));if(wait)await new Promise(r=>setTimeout(r,wait));
+ const started=Date.now();const pending=biomeLoadingAssets(biome).some(a=>a.img&&!a.img.complete);let loadOk=false;
+ try{const res=await loadBiomeAssets(biome,(done,total,r)=>setLoadingProgress(done,total,'Carregando '+(r?.label||'bioma')+'...'));loadOk=!res.failed.length}catch{}
+ const wait=pending?Math.max(0,420-(Date.now()-started)):0;if(wait)await new Promise(r=>setTimeout(r,wait)); // tudo em cache nao paga freeze artificial
  if(seq!==zoneLoadSeq||!game)return false;
- game.loadedBiomes[biome.id]=true;game.zoneLoading=false;game.paused=false;setLoadingProgress(1,1,'Pronto');hideLoading();return true;
+ if(loadOk)game.loadedBiomes[biome.id]=true; // falha/timeout tenta de novo na proxima travessia
+game.zoneLoading=false;game.paused=false;setLoadingProgress(1,1,'Pronto');hideLoading();return true;
 }
 function showZoneLoading(label,sub,ms){
  const biome=BIOMES.find(b=>label&&label.includes(b.name));
@@ -3198,7 +3206,7 @@ function drawBiomePortal(br,now){
  const b=BIOMES.find(v=>v.id===br.biomeId);if(!b)return;
  const px=CITY_CENTER.x+br.ux*(br.to-55),py=CITY_CENTER.y+br.uy*(br.to-55);
  const cam=game?.camera||{x:0,y:0};if(px<cam.x-340||px>cam.x+canvas.width+340||py<cam.y-420||py>cam.y+canvas.height+260)return;
- const low=typeof effectiveQuality==='function'&&effectiveQuality()==='low';
+ const low=typeof effectiveQuality==='function'&&effectiveQuality()==='low';const blurK=low?0:(typeof effectiveQuality==='function'&&effectiveQuality()==='high'?1:.45);
  const pal={forest:['#bbf7d0','#22c55e','#14532d'],desert:['#fef3c7','#f59e0b','#92400e'],swamp:['#d9f99d','#65a30d','#134e4a'],snow:['#e0f2fe','#38bdf8','#155e75'],darkforest:['#ddd6fe','#8b5cf6','#052e16'],bosslands:['#fee2e2','#ef4444','#7f1d1d']}[b.id]||[b.accent,b.accent,b.monsterColor];
  const near=game?.player?Math.max(0,1-Math.hypot(game.player.x-px,game.player.y-py)/620):0;
  const power=.78+near*.42,pulse=1+Math.sin(now/360+br.angle*3)*.055,spin=now/1150,spinBack=-now/1750;
@@ -3233,7 +3241,7 @@ function drawBiomePortal(br,now){
  for(let i=0;i<(low?12:18);i++){const a0=i*Math.PI*2/(low?12:18)+.025,a1=(i+1)*Math.PI*2/(low?12:18)-.025;
   ctx.strokeStyle=i%2?'#3f2a18':'#5b4026';ctx.lineWidth=13;ctx.beginPath();ctx.ellipse(0,0,rx*.94,ry*.94,0,a0,a1);ctx.stroke();
   ctx.strokeStyle=i%3===0?pal[0]:'#d6a94f';ctx.lineWidth=2.4;ctx.beginPath();ctx.ellipse(0,0,rx*.94,ry*.94,0,a0+.03,a1-.03);ctx.stroke()}
- ctx.lineWidth=4;ctx.strokeStyle='rgba(255,247,214,.95)';ctx.shadowColor=pal[1];ctx.shadowBlur=low?0:16;
+ ctx.lineWidth=4;ctx.strokeStyle='rgba(255,247,214,.95)';ctx.shadowColor=pal[1];ctx.shadowBlur=Math.round(16*blurK);
  ctx.beginPath();ctx.ellipse(0,0,rx*.86,ry*.86,0,0,Math.PI*2);ctx.stroke();ctx.shadowBlur=0;
 
  // Vórtice recortado: fundo profundo, braços em espiral e núcleo branco.
@@ -3258,14 +3266,14 @@ function drawBiomePortal(br,now){
  ctx.lineCap='round';
  for(let i=0;i<runes;i++){const a=spin*.72+i*Math.PI*2/runes,x=Math.cos(a)*rx*.94,y=Math.sin(a)*ry*.94;
   ctx.save();ctx.translate(x,y);ctx.rotate(a+.55);ctx.strokeStyle=i%3===0?'#ffffff':pal[0];ctx.lineWidth=2.6;
-  ctx.shadowColor=pal[1];ctx.shadowBlur=low?0:9;
+  ctx.shadowColor=pal[1];ctx.shadowBlur=Math.round(9*blurK);
   ctx.beginPath();ctx.moveTo(-8,0);ctx.lineTo(0,-6);ctx.lineTo(8,0);ctx.lineTo(0,6);ctx.closePath();ctx.stroke();
   ctx.beginPath();ctx.moveTo(0,-4);ctx.lineTo(0,4);ctx.stroke();ctx.restore()}
  for(let i=0;i<(low?8:14);i++){const a=spinBack+i*Math.PI*2/(low?8:14),x=Math.cos(a)*rx*.72,y=Math.sin(a)*ry*.72;
   ctx.fillStyle=i%2?'#f6c453':'#ffffff';ctx.beginPath();ctx.arc(x,y,low?2.2:3.2,0,Math.PI*2);ctx.fill()}
 
  // Sigilo central geométrico, sem emoji que pode virar quadrado.
- ctx.save();ctx.globalCompositeOperation='lighter';ctx.shadowColor='#ffffff';ctx.shadowBlur=low?0:18;
+ ctx.save();ctx.globalCompositeOperation='lighter';ctx.shadowColor='#ffffff';ctx.shadowBlur=Math.round(18*blurK);
  ctx.strokeStyle='#ffffff';ctx.lineWidth=3.4;ctx.beginPath();
  ctx.moveTo(0,-17*pulse);ctx.lineTo(13*pulse,0);ctx.lineTo(0,17*pulse);ctx.lineTo(-13*pulse,0);ctx.closePath();ctx.stroke();
  ctx.fillStyle=pal[0];ctx.beginPath();ctx.arc(0,0,5.5*pulse,0,Math.PI*2);ctx.fill();ctx.restore();
@@ -3322,7 +3330,8 @@ addEventListener('keydown',e=>{
  const uxEditing=e.target&&(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable);
  if(uxEditing){if(e.code==='Escape')e.target.blur();return}
  if((e.code==='Space'||e.code==='Enter')&&e.target&&e.target.closest&&e.target.closest('.skill'))return; // slot focado trata a propria tecla, sem dash junto
- keys[e.code]=true;
+ keys[e.code]=true;noteMoveKey(e.code,true);
+ if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
  if(!game||e.repeat)return;
  if(e.code==='Space'){e.preventDefault();pressDash()}
  if(e.code==='Digit1')pressSkill(0);if(e.code==='Digit2')pressSkill(1);if(e.code==='Digit3')pressSkill(2);
@@ -3331,8 +3340,13 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyI')togglePanel('inventory');if(e.code==='KeyC')togglePanel('attributes');if(e.code==='KeyJ')toggleAchievements();if(e.code==='KeyP')togglePets();if(e.code==='KeyO')toggleSettings();
  if(e.code==='Escape'){closePanels();toggleTopMenu(false)}
 });
-addEventListener('keyup',e=>keys[e.code]=false);
-function resetHeldInput(){Object.keys(keys).forEach(k=>keys[k]=false);mouse.down=false;if(game){game.inputBuffer=null;game.inputQueue=[]}}
+addEventListener('keyup',e=>{keys[e.code]=false;noteMoveKey(e.code,false)});
+// WASD + setas, ultima tecla oposta apertada vence (A+D nao trava parado:
+// vale a mais recente; soltar ela volta para a outra ainda segurada).
+const moveKeyOrder=[];
+function noteMoveKey(code,down){const i=moveKeyOrder.indexOf(code);if(i>=0)moveKeyOrder.splice(i,1);if(down&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))moveKeyOrder.push(code)}
+function heldMoveVector(){let dx=((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0),dy=((keys.KeyS||keys.ArrowDown)?1:0)-((keys.KeyW||keys.ArrowUp)?1:0);for(const c of moveKeyOrder){if(!keys[c])continue;if(c==='KeyA'||c==='ArrowLeft')dx=-1;else if(c==='KeyD'||c==='ArrowRight')dx=1;else if(c==='KeyW'||c==='ArrowUp')dy=-1;else if(c==='KeyS'||c==='ArrowDown')dy=1}return{dx,dy}}
+function resetHeldInput(){Object.keys(keys).forEach(k=>keys[k]=false);moveKeyOrder.length=0;mouse.down=false;if(game){game.inputBuffer=null;game.inputQueue=[]}}
 addEventListener('blur',resetHeldInput);document.addEventListener?.('visibilitychange',()=>{if(document.hidden){resetHeldInput();if(game)saveGame(true)}});addEventListener('beforeunload',()=>{if(game)saveGame(true)});
 canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.pointerType==='mouse')mouse.down=mouse.down&&!!(e.buttons&1)},{passive:true});
 canvas.addEventListener('pointerdown',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){
@@ -3600,9 +3614,9 @@ function fireProjectile(angle,speed,damage,crit,opts={}){
 }
 function aimAngleFromCursor(p,target){return Math.hypot(target.x-p.x,target.y-p.y)>14?angleTo(p,target):(p.aimAngle??p.facing??0)}
 function basicAttack(){
- const p=game.player,cls=CLASSES[p.classId],target=screenToWorld(),ang=aimAngleFromCursor(p,target),d=derived(p);game.attackTimer=Math.max(-.08,(game.attackTimer||0))+d.rate;game.attackAnim=clamp(d.rate*.72,.28,.42);game.attackKind='basic';p.facing=ang;p.aimAngle=ang;markCombat();spawnAttackFx(ang);sfx('attack_'+p.classId);
- if(p.classId==='warrior'){
-   burst(p.x+Math.cos(ang)*55,p.y+Math.sin(ang)*55,'#f59e0b',8);
+ if(!game||game.paused)return;const p=game.player,cls=CLASSES[p.classId],target=screenToWorld(),ang=aimAngleFromCursor(p,target),d=derived(p);game.attackTimer=Math.max(-.08,(game.attackTimer||0))+d.rate;game.attackAnim=clamp(d.rate*.72,.28,.42);game.attackKind='basic';p.facing=ang;p.aimAngle=ang;markCombat();spawnAttackFx(ang);sfx('attack_'+p.classId);
+ if(p.classId==='warrior'||p.classId==='priest'){
+   burst(p.x+Math.cos(ang)*55,p.y+Math.sin(ang)*55,p.classId==='priest'?'#fde047':'#f59e0b',8);
    game.meleeArcFx={x:p.x,y:p.y,angle:ang,r:cls.range,until:Date.now()+170};const meleeTargets=game.monsters.filter(m=>!m.dead&&dist(m,p)<=cls.range+m.radius&&(dist(m,p)<=50||Math.abs(((angleTo(p,m)-ang+Math.PI*3)%(Math.PI*2))-Math.PI)<MELEE_CONE));if(!meleeTargets.length&&Date.now()-(game.lastMeleeMissAt||0)>900){game.lastMeleeMissAt=Date.now();addText(p.x+Math.cos(ang)*92,p.y+Math.sin(ang)*92-24,'FORA DE ALCANCE','#fca5a5',13,0.8)}meleeTargets.forEach(m=>{const r=rollDamage();damageMonster(m,r.amount,r.crit)});
  }else{
    const r=rollDamage();fireProjectile(ang,cls.projectile,r.amount,r.crit,{color:p.classId==='archer'?'#d9f99d':p.classId==='mage'?'#c084fc':'#fde047',r:p.classId==='mage'?10:6,life:(cls.range+PROJECTILE_RANGE_BONUS)/cls.projectile});
@@ -3620,18 +3634,32 @@ function usePotion(kind){
 function addToInventory(p,item){return addStackToList(p.inventory,item,40)}
 function pickupDrop(targetDrop=null){
  if(!game)return;const p=game.player;let best=targetDrop||null,bd=140;
- if(!best)game.drops.forEach(d=>{const dd=dist(d,p);if(dd<bd){bd=dd;best=d}});
+ if(!best)game.drops.forEach(d=>{const dd=dist(d,p);if(dd<=bd){bd=dd;best=d}});
  if(!best)return;
  if(dist(best,p)>140)return toast('Chegue mais perto do drop para pegar.');
+ // Coleta offline igual a online: mochila, senao bau, senao stack dividido
+ // entre os dois. Drop so sai do chao depois que o item entrou de verdade;
+ // recusado continua no chao para tentar de novo.
+ let stored=null;
  if(best.type==='item'){
-   const probe=best.item.stackable&&p.inventory.some(i=>stackKey(i)===stackKey(best.item)&&(i.count||1)<100);
-   if(!probe&&p.inventory.length>=40)return toast('Inventário cheio (40 espaços).');
+   if(addToInventory(p,best.item))stored='mochila';
+   else if(addStackToList(game.chest,best.item,game.chestCapacity)){stored='bau';saveChest()}
+   else if(best.item.stackable){
+     const roomIn=list=>list.filter(i=>stackKey(i)===stackKey(best.item)).reduce((n,i)=>n+Math.max(0,100-(i.count||1)),0)+Math.max(0,(list===game.chest?game.chestCapacity:40)-list.length)*100;
+     const invRoom=roomIn(p.inventory),chestRoom=roomIn(game.chest),qty=best.item.count||1;
+     if(invRoom>0&&chestRoom>0&&invRoom+chestRoom>=qty){
+       addStackToList(p.inventory,{...best.item,count:invRoom},40);
+       addStackToList(game.chest,{...best.item,id:Date.now()+'-'+Math.random().toString(16).slice(2),count:qty-invRoom},game.chestCapacity);
+       stored='mochila+bau';saveChest();
+     }
+   }
+   if(!stored)return toast('Mochila e baú cheios.');
  }
  game.drops=game.drops.filter(d=>d!==best);p.stats=p.stats||{};p.stats.drops=(p.stats.drops||0)+1;
  if(best.type==='potHp'){p.potHp++;toast('Pegou Poção de HP.')}
  if(best.type==='potMp'){p.potMp++;toast('Pegou Poção de Mana.')}
- if(best.type==='item'){addToInventory(p,best.item);toast(`<span class="lootToast"><span class="lootTile">${itemTileHtml(best.item,{staticTile:true})}</span><span>Pegou ${escapeHtml(best.item.name)}${best.item.fortify?' +'+best.item.fortify:''}</span></span>`);
-   if(best.item.kind==='equipment'&&['rare','epic','legendary','mythic'].includes(best.item.rarity)){p.stats.rareItems=(p.stats.rareItems||0)+1;unlockAchievement('first_rare')}}
+ if(best.type==='item'){toast(`<span class="lootToast"><span class="lootTile">${itemTileHtml(best.item,{staticTile:true})}</span><span>Pegou ${escapeHtml(best.item.name)}${best.item.fortify?' +'+best.item.fortify:''}${stored==='bau'?' (foi para o baú)':''}</span></span>`);
+   if(['rare','epic','legendary','mythic'].includes(best.item.rarity)){p.stats.rareItems=(p.stats.rareItems||0)+1;unlockAchievement('first_rare')}}
  if(advanceTutorial(p,'loot'))renderTutorial();
  burst(best.x,best.y-16,dropRarityStyle(best).color,18);sfx('pickup');saveGame(true);updateHud();
  if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();
@@ -3639,6 +3667,8 @@ function pickupDrop(targetDrop=null){
 }
 function useSkill(i){
  if(!game||game.paused)return;const p=game.player,skill=SKILLS[p.classId][i],unlock=skillUnlockLevel(i,p.accelerated);
+ const citySafe=inCity(p);
+ if(citySafe&&!(p.classId==='priest'&&i<2))return toast('Cidade segura.');
  if(p.level<unlock)return toast(`${skill.name} libera no nível ${unlock}${p.accelerated?' no teste acelerado':' na regra final'}.`);
  if(game.skillCds[i]>0)return;if(p.mana<skill.mana)return deniedFeedback('mana','skill'+i);
  p.mana-=skill.mana;game.skillCds[i]=skill.cd;const target=screenToWorld(),ang=aimAngleFromCursor(p,target),near=game.monsters.filter(m=>!m.dead);p.facing=ang;p.aimAngle=ang;ringFx(p.x,p.y,CLASSES[p.classId].color,86+i*22);game.attackAnim=.36;game.attackTimer=Math.max(game.attackTimer||0,.18);game.attackKind='skill'+i;markCombat();showSkillSplash(skill);spawnSkillFx(i);sfx('skill_'+p.classId);
@@ -3660,9 +3690,9 @@ function useSkill(i){
  }
  if(p.classId==='priest'){
    const d=derived(p);
-   if(i===0){p.hp=clamp(p.hp+d.maxHp*.34,0,d.maxHp);game.webSlowUntil=0;game.raidCurseUntil=0;game.priestShieldUntil=Date.now()+4200;near.filter(m=>dist(m,p)<230).forEach(m=>hit(m,1.05));burst(p.x,p.y,'#4ade80',fxCount(20,8));addText(p.x,p.y-72,'💚 CURA E LIMPEZA','#4ade80',18,1.4)}
-   if(i===1){p.buffUntil=Date.now()+8000;near.filter(m=>dist(m,p)<240).forEach(m=>hit(m,.9));toast('Bênção de Dano ativa por 8 segundos.')}
-   if(i===2){game.telegraphs.push({x:target.x,y:target.y,r:150,timer:.45,duration:.45,friendly:true,damage:rollDamage(2.25).amount,color:'250,204,21'});burst(target.x,target.y,'#fde047',20)}
+   if(i===0){p.hp=clamp(p.hp+d.maxHp*d.healPct,0,d.maxHp);game.webSlowUntil=0;game.raidCurseUntil=0;game.priestShieldUntil=Date.now()+4200;if(!citySafe)near.filter(m=>dist(m,p)<230).forEach(m=>hit(m,1.05));burst(p.x,p.y,'#4ade80',fxCount(20,8));addText(p.x,p.y-72,'💚 CURA E LIMPEZA','#4ade80',18,1.4)}
+   if(i===1){p.buffUntil=Date.now()+8000;p.buffMult=d.buffMult;if(!citySafe)near.filter(m=>dist(m,p)<240).forEach(m=>hit(m,.9));toast('Bênção de Dano +'+Math.round((d.buffMult-1)*100)+'% ativa por 8 segundos.')}
+   if(i===2){const td=dist(target,p),tc=td>860?860/td:1,tx=p.x+(target.x-p.x)*tc,ty=p.y+(target.y-p.y)*tc;game.telegraphs.push({x:tx,y:ty,r:150,timer:.45,duration:.45,friendly:true,damage:rollDamage(2.25).amount,color:'250,204,21'});burst(tx,ty,'#fde047',20)}
  }
  // Fora do caminho do input: HUD completo e save vao para o tick (20Hz / saveTimer).
   game.hudTimer=Math.min(game.hudTimer||0,.016);game.saveTimer=Math.min(game.saveTimer||0,1.2);buildSkills();
@@ -3708,6 +3738,14 @@ function tryMoveMonster(m,dx,dy){
  if(isWalkable(m.x,ny,10)&&!inCityBox(m.x,ny))m.y=ny;
 }
 const NON_SOLID_DECOR=new Set(['bush','grass','flowers','mushroom','bones','dune','reeds','lilypad','snowdrift','emberrock','banner']);
+// Extensao do sprite acima do ponto do decor (ancora y+r*.72, topo em
+// ancora-.96*altura; altura=r*DECOR_HEIGHT_BY_KIND*(.82+s*.18), s<=1.45).
+// DECOR_HEIGHT_BY_KIND e declarado depois, mas so e lido em tempo de draw.
+function decorTopExtent(d){const h=(typeof DECOR_HEIGHT_BY_KIND!=='undefined'?DECOR_HEIGHT_BY_KIND[d.kind]||3:3);return Math.max(180,Math.ceil(d.r*(h*1.09*.96-.72))+10)}
+// Qualidade baixa so pula decor pequeno nao-solido: pular arvore/pedra
+// criava parede invisivel (colisao continua) e metade do cenario sumia
+// de uma vez quando o auto-quality rebaixava no meio da corrida.
+function decorSkippedLowQ(d){return NON_SOLID_DECOR.has(d.kind)&&((Math.round(d.x/37)+Math.round(d.y/41))%2!==0)}
 function decorInBox(x,y,r,consider){
  const grid=game?.world?.decorGrid;
  if(grid&&game.world.decorGridCount===game.world.decor.length){
@@ -3723,7 +3761,9 @@ function collide(p){
  const killInto=(nx,ny)=>{const into=(game.moveVx||0)*nx+(game.moveVy||0)*ny;if(into<0){game.moveVx-=into*nx;game.moveVy-=into*ny}};
  const pushCircle=(cx,cy,min)=>{const ddx=p.x-cx,ddy=p.y-cy,d=Math.hypot(ddx,ddy);if(d<min){const nx=d>.01?ddx/d:1,ny=d>.01?ddy/d:0;p.x=cx+nx*min;p.y=cy+ny*min;killInto(nx,ny)}};
  const solids=[];
- if(!isOnlineMode())decorInBox(p.x,p.y,220,s=>{if(Math.abs(s.x-p.x)<220&&Math.abs(s.y-p.y)<220&&!NON_SOLID_DECOR.has(s.kind))solids.push(s)});
+ // Decor solido tambem online: geracao deterministica espelhada no
+ // servidor. Antes online atravessava tronco/pedra e offline nao.
+ decorInBox(p.x,p.y,220,s=>{if(Math.abs(s.x-p.x)<220&&Math.abs(s.y-p.y)<220&&!NON_SOLID_DECOR.has(s.kind))solids.push(s)});
  solids.sort((a,b)=>(a._i||0)-(b._i||0));
  for(let iter=0;iter<3;iter++)for(const s of solids)pushCircle(s.x,s.y,p.radius+s.r*.55);
  if(typeof NPCS!=='undefined')for(const n of NPCS)if(Math.abs(n.x-p.x)<120&&Math.abs(n.y-p.y)<120)pushCircle(n.x,n.y,p.radius+21);
@@ -3826,7 +3866,7 @@ function updateCamera(dt=0,snap=false){
  const k=1-Math.exp(-dt*12.5*boost);game.camera.x+=dx*k;game.camera.y+=dy*k;
 }
 function updatePlayer(dt){
- if(!game)return;const p=game.player;let dx=(keys.KeyD?1:0)-(keys.KeyA?1:0),dy=(keys.KeyS?1:0)-(keys.KeyW?1:0);
+ if(!game)return;const p=game.player;const held=heldMoveVector();let dx=held.dx,dy=held.dy;
  const len=Math.hypot(dx,dy)||1,dexSpeed=moveSpeedForDex(p.attrs?.destreza),speed=dexSpeed*playerSpeedMultiplier();p.moving=!!(dx||dy)||game.dashTime>0;if(dx||dy){p.moveAngle=Math.atan2(dy,dx);p.facing=p.moveAngle}
  const cursor=screenToWorld();if(Math.hypot(cursor.x-p.x,cursor.y-p.y)>14)p.aimAngle=angleTo(p,cursor);if(mouse.down||game.attackAnim>0)p.facing=p.aimAngle;
  const prevX=p.x,prevY=p.y;
@@ -4081,7 +4121,7 @@ function updateFx(dt){trimFxArrays();
 }
 function updateDome(dt){
  const boss=game.monsters.find(m=>m.boss);if(!boss||boss.dead){game.dome.inside=false;game.dome.active=false;return}
- if(isOnlineMode()){game.dome.inside=pointInBossDome(game.player);return}
+ if(isOnlineMode()){game.dome.inside=pointInBossDome(game.player);if(game.dome.inside&&game.dome.countdown>0){game.dome.countdown=Math.max(0,game.dome.countdown-dt);if(game.dome.countdown<=0)game.dome.active=true}if(!game.dome.inside){game.dome.active=false;game.dome.countdown=10}return} // contagem online nao fica presa em 10s
  const before=game.dome;game.dome=domeTransition(before,pointInBossDome(game.player),dt);
  if(game.dome.event==='entered')toast(raidParticipants()<=1?'🔴 Conteúdo de raid: no nível 50 precisa tanque, Mago, Arqueira e Sacerdote. Solo nível 60 a 80 só com muita habilidade e bons itens, risco alto; nível 100 tem folga. Saia em 10s ou lute e arrisque apagar o personagem.':'🔴 Domo de raid: tanque segura, dano foca guarda e adds, Sacerdote cura e limpa. Morte apaga o personagem.',6500);
  if(game.dome.event==='left_countdown'){toast('Você saiu do domo antes da contagem. O Chefe não atacou.');boss.state='idle';boss.hp=boss.maxHp;game.telegraphs=game.telegraphs.filter(t=>t.monster!==boss)}
@@ -4788,6 +4828,12 @@ function envImage(bucket,key,data){
  if(!img){img=new Image();img.decoding='async';img.src=data;ENV_IMAGES[bucket][key]=img}
  return img.complete&&img.naturalWidth?img:null;
 }
+function envImageRaw(bucket,key,data){ // objeto Image sempre, p/ load esperar de verdade (envImage devolve null ate completar)
+ if(typeof Image==='undefined')return null;
+ let img=ENV_IMAGES[bucket][key];
+ if(!img){img=new Image();img.decoding='async';img.src=data;ENV_IMAGES[bucket][key]=img}
+ return img;
+}
 function drawEnvSprite(name,x,y,height,flip=false,alpha=1){
  const sp=ENV_SPRITES[name];if(!sp)return false;
  const img=envImage('atlases',sp.a,ENV_ATLAS_DATA[sp.a]);if(!img)return false;
@@ -5219,8 +5265,11 @@ function drawGround(cam){
  }
  BIOMES.forEach(b=>{
    if(Math.abs(b.x-(cam.x+canvas.width/2))>canvas.width/2+b.r||Math.abs(b.y-(cam.y+canvas.height/2))>canvas.height/2+b.r)return;
-   ctx.save();ctx.font='bold 34px Georgia';ctx.textAlign='center';ctx.fillStyle='rgba(255,247,214,.92)';
-   ctx.shadowColor='#000';ctx.shadowBlur=6;
+   ctx.save();ctx.font='bold 34px Georgia';ctx.textAlign='center';
+   const titleW=Math.max(ctx.measureText(`${b.icon} ${b.name}`).width,320)+44; // placa escura: titulo legivel na neve
+   ctx.fillStyle='rgba(24,17,10,.82)';ctx.strokeStyle='rgba(217,173,85,.8)';ctx.lineWidth=2;
+   ctx.beginPath();ctx.roundRect(b.x-titleW/2,b.y-b.r+78,titleW,92,14);ctx.fill();ctx.stroke();
+   ctx.fillStyle='rgba(255,247,214,.95)';ctx.shadowColor='#000';ctx.shadowBlur=6;
    ctx.fillText(`${b.icon} ${b.name}`,b.x,b.y-b.r+120);
    ctx.font='bold 24px Georgia';ctx.fillText(b.bossBiome?'Sexto bioma • Boss nível 50':`Níveis ${b.minLevel} a ${b.maxLevel}`,b.x,b.y-b.r+156);
    ctx.restore();
@@ -5470,7 +5519,7 @@ function drawCity(){
  // intersecao com a viewport. NPCs animados seguem ao vivo por cima.
  if(DECORATIVE_FX||!game||!game.world){drawCityLive();drawNpcs();return}
  const low=effectiveQuality()==='low';
- if(!cityLayerCache||cityLayerCache.low!==low){
+ if(!cityLayerCache){ // flip de qualidade nao reconstrói a layer 1640x1640 num frame so (hitch); glow menor nao vale o custo
   if(!cityAtlasesSettled()){drawCityLive();drawNpcs();return}
   try{const margin=220,layer=document.createElement('canvas');layer.width=c.w+margin*2;layer.height=c.h+margin*2;const g=layer.getContext('2d');
    if(!g)throw new Error('sem ctx offscreen');
@@ -5660,10 +5709,10 @@ function drawGroundDetailCell(gx,gy,h,v,x,y,id,now){
   ctx.restore();
 }
 function drawGroundDetail(cam){
- if(!game)return;const low=effectiveQuality()==='low',step=low?192:128,now=Date.now();
+ if(!game)return;const low=effectiveQuality()==='low',step=128,now=Date.now(); // step fixo: low pula mais celulas nos mesmos lugares, sem embaralhar o chao no flip
  const x0=Math.floor(cam.x/step)*step,y0=Math.floor(cam.y/step)*step;
  for(let gx=x0;gx<cam.x+canvas.width+step;gx+=step)for(let gy=y0;gy<cam.y+canvas.height+step;gy+=step){
-  const h=hash2(gx*.37,gy*.41);if(h<.30)continue;
+  const h=hash2(gx*.37,gy*.41);if(h<(low?.58:.30))continue;
   const x=gx+24+h*(step-48),y=gy+24+hash2(gy,gx)*(step-48);
   if(!isLand(x,y)||bridgeAt(x,y))continue;
   const biome=biomeAt(x,y),id=biome.id,v=hash2(gx*3.1,gy*2.7);
@@ -5735,10 +5784,10 @@ function draw(){
  drawFootprints(cam);
  drawDome(cam);
  decorQueue.length=0;
- {let decorIndex=0;const lowQ=effectiveQuality()==='low';
-  decorInBox(cam.x+canvas.width/2,cam.y+canvas.height/2,Math.max(canvas.width,canvas.height)/2+320,d=>{
-   if(d.x<=cam.x-180||d.x>=cam.x+canvas.width+180||d.y<=cam.y-180||d.y>=cam.y+canvas.height+180)return;
-   decorIndex++;if(lowQ&&((Math.round(d.x/37)+Math.round(d.y/41))%2!==0))return;
+ {const lowQ=effectiveQuality()==='low';
+  decorInBox(cam.x+canvas.width/2,cam.y+canvas.height/2,Math.max(canvas.width,canvas.height)/2+340,d=>{
+   if(d.x<=cam.x-180||d.x>=cam.x+canvas.width+180||d.y<=cam.y-70||d.y>=cam.y+canvas.height+decorTopExtent(d))return; // margem inferior pela altura real (pinheiro ~243px), topo so base 70
+   if(lowQ&&decorSkippedLowQ(d))return; // low corta so miudo nao solido, arvore nao some
    queueDrawTo(decorQueue,d.y+d.r*.72,3,d)});}
  for(const z of game.hazardZones||[]){
    if(z.x<cam.x-z.r-60||z.x>cam.x+canvas.width+z.r+60||z.y<cam.y-z.r-60||z.y>cam.y+canvas.height+z.r+60)continue;
@@ -5848,7 +5897,7 @@ function drawMinimapStatic(g,size,scale){
    g.fillStyle='rgba(0,0,0,.22)';
    for(let k=0;k<14;k++){const a=k*2.4+i,d=r*(.25+.6*((k*37)%10)/10);g.beginPath();g.arc(cx+Math.cos(a)*d,cy+Math.sin(a)*d,1.5,0,Math.PI*2);g.fill()}
    const label=b.bossBiome?'BOSS 50':b.minLevel+'-'+b.maxLevel;
-   g.font='bold 10px Georgia';const tw=(g.measureText(label)?.width||label.length*6)+10;
+   g.font='bold 13px Georgia';const tw=(g.measureText(label)?.width||label.length*6)+10;
    g.fillStyle='rgba(32,20,10,.88)';g.strokeStyle='#c9a45c';g.lineWidth=1;
    g.beginPath();g.roundRect(cx-tw/2,cy-8,tw,16,5);g.fill();g.stroke();
    g.fillStyle='#ffd978';g.textAlign='center';g.fillText(label,cx,cy+3.5);});
@@ -5881,15 +5930,15 @@ function drawMinimap(){
  for(const d of game.drops){
   if(d.type!=='item')continue;const rarity=d.item?.rarity;
   if(rarity!=='rare'&&rarity!=='epic'&&rarity!=='legendary'&&rarity!=='mythic')continue;
-  mctx.fillStyle='#fff';mctx.fillRect(d.x*scale-2,d.y*scale-2,4,4);
+  mctx.fillStyle={rare:'#38bdf8',epic:'#e879f9',legendary:'#f59e0b',mythic:'#ef4444'}[rarity]||'#fff';mctx.strokeStyle='#111827';mctx.lineWidth=1;mctx.fillRect(d.x*scale-2.5,d.y*scale-2.5,5,5);mctx.strokeRect(d.x*scale-2.5,d.y*scale-2.5,5,5); // cor por raridade + borda escura: legivel na neve
  }
- mctx.fillStyle='#fff';mctx.strokeStyle='#ffd978';mctx.lineWidth=2;mctx.beginPath();mctx.arc(game.player.x*scale,game.player.y*scale,5,0,Math.PI*2);mctx.fill();mctx.stroke();
+ mctx.fillStyle='#fff';mctx.strokeStyle='#111827';mctx.lineWidth=3;mctx.beginPath();mctx.arc(game.player.x*scale,game.player.y*scale,5,0,Math.PI*2);mctx.fill();mctx.stroke();
  mctx.fillStyle='rgba(255,255,255,.85)';mctx.font='bold 11px Georgia';mctx.textAlign='center';mctx.fillText('N',size/2,14);
 }
 let loopErrorShown=false;
 // Ja rebaixado (auto>=1): teto de 2 subpassos de update por frame.
-function loop(now){requestAnimationFrame(loop);if(typeof document!=='undefined'&&document.hidden){lastTime=now;return}const elapsed=Math.max(0,(now-lastTime)/1000);const rawDt=Math.min(.05,elapsed);lastTime=now;let dt=rawDt;if(game&&game.hitStop>0){game.hitStop=Math.max(0,game.hitStop-rawDt);dt*=.32}
- try{if(game)game._frameDtMs=elapsed*1000;updateAutoQuality(rawDt);const steps=Math.max(1,Math.min(autoQualityLevel>=1?2:3,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++){if(game)game._timerDt=Math.min(1,elapsed)/steps;update(dt/steps)}draw()}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
+function loop(now){requestAnimationFrame(loop);if(typeof document!=='undefined'&&document.hidden){lastTime=now;return}const elapsed=Math.max(0,(now-lastTime)/1000);const rawDt=Math.min(.1,elapsed);lastTime=now;let dt=rawDt;if(game&&game.hitStop>0){game.hitStop=Math.max(0,game.hitStop-rawDt);dt*=.32}
+ try{if(game)game._frameDtMs=elapsed*1000;updateAutoQuality(Math.min(.25,elapsed));const steps=Math.max(1,Math.min(autoQualityLevel>=1?4:6,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++){if(game)game._timerDt=Math.min(1,elapsed)/steps;update(dt/steps)}draw()}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
 
 function socketText(item){if(item.kind!=='equipment')return'';const sockets=item.sockets||[];return sockets.length?'Sockets: '+sockets.map(g=>g?`💎 ${g.gem} Nv ${g.gemLevel}`:'○ vazio').join(' • '):'Sem sockets'}
 function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e=itemEffectiveStats(item),parts=[];
@@ -6220,9 +6269,11 @@ function doRemoveGemConfirmed(socketIndex){
  const p=game.player,found=findPlayerItemById(uiState.socketItemId);
  if(!found)return;
  if(countInventory(p,i=>i.kind==='pliers')<1)return toast('Você precisa de um Alicate Imperfeito de drop ou do mercado de players. O ferreiro só fortalece com material de drop.');
+ const gemInSocket=found.item.sockets?.[socketIndex];
+ if(gemInSocket&&p.inventory.length>=40&&!p.inventory.some(i=>i.kind==='gem'&&i.gem===gemInSocket.gem&&(i.gemLevel||1)===(gemInSocket.gemLevel||1)))return toast('Mochila cheia: a gema removida não teria onde cair. Libere um espaço antes de gastar o alicate.');
  consumeFromInventory(p,i=>i.kind==='pliers',1);
  const result=removeGemWithPliers(found.item,socketIndex);
- if(result.ok){addToInventory(p,result.gem);toast('Alicate funcionou: gema removida inteira.');sfx('quest')}
+ if(result.ok){if(addToInventory(p,result.gem)){toast('Alicate funcionou: gema removida inteira.');sfx('quest')}else{found.item.sockets[socketIndex]=result.gem;toast('Mochila cheia: gema voltou para o socket, nada se perdeu.')}}
  else toast('Alicate falhou: a gema quebrou e foi perdida.');
  saveGame();renderInventory();updateHud();
 }
@@ -6238,7 +6289,7 @@ function equipItem(index){const p=game.player,item=normalizeItem(p.inventory[ind
 function unequip(slot){const p=game.player,item=p.equipment[slot];if(!item||p.inventory.length>=40)return toast('Inventário cheio.');delete p.equipment[slot];p.inventory.push(item);saveGame();renderInventory();updateHud()}
 function renderAttributes(){
  const p=game.player,d=derived(p);
- $('attributesPanel').innerHTML=`${panelHeader(p.classId==='warrior'?'shield':p.classId==='archer'?'bow':p.classId==='mage'?'staff':'holy','Atributos',`${CLASSES[p.classId].name} nível ${p.level}. Todos começam iguais, sem teto por atributo. Atributo principal: ${ATTRS.find(a=>a[0]===CLASSES[p.classId].main)[1]}.`,`<div class="rewardRow" style="margin-top:8px">${rewardChip('trophy','Pontos livres',p.points)}</div>`)}
+ $('attributesPanel').innerHTML=`${panelHeader(p.classId==='warrior'?'shield':p.classId==='archer'?'bow':p.classId==='mage'?'staff':'holy','Atributos',`${CLASSES[p.classId].name} nível ${p.level}. Todos começam iguais, sem teto por atributo. Atributo principal: ${ATTRS.find(a=>a[0]===CLASSES[p.classId].main)[1]}.`,`<div class="rewardRow" style="margin-top:8px">${rewardChip('trophy','Pontos livres',p.points)}${p.priestFreeRespec?'<button onclick="usePriestFreeRespec()">Redistribuir grátis (Sacerdote mudou: Força é dano, Fé é cura/buff/mana)</button>':''}</div>`)}
  <div class="panelGrid"><div><h3>Distribuir pontos</h3>${ATTRS.map(([k,label])=>`<div class="attrRow"><div class="listMain">${pixelIcon(k==='forca'?'sword':k==='destreza'?'bow':k==='inteligencia'?'staff':k==='fe'?'holy':k==='defesa'?'shield':k==='vitalidade'?'potionHp':'gem')}<div class="listText"><b>${label}</b>${k===CLASSES[p.classId].main?'<br><span class="small">Atributo principal da classe</span>':''}<span class="attrHint">${attributeHint(p,k)}</span></div></div><span class="attrValue">${p.attrs[k]}</span><button class="plus" ${p.points<=0?'disabled':''} onclick="addAttr('${k}')" aria-label="Adicionar ponto em ${label}">+</button></div>`).join('')}</div>
  <div><h3>Números atuais</h3><div class="statGrid">
  <div class="statTile"><span>HP máximo</span><b>${d.maxHp}</b></div><div class="statTile"><span>Mana máxima</span><b>${d.maxMana}</b></div>
@@ -6249,12 +6300,14 @@ function renderAttributes(){
  <div class="statTile"><span>Dano crítico</span><b>${Math.round(d.critDamage*100)}%</b><small>chance ${d.crit.toFixed(1)}%</small></div>
  <div class="statTile"><span>Redução de dano</span><b>${d.mitigation.toFixed(1)}%</b><small>antes da parede de nível</small></div>
  <div class="statTile"><span>Poder do personagem</span><b>${d.power}</b><small>resumo para comparar build</small></div>
+ ${p.classId==='priest'?`<div class="statTile"><span>Cura em Área (Fé)</span><b>${Math.round(d.healPct*100)}% do HP</b><small>teto 50%</small></div><div class="statTile"><span>Bênção de Dano (Fé)</span><b>+${Math.round((d.buffMult-1)*100)}%</b><small>8s, teto +50%</small></div>`:''}
  <div class="statTile"><span>Próxima habilidade</span><b>${p.level>=40?'Completa no mapa':('Nv '+(p.level<20?20:40))}</b><small>regra final 1, 20 e 40</small></div>
  <div class="statTile"><span>XP para o próximo nível</span><b>${p.level>=MAX_LEVEL?'Máximo':Math.max(0,xpForLevel(p.level)-p.xp)}</b><div class="progressTrack"><div class="progressFill" style="width:${p.level>=MAX_LEVEL?100:clamp(p.xp/xpForLevel(p.level)*100,0,100)}%"></div></div></div><div class="statTile"><span>Sockets equipados</span><b>${Object.values(p.equipment).reduce((a,i)=>a+((i&&i.sockets)||[]).filter(Boolean).length,0)}/${totalSocketCapacity()}</b></div>
  <div class="statTile"><span>Tempo jogado</span><b>${formatPlayTime(p.playSeconds)}</b></div><div class="statTile"><span>Abates</span><b>${p.kills}</b></div></div>
  <p class="small">Destreza: ataque até ${d.attackSpeedCap}x no mapa ${d.unlockedMap} liberado, crítico e movimento (teto +20%, 408 px/s)${CLASSES[p.classId].main==='destreza'?', além do dano da Arqueira':''}. Força é dano, sem velocidade.</p></div></div>`;
 }
 function addAttr(k){const p=game.player;if(p.points<=0)return;p.points--;p.attrs[k]++;const d=derived(p);p.hp=clamp(p.hp+13,0,d.maxHp);p.mana=clamp(p.mana+5,0,d.maxMana);saveGame();renderAttributes();updateHud()}
+function usePriestFreeRespec(){const p=game.player;if(!p.priestFreeRespec)return;ATTRS.forEach(([k])=>p.attrs[k]=5);p.points=5+(p.level-1)*5;p.priestFreeRespec=false;p.priestBuildVersion=2;const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(true);renderAttributes();updateHud();toast('Pontos de volta. Força é dano melee, Fé é cura, buff e mana.',6000)}
 
 
 // ===== Cidade: somente Baú, Ferreiro, Mestre das Guildas e Vendedor =====
@@ -6304,7 +6357,7 @@ function drawNpcBadge(id,x,y,color,near){
  ctx.restore();
 }
 function drawNpcs(){
- const near=game?nearestNpc(game.player,190):null,now=Date.now();
+ const near=game?nearestNpc(game.player,150):null,now=Date.now(); // balao [E] so onde o E abre
  for(const n of NPCS){
    const isNear=near&&near.id===n.id;
    const look=game?angleTo(n,game.player):0;
@@ -6355,13 +6408,13 @@ function loadChestData(){
 function loadChest(){return loadChestData().items}
 function saveChest(){if(game)localStorage.setItem(profileKey(CHEST_KEY),JSON.stringify({items:game.chest,capacity:game.chestCapacity}))}
 function transferToChest(player,chest,index,capacity=CHEST_BASE_CAPACITY){
- const item=player.inventory[index];if(!item)return false;
+ const item=player.inventory[index];if(!item||item.locked)return false; // travado nao move nem no clique
  const copy=JSON.parse(JSON.stringify(item));
  if(!addStackToList(chest,copy,capacity))return false;
  player.inventory.splice(index,1);return true;
 }
 function transferFromChest(player,chest,index){
- const item=chest[index];if(!item)return false;
+ const item=chest[index];if(!item||item.locked)return false;
  const copy=JSON.parse(JSON.stringify(item));
  if(!addStackToList(player.inventory,copy,40))return false;
  chest.splice(index,1);return true;
@@ -6501,11 +6554,11 @@ function createMarketListing(player,market,options={}){
    const index=options.index;
    const original=player.inventory[index];
    if(!original)return{ok:false,reason:'item não encontrado'};
-   if(original.locked)return{ok:false,reason:'item travado'};
-   const available=original.stackable?(original.count||1):1;
+   if(original.locked&&original.kind!=='visual_boss')return{ok:false,reason:'item travado'};
+   const available=original.stackable||original.kind==='potion_hp'||original.kind==='potion_mp'?(original.count||1):1;
    if(quantity>available)return{ok:false,reason:'quantidade maior que a mochila'};
    item=JSON.parse(JSON.stringify(original));item.count=quantity;item.locked=false;
-   if(original.stackable&&(original.count||1)>quantity)original.count-=quantity;
+   if((original.stackable||original.kind==='potion_hp'||original.kind==='potion_mp')&&(original.count||1)>quantity)original.count-=quantity;
    else player.inventory.splice(index,1);
  }
  const listing=normalizeMarketListing({ownerName:player.name,ownerId:options.ownerId||null,simulated:false,sourceType,item,quantity,want,createdAt:Date.now()});
@@ -6888,7 +6941,7 @@ function doDepositAll(){
  for(let i=game.player.inventory.length-1;i>=0;i--){
   if(game.player.inventory[i].locked)continue;
   const id=game.player.inventory[i].id;
-  if(transferToChest(game.player,game.chest,i,game.chestCapacity)){moved++;movedIds.push(id)}else break;
+  if(transferToChest(game.player,game.chest,i,game.chestCapacity)){moved++;movedIds.push(id)} // sem break: item que nao cabe nao bloqueia os que fundem em stack
  }
  const locked=game.player.inventory.filter(i=>i.locked).length;
  const full=game.chest.length>=game.chestCapacity&&game.player.inventory.some(i=>!i.locked);
@@ -6902,7 +6955,7 @@ function doWithdrawAll(){
  for(let i=game.chest.length-1;i>=0;i--){
   if(game.chest[i].locked)continue;
   const id=game.chest[i].id;
-  if(transferFromChest(game.player,game.chest,i)){moved++;movedIds.push(id)}else break;
+  if(transferFromChest(game.player,game.chest,i)){moved++;movedIds.push(id)} // sem break: idem Guardar Tudo
  }
  const locked=game.chest.filter(i=>i.locked).length;
  const full=game.player.inventory.length>=40&&game.chest.some(i=>!i.locked);
@@ -7014,7 +7067,7 @@ function renderService(id){
    </div>`;
   }else{
    const g=gemSel?gemSel.item:null;
-   const canSynth=!!g&&g.gemLevel<10&&(g.count||1)>=3;
+   const canSynth=!!g&&g.gemLevel<10&&countInventory(p,i=>i.kind==='gem'&&i.gem===g.gem&&(i.gemLevel||1)===(g.gemLevel||1))>=3; // soma pilhas separadas (2+1)
    const armed=canSynth&&uiState.smithArmedId==='gem:'+gemSel.index;
    const nextGem=g&&g.gemLevel<10?{...g,gemLevel:g.gemLevel+1,count:1}:null;
    anvilCol=`<div class="smithCol smithAnvilCol" data-drop="anvil" aria-label="Bigorna">
@@ -7041,7 +7094,7 @@ function renderService(id){
  }
 
  if(id==='chest'){
-  const pageSize=20,pages=Math.max(1,Math.ceil(game.chestCapacity/pageSize));
+  const pageSize=20,pages=Math.max(1,Math.ceil(Math.max(game.chestCapacity,game.chest.length)/pageSize)); // overflow do bau tambem tem pagina: item alem da capacidade nunca fica invisivel
   uiState.chestPage=clamp(uiState.chestPage||1,1,pages);
   const invFiltered=filterItems(p.inventory,uiState.chestSearch,uiState.chestFilter);
   const chestFiltered=filterItems(game.chest,uiState.chestSearch,uiState.chestFilter)
@@ -7117,7 +7170,7 @@ function renderService(id){
   }else{
    const sel=uiState.marketCreate||{kind:'item',index:0};
    const selItem=sel.kind==='potion'?potionListingItem(sel.potion,1):p.inventory[sel.index];
-   const maxQty=sel.kind==='potion'?(sel.potion==='potHp'?p.potHp:p.potMp):(selItem?.stackable?(selItem.count||1):1);
+   const maxQty=sel.kind==='potion'?(sel.potion==='potHp'?p.potHp:p.potMp):(selItem?.stackable||selItem?.kind==='potion_hp'||selItem?.kind==='potion_mp'?(selItem.count||1):1);
    html+=`<p class="small">Clique num quadradinho, escolha o que quer em troca e anuncie. Troca é item por item.</p>
    <div class="createGrid">
     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potHp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de HP, você tem ${p.potHp}" onclick="selectMarketCreatePotion('potHp')"><span class="itemArt">${typeArtHtml('potionHp')}</span><span class="tileQty">${p.potHp}</span></article>
@@ -7125,12 +7178,12 @@ function renderService(id){
     ${p.inventory.map((item,index)=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,hints:['<kbd>Clique</kbd> anunciar este'],actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
    </div>
    ${selItem?`<div class="marketCreateBar">${itemTileHtml(selItem,{staticTile:true})}
-    <div><b>${escapeHtml(cleanItemName(selItem))}</b>${selItem.locked?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
+    <div><b>${escapeHtml(cleanItemName(selItem))}</b>${selItem.locked&&selItem.kind!=='visual_boss'?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
     <div class="wantGrid" role="tablist" aria-label="O que você quer em troca">${TRADE_WANTS.map(w=>`<button class="wantTile" role="tab" aria-selected="${(uiState.marketWantId||'potHp')===w.id}" title="Quer: ${w.label}" aria-label="Quer em troca: ${w.label}" onclick="setMarketWant('${w.id}')">${typeArtHtml(w.icon)}</button>`).join('')}</div>
     <div class="small">Quer em troca: <b>${tradeWantDef(uiState.marketWantId||'potHp').label}</b></div></div>
     <div><label>Quantidade<input id="marketQtySel" type="number" min="1" max="${Math.max(1,maxQty)}" value="1"></label></div>
     <div><label>Quantidade pedida<input id="marketWantQtySel" type="number" min="1" max="100" value="1"></label></div>
-    <button ${selItem.locked||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar troca</button></div>`
+    <button ${(selItem.locked&&selItem.kind!=='visual_boss')||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar troca</button></div>`
    :'<div class="emptyState">Mochila vazia. Item para trocar vem de drop.</div>'}`;
   }
  }
@@ -7148,7 +7201,7 @@ function doSynthesizeSmith(index){triggerNpcAnim('smith','hammer',1200);sfx('smi
  const p=game.player,item=p.inventory[index];if(!item||item.kind!=='gem')return;
  const ok=synthesizeGems(p,item.gem,item.gemLevel);
  uiState.smithArmedId=null;uiState.smithFx={kind:ok?'ok':'fail',at:Date.now()};
- if(ok){unlockAchievement('synthesize');sfx('quest')}
+ if(ok){unlockAchievement('synthesize');sfx('quest');toast('Síntese pronta: gema Nv '+(item.gemLevel+1)+'.')}else toast('Não deu para sintetizar. Nada foi consumido.')
  refreshService('smith');
  setTimeout(()=>{if(game.serviceId==='smith'&&uiState.smithFx&&Date.now()-uiState.smithFx.at>=1500){uiState.smithFx=null;renderService('smith')}},1650);
 }
@@ -7157,6 +7210,7 @@ function doFortifyConfirmed(id){triggerNpcAnim('smith','hammer',1500);sfx('smith
  uiState.smithArmedId=null;uiState.smithFx={kind:result.ok?'ok':'fail',at:Date.now()};
  if(result.ok){sfx('quest');if(result.after>=5)unlockAchievement('fortify_5');if(result.after>=10)unlockAchievement('fortify_10')}
  else sfx('smithHammer',.3,.45);
+ toast(result.ok?'Fortificação deu certo: +'+result.after+'.':(result.after<result.before?'Falhou e caiu para +'+result.after+'. Material perdido.':'Falhou. Material perdido, item continua +'+result.after+'.'));
  saveGame();refreshService('smith');updateHud();
  setTimeout(()=>{if(game.serviceId==='smith'&&uiState.smithFx&&Date.now()-uiState.smithFx.at>=1500){uiState.smithFx=null;renderService('smith')}},1650)}
 function toggleChestLock(index){const item=game.chest[index];if(item){toggleItemLock(item);saveChest();renderService('chest')}}
@@ -7467,8 +7521,10 @@ function synthesizeGems(player,gem,gemLevel){
  if(gemLevel>=10)return false;
  const pred=i=>i.kind==='gem'&&i.gem===gem&&(i.gemLevel||1)===gemLevel;
  if(countInventory(player,pred)<3)return false;
+ const backup=JSON.stringify(player.inventory); // mochila cheia nao pode comer as 3 gemas
  if(!consumeFromInventory(player,pred,3))return false;
- return addToInventory(player,makeGemItem(gem,gemLevel+1));
+ if(addToInventory(player,makeGemItem(gem,gemLevel+1)))return true;
+ player.inventory=JSON.parse(backup);return false;
 }
 function fortifyRequirement(item){
  const current=item.fortify||0;if(current>=15)return null;
@@ -7686,7 +7742,7 @@ function simulateBossEncounter(playerLevel=50,classes=['warrior'],potions=3,opts
  const fullRoles=RAID_BOSS.roles.every(r=>classes.includes(r));
  const hpMult=1+Math.max(0,classes.length-RAID_BOSS.partySize)*RAID_BOSS.raidScalePerExtra;
  const bossHp=stats.hp*hpMult*3.2,mitigation=100/(100+stats.defense),mod=levelDiffModifiers(50-playerLevel); // HP de raid: party organizada, não duelo solo
- const uptime={warrior:.72,archer:.84,mage:.82,priest:.52};
+ const uptime={warrior:.72,archer:.84,mage:.82,priest:.48}; // Sacerdote melee: janela menor, cura de perto
  let dps=members.reduce((sum,m)=>sum+(m.d.damage/m.d.rate)*1.18*mod.hitChance*mod.damageDealt*mitigation*(uptime[m.classId]||.7),0);
  // Guarda e tarefas simultâneas: solo perde janela; party completa foca e divide tarefas.
  dps*=classes.length===1?.58:fullRoles?.92:!hasTank?.5:hasTank?.78:.66;
@@ -7705,7 +7761,7 @@ function simulateBossEncounter(playerLevel=50,classes=['warrior'],potions=3,opts
  if(skill==='skilled')incoming*=.74;if(skill==='expert')incoming*=.5;
  if(gear==='good')incoming*=.9;if(gear==='excellent')incoming*=.72;
  const priest=members.find(m=>m.classId==='priest');
- const healPerSecond=priest?priest.d.maxHp*.34/9*.38:0; // cura com custo de posicionamento
+ const healPerSecond=priest?priest.d.maxHp*priest.d.healPct/9*.38:0; // cura com custo de posicionamento
  if(classes.length>1&&!hasPriest)incoming*=1.75; // sem limpeza, maldição acumula
  const netIncoming=Math.max(1,incoming-healPerSecond);
  const effectiveHp=(focus.d.maxHp+potions*focus.d.maxHp*.32+(hasPriest?focus.d.maxHp*.35:0))*(gear==='excellent'?1.25:gear==='good'?1.08:1);
@@ -7918,7 +7974,7 @@ function guardDamageInfo(m,amount,crit=false,opts={}){
  const attacker={x:opts.fromX??game.player.x,y:opts.fromY??game.player.y};const fromPlayer=angleTo(m,attacker),diff=angleDiff(fromPlayer,monsterFacing(m));
  const front=diff<1.18,back=diff>2.25;
  const multiplier=front?(m.boss?.24:.3):back?1.3:.65;
- const attackerClass=opts.attackerClass||game.player.classId;const focusBonus=attackerClass==='warrior'&&opts.skill?1.65:(attackerClass==='mage'||attackerClass==='archer')&&opts.skill?1.3:1;
+ const attackerClass=opts.attackerClass||game.player.classId;const focusBonus=(attackerClass==='warrior'||attackerClass==='priest')&&opts.skill?1.65:(attackerClass==='mage'||attackerClass==='archer')&&opts.skill?1.3:1;
  const depletion=Math.max(1,amount)*(opts.skill?1.85:1)*focusBonus*(crit?1.45:1)*(back?1.65:front?.62:1)*(opts.pet?.35:1);
  m.guardHp=Math.max(0,(m.guardHp||0)-depletion);
  return{multiplier,blocked:front,backstab:back,broke:m.guardHp<=0,front,back,depletion};
@@ -9363,7 +9419,7 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,dropRates,rollDrop,newPlayer,normalizePlayer,derived,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,CITY_CENTER,CENTRAL_ISLAND,BIOMES,BRIDGES,biomeAt,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,TRADE_WANTS,tradeWantText,normalizeTradeWant,findTradePayment,acceptMarketTrade,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,CITY_CENTER,CENTRAL_ISLAND,BIOMES,BRIDGES,biomeAt,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,TRADE_WANTS,tradeWantText,normalizeTradeWant,findTradePayment,acceptMarketTrade,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,
  BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};

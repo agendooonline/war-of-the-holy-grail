@@ -128,22 +128,74 @@ function isWalkable(x, y, margin = 0) {
   return false;
 }
 const inCity = p => !!p && p.x > WORLD.city.x && p.x < WORLD.city.x + WORLD.city.w && p.y > WORLD.city.y && p.y < WORLD.city.y + WORLD.city.h;
+// Decor solido deterministico, espelho exato do makeWorld do cliente
+// (hash2, mesma grade/rolls/r/s por hash). Antes o decor era aleatorio por
+// cliente e so existia no offline: online atravessava tronco e pedra.
+// So os solidos ficam guardados; _i conta todo decor p/ mesma ordem de
+// resolucao do cliente.
+function hash2(x, y) { const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); }
+const NON_SOLID_DECOR = new Set(['bush', 'grass', 'flowers', 'mushroom', 'bones', 'dune', 'reeds', 'lilypad', 'snowdrift', 'emberrock', 'banner']);
+const DECOR_KIND_BY_BIOME = { forest: 'tree', desert: 'cactus', swamp: 'swamp', snow: 'pine', darkforest: 'darktree', bosslands: 'bossrock', central: 'tree' };
+const DECOR_GRID = (() => {
+  const grid = new Map(); let idx = 0;
+  const push = d => { d._i = idx++; if (NON_SOLID_DECOR.has(d.kind)) return;
+    const k = Math.floor(d.x / 1000) + ':' + Math.floor(d.y / 1000);
+    if (!grid.has(k)) grid.set(k, []); grid.get(k).push(d); };
+  const biomeIdAt = (x, y) => {
+    if (Math.abs(x - CITY_CENTER.x) <= WORLD.city.w / 2 && Math.abs(y - CITY_CENTER.y) <= WORLD.city.h / 2) return 'city';
+    if (bridgeAt(x, y)) return 'bridge';
+    const isl = islandAt(x, y); if (isl) return isl.id;
+    if (Math.hypot(x - CITY_CENTER.x, y - CITY_CENTER.y) <= CENTRAL_ISLAND.r) return 'central';
+    return 'water';
+  };
+  for (let gx = 220; gx < WORLD.w - 160; gx += 255) for (let gy = 220; gy < WORLD.h - 160; gy += 255) {
+    const x = gx + (hash2(gx, gy) - .5) * 190, y = gy + (hash2(gy, gx) - .5) * 190;
+    const biomeId = biomeIdAt(x, y);
+    const isLand = Math.hypot(x - CENTRAL_ISLAND.x, y - CENTRAL_ISLAND.y) <= CENTRAL_ISLAND.r || !!islandAt(x, y);
+    if (!isLand || biomeId === 'city') continue;
+    if (BIOMES.some(b => Math.hypot(x - b.landing.x, y - b.landing.y) < 330)) continue;
+    if (bridgeAt(x, y)) continue;
+    const roll = hash2(gx * 3, gy * 7);
+    const secondary = { forest: ['flowers', 'mushroom', 'grass'], desert: ['bones', 'dune', 'ruin'], swamp: ['reeds', 'lilypad', 'mushroom'], snow: ['ice', 'snowdrift', 'crystal'], darkforest: ['crystal', 'deadwood', 'mushroom'], bosslands: ['emberrock', 'obsidian', 'banner'] }[biomeId] || ['grass'];
+    const dr = (salt, a, b) => a + hash2(gx + salt * 131.7, gy - salt * 57.3) * (b - a);
+    if (roll < .50) push({ x, y, r: dr(1, 28, 52), kind: DECOR_KIND_BY_BIOME[biomeId] });
+    else if (roll < .72) push({ x, y, r: dr(3, 18, 40), kind: secondary[Math.floor(hash2(x * 5, y * 3) * secondary.length)] });
+    else if (roll < .88) push({ x, y, r: dr(5, 20, 42), kind: 'rock' });
+    else push({ x, y, r: dr(7, 18, 34), kind: hash2(x, y) > .5 ? 'bush' : 'grass' });
+    if (hash2(gx * 11, gy * 13) < .62) {
+      const cx = x + (hash2(gx, gy * 3) - .5) * 230, cy = y + (hash2(gx * 5, gy) - .5) * 230;
+      const cLand = Math.hypot(cx - CENTRAL_ISLAND.x, cy - CENTRAL_ISLAND.y) <= CENTRAL_ISLAND.r || !!islandAt(cx, cy);
+      if (cLand && !bridgeAt(cx, cy) && !BIOMES.some(b => Math.hypot(cx - b.landing.x, cy - b.landing.y) < 300)) {
+        const small = { forest: ['grass', 'flowers', 'mushroom', 'bush'], desert: ['bones', 'grass', 'rock'], swamp: ['reeds', 'mushroom', 'grass'], snow: ['ice', 'grass', 'rock'], darkforest: ['mushroom', 'crystal', 'grass'], bosslands: ['emberrock', 'bones', 'rock'] }[biomeId] || ['grass'];
+        push({ x: cx, y: cy, r: 14 + hash2(gx + 1181.3, gy - 515.7) * 16, kind: small[Math.floor(hash2(cx, cy) * small.length)] });
+      }
+    }
+  }
+  return grid;
+})();
+export const DECOR_SOLIDS = [...DECOR_GRID.values()].flat().sort((a, b) => a._i - b._i);
 const inDome = p => { if (!p) return false; const dx = p.x - BOSS_DOME.x, dy = p.y - BOSS_DOME.y; return dx * dx + dy * dy <= BOSS_DOME.r * BOSS_DOME.r; };
 
 const CLASSES = {
   warrior: { name: 'Guerreiro', range: 168, rate: 0.62, damage: 24, main: 'forca', eff: 1.4, projectile: 0, projectileR: 0 },
   archer: { name: 'Arqueira', range: 560, rate: 0.48, damage: 20, main: 'destreza', eff: 1.35, projectile: 760, projectileR: 6 },
   mage: { name: 'Mago', range: 520, rate: 0.72, damage: 27, main: 'inteligencia', eff: 1.45, projectile: 620, projectileR: 10 },
-  priest: { name: 'Sacerdote', range: 500, rate: 0.66, damage: 21, main: 'fe', eff: 1.3, projectile: 640, projectileR: 6 },
+  // Marcelo 2026-12-16: Sacerdote melee. Dano vem de Forca (eff 1,45, base 24);
+  // Fe nao da dano, so cura, buff e mana (derived). Devoção segue secundaria de dano.
+  priest: { name: 'Sacerdote', range: 178, rate: 0.66, damage: 24, main: 'forca', eff: 1.45, projectile: 0, projectileR: 0 },
 };
 // Combate: mesmos números do cliente (index.html). Básico ranged é projétil
 // manual nos dois lados; melee usa o mesmo cone de 1.15 rad.
 const MELEE_CONE = 1.15, PROJECTILE_RANGE_BONUS = 140, PROJECTILE_SPAWN_OFFSET = 24, TELEGRAPH_MIN_MS = 550;
+// Skills: mesmos numeros do solo (index.html useSkill). Ranged de skill e
+// projetil simulado igual ao basico (velocidade/raio/vida do cliente), nao
+// cone hitscan: mira manual pode errar online igual ao solo. radiusExact =
+// solo mede dist<radius sem somar o raio do mob.
 const SKILLS = {
-  warrior: [{ name: 'Corte em Arco', mana: 12, cd: 5, mult: 1.65, range: 190, cone: 1.35 }, { name: 'Investida', mana: 16, cd: 8, mult: 1.45, range: 170, radius: 140, charge: 230 }, { name: 'Grito de Provocação', mana: 20, cd: 12, mult: 0.75, range: 340, radius: 340, tank: true }],
-  archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700 }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700 }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700 }],
-  mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120 }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 620, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220 }],
-  priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, heal: 0.34 }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150 }],
+  warrior: [{ name: 'Corte em Arco', mana: 12, cd: 5, mult: 1.65, range: 150, cone: 1.35 }, { name: 'Investida', mana: 16, cd: 8, mult: 1.45, range: 170, radius: 105, charge: 230, slow: 2 }, { name: 'Grito de Provocação', mana: 20, cd: 12, mult: 0.75, range: 340, radius: 340, radiusExact: true, tank: true }],
+  archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700, projectile: { speed: 980, r: 8, life: 1.2, pierce: true } }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700, fan: 5, projectile: { speed: 820, r: 7, life: 1.1 } }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700, slow: 3.5, projectile: { speed: 900, r: 9, life: 1.1 } }],
+  mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120, projectile: { speed: 650, r: 14, life: 1.4 } }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 560, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220, slow: 3 }],
+  priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.34 }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150, delayMs: 450 }],
 };
 const skillUnlock = (i, accelerated) => accelerated ? [1, 3, 6][i] : [1, 20, 40][i];
 const MONSTER_TYPES = {
@@ -201,6 +253,9 @@ const MONSTER_CATEGORIES = {
 };
 // Dano basico medio esperado por hit, media das 4 classes na build de
 // referencia, sem equipamento: 34,73 no nivel 1 e +4,125 por nivel.
+// Sacerdote melee 2026-12-16 bate acima dessa media de proposito (risco
+// melee + cura): HP do mob NAO sobe junto, senao o buff dela punia as
+// outras classes (Arqueira Nv1 estourava o teto de hits do teste).
 const referenceHitDamage = level => 34.73 + 4.125 * (Math.max(1, level) - 1);
 // Equipamento normal parcial (set incompleto, sem arma perfeita): multiplica
 // o dano basico esperado. Nivel 1 sem item = 1, nivel 10 = 1,17, nivel 50 =
@@ -305,8 +360,14 @@ function itemMatchesWant(item, want) {
   if (want.kind === 'specific') return item.kind === want.value;
   return false;
 }
-// Marcelo 2026-12-15: triplo e depois x4, total x12 para upar, igual ao cliente.
-const xpForLevel = level => Math.round(1200 * Math.pow(level, 1.35));
+// Marcelo 2026-12-16: dificuldade x20 para upar (era x12), igual ao cliente.
+// Migracao proporcional: personagem antigo mantem level e fracao da barra;
+// xp dentro do nivel e total sao convertidos por 20/12 uma unica vez
+// (xpCurveVersion=20), sem perder item, kill, ponto ou atributo.
+const XP_CURVE_VERSION = 20;
+const xpForLevel = level => Math.round(2000 * Math.pow(level, 1.35));
+const xpForLevelV12 = level => Math.round(1200 * Math.pow(level, 1.35));
+const migrateXpV12toV20 = (level, xp) => level >= MAX_LEVEL ? 0 : Math.min(xpForLevel(level) - 1, Math.round(clamp(num(xp), 0, xpForLevelV12(level) - 1) * XP_CURVE_VERSION / 12));
 const attrBudget = level => 5 * ATTRS.length + 5 + 5 * (clamp(level, 1, MAX_LEVEL) - 1);
 
 function gemBonus(gem) {
@@ -329,10 +390,15 @@ function derived(char, unlockedMap = 1) {
   const e = { damage: 0, defense: 0, hp: 0, mana: 0, main: 0, crit: 0 };
   for (const item of Object.values(char.equipment || {})) if (item) { const s = itemEffectiveStats(item); for (const k in e) e[k] += s[k] || 0; }
   const mainValue = a[cls.main] + e.main + (char.classId === 'priest' ? a.devocao * 0.45 : 0);
+  // Fe do Sacerdote: cura e buff com teto, mana em maxMana. Nunca dano.
+  // Base igual ao antigo com Fe 5 (cura 34%, buff x1,35); teto cura 50%, buff x1,50.
+  const feExtra = Math.max(0, a.fe - 5);
+  const healPct = 0.34 + Math.min(0.16, feExtra * 0.0016);
+  const buffMult = 1.35 + Math.min(0.15, feExtra * 0.0015);
   return {
     maxHp: Math.round(125 + a.vitalidade * 13 + a.defesa * 2 + e.hp),
     maxMana: Math.round(62 + a.inteligencia * 4 + a.fe * 5 + e.mana),
-    damage: cls.damage + mainValue * cls.eff + e.damage,
+    damage: cls.damage + mainValue * cls.eff + e.damage, healPct, buffMult,
     defense: a.defesa * 0.75 + e.defense,
     crit: clamp(5 + a.destreza * 0.35 + e.crit, 5, 60),
     rate: cls.rate / attackSpeedMultiplier(a.destreza, unlockedMap),
@@ -403,7 +469,7 @@ function makeItem(level, source, playerClass, rng) {
   const slot = SLOTS[Math.floor(rng() * SLOTS.length)], rarity = rollRarity(source, rng), mult = RARITIES[rarity];
   const classIds = Object.keys(CLASSES);
   const classReq = (slot === 'weapon' || slot === 'offhand') ? (playerClass && rng() < 0.5 ? playerClass : classIds[Math.floor(rng() * classIds.length)]) : null;
-  const names = { weapon: { warrior: 'Espada', archer: 'Arco', mage: 'Cajado', priest: 'Cetro' }, offhand: { warrior: 'Escudo', archer: 'Aljava', mage: 'Orbe', priest: 'Relicário' }, helmet: ['Elmo', 'Capuz', 'Tiara'], armor: ['Armadura', 'Manto', 'Couraça'], gloves: ['Luvas', 'Manoplas'], boots: ['Botas', 'Sandálias'], amulet: ['Amuleto'], earring: ['Brinco'], ring: ['Anel'], bracelet: ['Braçadeira'] };
+  const names = { weapon: { warrior: 'Espada', archer: 'Arco', mage: 'Cajado', priest: 'Maça Sagrada' }, offhand: { warrior: 'Escudo', archer: 'Aljava', mage: 'Orbe', priest: 'Relicário' }, helmet: ['Elmo', 'Capuz', 'Tiara'], armor: ['Armadura', 'Manto', 'Couraça'], gloves: ['Luvas', 'Manoplas'], boots: ['Botas', 'Sandálias'], amulet: ['Amuleto'], earring: ['Brinco'], ring: ['Anel'], bracelet: ['Braçadeira'] };
   const suffix = { common: 'do Aprendiz', uncommon: 'da Floresta', rare: 'do Herói', epic: 'do Campeão', legendary: 'da Lenda', mythic: 'do Mito' };
   const baseName = classReq ? names[slot][classReq] : names[slot][Math.floor(rng() * names[slot].length)];
   const perfect = ['rare', 'epic', 'legendary', 'mythic'].includes(rarity) && rng() < 0.02, pm = perfect ? 1.18 : 1;
@@ -490,6 +556,7 @@ function normalizeCharacter(raw, slotIndex) {
   const name = clean(raw.name, 24);
   if (name.length < 2 || !CLASSES[raw.classId]) return null;
   const level = int(raw.level, 1, MAX_LEVEL, 1);
+  const migratedXp = raw.xpCurveVersion >= XP_CURVE_VERSION ? (level >= MAX_LEVEL ? 0 : clamp(num(raw.xp), 0, xpForLevel(level) - 1)) : migrateXpV12toV20(level, raw.xp);
   const attrs = {};
   for (const k of ATTRS) attrs[k] = int(raw.attrs?.[k], 5, 100000, 5);
   const inventory = (Array.isArray(raw.inventory) ? raw.inventory : []).slice(0, INVENTORY_CAP).map(normalizeItem).filter(Boolean);
@@ -505,7 +572,11 @@ function normalizeCharacter(raw, slotIndex) {
   }
   const char = {
     name, classId: raw.classId, accelerated: !!raw.accelerated, level,
-    xp: level >= MAX_LEVEL ? 0 : clamp(num(raw.xp), 0, xpForLevel(level) - 1),
+    xp: migratedXp, xpCurveVersion: XP_CURVE_VERSION,
+    // Sacerdote antigo (sem priestBuildVersion) ganha 1 redistribuicao gratis:
+    // a build de Fe nao quebra, ele escolhe quanto vai para Forca/Fé.
+    priestBuildVersion: raw.classId === 'priest' ? 2 : 0,
+    priestFreeRespec: raw.classId === 'priest' && (!(raw.priestBuildVersion >= 2) || raw.priestFreeRespec === true),
     points: 0, attrs,
     x: clamp(num(raw.x, CITY_CENTER.x), 30, WORLD.w - 30), y: clamp(num(raw.y, CITY_CENTER.y + 180), 30, WORLD.h - 30),
     radius: 23, hp: clamp(num(raw.hp, 1), 0, 10_000_000), mana: clamp(num(raw.mana, 0), 0, 10_000_000),
@@ -1205,8 +1276,23 @@ export function createGameServer(options = {}) {
       s.market = { listings: isObj(raw.market) && isObj(raw.market.listings)
         ? Object.fromEntries(Object.entries(raw.market.listings).filter(([, l]) => isObj(l) && (l.item || l.sourceType === 'potHp' || l.sourceType === 'potMp')))
         : {} };
-      for (const l of Object.values(s.market.listings)) if (!isObj(l.offers)) l.offers = {};
+      for (const l of Object.values(s.market.listings)) {
+        if (!isObj(l.offers)) l.offers = {};
+        const item = l.item ? normalizeItem(l.item) : null;
+        if (item) { l.item = item; l.quantity = item.count || 1; }
+        else l.quantity = int(l.quantity, 1, 100, 1);
+        if (!['item', 'potHp', 'potMp'].includes(l.sourceType)) l.sourceType = 'item';
+        l.want = normalizeWant(l.want) || normalizeWant({ id: 'potHp', quantity: 1 });
+        if (l.status !== 'open') l.status = 'open';
+        for (const [oid, offer] of Object.entries(l.offers)) {
+          if (!isObj(offer) || !['pending', 'accepted'].includes(offer.status) || !offer.buyerAccountKey) { delete l.offers[oid]; continue; }
+          offer.paymentItems = (Array.isArray(offer.paymentItems) ? offer.paymentItems : []).map(normalizeItem).filter(Boolean);
+          if (!isObj(offer.paymentPotions)) offer.paymentPotions = {};
+          if (!Number.isFinite(offer.expiresAt)) offer.expiresAt = Date.now() + 48 * 60 * 60 * 1000;
+        }
+      }
       s.memorial = (Array.isArray(raw.memorial) ? raw.memorial.filter(isObj) : []).slice(-1000);
+      for (const m of s.memorial) { const snap = m.snapshot?.character || m.snapshot || m.character; if (snap && !(snap.xpCurveVersion >= XP_CURVE_VERSION)) { snap.xp = migrateXpV12toV20(snap.level || m.level || 1, snap.xp); snap.xpCurveVersion = XP_CURVE_VERSION; } }
       s.tombstones = (Array.isArray(raw.tombstones) ? raw.tombstones.filter(isObj) : []).slice(-1000);
       s.items = isObj(raw.items) ? Object.fromEntries(Object.entries(raw.items).filter(([, v]) => isObj(v))) : {};
       s.pendingDrops = isObj(raw.pendingDrops)
@@ -1222,6 +1308,12 @@ export function createGameServer(options = {}) {
         if (!isObj(account.server)) account.server = { deaths: int(account.profile.account?.deaths, 0, 100000, 0), pets: normalizePets(account.profile.account?.pets), bossVisualGranted: !!account.profile.account?.visualGranted };
         account.server.pets = normalizePets(account.server.pets);
         account.server.deaths = int(account.server.deaths, 0, 100000, 0);
+        // Migracao XP x12->x20 na carga (deploy): proporcional, idempotente
+        // pelo marcador; level/item/kills intactos. Snapshot de memorial
+        // antigo tambem converte para revive futuro nao voltar na curva velha.
+        for (const c of account.profile.characters || []) if (c && !(c.xpCurveVersion >= XP_CURVE_VERSION)) { c.xp = migrateXpV12toV20(c.level || 1, c.xp); c.xpCurveVersion = XP_CURVE_VERSION; }
+        // Sacerdote melee na carga: build antiga de Fe ganha 1 redistribuicao gratis.
+        for (const c of account.profile.characters || []) if (c && c.classId === 'priest' && !(c.priestBuildVersion >= 2)) { c.priestFreeRespec = true; c.priestBuildVersion = 2; }
         syncSummaries(key);
       }
       recomputeLedger();
@@ -1283,8 +1375,7 @@ export function createGameServer(options = {}) {
         registerItem(key, item, 'grandfather-' + parsed.kind);
         const lid = clean(rl.id, 80) && !s.market.listings[rl.id] ? rl.id : newId('listing');
         const sellerChar = profile.characters.find(Boolean);
-        s.market.listings[lid] = { id: lid, sellerAccountKey: key, sellerAccountId: account.id, sellerName: clean(rl.ownerName || rl.sellerName, 24) || sellerChar?.name || account.login, sourceType: ['potHp', 'potMp'].includes(rl.sourceType) ? rl.sourceType : 'item', item, quantity: int(rl.quantity || item.count, 1, 100, 1), want, status: 'open', createdAt: int(rl.createdAt, 0, Date.now(), Date.now()), offers: {} };
-        item.count = s.market.listings[lid].quantity;
+        s.market.listings[lid] = { id: lid, sellerAccountKey: key, sellerAccountId: account.id, sellerName: clean(rl.ownerName || rl.sellerName, 24) || sellerChar?.name || account.login, sourceType: ['potHp', 'potMp'].includes(rl.sourceType) ? rl.sourceType : 'item', item, quantity: item.count || 1, want, status: 'open', createdAt: int(rl.createdAt, 0, Date.now(), Date.now()), offers: {} };
       }
     }
     for (const key of Object.keys(s.accounts)) syncSummaries(key);
@@ -1708,7 +1799,7 @@ export function createGameServer(options = {}) {
     }
   }
   // Teto de 10 aparelhos por conta: o login mais antigo cai.
-  async function createSession(accountKey) {
+  async function createSession(accountKey, remember = true) {
     const now = Date.now();
     pruneSessions(now);
     const mine = [...sessions.entries()]
@@ -1716,7 +1807,7 @@ export function createGameServer(options = {}) {
       .sort((a, b) => a[1].createdAt - b[1].createdAt);
     while (mine.length >= 10) sessions.delete(mine.shift()[0]);
     const token = crypto.randomBytes(32).toString('hex');
-    sessions.set(tokenHash(token), { accountKey, createdAt: now, expiresAt: now + sessionTtlMs });
+    sessions.set(tokenHash(token), { accountKey, createdAt: now, expiresAt: now + (remember === false ? 12 * 60 * 60 * 1000 : sessionTtlMs) }); // sem lembrar: token vale 12h, nao 30 dias
     await persistSessions();
     return token;
   }
@@ -1874,25 +1965,33 @@ export function createGameServer(options = {}) {
     const copy = clone(item); copy.count = quantity;
     // Viabilidade ANTES de mutar: rollback trocando account.profile por um
     // clone desanexava o personagem vivo (stats do pickup no bau sumiam).
-    const canFit = (list, cap) => {
-      if (!copy.stackable) return list.length < cap;
+    const roomOf = (list, cap) => {
+      if (!copy.stackable) return list.length < cap ? 1 : 0;
       let room = Math.max(0, cap - list.length) * 100;
       for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy)) room += Math.max(0, 100 - (ex.count || 1));
-      return room >= quantity;
+      return room;
     };
-    const applyList = (list, cap) => {
-      if (!canFit(list, cap)) return false;
-      if (copy.stackable) {
-        let remaining = quantity;
-        for (const ex of list) if (stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < 100) { const add = Math.min(100 - (ex.count || 1), remaining); ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) return true; }
-        while (remaining > 0) { const chunk = Math.min(100, remaining); list.push({ ...clone(copy), id: remaining === quantity ? copy.id : newId('item'), count: chunk }); remaining -= chunk; }
-        return true;
-      }
-      list.push(copy); return true;
+    const applyAmount = (list, amount, keepId) => {
+      // Chamador ja provou que cabe (roomOf); aqui so muta.
+      if (!copy.stackable) { list.push(copy); return; }
+      let remaining = amount, firstChunk = keepId;
+      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < 100) { const add = Math.min(100 - (ex.count || 1), remaining); ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) return; }
+      while (remaining > 0) { const chunk = Math.min(100, remaining); list.push({ ...clone(copy), id: firstChunk ? copy.id : newId('item'), count: chunk }); firstChunk = false; remaining -= chunk; }
     };
     const char = (preferredSlot !== null && profile.characters[preferredSlot]) || null;
-    if (char && applyList(char.inventory, INVENTORY_CAP)) { registerItem(accountKey, copy, 'deliver', { transfer: true }); return true; }
-    if (applyList(profile.chest.items, profile.chest.capacity)) { registerItem(accountKey, copy, 'deliver', { transfer: true }); return true; }
+    const invRoom = char ? roomOf(char.inventory, INVENTORY_CAP) : 0;
+    const chestRoom = roomOf(profile.chest.items, profile.chest.capacity);
+    if (char && invRoom >= quantity) { applyAmount(char.inventory, quantity, true); registerItem(accountKey, copy, 'deliver', { transfer: true }); return true; }
+    if (chestRoom >= quantity) { applyAmount(profile.chest.items, quantity, true); registerItem(accountKey, copy, 'deliver', { transfer: true }); return true; }
+    // Stack que nao cabe inteiro em nenhum dos dois mas cabe somando os dois
+    // (ex.: mochila stack 98 + bau stack 98, entrega 3): divide em vez de
+    // recusar e deixar o item expirar no chao / travar a troca.
+    if (copy.stackable && char && invRoom > 0 && chestRoom > 0 && invRoom + chestRoom >= quantity) {
+      applyAmount(char.inventory, invRoom, true);
+      applyAmount(profile.chest.items, quantity - invRoom, false);
+      registerItem(accountKey, copy, 'deliver', { transfer: true });
+      return true;
+    }
     return false;
   }
   function reconcileProfile(accountKey, incomingRaw) {
@@ -1922,58 +2021,41 @@ export function createGameServer(options = {}) {
     }
     const lootAcks = new Set(Array.isArray(incomingRaw.__lootAcks) ? incomingRaw.__lootAcks.map(v => clean(v, 100)) : []);
     const guards = lootGuards(account);
-    // --- imports do cliente antigo: guild/mercado locais viram estado global ---
+    // --- import do cliente antigo: so anuncio NOVO, a partir do item real
+    // ja salvo no servidor (stats/quantidade do snapshot nao valem).
+    // Snapshot NUNCA cancela anuncio nem executa troca: cancelar/trocar so
+    // pelos comandos de mercado com escrow e confirmacao dos dois lados.
+    // (Antes, omitir o anuncio do snapshot cancelava escrow de pocao e um
+    // comprador executava troca unilateral reusando o mesmo pagamento em
+    // varios anuncios.)
     const rawListings = isObj(incomingRaw.market) && Array.isArray(incomingRaw.market.listings) ? incomingRaw.market.listings : null;
     if (rawListings) {
-      const incomingIds = new Set(rawListings.map(l => l && l.id));
-      const incomingItemIds = new Set(collectItems(incoming).map(({ item }) => item.id));
-      // anuncio novo: item saiu da mochila e esta registrado nesta conta
+      const incomingById = new Map(collectItems(incoming).map(({ item }) => [item.id, item]));
       for (const rl of rawListings) {
-        if (!isObj(rl) || rl.simulated || !rl.item || store.market.listings[rl.id]) continue;
-        const item = normalizeItem(rl.item), want = normalizeWant(rl.want);
-        if (!item || !want || incomingItemIds.has(item.id)) continue;
-        const reg = store.items[item.id];
-        if (!reg || reg.owner !== accountKey) continue;
-        if (Object.values(store.market.listings).some(l => l.item?.id === item.id && l.status === 'open')) continue;
+        if (!isObj(rl) || rl.simulated || !isObj(rl.item) || store.market.listings[rl.id]) continue;
+        if (rl.sourceType && rl.sourceType !== 'item') continue; // pocao so pelo comando de mercado
+        const want = normalizeWant(rl.want); if (!want) continue;
+        const itemId = clean(rl.item.id, 80); if (!itemId) continue;
+        const storedEntry = collectItems(stored).find(({ item, where }) => item.id === itemId && where !== 'equipment');
+        if (!storedEntry) continue;
+        const storedItem = storedEntry.item;
+        if (storedItem.locked && storedItem.kind !== 'visual_boss') continue;
+        if (Object.values(store.market.listings).some(l => l.item?.id === itemId && l.status === 'open')) continue;
+        if (Object.values(store.market.listings).filter(l => l.sellerAccountKey === accountKey && l.status === 'open').length >= 20) continue;
+        const storedCount = storedItem.stackable || storedItem.kind === 'potion_hp' || storedItem.kind === 'potion_mp' ? (storedItem.count || 1) : 1;
+        const quantity = int(rl.quantity, 1, storedCount, 0);
+        if (!quantity) continue;
+        // O snapshot tem que refletir a saida: item inteiro fora do perfil,
+        // ou restante exato no stack parcial. Item ainda presente = sem escrow.
+        const remaining = incomingById.get(itemId);
+        if (quantity === storedCount && remaining) continue;
+        if (quantity < storedCount && (!remaining || (remaining.count || 1) !== storedCount - quantity)) continue;
+        const item = clone(storedItem); item.count = quantity;
+        if (quantity < storedCount) { item.id = newId('item'); registerItem(accountKey, item, 'market-import-split'); }
         const sellerChar = stored.characters.find(Boolean);
         const lid = clean(rl.id, 80) || newId('listing');
-        store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar?.name || account.login, sourceType: ['potHp', 'potMp'].includes(rl.sourceType) ? rl.sourceType : 'item', item, quantity: int(rl.quantity || item.count, 1, 100, 1), want, status: 'open', createdAt: Date.now(), offers: {} };
-        item.count = store.market.listings[lid].quantity;
+        store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar?.name || account.login, sourceType: 'item', item, quantity, want, status: 'open', createdAt: Date.now(), offers: {} };
         corr('anuncio local importado para o mercado global: ' + item.name);
-      }
-      // cancelamento/troca: anuncio sumiu da lista do cliente e o item voltou
-      for (const listing of Object.values(store.market.listings)) {
-        if (listing.status !== 'open' || incomingIds.has(listing.id)) continue;
-        const itemBack = listing.item && incomingItemIds.has(listing.item.id);
-        const potionBack = (listing.sourceType === 'potHp' || listing.sourceType === 'potMp');
-        if (listing.sellerAccountKey === accountKey && (itemBack || potionBack)) {
-          listing.status = 'cancelled'; delete store.market.listings[listing.id];
-          corr('anuncio cancelado importado: ' + (listing.item?.name || listing.sourceType));
-        } else if (listing.sellerAccountKey !== accountKey && itemBack) {
-          // troca aceita no cliente antigo: exige pagamento que sumiu da mochila
-          const before = aggregateItems(stored), after = aggregateItems(incoming);
-          const want = listing.want;
-          let paid = 0; const paymentItems = [];
-          if (want.kind === 'potion') {
-            const beforePot = stored.characters.reduce((s, c) => s + (c ? c[want.value] || 0 : 0), 0);
-            const afterPot = incoming.characters.reduce((s, c) => s + (c ? c[want.value] || 0 : 0), 0);
-            paid = beforePot - afterPot;
-            if (paid >= want.quantity) deliverToAccount(listing.sellerAccountKey, want.value, want.quantity);
-          } else {
-            for (const [id, item] of before.ids) {
-              if (!itemMatchesWant(item, want)) continue;
-              const afterItem = after.ids.get(id);
-              const gone = (item.stackable ? item.count || 1 : 1) - (afterItem ? (afterItem.stackable ? afterItem.count || 1 : 1) : 0);
-              if (gone > 0) { paid += gone; paymentItems.push({ item, quantity: gone }); }
-            }
-            if (paid >= want.quantity) for (const p of paymentItems) { const copy = clone(p.item); copy.count = p.quantity; registerItem(listing.sellerAccountKey, copy); deliverToAccount(listing.sellerAccountKey, copy, p.quantity); }
-          }
-          if (paid >= want.quantity) {
-            registerItem(accountKey, listing.item, 'market-trade-import', { transfer: true });
-            delete store.market.listings[listing.id];
-            corr('troca importada do mercado: ' + listing.item.name);
-          }
-        }
       }
     }
     const rawGuild = incomingRaw.guild;
@@ -2031,6 +2113,10 @@ export function createGameServer(options = {}) {
         const nameTaken = Object.entries(store.accounts).some(([k, a]) => (a.profile?.characters || []).some(c => c && c.name.toLowerCase() === inc.name.toLowerCase()))
           || incoming.characters.some((c, i) => c && i !== slot && c.name.toLowerCase() === inc.name.toLowerCase());
         if (nameTaken) { incoming.characters[slot] = null; corr(`nome ${inc.name} ja usado por outro personagem vivo`); continue; }
+        // Personagem novo nasce zerado sempre: fresh nao olhava stats/
+        // bestiary/playSeconds/bridges e contador forjado ia pro ranking.
+        inc.stats = { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 };
+        inc.bestiary = {}; inc.playSeconds = 0; inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 180;
         if (!fresh) {
           corr(`personagem novo no slot ${slot} resetado para nivel 1: progressao so com credito do servidor`);
           const d = derived({ ...inc, level: 1, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), equipment: {} });
@@ -2048,7 +2134,8 @@ export function createGameServer(options = {}) {
       if (inc.level !== old.level || inc.xp !== old.xp) corr(`nivel/XP do slot ${slot} restaurados do credito do servidor (Nv ${old.level}, XP ${old.xp})`);
       inc.level = old.level; inc.xp = old.xp;
       if (inc.kills !== old.kills) { inc.kills = old.kills; corr(`abates do slot ${slot} restaurados do servidor`); }
-      for (const k of ['elites', 'bossKills', 'rareItems', 'drops']) inc.stats[k] = old.stats[k] || 0; // servidor manda: cliente nao forja contador, snapshot velho nao rebaixa
+      for (const k of ['elites', 'bossKills', 'rareItems', 'drops']) inc.stats[k] = old.stats[k] || 0;
+      inc.stats.bridges = clone(old.stats.bridges || {}); // servidor manda: cliente nao forja contador, snapshot velho nao rebaixa
       for (const [type, b] of Object.entries(inc.bestiary)) {
         const ob = old.bestiary?.[type] || { seen: 0, kills: 0 };
         b.kills = ob.kills || 0; b.seen = Math.max(ob.seen || 0, b.kills);
@@ -2056,7 +2143,8 @@ export function createGameServer(options = {}) {
       for (const [type, ob] of Object.entries(old.bestiary || {})) if (!inc.bestiary[type]) inc.bestiary[type] = clone(ob);
       // atributos: gastar pontos e livre; diminuir exige pergaminho de reset
       const attrDecreased = ATTRS.some(k => inc.attrs[k] < old.attrs[k]);
-      if (attrDecreased && consumedKind('reset') < 1) { inc.attrs = clone(old.attrs); corr(`atributos do slot ${slot} restaurados: redistribuir exige Pergaminho de Reset`); }
+      if (attrDecreased && consumedKind('reset') < 1 && !old.priestFreeRespec) { inc.attrs = clone(old.attrs); corr(`atributos do slot ${slot} restaurados: redistribuir exige Pergaminho de Reset`); }
+      else if (attrDecreased && old.priestFreeRespec) inc.priestFreeRespec = false; // redistribuicao gratis do Sacerdote consumida uma vez
       // orcamento pelo nivel do servidor (nao pelo nivel que o cliente alegou)
       let attrSum = ATTRS.reduce((s, k) => s + inc.attrs[k], 0);
       const budget = attrBudget(inc.level);
@@ -2393,8 +2481,16 @@ export function createGameServer(options = {}) {
   // ---------- Mercado item-por-item com escrow ----------
   function deliverOrOverflow(accountKey, item, quantity, preferredSlot = null) {
     if (deliverToAccount(accountKey, item, quantity, preferredSlot)) { recordDeliveryGuard(accountKey, preferredSlot, item); return true; }
-    if (item === 'potHp' || item === 'potMp') return false; // sem personagem: chamador decide
     const account = store.accounts[accountKey];
+    if (!account) return false;
+    if (item === 'potHp' || item === 'potMp') {
+      // Sem personagem o contador nao existe: guarda como item de pocao no
+      // bau (usavel depois, volta ao contador). Escrow nunca some.
+      const potionItem = normalizeItem({ id: newId('item'), kind: item === 'potHp' ? 'potion_hp' : 'potion_mp', name: item === 'potHp' ? '🧪 Poção de HP' : '🔵 Poção de Mana', rarity: 'common', level: 1, count: quantity });
+      account.profile.chest.items.push(potionItem);
+      registerItem(accountKey, potionItem, 'deliver-overflow-potion');
+      return true;
+    }
     const copy = clone(item); copy.count = quantity;
     account.profile.chest.items.push(copy); // overflow do bau: nunca perde item em devolucao
     registerItem(accountKey, copy, 'deliver-overflow', { transfer: true });
@@ -2412,15 +2508,22 @@ export function createGameServer(options = {}) {
     if (idx >= 0) return { list: profile.chest.items, index: idx, item: profile.chest.items[idx], char: null, where: 'chest' };
     return null;
   }
-  function takeFromList(found, quantity) {
+  function takeFromList(found, quantity, accountKey = null) {
     const item = clone(found.item);
     item.count = quantity;
-    if (found.item.stackable && (found.item.count || 1) > quantity) found.item.count -= quantity;
-    else found.list.splice(found.index, 1);
+    const countable = found.item.stackable || found.item.kind === 'potion_hp' || found.item.kind === 'potion_mp';
+    if (countable && (found.item.count || 1) > quantity) {
+      found.item.count -= quantity;
+      // Parte que entra em escrow e um stack novo: id proprio, senao o
+      // restante e o escrow compartilham identidade e o ledger confunde.
+      item.id = newId('item');
+      if (accountKey) registerItem(accountKey, item, 'market-split');
+    } else found.list.splice(found.index, 1);
     return item;
   }
   function marketCreateListing(accountKey, { slotIndex = null, sourceType = 'item', itemId = null, quantity = 1, want = null } = {}) {
     const account = store.accounts[accountKey];
+    if (!['item', 'potHp', 'potMp'].includes(sourceType)) return { ok: false, reason: 'Tipo de anúncio inválido.' };
     const wantNorm = normalizeWant(want);
     if (!wantNorm) return { ok: false, reason: 'Pedido de troca inválido.' };
     quantity = int(quantity, 1, 100, 1);
@@ -2438,9 +2541,9 @@ export function createGameServer(options = {}) {
       const found = findOwnedItem(accountKey, clean(itemId, 80), slotIndex);
       if (!found) return { ok: false, reason: 'Item não encontrado na mochila ou no baú.' };
       if (found.item.locked && found.item.kind !== 'visual_boss') return { ok: false, reason: 'Item travado não pode ser anunciado.' };
-      const available = found.item.stackable ? found.item.count || 1 : 1;
+      const available = found.item.stackable || found.item.kind === 'potion_hp' || found.item.kind === 'potion_mp' ? found.item.count || 1 : 1;
       if (quantity > available) return { ok: false, reason: 'Quantidade maior que a disponível.' };
-      item = takeFromList(found, quantity);
+      item = takeFromList(found, quantity, accountKey);
     }
     const lid = newId('listing');
     store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar?.name || account.login, sourceType, item, quantity, want: wantNorm, status: 'open', createdAt: Date.now(), offers: {} };
@@ -2458,9 +2561,8 @@ export function createGameServer(options = {}) {
     if (listing.sellerAccountKey !== accountKey) return { ok: false, reason: 'Anúncio de outro jogador.' };
     const cancelledOffers = [];
     for (const offer of Object.values(listing.offers || {})) if (['pending', 'accepted'].includes(offer.status)) { returnOfferPayment(offer); offer.status = 'cancelled'; bumpRevision(offer.buyerAccountKey, 'market'); cancelledOffers.push({ tradeId: offer.id, buyerAccountKey: offer.buyerAccountKey }); }
-    if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') {
-      if (!deliverOrOverflow(accountKey, listing.sourceType, listing.quantity)) return { ok: false, reason: 'Sem personagem para receber as poções de volta.' };
-    } else deliverOrOverflow(accountKey, listing.item, listing.quantity);
+    if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') deliverOrOverflow(accountKey, listing.sourceType, listing.quantity);
+    else deliverOrOverflow(accountKey, listing.item, listing.quantity);
     const returned = bundleOfListing(listing);
     delete store.market.listings[listingId];
     bumpRevision(accountKey, 'market');
@@ -2474,6 +2576,7 @@ export function createGameServer(options = {}) {
     const pending = Object.values(listing.offers || {}).filter(o => ['pending', 'accepted'].includes(o.status));
     if (pending.length >= 10) return { ok: false, reason: 'Anúncio com propostas demais.' };
     if (pending.some(o => o.buyerAccountKey === accountKey)) return { ok: false, reason: 'Você já tem proposta pendente neste anúncio.' };
+    if (Array.isArray(paymentItemIds) && paymentItemIds.length > 100) return { ok: false, reason: 'Itens de pagamento demais.' };
     const account = store.accounts[accountKey];
     const buyerChar = (slotIndex !== null && account.profile.characters[slotIndex]) || account.profile.characters.find(Boolean);
     if (!buyerChar) return { ok: false, reason: 'Crie um personagem para propor troca.' };
@@ -2509,9 +2612,9 @@ export function createGameServer(options = {}) {
         const found = findOwnedItem(accountKey, choice.id, slotIndex);
         if (!found) { for (const t of taken) deliverOrOverflow(accountKey, t, t.count || 1, slotIndex); return { ok: false, reason: 'Item de pagamento não encontrado.' }; }
         if (!itemMatchesWant(found.item, want)) { for (const t of taken) deliverOrOverflow(accountKey, t, t.count || 1, slotIndex); return { ok: false, reason: 'Item de pagamento não combina com o pedido: ' + found.item.name }; }
-        const qty = Math.min(choice.quantity, found.item.stackable ? found.item.count || 1 : 1, want.quantity - matched);
+        const qty = Math.min(choice.quantity, found.item.stackable || found.item.kind === 'potion_hp' || found.item.kind === 'potion_mp' ? found.item.count || 1 : 1, want.quantity - matched);
         if (qty <= 0) continue;
-        taken.push(takeFromList(found, qty));
+        taken.push(takeFromList(found, qty, accountKey));
         matched += qty;
         if (matched >= want.quantity) break;
       }
@@ -2527,14 +2630,15 @@ export function createGameServer(options = {}) {
   function executeMarketTrade(listing, offer) {
     // troca atomica: item do anuncio -> comprador; pagamento -> vendedor
     const sellerAccountKey = listing.sellerAccountKey;
+    if (!store.accounts[sellerAccountKey] || !store.accounts[offer.buyerAccountKey])
+      return { ok: false, reason: 'Conta da troca não encontrada; escrow mantido.' };
     const buyerReceived = bundleOfListing(listing);
     const sellerReceived = bundleOfPayment(offer);
     if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') {
-      if (!deliverToAccount(offer.buyerAccountKey, listing.sourceType, listing.quantity, offer.buyerSlotIndex))
-        return { ok: false, reason: 'Comprador sem personagem para receber as poções.' };
-      recordDeliveryGuard(offer.buyerAccountKey, offer.buyerSlotIndex, listing.sourceType);
+      deliverOrOverflow(offer.buyerAccountKey, listing.sourceType, listing.quantity, offer.buyerSlotIndex);
     } else {
-      registerItem(offer.buyerAccountKey, listing.item, 'market-trade', { transfer: true });
+      // Entrega primeiro (deliverToAccount registra a transferencia): se
+      // nao couber, escrow e dono registrado ficam intactos p/ tentar de novo.
       if (!deliverToAccount(offer.buyerAccountKey, listing.item, listing.quantity, offer.buyerSlotIndex))
         return { ok: false, reason: 'Comprador sem espaço na mochila e no baú.' };
       recordDeliveryGuard(offer.buyerAccountKey, offer.buyerSlotIndex, listing.item);
@@ -2553,19 +2657,14 @@ export function createGameServer(options = {}) {
     return { ok: true, accepted: true, completed: true, buyerAccountKey: offer.buyerAccountKey, sellerAccountKey, listingId: listing.id, tradeId: offer.id, buyerReceived, sellerReceived, cancelledOffers };
   }
   function marketRespondOffer(accountKey, { listingId, offerId, accept } = {}) {
+    // Caminho legado (HTTP/WS antigo): aceitar NAO executa a troca. Vale a
+    // mesma regra do cliente novo: proposta aceita aguarda confirmacao dos
+    // dois lados (tradeConfirm / POST /api/market/offers/:id/confirm).
     const listing = store.market.listings[listingId];
     const offer = listing?.offers?.[offerId];
     if (!listing || !offer || !['pending', 'accepted'].includes(offer.status)) return { ok: false, reason: 'Proposta não encontrada.' };
     if (listing.sellerAccountKey !== accountKey) return { ok: false, reason: 'Só quem anunciou confirma a troca.' };
-    if (offer.expiresAt < Date.now()) { returnOfferPayment(offer); offer.status = 'expired'; bumpRevision(offer.buyerAccountKey, 'market'); recomputeLedger(); return { ok: false, reason: 'Proposta expirada; pagamento devolvido.' }; }
-    if (!accept) {
-      returnOfferPayment(offer);
-      offer.status = 'rejected';
-      bumpRevision(offer.buyerAccountKey, 'market');
-      recomputeLedger();
-      return { ok: true, accepted: false, buyerAccountKey: offer.buyerAccountKey, listingId, tradeId: offer.id };
-    }
-    return executeMarketTrade(listing, offer);
+    return marketTradeRespond(accountKey, { tradeId: offerId, accept });
   }
   function findOfferByTradeId(tradeId) {
     for (const listing of Object.values(store.market.listings)) {
@@ -2578,9 +2677,10 @@ export function createGameServer(options = {}) {
   // dois lados confirmam (tradeConfirm) antes da transferencia atomica.
   function marketTradeRespond(accountKey, { tradeId, accept } = {}) {
     const { listing, offer } = findOfferByTradeId(tradeId);
-    if (!listing || !offer || offer.status !== 'pending') return { ok: false, reason: 'Proposta não encontrada.' };
+    if (!listing || !offer || !['pending', 'accepted'].includes(offer.status)) return { ok: false, reason: 'Proposta não encontrada.' };
+    if (accept && offer.status !== 'pending') return { ok: false, reason: 'Proposta já aceita, aguardando confirmação dos dois lados.' };
     if (listing.sellerAccountKey !== accountKey) return { ok: false, reason: 'Só quem anunciou responde a proposta.' };
-    if (offer.expiresAt < Date.now()) { returnOfferPayment(offer); offer.status = 'expired'; bumpRevision(offer.buyerAccountKey, 'market'); recomputeLedger(); return { ok: false, reason: 'Proposta expirada; pagamento devolvido.' }; }
+    if (offer.expiresAt < Date.now()) { returnOfferPayment(offer); offer.status = 'expired'; bumpRevision(offer.buyerAccountKey, 'market'); recomputeLedger(); return { ok: true, expired: true, accepted: false, buyerAccountKey: offer.buyerAccountKey, listingId: listing.id, tradeId: offer.id, reason: 'Proposta expirada; pagamento devolvido.' }; }
     if (!accept) {
       returnOfferPayment(offer);
       offer.status = 'rejected';
@@ -2604,7 +2704,7 @@ export function createGameServer(options = {}) {
     const isSeller = listing.sellerAccountKey === accountKey;
     const isBuyer = offer.buyerAccountKey === accountKey;
     if (!isSeller && !isBuyer) return { ok: false, reason: 'Troca de outros jogadores.' };
-    if (offer.expiresAt < Date.now()) { returnOfferPayment(offer); offer.status = 'expired'; bumpRevision(offer.buyerAccountKey, 'market'); recomputeLedger(); return { ok: false, reason: 'Troca expirada; pagamento devolvido.' }; }
+    if (offer.expiresAt < Date.now()) { returnOfferPayment(offer); offer.status = 'expired'; bumpRevision(offer.buyerAccountKey, 'market'); recomputeLedger(); return { ok: true, expired: true, accepted: false, buyerAccountKey: offer.buyerAccountKey, sellerAccountKey: listing.sellerAccountKey, listingId: listing.id, tradeId: offer.id, reason: 'Troca expirada; pagamento devolvido.' }; }
     if (isSeller) offer.sellerConfirmed = true;
     if (isBuyer) offer.buyerConfirmed = true;
     if (offer.sellerConfirmed && offer.buyerConfirmed) return executeMarketTrade(listing, offer);
@@ -2768,6 +2868,26 @@ export function createGameServer(options = {}) {
       }
     }
   }
+  function collideDecorSolids(c) {
+    // Mesmo pushCircle do cliente: raio 23 + r*.55, 3 iteracoes, ordem _i,
+    // projecao de velocidade p/ deslizar no tronco em vez de grudar.
+    const p = c.player, solids = [];
+    const gx0 = Math.floor((p.x - 220) / 1000), gx1 = Math.floor((p.x + 220) / 1000);
+    const gy0 = Math.floor((p.y - 220) / 1000), gy1 = Math.floor((p.y + 220) / 1000);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gy = gy0; gy <= gy1; gy++) {
+      const cell = DECOR_GRID.get(gx + ':' + gy);
+      if (cell) for (const d of cell) if (Math.abs(d.x - p.x) < 220 && Math.abs(d.y - p.y) < 220) solids.push(d);
+    }
+    if (!solids.length) return;
+    solids.sort((a, b) => a._i - b._i);
+    const killInto = (nx, ny) => { const into = (c.moveVx || 0) * nx + (c.moveVy || 0) * ny; if (into < 0) { c.moveVx -= into * nx; c.moveVy -= into * ny; } };
+    for (let iter = 0; iter < 3; iter++) for (const d of solids) {
+      const min = PLAYER_RADIUS + d.r * .55, ddx = p.x - d.x, ddy = p.y - d.y, dist = Math.hypot(ddx, ddy);
+      if (dist < min) { const nx = dist > .01 ? ddx / dist : 1, ny = dist > .01 ? ddy / dist : 0;
+        p.x = d.x + nx * min; p.y = d.y + ny * min; killInto(nx, ny); }
+    }
+  }
+  function collideAllSolids(c) { collideDecorSolids(c); collideCitySolids(c); }
   function stepPlayerMovement(c, dx, dy, dt, now, dashOnlyBefore = 0) {
     // Integra o intervalo entre mensagens em subpassos de ate 1/90s, cortando
     // na fronteira do dash: dash que comeca/termina no meio do intervalo nao
@@ -2775,6 +2895,7 @@ export function createGameServer(options = {}) {
     let remaining = dt, cursor = now - dt * 1000;
     c.moveVx = c.moveVx || 0; c.moveVy = c.moveVy || 0;
     while (remaining > 0) {
+      if (!c.player) return; // morte no contato do dash encerra o passo
       let step = Math.min(remaining, 1 / 90);
       const dashing = cursor >= (c.dashStartAt || 0) && cursor < (c.dashUntil || 0);
       if (dashing) step = Math.min(step, Math.max(0, (c.dashUntil - cursor) / 1000));
@@ -2787,6 +2908,19 @@ export function createGameServer(options = {}) {
         c.moveVx = Math.cos(c.dashAngle) * dexSpeed;
         c.moveVy = Math.sin(c.dashAngle) * dexSpeed;
         tryMoveEntity(c.player, Math.cos(c.dashAngle) * DASH_SPEED * step, Math.sin(c.dashAngle) * DASH_SPEED * step);
+        // Contato no dash machuca online igual ao solo (0,75x, trava de
+        // 500ms por monstro/jogador): atravessar mob nao e gratis.
+        for (const m of monsters.values()) {
+          const nowMs = Date.now();
+          if (nowMs < m.deadUntil || Math.abs(m.x - c.player.x) > 90 || Math.abs(m.y - c.player.y) > 90) continue;
+          if (m.boss && !inDome(c.player)) continue;
+          if (!m.boss && inDome(c.player)) continue;
+          if (Math.hypot(m.x - c.player.x, m.y - c.player.y) >= m.radius + PLAYER_RADIUS) continue;
+          if (m.dashHitBy === c.id && nowMs - (m.dashHitAt || 0) <= 500) continue;
+          m.dashHitBy = c.id; m.dashHitAt = nowMs;
+          if (damagePlayer(c, m.damage * 0.75, m.name + ' (contato no dash)', m.level, { category: m.category, boss: m.boss })) break;
+          if (!c.player || inCity(c.player)) break;
+        }
       } else {
         const dexSpeed = moveSpeedForDex(c.player.attrs?.destreza);
         const tx = dx * dexSpeed, ty = dy * dexSpeed;
@@ -2802,7 +2936,7 @@ export function createGameServer(options = {}) {
         const stepVx = (oldVx + c.moveVx) / 2, stepVy = (oldVy + c.moveVy) / 2;
         if (Math.hypot(stepVx, stepVy) > 2) tryMoveEntity(c.player, stepVx * step, stepVy * step);
       }
-      collideCitySolids(c);
+      collideAllSolids(c);
       remaining -= step; cursor += step * 1000;
     }
     c.player.dashing = now < (c.dashUntil || 0);
@@ -2891,12 +3025,12 @@ export function createGameServer(options = {}) {
   }
   function handleMove(c, msg) {
     const now = Date.now();
-    if (!rateAllow(c, 'move', 40, 1000)) return;
+    if (!rateAllow(c, 'move', 60, 1000)) return; // 60/s: flush pos-stall nao descarta move ao vivo
     const seq = Number.isInteger(msg.seq) ? msg.seq : null;
     if (seq !== null && c.lastSeq !== undefined && seq <= c.lastSeq) return;
     if (seq !== null) c.lastSeq = seq;
     const rawDtMs = now - (c.lastMoveAt || now - 50);
-    const dt = clamp(rawDtMs, 0, 150) / 1000; // teto 150ms: pausa/aba oculta nao vira salto no primeiro move
+    const dt = clamp(rawDtMs, 0, 600) / 1000; // credita gap real ate 600ms: stall nao vira puxao/snap, velocidade media nao passa do teto
     c.lastMoveAt = now;
     let dx = clamp(num(msg.dx ?? msg.move?.x), -1, 1), dy = clamp(num(msg.dy ?? msg.move?.y), -1, 1);
     const len = Math.hypot(dx, dy);
@@ -2907,13 +3041,22 @@ export function createGameServer(options = {}) {
       c.player.moveAngle = ang; c.player.facing = ang;
     }
     if (Number.isFinite(+msg.aimAngle)) c.player.aimAngle = +msg.aimAngle;
-    const dashWanted = msg.dash === true || msg.dash?.active === true || msg.dashing === true;
-    if (dashWanted) startDash(c, Number.isFinite(+msg.dashAngle) ? +msg.dashAngle : Number.isFinite(+msg.dash?.angle) ? +msg.dash.angle : (len > 0 ? Math.atan2(dy, dx) : c.player.aimAngle));
+    // O intervalo que acabou de passar foi vivido com a intencao ANTERIOR.
+    // Integrar a intencao nova retroativamente fazia virar/parar andar
+    // 50-150ms no passado (ate ~51px por curva): zigzag de WASD virava
+    // rubber-band. Agora a posicao do ack descreve o instante do envio,
+    // igual a previsao que o cliente guarda por seq.
+    const prevDx = c.lastDx || 0, prevDy = c.lastDy || 0;
     // Gap longo com dash no meio: integra a janela inteira do dash (max
     // 235px autorizados) e mantem o teto de 150ms para o andar normal.
-    const dashGap = rawDtMs > 150 && c.dashUntil && now - (c.dashStartAt || 0) < 2000;
-    if (dashGap) stepPlayerMovement(c, len > 0 ? dx : 0, len > 0 ? dy : 0, Math.min(rawDtMs, 1000) / 1000, now, now - 150);
-    else stepPlayerMovement(c, len > 0 ? dx : 0, len > 0 ? dy : 0, dt, now);
+    const dashGap = rawDtMs > 600 && c.dashUntil && now - (c.dashStartAt || 0) < 2000;
+    if (dashGap) stepPlayerMovement(c, prevDx, prevDy, Math.min(rawDtMs, 1000) / 1000, now, now - 150);
+    else stepPlayerMovement(c, prevDx, prevDy, dt, now); // integra intencao anterior no intervalo que passou (ack = instante do envio); gap creditado ate 600ms sem puxao
+    const dashWanted = msg.dash === true || msg.dash?.active === true || msg.dashing === true;
+    if (dashWanted) startDash(c, Number.isFinite(+msg.dashAngle) ? +msg.dashAngle : Number.isFinite(+msg.dash?.angle) ? +msg.dash.angle : (len > 0 ? Math.atan2(dy, dx) : c.player.aimAngle));
+    c.lastDx = len > 0 ? dx : 0; c.lastDy = len > 0 ? dy : 0;
+    c.player.dashing = now < (c.dashUntil || 0);
+    c.player.moving = c.player.dashing || len > 0 || Math.hypot(c.moveVx || 0, c.moveVy || 0) > 20;
     c.player.attacking = now < (c.attackAnimUntil || 0);
     applyPetState(c, msg);
     // Correction so quando algo mudou (ou heartbeat de 1s): cliente manda move
@@ -2941,8 +3084,8 @@ export function createGameServer(options = {}) {
     // Compatibilidade: x/y sao posicao DESEJADA. Servidor anda no maximo
     // velocidade do personagem conforme Destreza, teto 408 (+ dash com cooldown) na direcao dela. hp/level sao ignorados.
     const now = Date.now();
-    if (!rateAllow(c, 'move', 40, 1000)) return;
-    const dt = clamp(now - (c.lastMoveAt || now - 50), 0, 150) / 1000; // teto 150ms: pausa/aba oculta nao vira salto no primeiro move
+    if (!rateAllow(c, 'move', 60, 1000)) return;
+    const dt = clamp(now - (c.lastMoveAt || now - 50), 0, 150) / 1000; // legado: posicao desejada do cliente, teto curto anti-salto
     c.lastMoveAt = now;
     if (Number.isFinite(+msg.facing)) c.player.facing = +msg.facing;
     if (Number.isFinite(+msg.moveAngle)) c.player.moveAngle = +msg.moveAngle;
@@ -2959,7 +3102,7 @@ export function createGameServer(options = {}) {
       const step = Math.min(dist, maxDist);
       tryMoveEntity(c.player, dx / dist * step, dy / dist * step);
       if (dt > 0) { c.moveVx = clamp(dx / dist * step / dt, -dexSpeed, dexSpeed); c.moveVy = clamp(dy / dist * step / dt, -dexSpeed, dexSpeed); }
-      collideCitySolids(c);
+      collideAllSolids(c);
       c.player.moving = true;
     } else c.player.moving = !!msg.moving;
     c.player.dashing = now < c.dashUntil;
@@ -3014,7 +3157,10 @@ export function createGameServer(options = {}) {
     if (Date.now() < m.deadUntil) { out.dead = true; out.respawnSeconds = Math.round(Math.max(0, (m.deadUntil - Date.now()) / 1000)); }
     return out;
   };
-  const dropPublic = d => ({ dropId: d.id, type: d.type, label: d.label, item: d.item ? clone(d.item) : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest });
+  // ownerAccountId e o id opaco da conta (mesmo da presenca, nunca o login):
+  // sem ele o cliente nao sabia que o drop reservado era de outro e o E/clique
+  // tentava esse drop e ignorava o pegavel do lado.
+  const dropPublic = d => ({ dropId: d.id, type: d.type, label: d.label, item: d.item ? clone(d.item) : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
 
   // ---------- Combate, XP, morte, drops, duelo ----------
   function grantXp(c, baseAmount, source) {
@@ -3057,7 +3203,14 @@ export function createGameServer(options = {}) {
       }
     }
   }
-  function clearPendingBasic(c) { if (c.pendingBasic) { clearTimeout(c.pendingBasic); c.pendingBasic = null; } }
+  function clearPendingCombat(c) {
+    if (c.pendingBasic) { clearTimeout(c.pendingBasic.timer); c.pendingBasic = null; }
+    if (c.pendingSkills) for (const t of c.pendingSkills) if (t) clearTimeout(t);
+    c.pendingSkills = [null, null, null];
+    if (c.pendingSkillPoints) for (const t of c.pendingSkillPoints) clearTimeout(t);
+    c.pendingSkillPoints = new Set();
+  }
+  const clearPendingBasic = clearPendingCombat;
   // Morte normal com permadeath DESATIVADO: volta para a Cidade Central com
   // HP/mana cheios. Personagem (slot normal ou extra de revive), itens, XP,
   // kills, guild, party e ranking ficam intactos; memorial/tombstone nao
@@ -3076,6 +3229,7 @@ export function createGameServer(options = {}) {
     clearPendingBasic(c);
     c.attackReadyAt = 0; c.skillReadyAt = [0, 0, 0]; c.petReadyAt = 0;
     c.dashReadyAt = 0; c.dashStartAt = 0; c.dashUntil = 0;
+    c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0; c.lastMoveAt = now;
     c.buffUntil = 0; c.shieldUntil = 0; c.tankUntil = 0;
     c.dead = false; c.ghostUntil = 0; c.lastCombatAt = 0;
     c.player.x = CITY_RESPAWN.x; c.player.y = CITY_RESPAWN.y;
@@ -3093,6 +3247,10 @@ export function createGameServer(options = {}) {
     send(c, { type: 'respawn', permadeath: false, permadeathEnabled: false, name: char.name, cause: cleanCause, slotIndex: c.slotIndex, x: CITY_RESPAWN.x, y: CITY_RESPAWN.y, hp: d.maxHp, maxHp: d.maxHp, mana: d.maxMana, maxMana: d.maxMana, level: char.level, xp: Math.round((char.xp || 0) * 10) / 10, teleport: true, revision: account.revision, message: 'Você caiu para ' + cleanCause + ' e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.' });
     pushChat({ type: 'chat', fromId: c.id, name: 'Sistema', text: char.name + ' caiu para ' + cleanCause + ' e voltou para a Cidade Central (permadeath desativado).', at: now });
     broadcastState(c, true);
+    if (c.cleanupDone || c.socket?.destroyed) { // ghost morto por mob: sem isso vira clone imortal online
+      leaveParty(c); clients.delete(c.id);
+      broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
+    }
     return true;
   }
   function finalizeDeath(c, cause) {
@@ -3129,6 +3287,7 @@ export function createGameServer(options = {}) {
     clearPendingBasic(c);
     c.attackReadyAt = 0; c.skillReadyAt = [0, 0, 0]; c.petReadyAt = 0;
     c.dashReadyAt = 0; c.dashStartAt = 0; c.dashUntil = 0;
+    c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0; c.lastMoveAt = now;
     c.buffUntil = 0; c.shieldUntil = 0; c.tankUntil = 0;
     c.player = null; c.dead = true; c.ghostUntil = 0;
     bossState.domeEnteredAt.delete(c.accountKey);
@@ -3138,6 +3297,7 @@ export function createGameServer(options = {}) {
     send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
     broadcast({ type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
+    if (c.cleanupDone || c.socket?.destroyed) clients.delete(c.id); // ghost morto nao vaza em clients
   }
   function damagePlayer(c, rawAmount, source, sourceLevel = null, opts = {}) {
     if (!c.player || c.dead) return false;
@@ -3193,7 +3353,7 @@ export function createGameServer(options = {}) {
     const mod = levelDiffModifiers(m.level - killer.player.level);
     const baseXp = Math.max(1, Math.round(m.xp * mod.xp));
     // XP: solo 100%; party ativa perto ganha +10% (inclusive quem matou)
-    const activeMembers = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && Math.hypot(o.player.x - m.x, o.player.y - m.y) <= 1500 && (o.id === killer.id || m.contribAccount.has(o.accountKey) || now - (o.lastAttackAt || 0) < 15000)) : [killer];
+    const activeMembers = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && Math.hypot(o.player.x - m.x, o.player.y - m.y) <= 1500 && (o.id === killer.id || m.contribAccount.has(o.accountKey) || now - (o.lastSupportAt || 0) < 15000)) : [killer]; // sem leech: bater no ar nao conta, ghost nao ganha, healer conta pelo suporte
     const partyXpIds = party ? activeMembers.map(o => o.id) : [];
     const xpById = {};
     for (const member of activeMembers) {
@@ -3201,7 +3361,7 @@ export function createGameServer(options = {}) {
       // matador para todo mundo (low level nao farma mob alto sem penalidade,
       // high level nao recebe como se fosse do nivel do matador).
       const memberBaseXp = Math.max(1, Math.round(m.xp * levelDiffModifiers(m.level - member.player.level).xp));
-      const amount = party ? memberBaseXp * 1.1 : memberBaseXp;
+      const amount = (party && activeMembers.length >= 2) ? memberBaseXp * 1.1 : memberBaseXp; // bonus so com 2+ ativos, party fantasma nao rende
       xpById[member.id] = Math.round(amount * 10) / 10;
       grantXp(member, amount, m);
     }
@@ -3247,7 +3407,7 @@ export function createGameServer(options = {}) {
         if (party) {
           for (const memberId of party.members) {
             const member = clients.get(memberId);
-            if (member?.player && !member.dead) {
+            if (member?.player && !member.dead && !member.ghostUntil && inDome(member.player)) { // presenca: alt na cidade nao recebe bau
               eligibleAccounts.set(member.accountKey, Math.max(eligibleAccounts.get(member.accountKey) || 0, pct));
               if (!m.participants.has(member.accountKey)) {
                 const mc = storedChar(member);
@@ -3255,7 +3415,7 @@ export function createGameServer(options = {}) {
               }
             }
           }
-        } else for (const accountKey of contrib.accounts) eligibleAccounts.set(accountKey, Math.max(eligibleAccounts.get(accountKey) || 0, pct));
+        } else for (const accountKey of contrib.accounts) { const solo = [...clients.values()].find(o => o.accountKey === accountKey && o.player && !o.dead && !o.ghostUntil && inDome(o.player)); if (solo) eligibleAccounts.set(accountKey, Math.max(eligibleAccounts.get(accountKey) || 0, pct)); }
       }
       for (const [accountKey, partyPct] of eligibleAccounts.entries()) {
         const member = [...clients.values()].find(o => o.accountKey === accountKey && o.player && !o.dead);
@@ -3286,9 +3446,12 @@ export function createGameServer(options = {}) {
       // primeira derrota: tributo publico + visual exclusivo para vivos
       if (!store.boss.firstKillAt) {
         store.boss.firstKillAt = now;
-        store.boss.tribute = [...m.participants.entries()].map(([accountKey, p]) => ({ accountKey, name: p.name, classId: p.classId, level: p.level, alive: !!p.alive, at: new Date(now).toISOString() }));
+        store.boss.tribute = [...m.participants.entries()].filter(([accountKey]) => eligibleAccounts.has(accountKey)).map(( // tributo/visual so quem estava no domo na morte
+          [accountKey, p]) => ({ accountKey, name: p.name, classId: p.classId, level: p.level, alive: !!p.alive, at: new Date(now).toISOString() }));
         for (const [accountKey, p] of m.participants.entries()) {
-          if (!p.alive) continue;
+          if (!eligibleAccounts.has(accountKey)) continue;
+          const present = [...clients.values()].find(o => o.accountKey === accountKey && o.player && !o.dead && inDome(o.player));
+          if (!present) continue; // vivo e no domo agora, nao alive gravado
           const visual = makeSpecialItem('visual_guardian', 50, rng);
           registerItem(accountKey, visual, 'boss-first-kill');
           deliverOrOverflow(accountKey, visual, 1);
@@ -3329,15 +3492,16 @@ export function createGameServer(options = {}) {
     const crit = !pet && rng() * 100 < d.crit;
     let amount = d.damage * mult * (0.9 + rng() * 0.22) * (crit ? 1.75 : 1);
     if (pet) amount = d.damage * (m.boss ? 0.05 : 0.07) * (0.9 + rng() * 0.22);
-    if (!pet && now < (c.buffUntil || 0)) amount *= 1.35;
+    if (!pet && now < (c.buffUntil || 0)) amount *= (c.buffMult || 1.35);
     amount *= mod.damageDealt * (100 / (100 + m.defense));
     amount = pet ? amount : Math.max(1, amount);
     m.hp -= amount;
     if (m.category === 'boss' || m.boss) m.threat.set(c.id, (m.threat.get(c.id) || 0) + amount * (pet ? 0.2 : threatMultiplier(char)));
-    m.contribAccount.set(c.accountKey, (m.contribAccount.get(c.accountKey) || 0) + amount);
+    const contribAmount = Math.min(amount, Math.max(0, m.hp + amount)); // overkill nao infla contribuicao alem do HP que restava
+    m.contribAccount.set(c.accountKey, (m.contribAccount.get(c.accountKey) || 0) + contribAmount);
     const partyKey = c.partyId || ('solo:' + c.accountKey);
     const contrib = m.contribParty.get(partyKey) || { damage: 0, accounts: new Set() };
-    contrib.damage += amount; contrib.accounts.add(c.accountKey);
+    contrib.damage += contribAmount; contrib.accounts.add(c.accountKey);
     m.contribParty.set(partyKey, contrib);
     if (m.boss) m.participants.set(c.accountKey, { name: char.name, classId: char.classId, level: char.level, alive: true });
     if (m.hp > 0) {
@@ -3365,7 +3529,8 @@ export function createGameServer(options = {}) {
     if (!Number.isFinite(+msg.predicted?.x) || !Number.isFinite(+msg.predicted?.y)) return origin;
     const px = +msg.predicted.x, py = +msg.predicted.y, pd = Math.hypot(px - origin.x, py - origin.y);
     if (pd <= 1) return origin;
-    const maxStep = Math.min(pd, 460), ux = (px - origin.x) / pd, uy = (py - origin.y) / pd;
+    const maxStep = Math.min(pd, 170), ux = // teto anti-forja 170: 460 era alcance gratis
+       (px - origin.x) / pd, uy = (py - origin.y) / pd;
     for (let step = maxStep; step > 0; step -= 20) {
       const x = origin.x + ux * step, y = origin.y + uy * step;
       if (isWalkable(x, y, 8)) return { x, y };
@@ -3375,17 +3540,23 @@ export function createGameServer(options = {}) {
   function handleAttack(c, msg) {
     const now = Date.now();
     const char = storedChar(c); if (!char) return;
-    const skillIndex = Number.isInteger(msg.skillIndex) ? msg.skillIndex : Number.isInteger(msg.index) ? msg.index : msg.kind === 'skill' ? 0 : -1;
     const pet = !!msg.pet || msg.kind === 'pet';
+    const skillIndex = pet ? -1 : (Number.isInteger(msg.skillIndex) ? msg.skillIndex : Number.isInteger(msg.index) ? msg.index : msg.kind === 'skill' ? 0 : -1); // pet nunca dispara skill gratis
     // cliente novo manda targetId === netId para monstro; jogador so com
     // targetType 'player' ou targetId de cliente online diferente do netId
     const netId = clean(msg.netId || (monsters.has(clean(msg.targetId, 32)) ? msg.targetId : ''), 32);
-    const playerTargetId = msg.targetType === 'player' ? String(msg.targetId || '')
+    const playerTargetId = pet ? null : msg.targetType === 'player' ? String(msg.targetId || '') // pet nunca mira jogador (duelo era dano cheio gratis)
       : (msg.targetId && String(msg.targetId) !== netId && clients.has(String(msg.targetId)) ? String(msg.targetId) : null);
-    // monstro ja morto responde antes de cooldown/mana: nao duplica drop nem gasta recurso
+    // Alvo marcado ja morto (party matou no voo do intent): avisa sem
+    // duplicar drop/XP, mas o golpe/tiro de mira manual NAO some: projétil
+    // e arco seguem e podem acertar outro mob, igual ao solo. Pet e a
+    // excecao: ataque marcado em morto nao gasta o cooldown do pet.
     if (!playerTargetId && netId) {
       const deadCheck = monsters.get(netId);
-      if (deadCheck && Date.now() < deadCheck.deadUntil) { send(c, { type: 'monsterDead', netId: deadCheck.netId, killerId: deadCheck.killerId, alreadyDead: true, xp: deadCheck.xp, x: Math.round(deadCheck.x), y: Math.round(deadCheck.y) }); return; }
+      if (deadCheck && Date.now() < deadCheck.deadUntil) {
+        send(c, { type: 'monsterDead', netId: deadCheck.netId, killerId: deadCheck.killerId, alreadyDead: true, xp: deadCheck.xp, x: Math.round(deadCheck.x), y: Math.round(deadCheck.y) });
+        if (pet) return;
+      }
     }
     if (pet) {
       if (!store.accounts[c.accountKey].server.pets.active) return send(c, { type: 'error', message: 'Sem pet ativo desbloqueado.' });
@@ -3396,16 +3567,35 @@ export function createGameServer(options = {}) {
     } else {
       const d = derived(char, store.world?.unlockedMap || 1);
       if (now < (c.attackReadyAt || 0)) {
-        // Chegou até 200ms cedo (jitter/frame/lockout de skill de 180ms):
-        // enfileira para o instante exato da cadência em vez de aceitar
-        // mais rápido ou perder o golpe.
-        if ((c.attackReadyAt - now) <= 200 && !c.pendingBasic) {
-          c.pendingBasic = setTimeout(() => { c.pendingBasic = null; handleAttack(c, msg); }, c.attackReadyAt - now);
-          if (c.pendingBasic.unref) c.pendingBasic.unref();
+        // Chegou cedo (jitter/frame/lockout de skill de 180ms, ou rajada de
+        // substeps em PC fraco com o clique segurado): enfileira para o
+        // instante exato da cadência em vez de aceitar mais rápido ou
+        // perder o golpe que o cliente ja consumiu. Teto de 2 extras.
+        if ((c.attackReadyAt - now) <= Math.max(200, d.rate * 2000)) {
+          if (!c.pendingBasic) {
+            const fire = () => {
+              const pend = c.pendingBasic; c.pendingBasic = null;
+              if (!pend || !c.player) return;
+              handleAttack(c, pend.msg);
+              if (c.pendingBasic) { c.pendingBasic.count += pend.count; return; } // timer adiantou 1ms e re-enfileirou
+              if (pend.count > 0 && c.player) {
+                c.pendingBasic = { msg: pend.msg, count: pend.count - 1, timer: null };
+                c.pendingBasic.timer = setTimeout(fire, Math.max(0, (c.attackReadyAt || 0) - Date.now()));
+                if (c.pendingBasic.timer.unref) c.pendingBasic.timer.unref();
+              }
+            };
+            c.pendingBasic = { msg, count: 0, timer: setTimeout(fire, c.attackReadyAt - now) };
+            if (c.pendingBasic.timer.unref) c.pendingBasic.timer.unref();
+          } else if (c.pendingBasic.count < 2) {
+            c.pendingBasic.count++; c.pendingBasic.msg = msg; // mira mais fresca
+          }
         }
         return;
       }
-      c.attackReadyAt = now + d.rate * 1000;
+      // Ancora no ready anterior quando o golpe enfileirado sai com atraso
+      // pequeno: a cadencia media e a nominal, sem deriva por jitter.
+      const prevReady = c.attackReadyAt || 0;
+      c.attackReadyAt = (prevReady > now - 100 ? Math.max(now, prevReady) : now) + d.rate * 1000;
       c.attackAnimUntil = now + 340;
       send(c, { type: 'attackAck', seq: msg.seq ?? null, accepted: true, attackReadyAt: c.attackReadyAt });
     }
@@ -3423,15 +3613,16 @@ export function createGameServer(options = {}) {
         return send(c, { type: 'error', message: 'Mira fora do alvo.' });
       const d = derived(char, store.world?.unlockedMap || 1);
       const crit = rng() * 100 < d.crit;
-      const amount = d.damage * mult * (0.9 + rng() * 0.22) * (crit ? 1.75 : 1) * (now < (c.buffUntil || 0) ? 1.35 : 1);
+      const amount = d.damage * mult * (0.9 + rng() * 0.22) * (crit ? 1.75 : 1) * (now < (c.buffUntil || 0) ? (c.buffMult || 1.35) : 1);
       c.lastCombatAt = now; c.lastAttackAt = now;
       damagePlayer(target, amount, 'duelo com ' + char.name, null, { duel: true });
       return;
     }
     // Compensacao limitada de latencia (predictedOrigin): nao e teleporte,
     // posicao autoritativa continua sendo a base e o teto e 460px.
-    const origin = predictedOrigin(c, msg);
-    if (!pet && skillIndex < 0 && char.classId !== 'warrior' && !playerTargetId) {
+    const origin = pet ? { x: c.player.petX ?? c.player.x, y: c.player.petY ?? c.player.y } : predictedOrigin(c, msg); // pet bate da posicao dele, nao da prevista forjavel
+    if (pet && inCity(c.player)) return send(c, { type: 'error', message: 'Cidade segura.' });
+    if (!pet && skillIndex < 0 && char.classId !== 'warrior' && char.classId !== 'priest' && !playerTargetId) {
       // Mira manual de verdade: o servidor simula o mesmo projétil do solo
       // (velocidade, raio, alcance range+140, nasce 24px à frente). Pode
       // errar alvo andando, acertar outro mob no caminho e não é hitscan.
@@ -3453,8 +3644,8 @@ export function createGameServer(options = {}) {
       // ataque basico sem alvo marcado: servidor escolhe o monstro vivo mais
       // perto dentro do alcance e do cone de mira (mira manual pode errar)
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
-      const maxRange = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + (char.classId === 'warrior' && skillIndex < 0 ? 25 : 190);
-      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : (char.classId === 'warrior' ? MELEE_CONE : 0.65);
+      const maxRange = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + ((char.classId === 'warrior' || char.classId === 'priest') && skillIndex < 0 ? 25 : 190);
+      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : ((char.classId === 'warrior' || char.classId === 'priest') ? MELEE_CONE : 0.65);
       let bestDist = Infinity;
       for (const o of monsters.values()) {
         if (now < o.deadUntil) continue;
@@ -3468,19 +3659,21 @@ export function createGameServer(options = {}) {
       if (!m) return; // golpe no ar: sem erro, sem dano
     }
     if (!m) return send(c, { type: 'error', message: 'Monstro não encontrado.' });
-    if (Date.now() < m.deadUntil) { send(c, { type: 'monsterDead', netId: m.netId, killerId: m.killerId, alreadyDead: true, xp: m.xp, x: Math.round(m.x), y: Math.round(m.y) }); return; }
-    const gate = domeGate(c, m);
-    if (gate) return send(c, { type: 'error', message: gate });
-    if (inDome(c.player) && !m.boss) return send(c, { type: 'error', message: 'Dentro do domo, lute com o chefe do mapa.' });
-    const dist = Math.hypot(m.x - origin.x, m.y - origin.y);
-    const range = pet ? 640 : (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + m.radius + (char.classId === 'warrior' && skillIndex < 0 ? 25 : 140);
-    const warriorBasic = !pet && skillIndex < 0 && char.classId === 'warrior';
-    if (!pet && Number.isFinite(+msg.aimAngle) && dist > 50) {
-      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : (char.classId === 'warrior' ? MELEE_CONE : 0.65);
-      if (angleDiff(+msg.aimAngle, Math.atan2(m.y - origin.y, m.x - origin.x)) > cone && !warriorBasic) return send(c, { type: 'error', message: 'Mira fora do alvo: ataque pode errar.' });
+    const warriorBasic = !pet && skillIndex < 0 && (char.classId === 'warrior' || char.classId === 'priest'); // basico melee: Guerreiro e Sacerdote
+    if (Date.now() < m.deadUntil && !warriorBasic) { send(c, { type: 'monsterDead', netId: m.netId, killerId: m.killerId, alreadyDead: true, xp: m.xp, x: Math.round(m.x), y: Math.round(m.y) }); return; }
+    if (Date.now() >= m.deadUntil) {
+      const gate = domeGate(c, m);
+      if (gate) return send(c, { type: 'error', message: gate });
+      if (inDome(c.player) && !m.boss) return send(c, { type: 'error', message: 'Dentro do domo, lute com o chefe do mapa.' });
+      const dist = Math.hypot(m.x - origin.x, m.y - origin.y);
+      const range = pet ? 460 : (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + m.radius + ((char.classId === 'warrior' || char.classId === 'priest') && skillIndex < 0 ? 25 : 140);
+      if (!pet && Number.isFinite(+msg.aimAngle) && dist > 50) {
+        const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : ((char.classId === 'warrior' || char.classId === 'priest') ? MELEE_CONE : 0.65);
+        if (angleDiff(+msg.aimAngle, Math.atan2(m.y - origin.y, m.x - origin.x)) > cone && !warriorBasic) return send(c, { type: 'error', message: 'Mira fora do alvo: ataque pode errar.' });
+      }
+      if (dist > range && !warriorBasic) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
+      if (skillIndex >= 0) applySkillEffects(c, skillIndex);
     }
-    if (dist > range && !warriorBasic) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
-    if (skillIndex >= 0) applySkillEffects(c, skillIndex);
     if (!pet && skillIndex < 0 && char.classId === 'warrior') {
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
       const clientTarget = (Number.isFinite(+msg.target?.x) && Number.isFinite(+msg.target?.y)) ? { x: +msg.target.x, y: +msg.target.y } : null;
@@ -3492,10 +3685,10 @@ export function createGameServer(options = {}) {
         if (dx > 600 || dx < -600 || dy > 600 || dy < -600) continue; // arco 273 + excecao do alvo mirado
         if (domeGate(c, o) || (playerInDome && !o.boss)) continue;
         const d = Math.hypot(dx, dy);
-        if ((d <= CLASSES.warrior.range + o.radius + 25 && (d <= 50 || angleDiff(aim, Math.atan2(dy, dx)) <= MELEE_CONE))
+        if ((d <= CLASSES[char.classId].range + o.radius + 25 && (d <= 50 || angleDiff(aim, Math.atan2(dy, dx)) <= MELEE_CONE))
           // Alvo mirado no cliente dentro do arco previsto, com divergencia
           // de sincronizacao limitada: nao zera hit melee por lag de sync.
-          || (o.netId === netId && clientTarget && Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= CLASSES.warrior.range + o.radius + 40 && Math.hypot(o.x - clientTarget.x, o.y - clientTarget.y) <= 340 && (Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(clientTarget.y - origin.y, clientTarget.x - origin.x)) <= MELEE_CONE)))
+          || (o.netId === netId && clientTarget && Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= CLASSES[char.classId].range + o.radius + 40 && Math.hypot(o.x - clientTarget.x, o.y - clientTarget.y) <= 170 && (Math.hypot(clientTarget.x - origin.x, clientTarget.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(clientTarget.y - origin.y, clientTarget.x - origin.x)) <= MELEE_CONE)))
           arcTargets.push(o);
       }
       if (!arcTargets.length) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
@@ -3514,6 +3707,7 @@ export function createGameServer(options = {}) {
     if (now < c.skillReadyAt[skillIndex]) return false;
     if (c.player.mana < skill.mana) { send(c, { type: 'error', message: 'Mana insuficiente.' }); return false; }
     c.player.mana -= skill.mana;
+    c.lastCombatAt = now;
     c.skillReadyAt[skillIndex] = now + skill.cd * 1000;
     c.attackReadyAt = Math.max(c.attackReadyAt || 0, now + 180); // lockout do basico apos skill, igual ao cliente
     c.attackAnimUntil = now + 420;
@@ -3530,12 +3724,13 @@ export function createGameServer(options = {}) {
         if (m.category === 'boss' || m.boss) m.threat.set(c.id, (m.threat.get(c.id) || 0) + 250 + (char.attrs?.defesa || 5) * 8);
       }
     }
-    if (skill.buff) c.buffUntil = now + 8000;
+    c.lastSupportAt = now; // suporte conta p/ XP de party (healer nao bate no mob)
+    if (skill.buff) { c.buffUntil = now + 8000; c.buffMult = derived(char, store.world?.unlockedMap || 1).buffMult; }
     if (skill.heal) {
       const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && Math.hypot(o.player.x - c.player.x, o.player.y - c.player.y) <= 300) : [c];
       if (!targets.includes(c)) targets.push(c);
       for (const t of targets) {
-        const healed = Math.min(t.player.maxHp - t.player.hp, t.player.maxHp * skill.heal);
+        const healed = Math.min(t.player.maxHp - t.player.hp, t.player.maxHp * derived(char, store.world?.unlockedMap || 1).healPct);
         t.player.hp += healed;
         for (const m of monsters.values())
           if ((m.category === 'boss' || m.boss) && Date.now() >= m.deadUntil && Math.hypot(m.x - c.player.x, m.y - c.player.y) <= 700)
@@ -3547,15 +3742,59 @@ export function createGameServer(options = {}) {
     }
   }
   function handleSkill(c, msg) {
-    const char = storedChar(c); if (!char) return;
+    const char = storedChar(c); if (!char || !c.player) return;
     const skillIndex = int(msg.skillIndex ?? msg.index, 0, 2, -1);
-    if (skillIndex < 0 || !useSkillGate(c, skillIndex)) return;
+    if (skillIndex < 0) return;
     const skill = SKILLS[char.classId][skillIndex];
+    // Cidade segura igual ao basico: skill de dano nao sai nem gasta
+    // mana/cd. Cura e bencao do Sacerdote funcionam (sem dano em mob).
+    const citySafe = inCity(c.player);
+    if (citySafe && !skill.heal && !skill.buff) return send(c, { type: 'error', message: 'Cidade segura.' });
+    // Apertada ate 250ms antes do cd acabar (cliente libera no relogio
+    // dele, servidor comecou o cd no recebimento): entra na fila e sai no
+    // instante exato, igual ao basico. Antes era descartada em silencio e
+    // o cliente ja tinha gasto mana/cd na previsao.
+    const readyAt = c.skillReadyAt?.[skillIndex] || 0, nowQueue = Date.now();
+    if (nowQueue < readyAt && readyAt - nowQueue <= 250) {
+      c.pendingSkills = c.pendingSkills || [null, null, null];
+      if (!c.pendingSkills[skillIndex]) {
+        c.pendingSkills[skillIndex] = setTimeout(() => {
+          c.pendingSkills[skillIndex] = null;
+          if (c.player && clients.get(c.id) === c) handleSkill(c, msg);
+        }, readyAt - nowQueue);
+        if (c.pendingSkills[skillIndex].unref) c.pendingSkills[skillIndex].unref();
+      }
+      return;
+    }
+    if (!useSkillGate(c, skillIndex)) return;
     const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
     const origin = predictedOrigin(c, msg);
     c.player.aimAngle = aim; c.player.facing = aim;
-    if (skill.charge) { tryMoveEntity(c.player, Math.cos(aim) * skill.charge, Math.sin(aim) * skill.charge); collideCitySolids(c); }
+    // Investida em 10 passos de 23px: passo unico pulava agua/casa/decor.
+    if (skill.charge) { for (let step = 0; step < 10; step++) { tryMoveEntity(c.player, Math.cos(aim) * 23, Math.sin(aim) * 23); collideAllSolids(c); } }
     applySkillEffects(c, skillIndex);
+    // Skill ranged = projetil simulado igual ao solo (leque, perfurante,
+    // gelo com slow, bola de fogo que explode no impacto). Mira manual
+    // erra, acerta outro mob no caminho e respeita o tempo de voo.
+    if (skill.projectile) {
+      const pr = skill.projectile;
+      const angles = skill.fan
+        ? Array.from({ length: skill.fan }, (_, k) => aim + (k - (skill.fan - 1) / 2) * 0.16)
+        : [aim];
+      for (const a of angles) {
+        spawnServerProjectile({
+          kind: 'player', owner: c, r: pr.r, mult: skill.mult,
+          pierce: !!pr.pierce, explode: skill.explode || 0, slow: skill.slow || 0,
+          hitNetIds: pr.pierce ? new Set() : null,
+          x: origin.x + Math.cos(a) * PROJECTILE_SPAWN_OFFSET,
+          y: origin.y + Math.sin(a) * PROJECTILE_SPAWN_OFFSET,
+          vx: Math.cos(a) * pr.speed, vy: Math.sin(a) * pr.speed,
+          life: pr.life,
+        });
+      }
+      broadcastState(c, true);
+      return;
+    }
     const marked = msg.netId || msg.targetId ? monsters.get(msg.netId || msg.targetId) : null;
     const fallbackX = marked && Date.now() >= marked.deadUntil ? marked.x : origin.x + Math.cos(aim) * 300;
     const fallbackY = marked && Date.now() >= marked.deadUntil ? marked.y : origin.y + Math.sin(aim) * 300;
@@ -3563,30 +3802,45 @@ export function createGameServer(options = {}) {
     let pointY = clamp(num(msg.y, fallbackY), 30, WORLD.h - 30);
     const pointDist = Math.hypot(pointX - origin.x, pointY - origin.y), pointMax = skill.range + 160;
     if (pointDist > pointMax) { pointX = origin.x + (pointX - origin.x) / pointDist * pointMax; pointY = origin.y + (pointY - origin.y) / pointDist * pointMax; }
-    // Varredura unica com caixa envolvente: sem array de 781 nem hypot
-    // repetido por monstro a cada skill. Mesmos criterios de alvo.
-    const nowSkill = Date.now();
-    const reach = Math.max(skill.range + 160, (skill.radius || 0) + 80, (skill.explode || 0) + 80);
-    const targets = [];
-    for (const m of monsters.values()) {
-      if (nowSkill < m.deadUntil) continue;
-      const dx = m.x - origin.x, dy = m.y - origin.y;
-      if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
-      const dist = Math.hypot(dx, dy);
-      if (skill.radius) { if (dist <= skill.radius + m.radius) targets.push(m); }
-      else if (skill.explode) { if (Math.hypot(m.x - pointX, m.y - pointY) <= skill.explode + m.radius && dist <= skill.range + 160) targets.push(m); }
-      else if (skill.chain) { if (dist <= skill.range) targets.push(m); }
-      else if (dist <= skill.range + m.radius && (dist <= 50 || angleDiff(aim, Math.atan2(dy, dx)) <= (skill.cone || 0.8))) targets.push(m);
+    const applyTargets = () => {
+      if (!c.player || clients.get(c.id) !== c) return;
+      // Varredura unica com caixa envolvente: sem array de 781 nem hypot
+      // repetido por monstro a cada skill. Mesmos criterios de alvo.
+      const nowSkill = Date.now();
+      const reach = Math.max(skill.range + 160, (skill.radius || 0) + 80, (skill.explode || 0) + 80);
+      const targets = [];
+      for (const m of monsters.values()) {
+        if (nowSkill < m.deadUntil) continue;
+        const dx = m.x - origin.x, dy = m.y - origin.y;
+        if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
+        const dist = Math.hypot(dx, dy);
+        if (skill.radius) { if (dist <= skill.radius + (skill.radiusExact ? 0 : m.radius)) targets.push(m); }
+        else if (skill.explode) { if (Math.hypot(m.x - pointX, m.y - pointY) <= skill.explode + m.radius && dist <= skill.range + 160) targets.push(m); }
+        else if (skill.chain) { if (dist <= skill.range) targets.push(m); }
+        else if (dist <= skill.range + m.radius && (dist <= 50 || angleDiff(aim, Math.atan2(dy, dx)) <= (skill.cone || 0.8))) targets.push(m);
+      }
+      if (skill.chain) targets.sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y)).splice(skill.chain);
+      let hit = 0;
+      for (const m of targets) {
+        if (domeGate(c, m) || (inDome(c.player) && !m.boss)) continue;
+        if (citySafe) continue; // cura/bencao na cidade nao machuca mob
+        if (skill.slow) m.slowUntil = Math.max(m.slowUntil || 0, Date.now() + skill.slow * 1000);
+        applyMonsterDamage(c, m, { mult: skill.mult * (skill.chain ? Math.max(0.5, 1 - hit * 0.11) : 1) });
+        hit++;
+      }
+      if (!hit && !skill.heal && !skill.buff && !skill.tank) send(c, { type: 'error', message: 'Skill não acertou nenhum alvo.' });
+      broadcastState(c, true);
+    };
+    // Luz Sagrada: telegrafo de 450ms igual ao solo (mob sai da area desvia)
+    if (skill.delayMs) {
+      c.pendingSkillPoints = c.pendingSkillPoints || new Set();
+      const timer = setTimeout(() => { c.pendingSkillPoints.delete(timer); applyTargets(); }, skill.delayMs);
+      if (timer.unref) timer.unref();
+      c.pendingSkillPoints.add(timer);
+      broadcastState(c, true);
+      return;
     }
-    if (skill.chain) targets.sort((a, b) => Math.hypot(a.x - c.player.x, a.y - c.player.y) - Math.hypot(b.x - c.player.x, b.y - c.player.y)).splice(skill.chain);
-    let hit = 0;
-    for (const m of targets) {
-      if (domeGate(c, m)) continue;
-      applyMonsterDamage(c, m, { mult: skill.mult * (skill.chain ? Math.max(0.5, 1 - hit * 0.11) : 1) });
-      hit++;
-    }
-    if (!hit && !skill.heal && !skill.buff && !skill.tank) send(c, { type: 'error', message: 'Skill não acertou nenhum alvo.' });
-    broadcastState(c, true);
+    applyTargets();
   }
 
   // ---------- Join e despacho de mensagens WS ----------
@@ -3615,12 +3869,19 @@ export function createGameServer(options = {}) {
     let inherited = null;
     for (const other of [...clients.values()]) {
       if (other !== c && other.accountKey === accountKey && other.player) {
+        if (other.ghostUntil && other.slotIndex !== slot) continue; // ghost de outro slot continua vulneravel: trocar de personagem nao e fuga
+        persistLiveChar(other);
         if (other.slotIndex === slot) inherited = { x: other.player.x, y: other.player.y, hp: other.player.hp, mana: other.player.mana, lastCombatAt: other.lastCombatAt || 0, partyId: other.partyId,
           attackReadyAt: other.attackReadyAt || 0, skillReadyAt: other.skillReadyAt ? [...other.skillReadyAt] : [0, 0, 0],
           dashReadyAt: other.dashReadyAt || 0, dashStartAt: other.dashStartAt || 0, dashUntil: other.dashUntil || 0, dashAngle: other.dashAngle || 0,
           petReadyAt: other.petReadyAt || 0, buffUntil: other.buffUntil || 0, shieldUntil: other.shieldUntil || 0, tankUntil: other.tankUntil || 0 };
         if (other.duelId) { const duel = duels.get(other.duelId); if (duel) endDuel(duel, duel.a === other.id ? duel.b : duel.a, 'desconectou'); }
-        leaveParty(other, false);
+        const sameSlotParty = other.slotIndex === slot ? partyOf(other) : null;
+        if (sameSlotParty) { // reconectar mantem party e lideranca: transfere a vaga pro id novo
+          sameSlotParty.members.delete(other.id); sameSlotParty.members.add(c.id);
+          if (sameSlotParty.leaderId === other.id) sameSlotParty.leaderId = c.id;
+          c.partyId = sameSlotParty.id; other.partyId = null;
+        } else leaveParty(other, false);
         clearPendingBasic(other); // golpe enfileirado do socket velho nao dispara no novo
         if (other.stateFlushTimer) { clearTimeout(other.stateFlushTimer); other.stateFlushTimer = null; }
         clients.delete(other.id);
@@ -3631,11 +3892,12 @@ export function createGameServer(options = {}) {
     }
     const d = derived(char, store.world?.unlockedMap || 1);
     c.accountKey = accountKey;
+    c.sessionHash = tokenHash(msg.token);
     c.slotIndex = slot;
     c.dead = false;
     c.ghostUntil = 0;
     c.sessionStartedAt = Date.now();
-    c.lastMoveAt = Date.now();
+    c.lastMoveAt = Date.now(); c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0;
     c.lastCombatAt = inherited?.lastCombatAt || 0;
     if (inherited) {
       c.attackReadyAt = inherited.attackReadyAt; c.skillReadyAt = inherited.skillReadyAt;
@@ -3657,18 +3919,19 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED,
+      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, xpCurveVersion: XP_CURVE_VERSION,
       player: publicPlayer(c),
       players: [...clients.values()].map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].map(monsterWelcomePublic),
       drops: Object.values(store.pendingDrops).filter(d => d.expiresAt > Date.now()).map(dropPublic),
-      party: null, guild: guildStateFor(accountKey), duel: null, onlineCount: onlineCount(),
+      party: partyPayload(partyOf(c)), guild: guildStateFor(accountKey), duel: null, onlineCount: onlineCount(),
       market: { listings: marketListingsPublic() },
       chat: chatHistory.slice(-CHAT_HISTORY_LIMIT),
       memorial: store.memorial.slice(-50).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, at: m.at })),
       profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(),
     });
     broadcast({ type: 'playerJoined', player: publicPlayer(c), onlineCount: onlineCount() }, c.id);
+    if (partyOf(c)) sendParty(partyOf(c)); // membros veem o id novo/lider de volta
     // pendencias da conta: convites de guild, propostas nos meus anuncios e
     // bau de Boss ainda nao aberto sobrevivem a reconexao
     for (const guild of Object.values(store.guilds)) for (const invite of Object.values(guild.invites || {})) {
@@ -3819,7 +4082,8 @@ export function createGameServer(options = {}) {
           reward = { rewardId: 'drop:' + drop.id, potions: { [drop.type]: 1 } };
         } else {
           if (!deliverToAccount(accountKey, drop.item, drop.item.count || 1, c.slotIndex)) return fail('Mochila e baú cheios.');
-          if (['rare', 'epic', 'legendary', 'mythic'].includes(drop.item.rarity)) char.stats.rareItems++;
+          char.stats = char.stats || {};
+          if (['rare', 'epic', 'legendary', 'mythic'].includes(drop.item.rarity)) char.stats.rareItems = (char.stats.rareItems || 0) + 1;
           reward = { rewardId: (isChestClaim ? 'boss-chest:' : 'drop:') + drop.id, items: [clone(drop.item)] };
         }
         char.stats = char.stats || {}; char.stats.drops = (char.stats.drops || 0) + 1;
@@ -4043,7 +4307,7 @@ export function createGameServer(options = {}) {
           });
           if (result.sellerAccountKey) notifyAccount(result.sellerAccountKey, { type: 'marketOffer', offer: result.offer, listingId: result.offer.listingId });
         }
-        if (msg.type === 'tradeRespond' && result.accepted && result.awaitingConfirm) {
+        if ((msg.type === 'tradeRespond' || msg.type === 'marketOfferRespond') && result.accepted && result.awaitingConfirm) {
           send(c, { type: 'tradeConfirmState', tradeId: result.tradeId, listingId: result.listingId, giveLabel: result.giveLabel, receiveLabel: result.receiveLabel, myConfirmed: false, otherConfirmed: false });
           notifyAccount(result.buyerAccountKey, { type: 'tradeAccepted', tradeId: result.tradeId, listingId: result.listingId, requiresConfirm: true, giveLabel: result.receiveLabel, receiveLabel: result.giveLabel, myConfirmed: false, otherConfirmed: false });
         }
@@ -4102,7 +4366,7 @@ export function createGameServer(options = {}) {
     m.deadUntil = 0; m.killerId = null; m.targetId = null; m.pendingAttack = null;
     m.pendingSpawn = null; m.deathX = null; m.deathY = null; m.respawnRetries = 0; m.state = 'idle';
     m.syncGen = (m.syncGen || 0) + 1; // identidade nova: proximo sync vai cheio
-    m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear(); m.threat = new Map(); m.tauntUntil = 0; m.tauntTargetId = null;
+    m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear(); m.threat = new Map(); m.tauntUntil = 0; m.tauntTargetId = null; m.slowUntil = 0; m.dashHitAt = 0; m.dashHitBy = null;
   }
   // ---------- Tick autoritativo: monstros, regen, expiracoes, fantasma ----------
   // Projéteis autoritativos: mesmo modelo do solo (segmento do passo, raio,
@@ -4131,11 +4395,32 @@ export function createGameServer(options = {}) {
         const minY = Math.min(prevY, pr.y) - pr.r - 80, maxY = Math.max(prevY, pr.y) + pr.r + 80;
         for (const m of monsters.values()) {
           if (now < m.deadUntil || m.x < minX || m.x > maxX || m.y < minY || m.y > maxY) continue;
+          if (pr.hitNetIds?.has(m.netId)) continue;
           if (segmentDist(m.x, m.y, prevX, prevY, pr.x, pr.y) < pr.r + m.radius) {
-            pr.life = 0;
             const c = pr.owner;
-            // Domo igual ao solo: sem dano fora da regra, projétil consome.
-            if (c?.player && !domeGate(c, m) && !(inDome(c.player) && !m.boss)) applyMonsterDamage(c, m, { mult: 1 });
+            if (pr.explode) {
+              // Bola de Fogo: explode no impacto igual ao solo, area
+              // explode+raio do mob, domo respeitado alvo a alvo.
+              pr.life = 0;
+              if (c?.player) {
+                for (const x of monsters.values()) {
+                  if (now < x.deadUntil) continue;
+                  const edx = x.x - pr.x, edy = x.y - pr.y, er = pr.explode + x.radius;
+                  if (edx * edx + edy * edy >= er * er) continue;
+                  if (domeGate(c, x) || (inDome(c.player) && !x.boss)) continue;
+                  if (pr.slow) x.slowUntil = Math.max(x.slowUntil || 0, now + pr.slow * 1000);
+                  applyMonsterDamage(c, x, { mult: pr.mult || 1 });
+                }
+              }
+            } else {
+              if (pr.hitNetIds) pr.hitNetIds.add(m.netId);
+              if (!pr.pierce) pr.life = 0;
+              // Domo igual ao solo: sem dano fora da regra, projétil consome.
+              if (c?.player && !domeGate(c, m) && !(inDome(c.player) && !m.boss)) {
+                if (pr.slow) m.slowUntil = Math.max(m.slowUntil || 0, now + pr.slow * 1000);
+                applyMonsterDamage(c, m, { mult: pr.mult || 1 });
+              }
+            }
             break;
           }
         }
@@ -4175,6 +4460,8 @@ export function createGameServer(options = {}) {
       const onlineNow = onlineCount();
       for (const c of [...clients.values()]) {
         if (c.ghostUntil) continue;
+        if (c.socket?.destroyed) { if (c.player) persistLiveChar(c); leaveParty(c); clients.delete(c.id); broadcast({ type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); continue; }
+        if (c.sessionHash && !sessions.has(c.sessionHash)) { send(c, { type: 'authError', message: 'Sessão encerrada. Entre de novo.' }); try { c.socket.destroy(); } catch {} continue; } // logout/revogacao derruba o clone
         if (!c.player && now - (c.joinedAt || now) > 15000) { try { c.socket.destroy(); } catch {} continue; }
         if (now - (c.lastSeenAt || now) > 70000) { try { c.socket.destroy(); } catch {} continue; }
         try { c.socket.write(encodeControl(9)); } catch {}
@@ -4350,7 +4637,7 @@ export function createGameServer(options = {}) {
         sendNearby(m.x, m.y, { type: 'monsterTelegraph', netId: m.netId, x: Math.round(target.player.x), y: Math.round(target.player.y),
           mx: Math.round(m.x), my: Math.round(m.y), ranged: !!m.ranged, r: m.boss ? 175 : 88, durationMs }, 2600);
       } else if (dist > (m.ranged ? m.range * 0.8 : m.range * 0.85)) {
-        const step = m.speed * dt;
+        const step = m.speed * (now < (m.slowUntil || 0) ? 0.45 : 1) * dt; // slow de skill igual ao solo
         const nx = m.x + (target.player.x - m.x) / dist * step;
         const ny = m.y + (target.player.y - m.y) / dist * step;
         if (m.boss) {
@@ -4475,7 +4762,7 @@ export function createGameServer(options = {}) {
       if (entry.createdAt) base.createdAt = entry.createdAt;
       if (!exact) {
         base.level = Math.max(base.level || 1, entry.level || 1);
-        base.xp = Number.isFinite(body.xp) ? clamp(body.xp, 0, xpForLevel(base.level) - 1) : ((best?.char.level || 1) < (entry.level || 1) ? 0 : base.xp || 0);
+        base.xp = Number.isFinite(body.xp) ? clamp(body.xp, 0, xpForLevel(base.level) - 1) : ((best?.char.level || 1) < (entry.level || 1) ? 0 : base.xp || 0); if (Number.isFinite(body.xp)) base.xpCurveVersion = XP_CURVE_VERSION; // XP informado pelo admin ja e na curva atual
         base.kills = Math.max(base.kills || 0, int(body.kills, 0, 100_000_000, 0));
         base.stats = isObj(base.stats) ? base.stats : {};
         base.stats.drops = Math.max(base.stats.drops || 0, int(body.drops, 0, 100_000_000, 0));
@@ -4550,7 +4837,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
+    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, xpCurveVersion: XP_CURVE_VERSION, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
     if (url.pathname.startsWith('/api/')) {
       try {
         await ready;
@@ -4634,7 +4921,7 @@ export function createGameServer(options = {}) {
               if (result.conflict && store.accounts[valid.key]) return json(409, { ok: false, reason: 'Esse login já existe. Entre com sua senha ou escolha outro login.' });
               return json(result.status === 409 && !result.conflict ? 409 : 503, { ok: false, reason: result.conflict ? 'Não consegui salvar a conta no banco. Tente de novo.' : result.reason });
             }
-            return json(201, authPayload(valid.key, await createSession(valid.key)));
+            return json(201, authPayload(valid.key, await createSession(valid.key, body.remember)));
           }
           const account = store.accounts[valid.key];
           if (!account) hashServerPassword(body.password, '0'.repeat(32)); // mesmo custo do login errado
@@ -4645,14 +4932,16 @@ export function createGameServer(options = {}) {
             return json(401, { ok: false, reason: 'Login ou senha incorretos.' });
           }
           authFailures.delete(failKey);
-          return json(200, authPayload(valid.key, await createSession(valid.key)));
+          return json(200, authPayload(valid.key, await createSession(valid.key, body.remember)));
         }
         const accountKey = accountKeyFromToken(bearer());
         if (!accountKey) return json(401, { ok: false, reason: 'Sessão expirada. Entre de novo com login e senha.' });
         const account = store.accounts[accountKey];
         if (req.method === 'GET' && url.pathname === '/api/auth/me') return json(200, { ok: true, sessionExpiresAt: sessionFromToken(bearer())?.expiresAt || null, rememberDays: Math.round(sessionTtlMs / 86400000), user: { id: account.id, login: account.login }, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES });
         if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
-          sessions.delete(tokenHash(bearer()));
+          const hash = tokenHash(bearer());
+          sessions.delete(hash);
+          for (const c of [...clients.values()]) if (c.sessionHash === hash) { send(c, { type: 'authError', message: 'Sessão encerrada. Entre de novo.' }); try { c.socket.destroy(); } catch {} }
           await persistSessions();
           return json(200, { ok: true });
         }
@@ -4737,6 +5026,8 @@ export function createGameServer(options = {}) {
               const listing = Object.values(store.market.listings).find(l => l.offers?.[parts[3]]);
               return listing ? marketRespondOffer(accountKey, { listingId: listing.id, offerId: clean(parts[3], 80), accept: !!body.accept }) : { ok: false, reason: 'Proposta não encontrada.' };
             }
+            if (parts[2] === 'offers' && parts[3] && parts[4] === 'confirm')
+              return marketTradeConfirm(accountKey, { tradeId: clean(parts[3], 80) });
             if (parts[2] === 'offers' && parts[3] && parts[4] === 'cancel') {
               const listing = Object.values(store.market.listings).find(l => l.offers?.[parts[3]]);
               return listing ? marketCancelOffer(accountKey, { listingId: listing.id, offerId: clean(parts[3], 80) }) : { ok: false, reason: 'Proposta não encontrada.' };
@@ -4745,6 +5036,11 @@ export function createGameServer(options = {}) {
           });
           if (!result.ok) return json(result.status || 400, { ok: false, reason: result.reason });
           if (result.sellerAccountKey && result.offer) notifyAccount(result.sellerAccountKey, { type: 'marketOffer', offer: result.offer });
+          if (result.awaitingConfirm && result.buyerAccountKey) notifyAccount(result.buyerAccountKey, { type: 'tradeAccepted', tradeId: result.tradeId, listingId: result.listingId, requiresConfirm: true, giveLabel: result.receiveLabel, receiveLabel: result.giveLabel, myConfirmed: false, otherConfirmed: false });
+          if (result.completed) {
+            if (result.buyerAccountKey && result.buyerAccountKey !== accountKey) notifyAccount(result.buyerAccountKey, { type: 'tradeCompleted', tradeId: result.tradeId, listingId: result.listingId, received: result.buyerReceived });
+            if (result.sellerAccountKey && result.sellerAccountKey !== accountKey) notifyAccount(result.sellerAccountKey, { type: 'tradeCompleted', tradeId: result.tradeId, listingId: result.listingId, received: result.sellerReceived });
+          }
           if (result.buyerAccountKey) notifyAccount(result.buyerAccountKey, { type: 'marketTrade', accepted: result.accepted, listingId: result.listingId });
           broadcast({ type: 'marketChanged' });
           return json(200, { ok: true, result, listings: Object.values(store.market.listings).filter(l => l.status === 'open').map(listingPublic), profile: publicProfile(accountKey), revision: account.revision || 0 });
@@ -4866,7 +5162,7 @@ export function createGameServer(options = {}) {
   };
   return {
     server, clients, parties, monsters, dataFile, ready, storageMode,
-    permadeathEnabled: PERMADEATH_ENABLED,
+    permadeathEnabled: PERMADEATH_ENABLED, xpCurveVersion: XP_CURVE_VERSION,
     get guilds() { return store.guilds; },
     get market() { return store.market; },
     get memorial() { return store.memorial; },

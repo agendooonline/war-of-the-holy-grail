@@ -35,6 +35,11 @@
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
   let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0;
+  // Posicao prevista por seq enviado: a correcao compara o servidor com a
+  // previsao NO MESMO instante (ackSeq), nao com a posicao atual. Sem isso
+  // a latencia vira erro falso e soltar o WASD colapsava a faixa morta
+  // (280px correndo -> 16px parado), puxando o jogador para tras.
+  const predictedBySeq = new Map();
   let connectionStatus = 'desconectado', authFailed = false, intentionalClose = false;
   let serverOnlineCount = null;
   let guildState = null, serverGuildKnown = false, serverMarketKnown = false, marketListings = [];
@@ -44,6 +49,7 @@
   let suppressMonsterIntentUntil = 0, suppressMonsterIntentKind = null;
   let lastPanelRenderAt = 0, panelRenderTimer = null, lastHudUpdateAt = 0, hudUpdateTimer = null;
   let chatUnread = 0;
+  let sessionReplacedFlag = false;
   const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
   // Lembrar login: guarda SO o token de sessao (30 dias) e o nome de login
   // neste aparelho. Senha nunca vai para localStorage/sessionStorage.
@@ -96,8 +102,8 @@
   .mpHp{height:7px;background:rgba(0,0,0,.65);border-radius:5px;overflow:hidden;margin:2px 0 6px}.mpHp i{display:block;height:100%;background:#22c55e}
   .mpHp.duel i{background:#ef4444}
   #mpChat{position:fixed;left:12px;bottom:118px;z-index:40;width:min(340px,86vw);color:#fff7d6;font-family:Georgia,serif;pointer-events:auto}
-  #mpChatLog{opacity:0;transition:opacity .4s;max-height:150px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;pointer-events:auto;background:rgba(20,12,6,.72);border:1px solid rgba(201,164,92,.75);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.35;text-shadow:0 1px 2px #000}
-  #mpChatLog.show,#mpChat:hover #mpChatLog,#mpChat:focus-within #mpChatLog{opacity:1}
+  #mpChatLog{opacity:0;transition:opacity .4s;max-height:150px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;pointer-events:none;background:rgba(20,12,6,.72);border:1px solid rgba(201,164,92,.75);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.35;text-shadow:0 1px 2px #000}
+  #mpChatLog.show,#mpChat:hover #mpChatLog,#mpChat:focus-within #mpChatLog{opacity:1;pointer-events:auto}
   #mpChatNew{display:none;position:absolute;right:8px;bottom:58px;z-index:2;background:rgba(59,36,19,.95);color:#ffd978;border:1px solid #c9a45c;border-radius:999px;padding:4px 10px;font-family:Georgia,serif;font-size:12px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5)}
   #mpChat input{opacity:.88;pointer-events:auto;min-height:44px;transition:opacity .25s;width:100%;box-sizing:border-box;margin-top:6px;background:rgba(28,17,9,.94);color:#fff7d6;border:1px solid #c9a45c;border-radius:10px;padding:8px}
   #mpChat:focus-within input{opacity:1;pointer-events:auto;outline:3px solid #ffe9ad;outline-offset:2px}
@@ -316,7 +322,7 @@
   // nao salvo, e progresso local velho nunca apaga o do servidor.
   function mergeProfilesMonotonic(local, server) {
     if (!server) return local; if (!local) return server;
-    const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += Math.round(1200 * Math.pow(l, 1.35)); return t; };
+    const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += Math.round(2000 * Math.pow(l, 1.35)); return t; };
     const out = clone(server);
     out.characters = [0, 1, 2, 3].map(slot => {
       const lc = (local.characters || [])[slot], sc = (server.characters || [])[slot];
@@ -329,7 +335,7 @@
       if (!lc) return sc;
       if (lc.createdAt !== sc.createdAt) return sc;
       const merged = clone(sc);
-      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = lc.xp; }
+      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = lc.xp; merged.xpCurveVersion = lc.xpCurveVersion || merged.xpCurveVersion; }
       merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
       merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
       merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);
@@ -439,6 +445,7 @@
     return run;
   }
   async function syncProfileOnce(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
+    if (sessionReplacedFlag && !explicitSnapshot) return false;
     if (!token || !(await probeServer())) return false;
     const user = explicitUserId ? { id: explicitUserId } : currentAuthUser(); if (!user) return false;
     syncStatus = 'Salvando conta no servidor...'; renderPanel();
@@ -475,7 +482,7 @@
     } catch { syncStatus = 'Servidor sem resposta para salvar'; renderPanel(); return false; }
   }
   function queueProfileSync(immediate = false) {
-    if (!serverToken) return;
+    if (!serverToken || sessionReplacedFlag) return; // aba substituida nao sincroniza perfil solo
     if (immediate) { clearTimeout(syncTimer); syncProfileNow(); return; }
     clearTimeout(syncTimer);
     const wait = Math.max(900, 4000 - (Date.now() - lastSyncAt));
@@ -672,6 +679,18 @@
     const chest = chestState();
     const added = typeof addStackToList === 'function' ? addStackToList(chest.items, copy, chest.capacity) : false;
     if (added) { saveChestState(chest); return true; }
+    // Stack dividido mochila+bau, igual ao servidor: nao cabe inteiro em
+    // nenhum dos dois mas cabe somando, entrega em vez de perder.
+    if (game && copy.stackable && typeof addStackToList === 'function' && typeof stackKey === 'function') {
+      const roomIn = (list, cap) => list.filter(i => stackKey(i) === stackKey(copy)).reduce((n, i) => n + Math.max(0, 100 - (i.count || 1)), 0) + Math.max(0, cap - list.length) * 100;
+      const invRoom = roomIn(game.player.inventory, 40), chestRoom = roomIn(chest.items, chest.capacity), qty = copy.count || 1;
+      if (invRoom > 0 && chestRoom > 0 && invRoom + chestRoom >= qty) {
+        addStackToList(game.player.inventory, { ...copy, count: invRoom }, 40);
+        addStackToList(chest.items, { ...copy, id: requestId('item'), count: qty - invRoom }, chest.capacity);
+        saveChestState(chest);
+        return true;
+      }
+    }
     return false;
   }
   function givePotions(kind, quantity) {
@@ -748,12 +767,12 @@
   function takeInventoryEscrow(index, quantity) {
     if (!game) return null;
     const p = game.player, original = p.inventory[index];
-    if (!original || original.locked) return null;
+    if (!original || (original.locked && original.kind !== 'visual_boss')) return null;
     const qty = clampNum(Math.floor(num(quantity, 1)), 1, 100);
-    const available = original.stackable ? (original.count || 1) : 1;
+    const available = original.stackable || original.kind === 'potion_hp' || original.kind === 'potion_mp' ? (original.count || 1) : 1;
     if (qty > available) return null;
     const item = clone(original); item.count = qty; item.locked = false;
-    if (original.stackable && (original.count || 1) > qty) original.count -= qty;
+    if ((original.stackable || original.kind === 'potion_hp' || original.kind === 'potion_mp') && (original.count || 1) > qty) original.count -= qty;
     else p.inventory.splice(index, 1);
     if (typeof saveGame === 'function') saveGame();
     return { items: [item], potHp: 0, potMp: 0, sourceType: 'item', quantity: qty };
@@ -833,8 +852,10 @@
       op.state = 'restoreFailed'; mirrorPending(op); pendingOps.set(requestId, op);
       op.timer = setTimeout(() => expirePendingOp(requestId), 15000);
     }
-    if (op.onReject) op.onReject(message);
-    toastSafe(message || 'Servidor recusou o pedido. Nada foi alterado.');
+    // onReject retornando true = ja tratou (ex.: E tentou o proximo drop):
+    // nao mostra o toast da recusa intermediaria.
+    const handled = op.onReject ? op.onReject(message) : false;
+    if (!handled) toastSafe(message || 'Servidor recusou o pedido. Nada foi alterado.');
     renderPanel();
   }
   function findPendingOp(predicate) {
@@ -1269,7 +1290,7 @@
     if (!force && signature === lastPanelSignature && panel.style.display !== 'none') return;
     lastPanelSignature = signature;
     const fields = preservePanelFields();
-    panel.style.display = 'block'; chat.style.display = myId ? 'block' : 'none';
+    panel.style.display = 'block'; chat.style.display = 'block'; // historico legivel reconectando, nao some
     const online = [...remotes.values()];
     if (!panelOpen) {
       let compact = '<button id="mpToggle" aria-expanded="false" title="Online, party, guild, mercado e duelo">👥 ' + (serverOnlineCount ?? (online.length + (myId ? 1 : 0))) + '</button>';
@@ -1558,8 +1579,13 @@
     return game.player.aimAngle ?? game.player.facing ?? 0;
   }
   function moveVector() {
-    let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-    let y = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+    // Painel aberto pausa o cliente; o servidor tem que parar junto.
+    // Antes o move seguia com a tecla segurada e o personagem andava
+    // sozinho no servidor enquanto a tela estava pausada.
+    if (game && game.paused) return { x: 0, y: 0 };
+    const held = typeof heldMoveVector === 'function' ? heldMoveVector() : null;
+    let x = held ? held.dx : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    let y = held ? held.dy : (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
     const len = Math.hypot(x, y);
     if (len) { x /= len; y /= len; }
     if (game && game.dashTime > 0) { x = Math.cos(game.dashDir || 0); y = Math.sin(game.dashDir || 0); }
@@ -1591,14 +1617,33 @@
       const errX = x - p.x, errY = y - p.y;
       const distTo = Math.hypot(errX, errY);
       if (distTo > 620 || msg.teleport) {
-        p.x = x; p.y = y; correction = null;
+        p.x = x; p.y = y; correction = null; predictedBySeq.clear();
         if (typeof updateCamera === 'function') updateCamera(0, true);
+      } else if (ack && predictedBySeq.has(ack)) {
+        // Erro de verdade: servidor vs previsao do instante ackado. Latencia
+        // nao entra (os dois lados descrevem o mesmo momento), entao a
+        // faixa morta pode ser pequena e igual correndo ou parado: nada de
+        // rollback ao soltar a tecla nem divergencia escondida ate 280px.
+        const pred = predictedBySeq.get(ack);
+        for (const k of predictedBySeq.keys()) if (k <= ack) predictedBySeq.delete(k);
+        const ex = x - pred.x, ey = y - pred.y, err = Math.hypot(ex, ey);
+        // Dash: servidor comeca o dash ao receber (ate 50ms depois do
+        // cliente), divergencia transitoria legitima maior.
+        const charging = game.attackKind === 'skill1' && game.attackAnim > 0;
+        const dead = charging ? 240 : (game.dashTime > 0 || Date.now() - (game.dashStartedAt || 0) < 450) ? 70 : 6;
+        if (err > dead) {
+          const k = (err - dead) / err;
+          correction = { dx: ex * k, dy: ey * k, at: Date.now(), lastAt: Date.now() };
+        } else correction = null;
+      } else if (!ack) {
+        // Correction sem seq (morte recusada etc): posicao pode estar
+        // velha em relacao a previsao; so teleporta se for salto grande
+        // (acima). Nao puxar por erro que pode ser so latencia.
+        correction = null;
       } else {
-        // A posicao do servidor chega atrasada: correndo, ela fica atras do
-        // jogador pela latencia (340px/s = 170px a 500ms). Puxar para esse
-        // ponto velho a cada move e o rubber band. Atraso atras do movimento
-        // ate 240px e ignorado; so o EXCESSO alem da faixa morta vira um
-        // deslocamento suave (vetor restante, nao ponto fixo atras).
+        // Ack sem previsao guardada (reconexao/primeiros moves): faixa
+        // morta direcional antiga como reserva, sem colapsar ao parar
+        // enquanto ainda ha velocidade residual.
         const mv = moveVector();
         let ux = mv.x, uy = mv.y;
         if (!ux && !uy) {
@@ -1606,12 +1651,12 @@
           if (sp > 40) { ux = vx / sp; uy = vy / sp; }
         }
         const moving = !!(ux || uy);
-        const along = moving ? errX * ux + errY * uy : 0; // <0 servidor atras
+        const along = moving ? errX * ux + errY * uy : 0;
         const latX = errX - along * ux, latY = errY - along * uy;
         const lat = Math.hypot(latX, latY);
-        const behindAllow = moving ? 280 : 16; // igual compensacao do servidor
-        const aheadAllow = moving ? 240 : 16;
-        const latAllow = moving ? 140 : 16;
+        const behindAllow = moving ? 280 : 120;
+        const aheadAllow = moving ? 240 : 120;
+        const latAllow = moving ? 140 : 60;
         let excessX = 0, excessY = 0;
         if (along < -behindAllow) { excessX += ux * (along + behindAllow); excessY += uy * (along + behindAllow); }
         else if (along > aheadAllow) { excessX += ux * (along - aheadAllow); excessY += uy * (along - aheadAllow); }
@@ -1622,7 +1667,10 @@
     }
     if (Number.isFinite(+msg.dashCdRemainingMs) && game) {
       const remaining = Math.max(0, +msg.dashCdRemainingMs) / 1000;
-      if (remaining > 0) game.dashCd = Math.min(game.dashCd || remaining, remaining);
+      if (remaining > 0) {
+        const justDashed = Date.now() - (game.dashStartedAt || 0) < 600;
+        if (!(justDashed && remaining < game.dashCd - 1)) game.dashCd = remaining;
+      }
       else if (game.dashCd > 0 && Date.now() - (game.dashStartedAt || 0) > 15500) game.dashCd = 0;
     }
     applyAuthoritativeVitals(msg);
@@ -1846,7 +1894,7 @@
     if (!msg || typeof msg.type !== 'string') return;
     if (msg.type === 'welcome') {
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
-      connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false;
+      connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false; sessionReplacedFlag = false;
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
@@ -1864,15 +1912,25 @@
       if (msg.market !== undefined) applyMarketState(msg.market?.listings || msg.market);
       if (msg.duel !== undefined) applyDuelState(msg.duel);
       if (msg.bossChest) applyBossChest(msg.bossChest);
-      if (Array.isArray(msg.drops)) for (const d of msg.drops) applyDropToGround(d, game?.player.x, game?.player.y, { toast: false });
-      recoverPendingOps();
-      if (Array.isArray(msg.chat)) {
-        const log = chatLogEl(); if (log) log.innerHTML = '';
-        chatUnread = 0;
-        for (const m of msg.chat.slice(-CHAT_LIMIT)) logChat(m.name || 'Sistema', m.text || '', { forceBottom: true, batch: true });
-        scrollChatToBottom(); chatLogEl()?.classList.add('show'); scheduleChatFade();
+      // Welcome e a verdade do chao: drop coletado/expirado enquanto estava
+      // desconectado nao pode ficar como ghost bloqueando o E para sempre.
+      if (game && Array.isArray(msg.drops)) {
+        game.drops = game.drops.filter(d => !d.serverDrop && !d.dropId);
+        for (const d of msg.drops) applyDropToGround(d, game?.player.x, game?.player.y, { toast: false });
       }
-      logSystem('Conectado.');
+      recoverPendingOps();
+      let chatReplayed = false;
+      if (Array.isArray(msg.chat) && msg.chat.length) {
+        chatReplayed = true;
+        const log = chatLogEl();
+        const wasReading = log && !chatNearBottom(log), prevTop = log ? log.scrollTop : 0, prevUnread = chatUnread;
+        if (log) log.innerHTML = '';
+        for (const m of msg.chat.slice(-CHAT_LIMIT)) logChat(m.name || 'Sistema', m.text || '', { forceBottom: true, batch: true });
+        if (wasReading && log) { log.scrollTop = prevTop; chatUnread = prevUnread; updateChatNewIndicator(); }
+        else scrollChatToBottom();
+        chatLogEl()?.classList.add('show'); scheduleChatFade();
+      } // welcome vazio (restart) nao apaga o historico local
+      if (!chatReplayed) logSystem('Conectado.');
       requestSystemSync();
       renderPanel(true);
     } else if (msg.type === 'playerJoined' || msg.type === 'playerState') {
@@ -1913,6 +1971,23 @@
     else if (msg.type === 'dropSpawned') applyDropToGround(msg.drop || msg, game?.player.x, game?.player.y, { toast: false });
     else if (msg.type === 'dropRemoved') { if (game && msg.dropId) game.drops = game.drops.filter(d => d.dropId !== msg.dropId); }
     else if (msg.type === 'chat') logChat(msg.name || 'Sistema', msg.text || '');
+    else if (msg.type === 'domeCountdown') {
+      if (game) { if (msg.seconds == null) { game.dome.countdown = 10; game.dome.active = false; } else game.dome.countdown = msg.seconds; }
+    }
+    else if (msg.type === 'petUnlocked') {
+      if (game?.account && msg.petType) {
+        const pets = typeof normalizePetProgress === 'function' ? normalizePetProgress(game.account) : null;
+        if (pets && !pets.unlocked[msg.petType]) { pets.unlocked[msg.petType] = true; game._petTypeCache = null; }
+        toastSafe('🐾 Pet desbloqueado! Bônus total de XP: +' + Math.round((msg.xpBonus || 0) * 100) + '%.', 7000);
+        if (typeof renderPets === 'function' && game.serviceId === 'pets') renderPets();
+      }
+    }
+    else if (msg.type === 'characterRequired') {
+      intentionalClose = true; authFailed = true; connectionStatus = 'escolha um personagem';
+      toastSafe(msg.message || 'Escolha um personagem salvo da conta.', 7000);
+      try { ws?.close(); } catch {}
+      renderPanel(true);
+    }
     else if (msg.type === 'partyInvite') showPartyInvite(msg);
     else if (msg.type === 'party') {
       const hadTarget = partyTarget?.netId;
@@ -1930,7 +2005,7 @@
       syncStatus = 'Conta salva no servidor'; renderPanel();
     }
     else if (msg.type === 'sessionReplaced') {
-      intentionalClose = true; authFailed = true; activeDuel = null; pendingDuelOut = null;
+      intentionalClose = true; authFailed = true; sessionReplacedFlag = true; activeDuel = null; pendingDuelOut = null;
       toastSafe(msg.message || 'Personagem aberto em outra aba ou aparelho.', 7000);
       connectionStatus = 'aberto em outra aba'; renderPanel(true);
       try { ws?.close(); } catch {}
@@ -2093,8 +2168,13 @@
     else if (msg.type === 'dropRejected') {
       if (msg.requestId) rejectPendingOp(msg.requestId, msg.message || 'Servidor não liberou esse drop.');
       if (game && msg.dropId) {
-        const drop = game.drops.find(d => d.dropId === msg.dropId);
-        if (drop) drop.claimPending = false;
+        // Ghost (ja coletado por outro) e expirado saem da lista local, senao
+        // o E tenta o mesmo drop morto toda vez e nunca pega o do lado.
+        if (/não encontrado|expirou/i.test(msg.message || '')) game.drops = game.drops.filter(d => d.dropId !== msg.dropId);
+        else {
+          const drop = game.drops.find(d => d.dropId === msg.dropId);
+          if (drop) drop.claimPending = false;
+        }
       }
     }
     else if (msg.type === 'playerHp' || msg.type === 'playerDamage' || msg.type === 'damageConfirmed') {
@@ -2228,7 +2308,7 @@
     originalStartGame(player);
     authFailed = false; intentionalClose = false;
     party = null; partyTarget = null; activeDuel = null; pendingDuelOut = null; activeTrade = null;
-    bossChest = null; bossContribution = null; correction = null; pendingDeath = null;
+    bossChest = null; bossContribution = null; correction = null; pendingDeath = null; predictedBySeq.clear();
     guildState = game.guild && game.guild.server ? game.guild : null;
     recoverPendingOps();
     setTimeout(connect, 50);
@@ -2345,7 +2425,7 @@
     const p = game.player, ang = aimAngleNow();
     const toOpponent = Math.atan2(opponent.y - p.y, opponent.x - p.x);
     const diff = Math.abs(((toOpponent - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const range = p.classId === 'warrior' ? 240 : 680;
+    const range = (p.classId === 'warrior' || p.classId === 'priest') ? 240 : 680;
     return Math.hypot(opponent.x - p.x, opponent.y - p.y) <= range && diff < .55;
   }
   function sendDuelAttack(kind, skillIndex = null) {
@@ -2361,7 +2441,7 @@
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const sent = send({ type: 'attack', seq: ++seq, netId: target?.netId || null, targetId: target?.netId || null,
         kind: 'basic', aimAngle: aimAngleNow(), target: target ? { x: target.x, y: target.y } : null, predicted: { x: game.player.x, y: game.player.y } });
-      if (sent) { const win = game.player.classId === 'warrior' ? 400 : 1150; suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + win; suppressMonsterIntentUntilByKind.basic = Date.now() + win; }
+      if (sent) { const win = (game.player.classId === 'warrior' || game.player.classId === 'priest') ? 400 : 1150; suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + win; suppressMonsterIntentUntilByKind.basic = Date.now() + win; }
       return originalBasicAttack();
     }
     if (!activeDuel) return originalBasicAttack();
@@ -2382,13 +2462,14 @@
       if (!skill) return;
       const unlock = typeof skillUnlockLevel === 'function' ? skillUnlockLevel(i, p.accelerated) : 1;
       if (p.level < unlock || game.skillCds[i] > 0 || p.mana < skill.mana) return originalUseSkill(i);
+      if (typeof inCity === 'function' && inCity(p) && !(p.classId === 'priest' && i < 2)) return originalUseSkill(i);
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
       const sent = send({ type: 'skill', seq: ++seq, skillIndex: i, index: i, netId: target?.netId || null,
         targetId: target?.netId || null, kind: 'skill', aimAngle: aimAngleNow(), target: target ? { x: target.x, y: target.y } : null,
         x: cursor.x, y: cursor.y,
         predicted: { x: game.player.x, y: game.player.y } });
-      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 1600; suppressMonsterIntentUntilByKind.skill = Date.now() + 1600; }
+      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 2000; suppressMonsterIntentUntilByKind.skill = Date.now() + 2000; }
       return originalUseSkill(i);
     }
     if (!activeDuel) return originalUseSkill(i);
@@ -2431,42 +2512,103 @@
     }
     return originalUsePotion(kind);
   };
+  // Drop reservado para outro (5s do dono, bau de Boss 600s) nao e pegavel:
+  // servidor manda ownerAccountId opaco no dropPublic. Sem pular ele, o E e
+  // o clique tentavam o drop alheio e ignoravam o pegavel do lado.
+  function isReservedForOther(drop) {
+    if (!drop || !(drop.reservedUntil > Date.now())) return false;
+    if (drop.ownerAccountId && myAccountId) return drop.ownerAccountId !== myAccountId;
+    if (drop.ownerId && myId) return drop.ownerId !== myId;
+    return false;
+  }
+  function isDropExpired(drop) {
+    // Folga de 5s para relogio do cliente adiantado nao apagar drop valido;
+    // a recusa do servidor remove o ghost de verdade.
+    return !!(drop && drop.expiresAt && drop.expiresAt < Date.now() - 5000);
+  }
+  function dropClaimable(drop) {
+    return !!(drop && drop.serverDrop && drop.dropId && !drop.claimPending && !isReservedForOther(drop) && !isDropExpired(drop));
+  }
   const originalPickupDrop = pickupDrop;
-  pickupDrop = function (targetDrop = null) {
+  pickupDrop = function (targetDrop = null, opts = {}) {
     if (!game || (!isOnline() && !isConnecting())) return originalPickupDrop(targetDrop);
     const p = game.player;
-    let best = targetDrop || null, bestDist = 141;
+    const tried = opts.tried || new Set();
+    const autoNext = !!opts.autoNext || !targetDrop; // E: tenta o proximo se recusar
+    game.drops = game.drops.filter(d => !isDropExpired(d));
+    let best = targetDrop || null;
+    if (best && !dropClaimable(best)) {
+      // Clique numa pilha: drop reservado/pendente por cima nao bloqueia o
+      // pegavel encostado nele.
+      const pile = game.drops.filter(d => dropClaimable(d) && !tried.has(d.dropId)
+        && Math.hypot(d.x - best.x, d.y - best.y) <= 96 && Math.hypot(d.x - p.x, d.y - p.y) <= 140)
+        .sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0];
+      if (pile) best = pile;
+      else {
+        if (isReservedForOther(best)) toastSafe('Esse drop está reservado para outro jogador.');
+        else if (best.claimPending) toastSafe('Coleta aguardando confirmação do servidor.');
+        else if (!best.serverDrop || !best.dropId) toastSafe('Drop aguardando confirmação do servidor.');
+        return false;
+      }
+    }
     if (!best) {
-      // Pega o mais perto que da para pegar: reservado/pendente nao bloqueia
-      // outro drop pegavel do lado.
+      let bestDist = 141;
       for (const drop of game.drops) {
-        if (!drop.serverDrop || !drop.dropId || drop.claimPending) continue;
-        if (drop.ownerId && myId && drop.ownerId !== myId) continue;
+        if (!dropClaimable(drop) || tried.has(drop.dropId)) continue;
         const d = Math.hypot(drop.x - p.x, drop.y - p.y);
         if (d < bestDist) { bestDist = d; best = drop; }
       }
       if (!best) {
-        const near = game.drops.find(drop => Math.hypot(drop.x - p.x, drop.y - p.y) <= 140);
-        if (near?.claimPending) toastSafe('Coleta aguardando confirmação do servidor.');
-        else if (near) toastSafe('Esse drop está reservado para outro jogador.');
-        return;
+        if (!opts.chained) {
+          const near = game.drops.find(drop => Math.hypot(drop.x - p.x, drop.y - p.y) <= 140);
+          if (near?.claimPending) toastSafe('Coleta aguardando confirmação do servidor.');
+          else if (near && isReservedForOther(near)) toastSafe('Esse drop está reservado para outro jogador.');
+        }
+        return false;
       }
     } else if (Math.hypot(best.x - p.x, best.y - p.y) > 140) {
       toastSafe('Chegue mais perto do drop para pegar.');
-      return;
+      return false;
     }
-    if (best && best.ownerId && myId && best.ownerId !== myId) { toastSafe('Esse drop está reservado para outro jogador.'); return; }
-    if (!best || !best.serverDrop || !best.dropId) { toastSafe('Drop aguardando confirmação do servidor.'); return; }
-    if (best.claimPending) { toastSafe('Coleta aguardando confirmação do servidor.'); return; }
     best.claimPending = true;
+    tried.add(best.dropId);
     const req = requestId('drop');
     startPendingOp({ requestId: req, kind: 'dropPickup', timeoutMs: 9000,
       timeoutMessage: 'Servidor não confirmou a coleta. Drop continua no chão.',
-      onExpire: () => { best.claimPending = false; } });
+      onExpire: () => { best.claimPending = false; },
+      onReject: message => {
+        best.claimPending = false;
+        // Equipamento recusado por lotacao/reserva nao pode esconder a pocao
+        // do lado: E segue para o proximo pegavel (max 10 tentativas).
+        if (!autoNext || tried.size >= 10) return false;
+        if (!/cheios|reservado|não encontrado|expirou|longe demais/i.test(message || '')) return false;
+        return pickupDrop(null, { tried, autoNext: true, chained: true }) === true;
+      } });
     if (!sendGuarded({ type: serverProtocol >= 2 ? 'pickupDrop' : 'dropPickup', requestId: req, dropId: best.dropId })) {
       finishPendingOp(req); best.claimPending = false;
+      return false;
     }
+    return true;
   };
+  // E perto de NPC com so drop alheio no chao abre o NPC, nao fica preso
+  // tentando o drop reservado.
+  if (typeof interactOrPickup === 'function') {
+    const originalInteractOrPickup = interactOrPickup;
+    interactOrPickup = function () {
+      if (game && !game.paused && (isOnline() || isConnecting())) {
+        const p = game.player;
+        const claimableNear = game.drops.some(d => dropClaimable(d) && Math.hypot(d.x - p.x, d.y - p.y) <= 140);
+        if (!claimableNear && typeof nearestNpc === 'function' && typeof inCity === 'function' && inCity(p)) {
+          const npc = nearestNpc(p);
+          if (npc && typeof openService === 'function') {
+            if (typeof advanceTutorial === 'function' && advanceTutorial(p, 'npc') && typeof renderTutorial === 'function') renderTutorial();
+            return openService(npc.id);
+          }
+        }
+      }
+      return originalInteractOrPickup();
+    };
+  }
 
   // NPCs locais continuam existindo, mas online as acoes reais vao para o servidor.
   function onlineSystemsBlocked() {
@@ -2494,7 +2636,8 @@
     doLeaveGuild = function () {
       if (!isOnline() && !isConnecting()) return originalDoLeaveGuild();
       if (onlineSystemsBlocked()) return;
-      guildAction('guildLeave', {});
+      if (typeof uxConfirm === 'function') uxConfirm('Sair da guild?', 'Você perde o cargo e precisa de novo convite para voltar.', 'Sair', () => guildAction('guildLeave', {}));
+      else guildAction('guildLeave', {});
     };
   }
   if (typeof doDissolveGuild === 'function') {
@@ -2502,7 +2645,8 @@
     doDissolveGuild = function () {
       if (!isOnline() && !isConnecting()) return originalDoDissolveGuild();
       if (onlineSystemsBlocked()) return;
-      guildAction('guildDissolve', {});
+      if (typeof uxConfirm === 'function') uxConfirm('Dissolver guild?', 'A guild acaba para todos os membros. Isso não tem volta.', 'Dissolver', () => guildAction('guildDissolve', {}));
+      else guildAction('guildDissolve', {});
     };
   }
   if (typeof doAddGuildTestMember === 'function') {
@@ -2541,6 +2685,20 @@
       if (onlineSystemsBlocked()) return;
       const escrow = takeInventoryEscrow(index, document.getElementById('marketQty-' + index)?.value);
       if (!createServerListing(escrow, readVendorWant('-' + index)) && escrow) restoreEscrow(escrow);
+      if (typeof refreshService === 'function') refreshService('vendor');
+    };
+  }
+  if (typeof doCreateSelectedListing === 'function') {
+    const originalDoCreateSelectedListing = doCreateSelectedListing;
+    doCreateSelectedListing = function () {
+      if (!isOnline() && !isConnecting()) return originalDoCreateSelectedListing();
+      if (onlineSystemsBlocked()) return;
+      const sel = (typeof uiState !== 'undefined' && uiState.marketCreate) || { kind: 'item', index: 0 };
+      const qty = document.getElementById('marketQtySel')?.value;
+      const want = { id: (typeof uiState !== 'undefined' && uiState.marketWantId) || 'potHp',
+        quantity: clampNum(Math.floor(num(document.getElementById('marketWantQtySel')?.value, 1)), 1, 100) };
+      const escrow = sel.kind === 'potion' ? takePotionEscrow(sel.potion, qty) : takeInventoryEscrow(sel.index, qty);
+      if (!createServerListing(escrow, want) && escrow) restoreEscrow(escrow);
       if (typeof refreshService === 'function') refreshService('vendor');
     };
   }
@@ -2684,7 +2842,7 @@
       // (420 se o excesso e grande), sem passar do restante.
       const p = game.player;
       const nowMs = Date.now();
-      const cdt = Math.min(.05, Math.max(0, (nowMs - (correction.lastAt || nowMs)) / 1000));
+      const cdt = Math.min(.1, Math.max(0, (nowMs - (correction.lastAt || nowMs)) / 1000));
       correction.lastAt = nowMs;
       const distTo = Math.hypot(correction.dx, correction.dy);
       if (distTo < 2 || nowMs - correction.at > 1800) correction = null;
@@ -2694,7 +2852,14 @@
         const sx = correction.dx / distTo * step, sy = correction.dy / distTo * step;
         const nx = p.x + sx, ny = p.y + sy;
         if (typeof isWalkable !== 'function' || isWalkable(nx, ny, 8)) {
-          p.x = nx; p.y = ny; correction.dx -= sx; correction.dy -= sy;
+          const bx = p.x, by = p.y;
+          p.x = nx; p.y = ny;
+          // Correcao nao atravessa casa/arvore/NPC: collide empurra de
+          // volta e so o deslocamento REAL sai do vetor restante (antes
+          // entrava no solido e o proximo frame expulsava: ping-pong).
+          if (typeof collide === 'function') collide(p);
+          correction.dx -= p.x - bx; correction.dy -= p.y - by;
+          if (Math.hypot(p.x - bx, p.y - by) < step * .2) correction = null; // solido bloqueou
         } else correction = null;
       }
     }
@@ -2707,6 +2872,8 @@
     const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
     const move = moveVector();
     const speed = typeof moveSpeedForDex === 'function' ? moveSpeedForDex(game.player.attrs?.destreza) : 340;
+    predictedBySeq.set(seq + 1, { x: p.x, y: p.y, at: now });
+    if (predictedBySeq.size > 160) for (const k of predictedBySeq.keys()) { if (predictedBySeq.size <= 120) break; predictedBySeq.delete(k); }
     const payload = {
       seq: ++seq, clientTime: now,
       move, speed, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(Math.atan2(move.y, move.x) || p.moveAngle || p.facing || 0):Math.atan2(move.y, move.x) || p.moveAngle || p.facing || 0,
@@ -2723,7 +2890,7 @@
       send({ type: 'move', ...payload, dx: move.x, dy: move.y, dash: game.dashTime > 0, dashAngle: game.dashDir || 0 });
     } else send({ type: 'state', ...payload });
     // Monstros online sao do servidor: cliente nao simula nem envia posicao deles.
-  }, 25);
+  }, 16);
 
   document.addEventListener('keydown', e => {
     const input = document.getElementById('mpChatInput');
@@ -2736,16 +2903,16 @@
       else toastSafe('Agrue ou mire um monstro para marcar para a party.');
       return;
     }
-    if (e.code === 'Enter' && game && myId && document.activeElement !== input && !editing) { e.preventDefault(); input.focus(); }
+    if (e.code === 'Enter' && game && myId && document.activeElement !== input && !editing) { e.preventDefault(); if (typeof resetHeldInput === 'function') resetHeldInput(); input.focus(); }
     else if (document.activeElement === input) {
       e.stopPropagation();
       if (e.code === 'Enter') {
         const text = input.value.trim();
         if (text && Date.now() - lastChatAt > 650) {
-          lastChatAt = Date.now();
-          if (sendGuarded({ type: 'chat', text })) { input.value = ''; scrollChatToBottom(); }
+          if (sendGuarded({ type: 'chat', text })) { lastChatAt = Date.now(); input.value = ''; scrollChatToBottom(); input.blur(); }
+          else toastSafe('Sem conexão: mensagem ficou no campo, tente de novo ao reconectar.');
         } else if (text) toastSafe('Chat rápido demais. Aguarde um instante.');
-        input.blur();
+        else input.blur();
       }
       if (e.code === 'Escape') input.blur();
     }
