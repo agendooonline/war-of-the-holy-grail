@@ -308,6 +308,7 @@ function render(d) {
       ['Taxas queimadas acumuladas', fmt(r.counters.feesBurned)],
       ['Receita do sistema acumulada (poções NPC)', fmt(r.counters.systemRevenue || 0)],
       ['Retiradas pagas acumuladas', fmt(r.counters.withdrawalsPaid)],
+      ['Glorys queimados em conta excluída', fmt(r.counters.accountDeletedBurned || 0)],
       ['Esperado', fmt(r.expected)],
       ['Circulação (disponível ' + fmt(r.available) + ' + reservado ' + fmt(r.held) + ')', fmt(r.circulation)],
       ['Diferença', fmt(r.difference)],

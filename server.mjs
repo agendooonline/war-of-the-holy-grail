@@ -895,9 +895,9 @@ function reconcileGlorysWithdrawalReserves(s, now = Date.now()) {
 // passado. A divergencia por conta compara o total atual com baseline da
 // conta mais os movimentos dela, entao o alerta aponta conta, dia e trilha.
 const GLORYS_LEDGER_TYPES = new Set(['manual_credit', 'purchase_credit', 'market_purchase',
-  'market_sale', 'market_fee', 'npc_potion_sale', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid']);
+  'market_sale', 'market_fee', 'npc_potion_sale', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid', 'account_deleted']);
 const glorysLedgerDay = at => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-const emptyGlorysCounters = () => ({ manualCredited: 0, purchasedCredited: 0, feesBurned: 0, systemRevenue: 0, withdrawalsPaid: 0 });
+const emptyGlorysCounters = () => ({ manualCredited: 0, purchasedCredited: 0, feesBurned: 0, systemRevenue: 0, withdrawalsPaid: 0, accountDeletedBurned: 0 });
 // Marcelo 17:03: Vendedor NPC vende pocao do estoque do sistema p/ inicio
 // de jogo. HP 3 Glorys, mana 4. Receita do sistema separada da taxa player.
 const NPC_POTION_PRICES = { potHp: 3, potMp: 4 };
@@ -916,6 +916,7 @@ function recomputeGlorysCounters(ledger) {
     else if (m.type === 'market_fee') counters.feesBurned += Math.abs(m.amount);
     else if (m.type === 'npc_potion_sale') counters.systemRevenue += Math.abs(m.amount);
     else if (m.type === 'withdrawal_paid') counters.withdrawalsPaid += Math.abs(m.amount);
+    else if (m.type === 'account_deleted') counters.accountDeletedBurned += Math.abs(m.amount);
   }
   ledger.counters = counters;
   return counters;
@@ -1038,6 +1039,7 @@ function recordGlorysMovement(s, { id, type, accountKey, account, amount, availa
   else if (type === 'market_fee') ledger.counters.feesBurned += Math.abs(amount);
   else if (type === 'npc_potion_sale') ledger.counters.systemRevenue = (ledger.counters.systemRevenue || 0) + Math.abs(amount);
   else if (type === 'withdrawal_paid') ledger.counters.withdrawalsPaid += Math.abs(amount);
+  else if (type === 'account_deleted') ledger.counters.accountDeletedBurned = (ledger.counters.accountDeletedBurned || 0) + Math.abs(amount);
   return { movement, existing: false };
 }
 function glorysReconciliationOf(s) {
@@ -1046,7 +1048,7 @@ function glorysReconciliationOf(s) {
   const { available, held, circulation } = glorysCirculationOf(s);
   const counters = { ...ledger.counters };
   const expected = ledger.baseline.circulation + counters.manualCredited + counters.purchasedCredited -
-    counters.feesBurned - (counters.systemRevenue || 0) - counters.withdrawalsPaid;
+    counters.feesBurned - (counters.systemRevenue || 0) - counters.withdrawalsPaid - (counters.accountDeletedBurned || 0);
   const netByAccount = {};
   for (const m of ledger.movements) netByAccount[m.accountKey] = (netByAccount[m.accountKey] || 0) + m.amount;
   const discrepancies = [];
@@ -2544,7 +2546,15 @@ export function createGameServer(options = {}) {
       s.boss = isObj(raw.boss)
         ? { firstKillAt: Number.isFinite(raw.boss.firstKillAt) ? raw.boss.firstKillAt : null, tribute: Array.isArray(raw.boss.tribute) ? raw.boss.tribute.filter(isObj) : [], deadUntil: Number.isFinite(raw.boss.deadUntil) && raw.boss.deadUntil > 0 ? raw.boss.deadUntil : 0 }
         : { firstKillAt: null, tribute: [], deadUntil: 0 };
-      s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1), scaleVersion: isObj(raw.world) ? raw.world.scaleVersion : undefined, wipeId: isObj(raw.world) && validWipeId(raw.world.wipeId) ? raw.world.wipeId : null };
+      s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1), scaleVersion: isObj(raw.world) ? raw.world.scaleVersion : undefined, wipeId: isObj(raw.world) && validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
+        // Auditoria de exclusao: so id aleatorio, horario e contagens.
+        // Nunca login, nome, email, CPF, personagem ou senha.
+        accountDeletionAudit: (isObj(raw.world) && Array.isArray(raw.world.accountDeletionAudit) ? raw.world.accountDeletionAudit : [])
+          .filter(e => isObj(e) && isSafeId(e.id) && Number.isFinite(e.at)).slice(-200).map(e => ({
+            id: e.id, at: e.at, action: 'account-deleted', source: 'self-service',
+            characters: int(e.characters, 0, 100, 0), listings: int(e.listings, 0, 100000, 0),
+            glorysBurned: int(e.glorysBurned, 0, 1000000000, 0),
+            guildDissolved: e.guildDissolved === true, guildTransferred: e.guildTransferred === true })) };
       store = s;
       for (const [key, account] of Object.entries(s.accounts)) {
         if (!isObj(account.profile)) account.profile = emptyProfile();
@@ -4794,6 +4804,105 @@ export function createGameServer(options = {}) {
     return { guild: target, changed: true, restored: true };
   }
 
+  // ---------- Excluir a propria conta (Marcelo 2026-12-16) ----------
+  // Apaga conta/personagens/itens/bau/anuncios/guilda/Glorys/pedidos/
+  // retiradas/memorial/amigos e libera email, login e CPF p/ cadastro
+  // novo. Historico financeiro fica anonimizado (sem login/nome/conta)
+  // p/ reconciliacao continuar fechando; auditoria so com contagens.
+  // Roda dentro do commit: conflito/falha de CAS nao apaga pela metade.
+  function deleteOwnAccount(accountKey) {
+    const account = store.accounts[accountKey];
+    if (!account) return { ok: false, status: 401, reason: 'Sessão expirada. Entre de novo.' };
+    const now = Date.now();
+    const deletionId = newId('account-deleted');
+    const anonKey = 'deleted:' + crypto.createHash('sha256').update(deletionId).digest('hex').slice(0, 24);
+    const characters = (account.profile?.characters || []).filter(Boolean).length;
+    const available = gloryBalanceOf(account), held = gloryHeldOf(account);
+    const glorysBurned = available + held;
+    ensureGlorysLedger(store, now);
+    // Saldo some da circulacao como queima auditada, nao como diferenca.
+    if (glorysBurned > 0) recordGlorysMovement(store, { id: deletionId + ':glorys', type: 'account_deleted',
+      accountKey: anonKey, account: null, amount: -glorysBurned,
+      availableDelta: -available, heldDelta: -held, availableAfter: 0, heldAfter: 0,
+      reason: 'conta excluída pelo dono', reference: deletionId, source: 'self-service', at: now });
+    // Anonimiza trilha anterior e baseline: recriar com mesmo login/email
+    // nao herda divergencia nem identidade da conta apagada.
+    const ledger = store.glorysLedger;
+    if (ledger?.baseline?.accounts) delete ledger.baseline.accounts[accountKey];
+    for (const m of ledger?.movements || []) {
+      if (m.accountKey === accountKey) { m.accountKey = anonKey; m.accountId = null; m.login = null; }
+      if (m.counterpartyLogin === account.login) m.counterpartyLogin = null;
+    }
+    if (isObj(ledger?.creditRequests))
+      for (const [key, value] of Object.entries(ledger.creditRequests))
+        if (value?.accountKey === accountKey) delete ledger.creditRequests[key];
+    // Anuncios proprios somem com o escrow; ofertas proprias em anuncio
+    // alheio somem com o pagamento em escrow. Nada volta p/ conta morta.
+    let listings = 0;
+    for (const listing of Object.values(store.market.listings)) {
+      if (listing.sellerAccountKey === accountKey) { delete store.market.listings[listing.id]; listings++; continue; }
+      for (const [offerId, offer] of Object.entries(listing.offers || {}))
+        if (offer.buyerAccountKey === accountKey) delete listing.offers[offerId];
+    }
+    for (const tx of store.market.transactions || []) {
+      if (tx.sellerAccountKey === accountKey) { tx.sellerAccountKey = anonKey; tx.sellerAccountId = null; tx.sellerName = null; }
+      if (tx.buyerAccountKey === accountKey) { tx.buyerAccountKey = anonKey; tx.buyerAccountId = null; tx.buyerName = null; }
+    }
+    store.market.glorysCredits = (store.market.glorysCredits || []).filter(c => c.accountKey !== accountKey);
+    // Pedidos/retiradas guardam destino de pagamento: apaga, nao anonimiza.
+    for (const [id, order] of Object.entries(store.glorysOrders || {}))
+      if (order.accountKey === accountKey) delete store.glorysOrders[id];
+    for (const [id, order] of Object.entries(store.glorysWithdrawals || {}))
+      if (order.accountKey === accountKey) delete store.glorysWithdrawals[id];
+    // Guilda: lider com membros transfere p/ oficial/membro mais antigo;
+    // sozinho dissolve. Convites de/para a conta somem.
+    let guildDissolved = false, guildTransferred = false;
+    const affectedGuildMembers = [];
+    for (const guild of Object.values(store.guilds)) {
+      for (const [inviteId, invite] of Object.entries(guild.invites || {}))
+        if (invite.toAccountKey === accountKey || invite.fromAccountKey === accountKey) delete guild.invites[inviteId];
+      if (!guild.members[accountKey]) continue;
+      const remaining = Object.keys(guild.members).filter(k => k !== accountKey && store.accounts[k]);
+      delete guild.members[accountKey];
+      if (!remaining.length) { delete store.guilds[guild.id]; guildDissolved = true; continue; }
+      if (guild.leaderAccountKey === accountKey) {
+        remaining.sort((a, b) => ((guild.members[b].role === 'officer') - (guild.members[a].role === 'officer')) ||
+          ((guild.members[a].joinedAt || 0) - (guild.members[b].joinedAt || 0)));
+        guild.leaderAccountKey = remaining[0];
+        guild.members[remaining[0]].role = 'leader';
+        guildTransferred = true;
+      }
+      affectedGuildMembers.push(...remaining);
+    }
+    // Amigos: referencia sai de todos os personagens de outras contas.
+    const affectedFriends = new Set();
+    for (const [key, other] of Object.entries(store.accounts)) {
+      if (key === accountKey) continue;
+      for (const ch of other.profile?.characters || []) {
+        if (!ch || !Array.isArray(ch.friends)) continue;
+        const before = ch.friends.length;
+        ch.friends = ch.friends.filter(f => f.accountKey !== accountKey);
+        if (ch.friends.length !== before) affectedFriends.add(key);
+      }
+    }
+    store.memorial = (store.memorial || []).filter(m => m.accountKey !== accountKey && m.accountId !== account.id);
+    store.tombstones = (store.tombstones || []).filter(m => m.accountKey !== accountKey && m.accountId !== account.id);
+    if (Array.isArray(store.boss?.tribute))
+      store.boss.tribute = store.boss.tribute.filter(t => t.accountKey !== accountKey);
+    for (const [dropId, drop] of Object.entries(store.pendingDrops || {}))
+      if (drop.ownerAccountKey === accountKey || drop.reservedFor === accountKey) delete store.pendingDrops[dropId];
+    delete store.accounts[accountKey];
+    if (!isObj(store.world)) store.world = { unlockedMap: 1 };
+    if (!Array.isArray(store.world.accountDeletionAudit)) store.world.accountDeletionAudit = [];
+    store.world.accountDeletionAudit.push({ id: deletionId, at: now, action: 'account-deleted',
+      source: 'self-service', characters, listings, glorysBurned, guildDissolved, guildTransferred });
+    store.world.accountDeletionAudit = store.world.accountDeletionAudit.slice(-200);
+    recomputeLedger();
+    for (const key of new Set([...affectedGuildMembers, ...affectedFriends]))
+      if (store.accounts[key]) bumpRevision(key, 'account-deleted', false);
+    return { ok: true, deletionId, characters, listings, glorysBurned, guildDissolved, guildTransferred };
+  }
+
   // ---------- Vendedor: vendas em Glorys com escrow ----------
   function deliverOrOverflow(accountKey, item, quantity, preferredSlot = null) {
     if (deliverToAccount(accountKey, item, quantity, preferredSlot)) return recordDeliveryGuard(accountKey, preferredSlot, item) || true;
@@ -5417,7 +5526,7 @@ export function createGameServer(options = {}) {
   // do cliente extrapola 90ms); evento importante (dano, dash, skill, pocao,
   // party) chama com force e sai na hora. Estado identico ao ultimo enviado
   // nao reenvia: jogador parado nao gera trafego.
-  const PLAYER_SYNC_RADIUS = 2600, PLAYER_STATE_MIN_MS = 90;
+  const PLAYER_SYNC_RADIUS = 2600, PLAYER_STATE_MIN_MS = 90, PLAYER_PRESENCE_MS = 1000; // presenca minimapa: todo o mesmo mapa a 1 Hz, detalhe so perto
   // Marcelo 17:14: encostou no portal (fim da ponte) o servidor coloca
   // o jogador mais a frente no bioma; voltando, coloca na ponte.
   function checkPortalTeleport(c) {
@@ -5470,13 +5579,13 @@ export function createGameServer(options = {}) {
     const duelOpponentId = duel ? (duel.a === c.id ? duel.b : duel.a) : null;
     const partyIds = party ? party.members : null;
     const nearNow = new Set();
-    const recipients = [];
+    const recipients = [], presenceRecipients = [];
     for (const o of clients.values()) {
       if (o === c || !o.player || o.ghostUntil) continue;
       const dx = o.player.x - c.player.x, dy = o.player.y - c.player.y;
       const near = dx * dx + dy * dy <= PLAYER_SYNC_RADIUS * PLAYER_SYNC_RADIUS;
       if (near) nearNow.add(o.id);
-      if (near && clientMapId(o) === mapNow) recipients.push(o); // so mesmo mapa ve/joga
+      if (clientMapId(o) === mapNow) (near ? recipients : presenceRecipients).push(o); // detalhe perto; presenca do mapa inteiro p/ minimapa
     }
     // Quem acabou de entrar no raio recebe o estado atual de quem ja estava
     // perto (e vice-versa): sem isso, jogador parado fora do raio ficava com
@@ -5487,10 +5596,11 @@ export function createGameServer(options = {}) {
       if (nearNow.has(o.id) && !knownNear.has(o.id)) { hasNewNear = true; send(c, { type: 'playerState', player: publicPlayer(o) }); }
     }
     c.nearIds = nearNow;
-    if (!force && !hasNewNear && sig === c.lastStateSig) { c.lastStateBroadcastAt = now; return; }
+    const presenceDue = presenceRecipients.length && now - (c.lastPresenceBroadcastAt || 0) >= PLAYER_PRESENCE_MS;
+    if (!force && !hasNewNear && sig === c.lastStateSig && !presenceDue) { c.lastStateBroadcastAt = now; return; }
     c.lastStateSig = sig;
     c.lastStateBroadcastAt = now;
-    if (!recipients.length) return;
+    if (!recipients.length && !presenceDue) return;
     // Payload enxuto no caminho quente: nome/classe/guild/party/conta ja
     // foram no welcome/playerJoined e o cliente funde no remoto conhecido.
     // Completo quando o estatico muda, alguem entra no raio ou a cada 5s
@@ -5498,14 +5608,26 @@ export function createGameServer(options = {}) {
     const full = hasNewNear || staticSig !== c.lastStateStaticSig || now - (c.lastStateFullAt || 0) >= 5000;
     if (full) { c.lastStateStaticSig = staticSig; c.lastStateFullAt = now; }
     const payload = full ? pub : {
-      id: pub.id, level: pub.level, x: pub.x, y: pub.y, hp: pub.hp, maxHp: pub.maxHp, mana: pub.mana, maxMana: pub.maxMana,
+      id: pub.id, mapId: pub.mapId, level: pub.level, x: pub.x, y: pub.y, hp: pub.hp, maxHp: pub.maxHp, mana: pub.mana, maxMana: pub.maxMana,
       facing: pub.facing, moveAngle: pub.moveAngle, aimAngle: pub.aimAngle,
       moving: pub.moving, dashing: pub.dashing, attacking: pub.attacking,
       petType: pub.petType, petX: pub.petX, petY: pub.petY, petFacing: pub.petFacing, petMoving: pub.petMoving, petAttacking: pub.petAttacking,
       ...(pub.ghost ? { ghost: true } : null),
     };
-    const frame = encodeFrame(JSON.stringify({ type: 'playerState', player: payload }));
-    for (const o of recipients) sendFrame(o, frame, true);
+    const detailedDue = force || hasNewNear || sig !== c._prevBroadcastSig;
+    c._prevBroadcastSig = sig;
+    if (detailedDue) {
+      const frame = encodeFrame(JSON.stringify({ type: 'playerState', player: payload }));
+      for (const o of recipients) sendFrame(o, frame, true);
+    }
+    if (presenceDue) {
+      c.lastPresenceBroadcastAt = now;
+      // Frame completo (nome/classe/mapId): quem perdeu o playerJoined ou
+      // limpou remotos numa troca local de mapa se recupera em ate 1s,
+      // mesmo longe e mesmo com o amigo parado depois do primeiro move.
+      const presenceFrame = encodeFrame(JSON.stringify({ type: 'playerState', presence: true, player: pub }));
+      for (const o of presenceRecipients) sendFrame(o, presenceFrame, true);
+    }
   }
   function handleMove(c, msg) {
     const now = Date.now();
@@ -7177,6 +7299,9 @@ export function createGameServer(options = {}) {
     // Expiracao derruba o WS sozinha (sem esperar comando): varre as
     // sessoes a cada ~500ms; prune avisa e supersede os clones vencidos.
     if (tickCount % 5 === 0 && pruneSessions(now)) persistSessionsQuiet();
+    // Presenca do mapa inteiro (minimapa) a cada ~1s mesmo parado:
+    // recupera playerJoined perdido em troca local de mapa.
+    if (tickCount % 10 === 0) for (const c of clients.values()) if (c.player && !c.ghostUntil && !c.superseded) broadcastState(c);
     if (tickCount % 200 === 0) {
       // Duas passadas: primeiro poda quem caiu/expirou, depois conta e
       // envia. Contar antes da poda sobrescrevia a contagem certa com
@@ -8621,7 +8746,7 @@ export function createGameServer(options = {}) {
             (req.method === 'POST' && (url.pathname === '/api/auth/account-details' || url.pathname === '/api/auth/logout' ||
               url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login' ||
               url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password' ||
-              url.pathname === '/api/auth/change-password')) ||
+              url.pathname === '/api/auth/change-password' || url.pathname === '/api/auth/delete-account')) ||
             (req.method === 'GET' && url.pathname === '/api/auth/status') ||
             isMercadoPagoWebhook ||
             url.pathname.startsWith('/api/admin/');
@@ -9335,6 +9460,56 @@ export function createGameServer(options = {}) {
           for (const c of [...clients.values()])
             if (c.sessionHash === sessionHash || c.accountKey === accountKey) supersedeClient(c, 'session-ended');
           return json(200, { ok: true });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/auth/delete-account') {
+          // Excluir a propria conta: sessao + senha atual + texto exato.
+          // Irreversivel; libera email/login/CPF p/ cadastro novo.
+          const body = await readBody(16_384);
+          if (sessionGone()) return sessionGoneJson();
+          const failKey = 'delete-account-fail:' + clientIpFromRequest(req) + ':' + accountKey;
+          const retry = authRateRetry(failKey, 5);
+          if (retry) return json(429, { ok: false, code: 'rate_limited', reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
+          const fail = (status, payload) => { authRateHit(failKey, 5, 15 * 60 * 1000); return json(status, { ok: false, ...payload }); };
+          if (!isObj(body)) return fail(400, { reason: 'Pedido inválido.' });
+          if (typeof body.currentPassword !== 'string' || !passwordMatches(body.currentPassword, account))
+            return fail(403, { field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual para excluir a conta.' });
+          if (String(body.confirmation || '').trim().toUpperCase() !== 'EXCLUIR MINHA CONTA')
+            return fail(400, { field: 'confirmation', code: 'confirmation_required', reason: 'Digite EXCLUIR MINHA CONTA para confirmar.' });
+          const charNames = new Set((account.profile?.characters || []).filter(Boolean).map(c => c.name));
+          const result = await commit(() => {
+            if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
+            const fresh = store.accounts[accountKey];
+            if (!fresh) return { ok: false, status: 401, reason: 'Sessão expirada. Entre de novo.' };
+            if (!passwordMatches(body.currentPassword, fresh))
+              return { ok: false, status: 403, field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual para excluir a conta.' };
+            return deleteOwnAccount(accountKey);
+          });
+          if (!result.ok) {
+            if (result.sessionGone) return sessionGoneJson();
+            return fail(result.conflict ? 409 : (result.status || 503),
+              { field: result.field, code: result.code, reason: result.conflict ? 'Banco foi atualizado por outra instância. Tente de novo.' : result.reason });
+          }
+          authRate.delete(failKey);
+          // Conta apagada: sessao nao vale mais (token aponta p/ conta
+          // inexistente), cliente online cai, party/duelo/chat limpam.
+          revokeConflictingSessions({ accountKey, notify: false });
+          for (const c of [...clients.values()]) {
+            if (c.accountKey !== accountKey) continue;
+            leaveParty(c);
+            for (const [id, inv] of partyInvites) if (inv.fromId === c.id || inv.toId === c.id) partyInvites.delete(id);
+            for (const [id, duel] of duels) if (duel.a === c.id || duel.b === c.id) duels.delete(id);
+            for (const [id, inv] of duelInvites) if (inv.fromId === c.id || inv.toId === c.id) duelInvites.delete(id);
+            supersedeClient(c, 'session-ended');
+          }
+          for (let i = chatHistory.length - 1; i >= 0; i--)
+            if (charNames.has(chatHistory[i]?.name) || chatHistory[i]?.accountKey === accountKey) chatHistory.splice(i, 1);
+          bossState.domeEnteredAt.delete(accountKey);
+          if (bossMonster) { bossMonster.contribAccount?.delete(accountKey); bossMonster.participants?.delete(accountKey); }
+          try { await persistSessions(); } catch { /* conta apagada ja invalida o token */ }
+          broadcast({ type: 'marketState', listings: marketListingsPublic(), onlineCount: onlineCount() });
+          for (const c of clients.values()) if (c.player && !c.superseded) { sendFriends(c); }
+          return json(200, { ok: true, deleted: true,
+            reason: 'Conta excluída. Seu CPF, email e login estão liberados para criar outra conta.' });
         }
         if (req.method === 'GET' && url.pathname === '/api/profile') return json(200, { ok: true, profile: publicProfile(accountKey), revision: account.revision || 0 });
         if (req.method === 'PUT' && url.pathname === '/api/profile') {

@@ -2336,7 +2336,7 @@ async function saveAccountDetails(details={}){
 // Valores do formulario ficam so em memoria (nada vai p/ localStorage).
 // CPF e nascimento sao limpos da memoria apos cada tentativa e o CPF
 // completo nunca volta para o campo depois de erro.
-let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,detailsSubmitting=false,accountDetailsOpen=false;
+let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,detailsSubmitting=false,deleteSubmitting=false,accountDetailsOpen=false;
 function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus()}
 const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',birthDate:'',adultDeclaration:false,remember:true};
 const accountFormValues={name:'',email:'',cpf:'',birthDate:'',adultDeclaration:false,currentPassword:'',newPassword:'',confirmPassword:''};
@@ -2380,6 +2380,24 @@ async function submitAccountDetails(event){
  }finally{detailsSubmitting=false}
 }
 function logoutLocalAccount(){const store=loadAuthStore();store.sessionUserId=null;saveAuthStore(store);return{ok:true}}
+// Excluir a propria conta neste aparelho (servidor sobrescreve no
+// multiplayer). Apaga espelho local e todas as chaves do perfil.
+async function deleteOwnAccount(currentPassword,confirmation){
+ const store=loadAuthStore(),entry=Object.entries(store.users).find(([,u])=>u.id===store.sessionUserId);
+ if(!entry)return{ok:false,reason:'Entre na conta primeiro.'};
+ const[key,user]=entry;
+ if(user.algo==='server-scrypt')return{ok:false,reason:'Sem conexão para excluir a conta no servidor. Conecte e tente de novo.'};
+ if(typeof currentPassword!=='string'||!currentPassword)return{ok:false,field:'deleteCurrentPassword',reason:'Informe sua senha atual para excluir a conta.'};
+ const hashed=await hashPassword(currentPassword,user.salt);
+ if(hashed.hash!==user.hash)return{ok:false,field:'deleteCurrentPassword',reason:'Informe sua senha atual para excluir a conta.'};
+ if(String(confirmation||'').trim().toUpperCase()!=='EXCLUIR MINHA CONTA')return{ok:false,field:'deleteConfirmation',reason:'Digite EXCLUIR MINHA CONTA para confirmar.'};
+ for(const base of[SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,CHEST_LEGACY_KEY,MARKET_LEGACY_KEY,GUILD_LEGACY_KEY,'rpg-fase0-chest-v1','rpg-fase0-market-v1','rpg-fase0-guild-v1'])
+  try{localStorage.removeItem(base+':'+user.id)}catch{}
+ delete store.users[key];store.sessionUserId=null;
+ if(store.legacyClaimedBy===user.id)store.legacyClaimedBy=null;
+ saveAuthStore(store);
+ return{ok:true,deleted:true,reason:'Conta excluída. Seu CPF, email e login estão liberados para criar outra conta.'};
+}
 function renderAuth(){
  const panel=$('authPanel');if(!panel)return;const user=currentAuthUser();const layout=document.querySelector?document.querySelector('.titleLayout'):null;
  const incomplete=!!user&&!accountCompleteClient(user);
@@ -2397,8 +2415,10 @@ function renderAuth(){
    <label class="authDeclaration authFull" for="accountAdultDeclaration"><input id="accountAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
    ${authErrorField==='currentPassword'?`<label for="accountCurrentPassword">Senha atual<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="done" required placeholder="Sua senha atual" value=""${inv('currentPassword')}></label>`:''}
   </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action">Salvar e jogar</button><button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></div></form>
+  ${deleteAccountFormHtml()}
   <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
   const form=$('accountDetailsForm');if(form)form.onsubmit=submitAccountDetails;
+  const deleteForm=$('deleteAccountForm');if(deleteForm)deleteForm.onsubmit=submitDeleteAccount;
   bindCpfMask();
   return;
  }
@@ -2415,9 +2435,10 @@ function renderAuth(){
    <label for="accountCurrentPassword">${user.mustChangePassword?'Senha temporária':'Senha atual'}<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="next" placeholder="${user.mustChangePassword?'Senha que o suporte passou':'Sua senha atual'}" value=""${inv('currentPassword')}></label>
    <label for="accountNewPassword">Senha nova<input id="accountNewPassword" name="newPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" placeholder="Crie sua senha nova" value=""${inv('newPassword')}></label>
    <label for="accountConfirmPassword">Confirmar senha nova<input id="accountConfirmPassword" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="done" placeholder="Repita a senha nova" value=""${inv('confirmPassword')}></label>
-  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action secondary">${user.mustChangePassword?'Trocar senha temporária':'Salvar dados da conta'}</button></div></form>${detailsOpen?'':''}
+  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action secondary">${user.mustChangePassword?'Trocar senha temporária':'Salvar dados da conta'}</button></div></form>${detailsOpen?deleteAccountFormHtml():''}
   <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
   const form=$('accountDetailsForm');if(form)form.onsubmit=submitAccountDetails;
+  const deleteForm=$('deleteAccountForm');if(deleteForm)deleteForm.onsubmit=submitDeleteAccount;
   bindCpfMask();
   return;
  }
@@ -2506,6 +2527,34 @@ async function submitAuth(event){
   buildClassChoices();
   toast(result.user&&result.user.profileComplete===false?'Complete seu cadastro para jogar.':result.migrated?'Conta criada. Seu salvamento antigo foi migrado para ela.':'Bem-vindo, '+(result.user.name||result.user.login)+'.');
  }finally{authSubmitting=false}
+}
+function deleteAccountFormHtml(){
+ return `<form id="deleteAccountForm" novalidate style="margin-top:18px;border:1px solid rgba(255,90,90,.65);border-radius:12px;padding:14px">
+ <b>Excluir minha conta</b><div class="small" style="margin:6px 0 10px">Apaga conta, personagens, itens, baú, anúncios, guild e Glorys para sempre. Seu CPF, email e login ficam livres para criar outra conta.</div>
+ <div class="authGrid">
+ <label for="deleteCurrentPassword">Senha atual<input id="deleteCurrentPassword" name="deleteCurrentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" required placeholder="Sua senha atual" value=""></label>
+ <label for="deleteConfirmation">Digite EXCLUIR MINHA CONTA<input id="deleteConfirmation" name="deleteConfirmation" type="text" maxlength="40" autocomplete="off" autocapitalize="characters" required placeholder="EXCLUIR MINHA CONTA" value=""></label>
+ </div><div class="authActions"><button id="deleteAccountSubmit" type="submit" class="action" style="background:linear-gradient(180deg,#c0392b,#7b1d12);color:#fff">Excluir conta para sempre</button></div></form>`;
+}
+async function submitDeleteAccount(event){
+ if(event&&event.preventDefault)event.preventDefault();
+ if(deleteSubmitting)return;
+ const password=($('deleteCurrentPassword')||{}).value||'',confirmation=($('deleteConfirmation')||{}).value||'';
+ deleteSubmitting=true;
+ const btn=$('deleteAccountSubmit');if(btn){btn.disabled=true;btn.textContent='Excluindo...'}
+ try{
+  const result=await deleteOwnAccount(password,confirmation);
+  if(!result.ok){authMessage=result.reason;authErrorField=result.field||null;renderAuth();const el=$(authErrorField);if(el)el.focus();return}
+  game=null;authMode='login';authErrorField=null;accountDetailsOpen=false;characterCreateMode=false;clearSensitiveFormValues();
+  authMessage=result.reason||'Conta excluída. Seu CPF está liberado para criar outra conta.';
+  try{['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>{const el=$(id);if(el)el.classList.add('hidden')})}catch{}
+  try{closePanels()}catch{}
+  const death=$('deathScreen');if(death)death.classList.add('hidden');
+  const start=$('startScreen');if(start)start.classList.remove('hidden');
+  const footer=$('accountFooter');if(footer)footer.innerHTML='';
+  try{buildClassChoices()}catch{renderAuth()}
+  toast(authMessage);
+ }finally{deleteSubmitting=false}
 }
 function logoutToTitle(){
  // Sair nunca pode travar por erro de salvamento/painel: limpa a sessao
@@ -6861,6 +6910,12 @@ function drawMinimap(){
   if(rarity!=='rare'&&rarity!=='epic'&&rarity!=='legendary'&&rarity!=='mythic')continue;
   mctx.fillStyle={rare:'#38bdf8',epic:'#e879f9',legendary:'#f59e0b',mythic:'#ef4444'}[rarity]||'#fff';mctx.strokeStyle='#111827';mctx.lineWidth=1;mctx.fillRect(view.px(d.x)-2.5,view.py(d.y)-2.5,5,5);mctx.strokeRect(view.px(d.x)-2.5,view.py(d.y)-2.5,5,5);
  }
+ // Marcelo 19:56: amigo no mesmo mapa tem que aparecer no minimapa.
+ // Azul = jogador do mapa, verde = PT, dourado = amigo.
+ try{const remotesMinimap=typeof window!=='undefined'&&window.__remotePlayersForMinimap?window.__remotePlayersForMinimap():[];
+  for(const p of remotesMinimap){if(p.mapId&&p.mapId!==view.map)continue;const mx=view.px(p.x),my=view.py(p.y);if(mx<-8||my<-8||mx>size+8||my>size+8)continue;
+   mctx.fillStyle=p.party?'#22c55e':p.friend?'#facc15':'#38bdf8';mctx.strokeStyle='#111827';mctx.lineWidth=2;mctx.beginPath();mctx.arc(mx,my,p.party||p.friend?5:4,0,Math.PI*2);mctx.fill();mctx.stroke();
+   if(p.party||p.friend){mctx.strokeStyle='rgba(255,255,255,.9)';mctx.lineWidth=1;mctx.beginPath();mctx.arc(mx,my,7.5,0,Math.PI*2);mctx.stroke()}}}catch{}
  mctx.fillStyle='#fff';mctx.strokeStyle='#111827';mctx.lineWidth=3;mctx.beginPath();mctx.arc(view.px(game.player.x),view.py(game.player.y),5,0,Math.PI*2);mctx.fill();mctx.stroke();
  const coords=Math.round(game.player.x)+', '+Math.round(game.player.y);
  if(drawMinimap._coords!==coords){drawMinimap._coords=coords;const el=$('coordsLine');if(el)el.textContent=coords}
@@ -10734,7 +10789,7 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,makeItem,makeSpecialItem,RARITIES,rollRarity,DROP_DIFFICULTY,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
- SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
+ SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,basicAttack};
 </script>
 <script src="multiplayer-client.js"></script>

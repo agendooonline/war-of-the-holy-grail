@@ -31,7 +31,18 @@
   let serverPermadeathEnabled = PERMADEATH_ENABLED;
 
   const remotes = new Map();
-  if (typeof window !== 'undefined') window.__onMapActivated = () => { remotes.clear(); };
+  if (typeof window !== 'undefined') window.__onMapActivated = next => {
+    // Troca local (portal com load assincrono) nao pode apagar quem ja
+    // esta no mapa novo: o servidor nao reenvia mapChanged. So sai
+    // remoto de outro mapa; sem mapId conhecido, mantem (presenca 1 Hz
+    // do servidor corrige em ate 1s).
+    for (const [id, p] of [...remotes]) if (p.mapId && next && p.mapId !== next) remotes.delete(id);
+  };
+  if (typeof window !== 'undefined') window.__remotePlayersForMinimap = () => {
+    const partyIds = new Set((party?.members || []).map(m => m.id));
+    const friendIds = new Set((friendsState.friends || []).map(f => f.playerId).filter(Boolean));
+    return [...remotes.values()].filter(p => !p.ghost).map(p => ({ id: p.id, name: p.name, x: p.tx ?? p.x, y: p.ty ?? p.y, mapId: p.mapId || null, party: partyIds.has(p.id), friend: friendIds.has(p.id) }));
+  };
   const capabilities = new Set();
   const pendingOps = new Map();       // requestId -> operacao aguardando servidor
   const appliedRewards = new Set();   // dedupe em memoria; espelho persistente na conta
@@ -65,6 +76,7 @@
   let lastPanelRenderAt = 0, panelRenderTimer = null, lastHudUpdateAt = 0, hudUpdateTimer = null;
   let chatUnread = 0;
   let sessionReplacedFlag = false;
+  let deletingOwnAccount = false;
   const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
   const pendingSkillPredictions = new Map(); // seq -> snapshot p/ rollback
   let elixirUseInFlight = false, pendingElixirUse = null;
@@ -846,6 +858,47 @@
     }
     return result;
   };
+  // Excluir a propria conta no servidor (libera CPF/email/login).
+  // So limpa o aparelho depois do ok: erro nao apaga espelho local.
+  if (typeof deleteOwnAccount === 'function') {
+    const originalDeleteOwnAccount = deleteOwnAccount;
+    deleteOwnAccount = async function (currentPassword, confirmation) {
+      if (!(await probeServer()) || !serverToken)
+        return { ok: false, reason: 'Sem conexão para excluir a conta no servidor. Conecte e tente de novo.' };
+      const token = serverToken;
+      const userBefore = currentAuthUser();
+      deletingOwnAccount = true;
+      try {
+        const result = await api('/api/auth/delete-account', { method: 'POST',
+          body: JSON.stringify({ currentPassword: currentPassword || '', confirmation: confirmation || '' }) }, token);
+        if (!result.data.ok) return { ok: false, field: result.data.field || null,
+          code: result.data.code || null, reason: result.data.reason || 'Não deu para excluir a conta.' };
+        authGeneration++;
+        serverToken = null; authFailed = true; intentionalClose = true; sessionReplacedFlag = false;
+        clearTimeout(reconnectTimer); clearTimeout(syncTimer);
+        if (ws) { try { ws.close(); } catch {} ws = null; }
+        myId = null; party = null; partyTarget = null; activeDuel = null; remotes.clear();
+        clearRememberedSession();
+        pendingCompletionMigration = null;
+        document.getElementById('mpSessionReplaced')?.remove();
+        // Espelho local e perfil do aparelho somem junto.
+        if (userBefore) {
+          const store = loadAuthStore();
+          for (const [key, user] of Object.entries(store.users || {}))
+            if (user.id === userBefore.id) delete store.users[key];
+          store.sessionUserId = null;
+          if (store.legacyClaimedBy === userBefore.id) store.legacyClaimedBy = null;
+          saveAuthStore(store);
+          for (const base of [SAVE_KEY, MEMORIAL_KEY, CHARACTERS_KEY, ACCOUNT_KEY,
+            'rpg-fase0-chest-v1', 'rpg-fase0-market-v1', 'rpg-fase0-guild-v1'])
+            try { localStorage.removeItem(base + ':' + userBefore.id); } catch {}
+        }
+        renderPanel();
+        return { ok: true, deleted: true, reason: result.data.reason };
+      } catch { return { ok: false, reason: 'Servidor não respondeu. Tente de novo.' }; }
+      finally { deletingOwnAccount = false; }
+    };
+  }
   // Exclusao explicita de personagem: servidor so apaga slot marcado aqui.
   const pendingDeletedSlots = new Set();
   const pendingDeletedCharacters = [];
@@ -1993,6 +2046,7 @@
     'auth-required': 'Conta não autenticada no servidor. Entre de novo para continuar.',
   };
   function showSessionReplaced(message, reasonCode) {
+    if (deletingOwnAccount) return; // exclusao pedida pela pessoa: sem modal de sessao
     // Texto do servidor antigo com jargao nao vaza p/ tela: vale o
     // texto por reasonCode (rede/conta, sem termo tecnico).
     const text = SESSION_TEXTS[reasonCode] || (message && !/\bIP\b/.test(message) ? message : SESSION_TEXTS['same-account']);
