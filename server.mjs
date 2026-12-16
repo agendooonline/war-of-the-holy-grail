@@ -6057,10 +6057,31 @@ export function createGameServer(options = {}) {
         }
       }
     }
-    // drop raro gerado e registrado pelo servidor
+    // Marcelo (2026-12-16): drop de PT nao e so de quem matou. Cada
+    // membro vivo da party no MESMO mapa do mob faz a propria rolagem
+    // independente, na mesma tabela de taxas (diferenca de nivel e
+    // classe de cada membro, igual ao XP de party). Exemplo dele: o
+    // Sacerdote da PT tem a mesma chance do matador, e o drop dele
+    // nasce reservado para ele. Membro em outro mapa nao rola; solo
+    // continua com uma rolagem so. Cada drop tem id proprio e item
+    // registrado no ledger do dono (spawnDrop/registerItem), entao
+    // duas rolagens nunca viram o mesmo item nem duplicam na coleta.
     const drops = [];
-    const drop = rollDrop(m.level, m.level - killer.player.level, m.elite, m.boss, killer.player.classId, rng);
-    if (drop) drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + (rng() - 0.5) * 50, y: m.y + (rng() - 0.5) * 50, ownerAccountKey: killer.accountKey, reservedFor: killer.accountKey })));
+    const dropMembers = party
+      ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && clientMapId(o) === monsterMapId(m))
+      : [killer];
+    const rolledAccounts = new Set(); // anti-dupe: uma rolagem por conta
+    dropMembers.forEach((member, index) => {
+      if (rolledAccounts.has(member.accountKey)) return;
+      rolledAccounts.add(member.accountKey);
+      const drop = rollDrop(m.level, m.level - member.player.level, m.elite, m.boss, member.player.classId, rng);
+      if (!drop) return;
+      // Espalha os drops da PT ao redor do mob para nao nascerem todos
+      // empilhados no mesmo pixel (solo mantem o espalhamento antigo).
+      const angle = dropMembers.length > 1 ? (index / dropMembers.length) * Math.PI * 2 : rng() * Math.PI * 2;
+      const radius = dropMembers.length > 1 ? 34 : rng() * 25;
+      drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey })));
+    });
     // Bau individual do Boss: grupo (party no momento da contribuicao ou
     // solo) com >=5%; recebe somente quem contribuiu com dano ou cura
     // efetiva parcial e esta vivo no domo. Entrada tardia sem contribuir
@@ -6902,7 +6923,7 @@ export function createGameServer(options = {}) {
         const protectedKey = drop.protectedOwner || drop.item?.kind === 'character_slot';
         if (!protectedKey && drop.expiresAt < Date.now()) { delete store.pendingDrops[drop.id]; recomputeLedger(); return fail('Drop expirou.'); }
         if (protectedKey && (drop.reservedFor || drop.ownerAccountKey) !== accountKey) return fail('Chave do Novo Herói protegida para o dono do drop.');
-        if (drop.reservedUntil > Date.now() && drop.reservedFor && drop.reservedFor !== accountKey) return fail('Drop reservado para quem matou.');
+        if (drop.reservedUntil > Date.now() && drop.reservedFor && drop.reservedFor !== accountKey) return fail('Drop reservado para o dono dele.');
         if (drop.bossChest && drop.reservedFor !== accountKey) return fail('Baú individual de outro jogador.');
         // bau do Boss abre pelo painel (individual e reservado); drop comum exige proximidade
         if (!isChestClaim && mapIdAt(drop.x, drop.y) !== clientMapId(c)) return fail('Drop em outro mapa.');
