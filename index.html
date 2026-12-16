@@ -432,6 +432,9 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 .accountBar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .accountBar b{color:#ffe2a0;font-size:20px}
 .accountBar .action{width:auto;min-width:170px}
+.accountFooter{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:14px;text-align:center}
+.accountFooter .accountDetailsBtn{width:auto;min-width:0;padding:8px 18px;font-size:13px;opacity:.85}
+.accountFooter form{width:100%;text-align:left}
 .titleLayout.authLocked .savedRow,.titleLayout.authLocked .titleActions{display:none}
 .titleLayout.authLocked .selectPanel{opacity:.72}
 @media(max-width:680px) and (orientation:portrait){.authGrid{grid-template-columns:minmax(0,1fr)}.authPanel{padding:15px max(15px,env(safe-area-inset-right)) calc(15px + env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left))}}
@@ -1877,6 +1880,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
       <button id="continueBtn" class="action secondary hidden">Continuar</button>
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
+    <div id="accountFooter" class="accountFooter"></div>
   </div>
 </section>
 
@@ -2229,6 +2233,7 @@ function logoutLocalAccount(){const store=loadAuthStore();store.sessionUserId=nu
 function renderAuth(){
  const panel=$('authPanel');if(!panel)return;const user=currentAuthUser();const layout=document.querySelector?document.querySelector('.titleLayout'):null;
  const incomplete=!!user&&!accountCompleteClient(user);
+ const accountFooter=$('accountFooter');if(accountFooter&&(!user||incomplete))accountFooter.innerHTML='';
  if(layout&&layout.classList)layout.classList.toggle('authLocked',!user||incomplete);
  const inv=f=>authErrorField===f?' aria-invalid="true" aria-describedby="authMessage"':'';
  if(user&&incomplete){
@@ -2248,7 +2253,8 @@ function renderAuth(){
   return;
  }
  if(user){
-  panel.innerHTML=`<div class="accountBar"><div><span class="small">Conta local conectada</span><br><b>${escapeHtml(user.name||user.login)}</b></div><span><button type="button" class="action secondary" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${accountDetailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button> <button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></span></div>
+  panel.innerHTML=`<div class="accountBar"><div><span class="small">Conta local conectada</span><br><b>${escapeHtml(user.name||user.login)}</b></div><button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></div>`;
+  if(accountFooter)accountFooter.innerHTML=`<button type="button" class="action secondary accountDetailsBtn" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${accountDetailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button>
   ${accountDetailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada<br>Personagens, baú, anúncios e guild desta conta.</div>
   <form id="accountDetailsForm" novalidate>`:'<form id="accountDetailsForm" class="hidden" novalidate>'}<div class="authGrid">
    ${user.name?'':`<label for="accountName">Nome<input id="accountName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Seu nome" value="${escapeHtml(accountFormValues.name)}"${inv('name')}></label>`}
