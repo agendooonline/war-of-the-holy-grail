@@ -9,8 +9,13 @@
 // - Dano: playerDamageIntent {seq, amount, source, sourceLevel}; servidor responde playerHp/playerDead.
 // - Guild: guildCreate/guildInvite/guildRespond/guildLeave/guildKick/guildPromote/guildDemote/
 //   guildTransfer/guildDissolve/guildSync -> guildState/guildInvite/guildError.
-// - Mercado sem moeda: marketSync/marketCreate/marketCancel/tradePropose/tradeRespond/tradeConfirm/
-//   tradeCancel -> marketState/tradeProposal/tradeConfirmState/tradeCompleted/tradeRejected.
+// - Vendedor em Glorys: marketSync/marketCreate{priceGlorys}/marketCancel/marketBuy
+//   -> marketState{listings,glorys}/marketCreated/marketCancelled/marketSold.
+//   Sem troca item por item; taxa de 3% do vendedor (minimo de 1 Glory:
+//   max(1, floor(preco*3/100))), saldo comeca 0.
+// - Compra de Glorys: HTTP autenticado /api/glorys/buy/quote|orders
+//   (US$ 1 = 500 Glorys, PTAX + 2,5%, pedido pending_payment; Pix ainda
+//   nao ativo, sem creditacao neste item).
 // - Party: partyInvite/partyRespond/partyLeave/partyTarget -> party/partyInvite.
 // - Duelo opt-in: duelInvite/duelRespond/duelCancel/duelAttack -> duelInvite/duelState/duelHp/duelEnded.
 // Campos legados damage/xp/maxHp no monsterHit e x/y no state existem so para o servidor atual
@@ -29,7 +34,6 @@
   const capabilities = new Set();
   const pendingOps = new Map();       // requestId -> operacao aguardando servidor
   const appliedRewards = new Set();   // dedupe em memoria; espelho persistente na conta
-  const tradeProposals = new Map();   // tradeId -> proposta recebida
   let ws = null, myId = null, myAccountId = null, party = null, partyTarget = null;
   let joinedFor = null, panelOpen = false, chatFadeTimer = null, lastSend = 0, lastMonsterSync = 0;
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
@@ -41,9 +45,18 @@
   // (280px correndo -> 16px parado), puxando o jogador para tras.
   const predictedBySeq = new Map();
   let connectionStatus = 'desconectado', authFailed = false, intentionalClose = false;
-  let serverOnlineCount = null;
+  let serverOnlineCount = null; // null = desconhecido (reconectando), nunca zero falso
+  const validOnlineCount = v => (Number.isInteger(v) && v >= 0 ? v : null);
+  function applyOnlineCount(msg) {
+    const n = validOnlineCount(msg?.onlineCount);
+    if (n === null) return false; // null, negativo, fracionario, texto: mantem o ultimo valido
+    const changed = n !== serverOnlineCount;
+    serverOnlineCount = n;
+    return changed;
+  }
+  const onlineCountLabel = () => serverOnlineCount === null ? '–' : serverOnlineCount.toLocaleString('pt-BR');
   let guildState = null, serverGuildKnown = false, serverMarketKnown = false, marketListings = [];
-  let activeTrade = null, activeDuel = null, pendingDuelOut = null, bossChest = null, bossContribution = null;
+  let activeDuel = null, pendingDuelOut = null, bossChest = null, bossContribution = null;
   let pendingDeath = null, applyingServerDeath = false, lastChatAt = 0, rateLimitedUntil = 0;
   let lastPanelSignature = '', lastToastKey = '', lastToastAt = 0, syncRequestedFor = null, serverProtocol = 1;
   let suppressMonsterIntentUntil = 0, suppressMonsterIntentKind = null;
@@ -51,6 +64,8 @@
   let chatUnread = 0;
   let sessionReplacedFlag = false;
   const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
+  const pendingSkillPredictions = new Map(); // seq -> snapshot p/ rollback
+  let elixirUseInFlight = false, pendingElixirUse = null;
   // Lembrar login: guarda SO o token de sessao (30 dias) e o nome de login
   // neste aparelho. Senha nunca vai para localStorage/sessionStorage.
   // Desmarcado na tela de entrada: token fica so na aba (sessionStorage).
@@ -62,6 +77,22 @@
     try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(LEGACY_TOKEN_KEY); } catch {}
     try { sessionStorage.removeItem(REMEMBER_KEY); } catch {}
   }
+  function clearRememberedSessionIfMatches(token) {
+    // Outra conta pode ter entrado neste navegador e gravado token novo:
+    // aba derrubada nunca apaga a sessao nova compartilhada.
+    if (!token) return;
+    for (const storage of [localStorage, sessionStorage]) {
+      try {
+        const raw = JSON.parse(storage.getItem(REMEMBER_KEY) || 'null');
+        if (raw && raw.token === token) storage.removeItem(REMEMBER_KEY);
+      } catch {}
+    }
+    try { if (localStorage.getItem(LEGACY_TOKEN_KEY) === token) localStorage.removeItem(LEGACY_TOKEN_KEY); } catch {}
+  }
+  let pendingLegacyCharacterMigration = false;
+  let mpMarketPriceTouched = false;
+  let slotUseInFlight = false;
+  let pendingSlotUse = null;
   function saveRememberedSession(token, expiresAt, login, remember = true) {
     rememberedInLocal = !!remember;
     rememberedLogin = String(login || rememberedLogin || '');
@@ -107,7 +138,12 @@
   #mpChatNew{display:none;position:absolute;right:8px;bottom:58px;z-index:2;background:rgba(59,36,19,.95);color:#ffd978;border:1px solid #c9a45c;border-radius:999px;padding:4px 10px;font-family:Georgia,serif;font-size:12px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5)}
   #mpChat input{opacity:.88;pointer-events:auto;min-height:44px;transition:opacity .25s;width:100%;box-sizing:border-box;margin-top:6px;background:rgba(28,17,9,.94);color:#fff7d6;border:1px solid #c9a45c;border-radius:10px;padding:8px}
   #mpChat:focus-within input{opacity:1;pointer-events:auto;outline:3px solid #ffe9ad;outline-offset:2px}
-  #mpToggle{font-size:14px}
+  #mpToggle{font-size:14px;min-height:44px;min-width:44px;padding:8px 14px}
+  /* Contador junto ao minimapa (topo direito), sem cobrir a barra do
+     chefe: retrato desce abaixo de chefe+minimapa, paisagem curta
+     fica logo abaixo do minimapa em vez de flutuar longe dele. */
+  @media(max-width:760px) and (orientation:portrait){#mpPanel{top:178px;right:8px;max-height:calc(100dvh - 194px)}}
+  @media(max-height:620px) and (orientation:landscape){#mpPanel{top:138px;right:8px;max-height:calc(100dvh - 154px)}}
   .mpPartyCompact{margin-top:6px;font-size:12px}.mpPartyCompact .mpRow{margin:2px 0}
   #mpInvite{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:60;max-width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.97),rgba(42,25,11,.97));border:2px solid #ffd978;border-radius:16px;padding:14px 18px;font-family:Georgia,serif;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center}
   #mpInvite button{margin:8px 5px 0;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 16px;cursor:pointer;font-family:Georgia,serif}
@@ -262,18 +298,19 @@
   }
   function parseStored(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
   const LOOT_ACK_KEY = 'wohg-loot-acks-v1';
+  const LOOT_ACK_LIMIT = 200;
   function lootAcks(userId) {
     const user = userId ? { id: userId } : currentAuthUser();
     if (!user) return [];
     const list = parseStored(LOOT_ACK_KEY + ':' + user.id);
-    return Array.isArray(list) ? list.filter(v => typeof v === 'string').slice(-1000) : [];
+    return Array.isArray(list) ? [...new Set(list.filter(v => typeof v === 'string'))].slice(-LOOT_ACK_LIMIT) : [];
   }
   function recordLootAck(id) {
     if (!id) return;
     const user = currentAuthUser(); if (!user) return;
-    const list = lootAcks(user.id);
-    if (!list.includes(id)) list.push(id);
-    try { localStorage.setItem(LOOT_ACK_KEY + ':' + user.id, JSON.stringify(list.slice(-1000))); } catch {}
+    const list = lootAcks(user.id).filter(v => v !== id);
+    list.push(id);
+    try { localStorage.setItem(LOOT_ACK_KEY + ':' + user.id, JSON.stringify(list.slice(-LOOT_ACK_LIMIT))); } catch {}
   }
   function refreshInventoryPanels() {
     try {
@@ -283,16 +320,25 @@
       if (service && !service.classList.contains('hidden') && game?.serviceId && typeof renderService === 'function') renderService(game.serviceId);
     } catch {}
   }
+  // Anuncio do servidor vive so na memoria da sessao: nao entra no
+  // snapshot (senao volta como import local) nem fica cacheado offline.
+  function stripServerListings(market) {
+    if (!market || !Array.isArray(market.listings)) return market;
+    return { ...market, listings: market.listings.filter(l => l && !l.serverListing && l.status !== 'open' && l.status !== 'closed-legacy') };
+  }
   function snapshotProfile(userId) {
     const suffix = userId ? ':' + userId : '';
     const characters = parseStored(CHARACTERS_KEY + suffix);
+    const account = parseStored(ACCOUNT_KEY + suffix);
+    const chars = Array.isArray(characters) ? characters.slice(0, 13) : [null, null, null];
     return {
-      characters: Array.isArray(characters) ? [characters[0] || null, characters[1] || null, characters[2] || null, ...(characters[3]?.reviveExtra ? [characters[3]] : [])] : [null, null, null],
-      chest: parseStored(CHEST_KEY + suffix), market: parseStored(MARKET_KEY + suffix),
-      guild: parseStored(GUILD_KEY + suffix), account: parseStored(ACCOUNT_KEY + suffix),
+      characters: chars,
+      chest: parseStored(CHEST_KEY + suffix), market: stripServerListings(parseStored(MARKET_KEY + suffix)),
+      guild: parseStored(GUILD_KEY + suffix), account,
       memorial: parseStored(MEMORIAL_KEY + suffix) || [],
       __deletedSlots: [...pendingDeletedSlots], __deletedCharacters: [...pendingDeletedCharacters],
       __lootAcks: lootAcks(userId),
+      __legacyCharacterMigration: pendingLegacyCharacterMigration,
     };
   }
   function profileHasData(profile) {
@@ -306,31 +352,57 @@
       const key = base + ':' + user.id;
       try { if (value === null || value === undefined) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch {}
     };
-    set(CHARACTERS_KEY, Array.isArray(profile.characters) ? [...profile.characters.slice(0, 3), ...(profile.characters[3]?.reviveExtra ? [profile.characters[3]] : [])] : [null, null, null]);
-    set(CHEST_KEY, profile.chest || null); set(MARKET_KEY, profile.market || null);
+    set(CHARACTERS_KEY, Array.isArray(profile.characters) ? profile.characters.slice(0, 13) : [null, null, null]);
+    set(CHEST_KEY, profile.chest || null); set(MARKET_KEY, stripServerListings(profile.market) || null);
     set(GUILD_KEY, profile.guild || null); set(ACCOUNT_KEY, profile.account || null);
     set(MEMORIAL_KEY, Array.isArray(profile.memorial) ? profile.memorial : []);
     try { localStorage.removeItem(SAVE_KEY + ':' + user.id); } catch {}
   }
+  // Espelho local guarda so flags e mascara: nunca CPF completo nem
+  // data de nascimento.
   function mirrorServerSession(user) {
     const store = loadAuthStore();
-    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
+    const missingFields = Array.isArray(user.missingFields) ? user.missingFields.filter(f => f === 'cpf' || f === 'birthDate') : [];
+    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, adultDeclared: !!user.adultDeclared, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
     store.sessionUserId = user.id;
     saveAuthStore(store);
   }
+  function accountIncomplete() {
+    const user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
+    if (!user) return false;
+    if (typeof accountCompleteClient === 'function') return !accountCompleteClient(user);
+    return user.profileComplete === false || (Array.isArray(user.missingFields) && user.missingFields.length > 0) || !user.hasCpf || !user.adultDeclared;
+  }
+  // Migracao/perfil capturados no login incompleto ficam so em memoria:
+  // nada sincroniza nem migra antes de completar; depois mescla igual.
+  let pendingCompletionMigration = null;
   // Merge monotonico: perfil do servidor nunca apaga progresso local ainda
   // nao salvo, e progresso local velho nunca apaga o do servidor.
   function mergeProfilesMonotonic(local, server) {
     if (!server) return local; if (!local) return server;
     const totalXp = c => { let t = c.xp || 0; for (let l = 1; l < (c.level || 1); l++) t += Math.round(2000 * Math.pow(l, 1.35)); return t; };
     const out = clone(server);
-    out.characters = [0, 1, 2, 3].map(slot => {
+    const normalCount = chars => (chars || []).filter(c => c && !c.reviveExtra).length;
+    const serverUnlocked = Number.isInteger(server.account?.characterSlotsUnlocked) ? server.account.characterSlotsUnlocked : 1;
+    const localUnlocked = Number.isInteger(local.account?.characterSlotsUnlocked) ? local.account.characterSlotsUnlocked : 1;
+    // Limite do servidor manda: limite local forjado ou velho nao libera
+    // personagem novo. Excecao unica: migracao legacy autorizada pelo
+    // servidor em conta ainda vazia, com os personagens que ja existiam.
+    const allowedNormal = pendingLegacyCharacterMigration && normalCount(server.characters) === 0
+      ? Math.max(serverUnlocked, normalCount(local.characters))
+      : Math.max(serverUnlocked, normalCount(server.characters));
+    let acceptedLocalNormal = 0;
+    const slotCount = Math.min(13, Math.max(3, (local.characters || []).length, (server.characters || []).length, allowedNormal));
+    out.characters = Array.from({ length: slotCount }, (_, slot) => {
       const lc = (local.characters || [])[slot], sc = (server.characters || [])[slot];
       if (pendingDeletedSlots.has(slot)) return null;
       if (!sc) {
         const dead = (server.memorial || []).some(m => m && lc && m.createdAt && m.createdAt === lc.createdAt);
-        if (slot === 3 && !lc?.reviveExtra) return null; // slot extra so revive admin, nunca criacao normal
-        return dead ? null : (lc || null);
+        if (!lc || dead) return null;
+        if (lc.reviveExtra) return null; // extra so nasce no revive admin do servidor
+        if (normalCount(server.characters) + acceptedLocalNormal >= allowedNormal) return null;
+        acceptedLocalNormal++;
+        return lc;
       }
       if (!lc) return sc;
       if (lc.createdAt !== sc.createdAt) return sc;
@@ -340,18 +412,34 @@
       merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
       merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);
       merged.potMp = Math.max(lc.potMp || 0, sc.potMp || 0);
-      // atributos: soma maior vence (pontos gastos nao somem)
+      // Atributos: soma maior vence (pontos gastos nao somem), mas reset
+      // local ainda nao confirmado tambem vence: soma menor com
+      // pergaminho consumido, ou gratis usada, e intencao nova, nao
+      // snapshot velho. Sem isso o merge desfazia o reset e devolvia o
+      // pergaminho quando um profileSaved antigo chegava no meio.
       const sum = c => Object.values(c.attrs || {}).reduce((a, b) => a + (b || 0), 0);
-      if (sum(lc) > sum(sc)) merged.attrs = clone(lc.attrs);
+      const resetCount = c => (c.inventory || []).filter(i => i.kind === 'reset').reduce((n, i) => n + (i.count || 1), 0);
+      const attrsDiffer = JSON.stringify(lc.attrs || {}) !== JSON.stringify(sc.attrs || {});
+      const resetIntent = attrsDiffer && resetCount(lc) < resetCount(sc);
+      const freeRespecIntent = attrsDiffer && lc.priestFreeRespec === false && sc.priestFreeRespec === true;
+      if (sum(lc) > sum(sc) || resetIntent || freeRespecIntent) merged.attrs = clone(lc.attrs);
+      merged.priestFreeRespec = freeRespecIntent ? false : sc.priestFreeRespec;
       merged.inventory = clone(sc.inventory || []);
-      merged.equipment = { ...(lc.equipment || {}), ...(sc.equipment || {}) };
+      // Equip/desequip local: mesmo conjunto de itens na mochila+corpo,
+      // so mudou de lugar. Arranjo local e o mais novo; servidor vencendo
+      // por slot desfazia equipar e desequipar em corrida de sync.
+      const idSet = c => [...(c.inventory || []), ...Object.values(c.equipment || {}).filter(Boolean)].map(i => i.id).sort().join(',');
+      if (idSet(lc) === idSet(sc) && JSON.stringify(lc.equipment || {}) !== JSON.stringify(sc.equipment || {})) {
+        merged.equipment = clone(lc.equipment || {});
+        merged.inventory = clone(lc.inventory || []);
+      } else merged.equipment = { ...(lc.equipment || {}), ...(sc.equipment || {}) };
       return merged;
     });
     out.chest = { items: clone(server.chest?.items || []), capacity: Math.max(server.chest?.capacity || 20, local.chest?.capacity || 20) };
     // Dedupe global: mesmo item nao fica na mochila e no bau/equipado ao
     // mesmo tempo. Stack soma por tipo com teto no maior total conhecido,
     // nunca uniao de ids que duplica gema/material ao trocar de pilha.
-    const keyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : `${item.kind}:${item.name}`;
+    const keyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind);
     const collect = profile => {
       const rows = [];
       (profile.characters || []).forEach((c, slot) => {
@@ -364,6 +452,19 @@
     };
     const serverRows = collect(server), localRows = collect(local);
     const serverIds = new Set(serverRows.map(r => r.item?.id).filter(Boolean));
+    // Escrow do mercado: item anunciado (meu ou de outro) nao e progresso
+    // local p/ mesclar. Snapshot velho de antes do anuncio, ou compra
+    // local offline, nao duplica o item nem reabre venda no merge.
+    const serverListings = Array.isArray(server.market?.listings) ? server.market.listings : [];
+    const escrowIds = new Set(serverListings.map(l => l?.item?.id).filter(Boolean));
+    const myOwnerId = server.account?.ownerId || local.account?.ownerId || null;
+    const escrowStacks = {};
+    for (const l of serverListings) {
+      if (!l?.item?.stackable) continue;
+      if (l.ownerId && myOwnerId && l.ownerId !== myOwnerId) continue; // stack de outro nao abate meu total
+      const k = keyOf(l.item);
+      escrowStacks[k] = (escrowStacks[k] || 0) + (l.quantity || l.item.count || 1);
+    }
     const stackTotals = profile => {
       const totals = {};
       for (const { item } of collect(profile)) if (item?.stackable) totals[keyOf(item)] = (totals[keyOf(item)] || 0) + (item.count || 1);
@@ -374,9 +475,17 @@
     for (const row of serverRows) if (row.item?.stackable) mergedStackQty[keyOf(row.item)] = (mergedStackQty[keyOf(row.item)] || 0) + (row.item.count || 1);
     for (const row of localRows) {
       const item = row.item; if (!item || !item.id) continue;
+      if (escrowIds.has(item.id)) continue; // em escrow no servidor: nao duplica
       if (item.stackable) {
         const key = keyOf(item);
-        const targetTotal = Math.max(serverStacks[key] || 0, localStacks[key] || 0);
+        const slotKeysConsumed = key === 'character_slot' ? Math.max(0, serverUnlocked - localUnlocked) : 0;
+        // Pergaminho consumido num reset local ainda nao confirmado nao
+        // volta pelo merge (atributos locais diferentes provam a intencao).
+        const resetIntent = key === 'reset' && (localStacks[key] || 0) < (serverStacks[key] || 0)
+          && (local.characters || []).some((lc, slot) => lc && server.characters?.[slot]
+            && JSON.stringify(lc.attrs || {}) !== JSON.stringify(server.characters[slot].attrs || {}));
+        const targetTotal = resetIntent ? (localStacks[key] || 0)
+          : Math.max(serverStacks[key] || 0, (localStacks[key] || 0) - (escrowStacks[key] || 0) - slotKeysConsumed);
         let missing = targetTotal - (mergedStackQty[key] || 0);
         if (missing <= 0) continue;
         const lists = [];
@@ -404,9 +513,18 @@
         serverIds.add(item.id);
       }
     }
-    if (!out.characters[3]) out.characters.length = 3;
+    {
+      let lastOccupied = -1; out.characters.forEach((c, i) => { if (c) lastOccupied = i; });
+      out.characters.length = Math.min(13, Math.max(3, allowedNormal, lastOccupied + 1));
+      if (!out.account) out.account = {};
+      out.account.characterSlotsUnlocked = pendingLegacyCharacterMigration && normalCount(server.characters) === 0
+        ? Math.min(5, Math.max(serverUnlocked, normalCount(out.characters)))
+        : Math.max(serverUnlocked, normalCount(server.characters));
+      out.account.characterSlotsMax = 5;
+    }
+    out.__legacyCharacterMigration = pendingLegacyCharacterMigration;
     out.__deletedSlots = [...pendingDeletedSlots]; out.__deletedCharacters = [...pendingDeletedCharacters];
-    out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])].slice(-1000);
+    out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])];
     return out;
   }
   function applyAuthoritativeProfile(profile) {
@@ -419,8 +537,14 @@
       const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
       const saved = (merged.characters || [])[slot];
       if (saved && saved.name === game.player.name) {
-        const keep = { x: game.player.x, y: game.player.y, hp: game.player.hp, mana: game.player.mana };
+        const keep = { x: game.player.x, y: game.player.y, hp: game.player.hp, mana: game.player.mana,
+          buffUntil: game.player.buffUntil, buffMult: game.player.buffMult,
+          xpBuffUntil: game.player.xpBuffUntil, xpBuffMult: game.player.xpBuffMult,
+          elixirUntil: game.player.elixirUntil };
         Object.assign(game.player, clone(saved), keep);
+        const dNow = derived(game.player);
+        game.player.hp = clampNum(game.player.hp, 1, dNow.maxHp);
+        game.player.mana = clampNum(game.player.mana, 0, dNow.maxMana);
       }
       if (merged.chest) { game.chest = merged.chest.items || []; game.chestCapacity = merged.chest.capacity || 20; }
       if (merged.guild !== undefined) game.guild = merged.guild;
@@ -431,6 +555,39 @@
       refreshInventoryPanels();
     }
   }
+  // Uso da Chave do Novo Heroi online: comando autoritativo idempotente.
+  // Nunca consome local antes do servidor confirmar. Retry da mesma
+  // tentativa reusa o mesmo requestId.
+  globalThis.__MP_USE_CHARACTER_SLOT__ = function (item, index) {
+    if (!serverToken || serverMode === false) return false;
+    if (slotUseInFlight) { toastSafe('Uso da chave aguardando confirmação do servidor.'); return true; }
+    if (!pendingSlotUse || pendingSlotUse.itemId !== item.id)
+      pendingSlotUse = { itemId: item.id, requestId: requestId('slot-use') };
+    slotUseInFlight = true;
+    const attempt = pendingSlotUse;
+    api('/api/character-slot/use', {
+      method: 'POST',
+      body: JSON.stringify({ itemId: item.id, slotIndex: Number.isInteger(game?.player?.slotIndex) ? game.player.slotIndex : null, requestId: attempt.requestId }),
+    }).then(({ status, data }) => {
+      slotUseInFlight = false;
+      if (status === 200 && data.ok) {
+        pendingSlotUse = null;
+        if (Number.isInteger(data.revision)) serverRevision = data.revision;
+        if (data.profile) applyAuthoritativeProfile(data.profile);
+        toastSafe('Slot de personagem liberado: agora são ' + data.characterSlotsUnlocked + ' de ' + (data.characterSlotsMax || 5) + ' na conta.');
+        if (typeof sfx === 'function') sfx('quest');
+        if (typeof buildClassChoices === 'function' && !game) buildClassChoices();
+      } else {
+        if (status !== 0 && status < 500) pendingSlotUse = null;
+        toastSafe(data.reason || 'Não deu para usar a chave agora. Ela continua na sua mochila.');
+      }
+      refreshInventoryPanels();
+    }).catch(() => {
+      slotUseInFlight = false;
+      toastSafe('Servidor sem resposta. A chave não foi consumida aqui. Tente de novo para confirmar a mesma tentativa.');
+    });
+    return true;
+  };
   let syncInFlight = null, syncDirty = false;
   async function syncProfileNow(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
     if (syncInFlight && !explicitSnapshot) { syncDirty = true; return syncInFlight; }
@@ -445,6 +602,7 @@
     return run;
   }
   async function syncProfileOnce(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
+    if (accountIncomplete()) return false; // sessao restrita: sem sync antes de completar
     if (sessionReplacedFlag && !explicitSnapshot) return false;
     if (!token || !(await probeServer())) return false;
     const user = explicitUserId ? { id: explicitUserId } : currentAuthUser(); if (!user) return false;
@@ -478,11 +636,12 @@
         if (retry.data && retry.data.profile) { serverRevision = retry.data.revision; applyAuthoritativeProfile(retry.data.profile); }
         syncStatus = 'Conta recarregada do servidor'; renderPanel(); return false;
       }
+      if (status === 401 && data.sessionReplaced) { showSessionReplaced(data.reason, data.reasonCode); return false; }
       syncStatus = 'Falha ao salvar no servidor'; renderPanel(); return false;
     } catch { syncStatus = 'Servidor sem resposta para salvar'; renderPanel(); return false; }
   }
   function queueProfileSync(immediate = false) {
-    if (!serverToken || sessionReplacedFlag) return; // aba substituida nao sincroniza perfil solo
+    if (!serverToken || sessionReplacedFlag || accountIncomplete()) return; // aba substituida/incompleta nao sincroniza perfil solo
     if (immediate) { clearTimeout(syncTimer); syncProfileNow(); return; }
     clearTimeout(syncTimer);
     const wait = Math.max(900, 4000 - (Date.now() - lastSyncAt));
@@ -491,28 +650,75 @@
   const originalCreateLocalAccount = createLocalAccount;
   const originalLoginLocalAccount = loginLocalAccount;
   const originalLogoutLocalAccount = logoutLocalAccount;
-  async function serverAuth(mode, login, password, confirmPassword) {
-    if (!(await probeServer())) {
-      return mode === 'create' ? originalCreateLocalAccount(login, password, confirmPassword) : originalLoginLocalAccount(login, password);
+  function validateCreateClient(login, password, confirmPassword, details) {
+    if (typeof validatePersonName !== 'function') return null;
+    const checks = [validatePersonName(details.name), validateEmail(details.email || login),
+      validateCpf(details.cpf), validateBirthDate(details.birthDate), validateAdultDeclaration(details.adultDeclaration),
+      validateNewPassword(password)];
+    for (const v of checks) if (!v.ok) return v;
+    if (typeof confirmPassword !== 'string' || password !== confirmPassword)
+      return { ok: false, field: 'confirmPassword', code: 'password_mismatch', reason: 'As senhas não conferem.' };
+    return null;
+  }
+  async function serverAuth(mode, login, password, confirmPassword, details = {}) {
+    if (mode === 'create') {
+      const invalid = validateCreateClient(login, password, confirmPassword, details);
+      if (invalid) return invalid;
     }
-    const localUser = currentAuthUser();
-    const sameLocal = localUser && localUser.login.toLowerCase() === String(login || '').trim().toLowerCase();
-    const migration = sameLocal ? snapshotProfile(localUser.id) : (!localUser ? snapshotProfile(null) : null);
+    if (!(await probeServer())) {
+      // Cadastro novo sem servidor nao cria conta jogavel.
+      if (mode === 'create')
+        return { ok: false, reason: 'Sem conexão para confirmar o cadastro. Conecte e tente de novo.' };
+      return originalLoginLocalAccount(login, password);
+    }
+    // Migracao sem orfanar: conta local achada pelo EMAIL do cadastro (ou
+    // login/email da entrada, ou sessao local atual) leva os personagens
+    // dela p/ a conta do servidor. Sem conta local, vale o salvamento
+    // antigo sem dono (snapshot sem escopo).
+    const identifier = String((mode === 'create' ? details.email : login) || '').trim().toLowerCase();
+    const authStore = typeof loadAuthStore === 'function' ? loadAuthStore() : { users: {} };
+    const localCandidates = Object.values(authStore.users || {});
+    const localUser = localCandidates.find(u => identifier && typeof u.email === 'string' && u.email.trim().toLowerCase() === identifier)
+      || localCandidates.find(u => identifier && typeof u.login === 'string' && u.login.toLowerCase() === identifier);
+    let migration = localUser ? snapshotProfile(localUser.id) : snapshotProfile(null);
+    if (!profileHasData(migration)) {
+      const legacy = snapshotProfile(null);
+      if (profileHasData(legacy)) migration = legacy;
+    }
+    const rememberEl = document.getElementById('authRemember');
+    const remember = !rememberEl || rememberEl.checked;
     let result;
     try {
+      // Cadastro NAO manda login (era login=email e o servidor rejeitava
+      // o @); login interno nasce derivado do email no servidor.
+      const payload = mode === 'create'
+        ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, password, confirmPassword, remember }
+        : { login, password, remember };
       result = await api(mode === 'create' ? '/api/auth/register' : '/api/auth/login', {
-        method: 'POST', body: JSON.stringify({ login, password, confirmPassword, remember: !document.getElementById('authRemember') || document.getElementById('authRemember').checked }),
+        method: 'POST', body: JSON.stringify(payload),
       }, null);
     } catch { return { ok: false, reason: 'Servidor não respondeu. Confira se ele está rodando e tente de novo.' }; }
-    if (!result.data.ok) return { ok: false, reason: result.data.reason || 'Login ou senha incorretos.' };
+    if (!result.data.ok) return { ok: false, field: result.data.field || null, code: result.data.code || null, reason: result.data.reason || 'Login ou senha incorretos.' };
     serverToken = result.data.token; serverRevision = result.data.revision || 0;
+    sessionReplacedFlag = false; authFailed = false; intentionalClose = false;
     if (result.data.protocol >= 2) { serverProtocol = result.data.protocol; capabilities.add('authoritative'); }
-    saveRememberedSession(serverToken, result.data.sessionExpiresAt, result.data.user?.login || login, !document.getElementById('authRemember') || document.getElementById('authRemember').checked);
+    saveRememberedSession(serverToken, result.data.sessionExpiresAt, result.data.user?.login || login, remember);
     mirrorServerSession(result.data.user);
+    if (accountIncomplete()) {
+      // Sessao restrita: nao sincroniza perfil nem migra salvamento
+      // local antes de completar (sem 403 e sem perder progresso).
+      pendingCompletionMigration = migration;
+      syncStatus = 'Complete seu cadastro para jogar';
+      return { ok: true, user: result.data.user, migrated: false, server: true, profileComplete: false };
+    }
+    pendingCompletionMigration = null;
     let migrated = false;
-    if (!profileHasData(result.data.profile) && profileHasData(migration)) {
-      applyServerProfile(migration);
-      migrated = await syncProfileNow();
+    if (result.data.profile?.account?.legacyMigrationPending === true && !profileHasData(result.data.profile) && profileHasData(migration)) {
+      pendingLegacyCharacterMigration = true;
+      try {
+        applyServerProfile(migration);
+        migrated = await syncProfileNow();
+      } finally { pendingLegacyCharacterMigration = false; }
     } else {
       applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile));
       queueProfileSync(true);
@@ -520,8 +726,55 @@
     syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor';
     return { ok: true, user: result.data.user, migrated, server: true };
   }
-  createLocalAccount = (login, password, confirmPassword) => serverAuth('create', login, password, confirmPassword);
+  createLocalAccount = (login, password, confirmPassword, details) => serverAuth('create', login, password, confirmPassword, details);
   loginLocalAccount = (login, password) => serverAuth('login', login, password);
+  if (typeof saveAccountDetails === 'function') {
+    const originalSaveAccountDetails = saveAccountDetails;
+    saveAccountDetails = async function (details = {}) {
+      const wasIncomplete = accountIncomplete();
+      const present = v => v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '');
+      if (wasIncomplete && typeof validateCpf === 'function') {
+        const missing = typeof accountMissingFieldsClient === 'function'
+          ? accountMissingFieldsClient(currentAuthUser()) : [];
+        if (present(details.cpf) || missing.includes('cpf')) {
+          const v = validateCpf(details.cpf); if (!v.ok) return v;
+        }
+        if (present(details.birthDate) || missing.includes('birthDate')) {
+          const v = validateBirthDate(details.birthDate); if (!v.ok) return v;
+          const d = validateAdultDeclaration(details.adultDeclaration); if (!d.ok) return d;
+        }
+      }
+      if (!(await probeServer()) || !serverToken) {
+        // Offline nao marca CPF nem maioridade como confirmados.
+        if (present(details.cpf) || present(details.birthDate))
+          return { ok: false, field: present(details.cpf) ? 'cpf' : 'birthDate', reason: 'Sem conexão para confirmar o cadastro. Conecte e tente de novo.' };
+        return originalSaveAccountDetails(details);
+      }
+      try {
+        const payload = { ...details, cpf: present(details.cpf) ? String(details.cpf).replace(/\D/g, '') : details.cpf };
+        const result = await api('/api/auth/account-details', { method: 'POST', body: JSON.stringify(payload) }, serverToken);
+        if (!result.data.ok) return { ok: false, field: result.data.field || null, code: result.data.code || null, reason: result.data.reason || 'Não deu para salvar.' };
+        mirrorServerSession(result.data.user);
+        if (Number.isInteger(result.data.revision)) serverRevision = result.data.revision;
+        if (wasIncomplete && !accountIncomplete()) {
+          // Liberou a mesma sessao: agora mescla e sincroniza como hoje.
+          const migration = pendingCompletionMigration || snapshotProfile(result.data.user?.id || currentAuthUser()?.id);
+          pendingCompletionMigration = null;
+          const profile = result.data.profile;
+          if (profile?.account?.legacyMigrationPending === true && !profileHasData(profile) && profileHasData(migration)) {
+            pendingLegacyCharacterMigration = true;
+            try { applyServerProfile(migration); await syncProfileNow(); }
+            finally { pendingLegacyCharacterMigration = false; }
+          } else if (profile) {
+            applyServerProfile(mergeProfilesMonotonic(migration, profile));
+            queueProfileSync(true);
+          }
+          syncStatus = 'Conta salva no servidor';
+        }
+        return { ok: true, user: result.data.user };
+      } catch { return { ok: false, reason: 'Servidor não respondeu. Tente de novo.' }; }
+    };
+  }
   logoutLocalAccount = function () { pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
     const token = serverToken;
     const userBefore = currentAuthUser();
@@ -531,7 +784,9 @@
     if (ws) { try { ws.close(); } catch {} ws = null; }
     myId = null; party = null; partyTarget = null; activeDuel = null; remotes.clear(); renderPanel();
     clearRememberedSession();
-    if (token) syncProfileNow(token, false, snapshotBefore, userBefore?.id || null).finally(() => api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {}));
+    pendingCompletionMigration = null;
+    if (token && accountIncomplete()) api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {});
+    else if (token) syncProfileNow(token, false, snapshotBefore, userBefore?.id || null).finally(() => api('/api/auth/logout', { method: 'POST', body: '{}' }, token).catch(() => {}));
     return originalLogoutLocalAccount();
   };
   // Exclusao explicita de personagem: servidor so apaga slot marcado aqui.
@@ -566,15 +821,15 @@
     const walker = document.createTreeWalker(panelEl, NodeFilter.SHOW_TEXT);
     const replacements = [
       ['Conta local conectada', 'Conta conectada no servidor'],
-      ['Personagens, baú, trocas e guild desta conta.', 'Personagens, baú, trocas e guild salvos no servidor.'],
-      ['Conta local deste protótipo, salva neste navegador. Conta real do multiplayer exigirá servidor.', 'Conta salva no servidor de teste. Só entra com a senha certa desta conta.'],
-      ['Achamos um salvamento antigo neste navegador. Ao criar sua conta, personagens, baú, anúncios e guild antigos passam para ela, sem apagar nada.', 'Se houver salvamento antigo neste navegador, ele passa para a conta do servidor ao criar ou entrar, sem apagar nada.'],
+      ['Personagens, baú, anúncios e guild desta conta.', 'Personagens, baú, anúncios e guild salvos no servidor.'],
+      ['Conta local deste protótipo, salva neste navegador. Conta real do multiplayer exigirá servidor.', 'Conta salva no servidor. CPF só aparece mascarado para você.'],
+      ['Achamos um salvamento antigo neste navegador. Ao criar sua conta, personagens, baú, anúncios e guild antigos passam para ela, sem apagar nada.', 'Salvamento antigo neste navegador só passa para conta antiga ainda vazia no servidor, sem apagar nada.'],
     ];
     let node;
     while ((node = walker.nextNode())) for (const [from, to] of replacements) node.nodeValue = node.nodeValue.replace(from, to);
     const loginInput = document.getElementById('authLogin');
-    if (loginInput) {
-      if (!loginInput.value && rememberedLogin) loginInput.value = rememberedLogin;
+    if (loginInput && !loginInput.value && rememberedLogin) loginInput.value = rememberedLogin;
+    if (document.getElementById('authForm') || loginInput) {
       if (!document.getElementById('authRemember')) {
         const label = document.createElement('label');
         label.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:14px;cursor:pointer;color:#f3d9a4;font-weight:700;min-height:44px';
@@ -609,11 +864,19 @@
         if (data.protocol >= 2) { serverProtocol = data.protocol; capabilities.add('authoritative'); }
         saveRememberedSession(serverToken, data.sessionExpiresAt, data.user?.login, rememberedInLocal);
         mirrorServerSession(data.user);
-        if (!game) { applyServerProfile(mergeProfilesMonotonic(snapshotProfile(data.user?.id || currentAuthUser()?.id), data.profile)); buildClassChoices(); }
-        syncStatus = 'Conta salva no servidor';
+        if (accountIncomplete()) {
+          pendingCompletionMigration = snapshotProfile(data.user?.id || currentAuthUser()?.id);
+          if (!game) buildClassChoices();
+          syncStatus = 'Complete seu cadastro para jogar';
+        } else {
+          if (!game) { applyServerProfile(mergeProfilesMonotonic(snapshotProfile(data.user?.id || currentAuthUser()?.id), data.profile)); buildClassChoices(); }
+          syncStatus = 'Conta salva no servidor';
+        }
       } else {
-        serverToken = null; clearRememberedSession();
-        originalLogoutLocalAccount(); if (!game) buildClassChoices();
+        const oldToken = serverToken;
+        serverToken = null; clearRememberedSessionIfMatches(oldToken);
+        if (data.sessionReplaced) showSessionReplaced(data.reason, data.reasonCode);
+        else { originalLogoutLocalAccount(); if (!game) buildClassChoices(); }
       }
     } catch {}
   })();
@@ -636,7 +899,7 @@
   function mirrorPending(op) {
     const list = pendingMirror();
     const entry = { requestId: op.requestId, kind: op.kind, escrow: clone(op.escrow), listingId: op.listingId || null,
-      tradeId: op.tradeId || null, createdAt: op.createdAt, state: op.state || 'pending' };
+      createdAt: op.createdAt, state: op.state || 'pending' };
     const idx = list.findIndex(o => o.requestId === op.requestId);
     if (idx >= 0) list[idx] = entry; else list.push(entry);
     persistAccount(accountState());
@@ -836,7 +1099,7 @@
         renderPanel(); return;
       }
       op.state = 'restored'; mirrorPending(op);
-      toastSafe('Servidor não confirmou a tempo. Item devolvido, nada foi trocado.', 5200);
+      toastSafe('Servidor não confirmou a tempo. Item devolvido, nada foi vendido.', 5200);
     } else {
       unmirrorPending(requestId);
       if (op.timeoutMessage) toastSafe(op.timeoutMessage, 5200);
@@ -883,11 +1146,6 @@
     const qty = quantity || item.count || 1;
     return (qty > 1 ? qty + 'x ' : '') + String(item.name || item.kind || 'item').replace(/^[^\wÀ-ÿ]+/, '');
   }
-  function wantLabel(want) {
-    if (!want) return 'troca combinada';
-    if (typeof tradeWantText === 'function') { try { return tradeWantText(want); } catch {} }
-    return (want.quantity || 1) + 'x ' + (want.label || want.id || 'item');
-  }
   function applyDropToGround(drop, fallbackX, fallbackY, opts = {}) {
     if (!game || !drop) return;
     const entry = clone(drop) || {};
@@ -911,7 +1169,7 @@
     if (rewardId && rewardAlreadyApplied(rewardId)) return false;
     let xp = Math.max(0, num(reward.xp));
     if (reward.partyXp && (reward.partyXpEligible !== false) && (context.partyEligible || reward.partyXpEligible === true)) xp += Math.max(0, num(reward.partyXp));
-    if (xp > 0 && typeof gainXp === 'function') gainXp(xp);
+    if (xp > 0 && typeof gainXp === 'function') gainXp(xp, { serverAuthoritative: true });
     if (reward.drop) applyDropToGround(reward.drop, context.x ?? game.player.x, context.y ?? game.player.y);
     if (Array.isArray(reward.drops)) for (const drop of reward.drops) applyDropToGround(drop, context.x ?? game.player.x, context.y ?? game.player.y);
     let delivered = true;
@@ -933,11 +1191,29 @@
   }
   function applyContribution(contribution) {
     if (!contribution) return;
+    // monsterDead.contribution e resumo publico por grupo; a contribuicao
+    // pessoal vem em bossContribution/monsterHp.contribution. Array sem o
+    // meu grupo nao vira 0% elegivel nem apaga o valor pessoal confirmado.
+    if (Array.isArray(contribution)) {
+      const mine = party?.id ? contribution.find(entry => entry?.partyId === party.id) : null;
+      if (!mine) return;
+      bossContribution = {
+        minePct: num(bossContribution?.minePct),
+        partyPct: num(mine.percent ?? mine.partyPct),
+        eligible: mine.eligible === true && bossContribution?.contributed === true,
+        contributed: bossContribution?.contributed === true,
+        damage: num(mine.damage), healing: num(mine.healing),
+      };
+      renderPanel();
+      return;
+    }
     bossContribution = {
       minePct: num(contribution.minePct ?? contribution.myPct ?? contribution.pct),
-      partyPct: num(contribution.partyPct),
-      eligible: contribution.eligible !== false,
+      partyPct: num(contribution.partyPct ?? contribution.percent),
+      eligible: contribution.eligible === true,
+      contributed: contribution.contributed === true || num(contribution.minePct ?? contribution.myPct) > 0,
       damage: num(contribution.damage),
+      healing: num(contribution.healing),
     };
     renderPanel();
   }
@@ -945,7 +1221,8 @@
     if (!chest) return;
     bossChest = {
       chestId: chest.chestId || chest.id || null,
-      eligible: chest.eligible !== false,
+      eligible: chest.eligible === true,
+      reason: chest.reason || null,
       claimed: !!chest.claimed,
       contributionPct: num(chest.contributionPct ?? chest.partyPct ?? bossContribution?.partyPct),
       myContributionPct: num(chest.myContributionPct ?? chest.minePct ?? bossContribution?.minePct),
@@ -953,7 +1230,8 @@
       label: chest.label || 'Baú do Chefe',
     };
     if (bossChest.eligible && !bossChest.claimed) toastSafe('🏆 Baú do Chefe liberado para você. Abra no painel Online.', 7000);
-    else if (!bossChest.eligible) toastSafe('Baú do Chefe: party com ' + bossChest.contributionPct.toFixed(1) + '% de 5% mínimos.', 5200);
+    else if (bossChest.reason === 'no-contribution') toastSafe('Baú do Chefe: sem baú para quem não contribuiu com dano ou cura efetiva.', 6200);
+    else if (!bossChest.eligible) toastSafe('Baú do Chefe: grupo com ' + bossChest.contributionPct.toFixed(1) + '% de 5% mínimos.', 5200);
     renderPanel();
   }
 
@@ -1021,12 +1299,19 @@
       'Servidor não confirmou o convite de guild.');
   }
 
-  // ---------- Mercado real, item por item, sem moeda ----------
+  // ---------- Vendedor real: vendas em Glorys, taxa 3% do vendedor (minimo 1) ----------
+  const marketFeeGlorysMp = price => Math.max(1, Math.floor(price * 3 / 100));
+  const SAFE_LISTING_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
   function normalizeServerListing(raw) {
     if (!raw || !raw.item) return null;
+    const rawId = raw.id || raw.listingId;
+    if (typeof rawId !== 'string' || !SAFE_LISTING_ID_RE.test(rawId)) return null; // id fora da whitelist: descarta
     const listing = clone(raw);
-    listing.id = String(raw.id || raw.listingId || requestId('listing'));
+    listing.id = rawId;
     listing.ownerName = String(raw.ownerName || raw.sellerName || 'Player');
+    listing.sellerClassId = ['warrior', 'archer', 'mage', 'priest'].includes(raw.sellerClassId) ? raw.sellerClassId
+      : ['warrior', 'archer', 'mage', 'priest'].includes(raw.ownerClassId) ? raw.ownerClassId : null;
+    listing.ownerClassId = listing.sellerClassId;
     listing.ownerId = raw.ownerId || raw.accountId || raw.sellerAccountId || null;
     listing.simulated = false;
     listing.serverListing = true;
@@ -1035,21 +1320,31 @@
       (!!game && !!game.account && listing.ownerId === game.account.ownerId);
     listing.sourceType = ['potHp', 'potMp'].includes(raw.sourceType) ? raw.sourceType : 'item';
     listing.quantity = clampNum(Math.floor(num(raw.quantity, raw.item.count || 1)), 1, 100);
-    listing.want = typeof normalizeTradeWant === 'function' ? normalizeTradeWant(raw.want) : raw.want;
+    listing.priceGlorys = Number.isInteger(raw.priceGlorys) && raw.priceGlorys > 0 ? raw.priceGlorys : null;
+    delete listing.want; delete listing.offers;
     listing.item = clone(raw.item); listing.item.count = listing.quantity; listing.item.locked = false;
     if (typeof normalizeItem === 'function') normalizeItem(listing.item);
     listing.createdAt = raw.createdAt || Date.now();
     delete listing.price;
-    return listing;
+    return listing.priceGlorys ? listing : null; // anuncio antigo de troca nao entra
   }
-  function applyMarketState(rawListings) {
+  let serverGlorys = null;
+  function applyGlorysBalance(glorys) {
+    if (!Number.isInteger(glorys) || glorys < 0) return;
+    serverGlorys = glorys;
+    if (game && game.market) game.market.glorys = glorys;
+    if (game && game.account) game.account.glorys = glorys;
+  }
+  function applyMarketState(rawListings, glorys) {
     capabilities.add('market');
     serverMarketKnown = true;
     marketListings = (rawListings || []).map(normalizeServerListing).filter(Boolean);
+    applyGlorysBalance(glorys);
     if (game && game.market) {
       const serverIds = new Set(marketListings.map(l => l.id));
-      const keptLocal = (game.market.listings || []).filter(l => l.simulated || l.pending || (!l.serverListing && !serverIds.has(l.id)));
+      const keptLocal = (game.market.listings || []).filter(l => !l.serverListing && l.status !== 'open' && !serverIds.has(l.id));
       game.market.listings = [...marketListings, ...keptLocal];
+      if (serverGlorys !== null) game.market.glorys = serverGlorys;
       saveMarketData(game.market);
       if (typeof renderService === 'function' && game.serviceId === 'vendor' &&
           !document.getElementById('servicePanel')?.classList.contains('hidden')) renderService('vendor');
@@ -1061,15 +1356,53 @@
     if (game && game.market) return (game.market.listings || []).filter(l => !l.simulated);
     return [];
   }
-  function createServerListing(escrow, want) {
+  // ---------- Compra de Glorys: ponte HTTP autenticada p/ a aba do Vendedor ----------
+  // Token fica nesta closure; a aba (index.html) so chama estas funcoes.
+  // Pix do Mercado Pago aparece na aba pelo pedido do dono; saldo so
+  // reflete o que o servidor devolver apos pagamento confirmado.
+  async function glorysBuyCall(path, options = {}) {
+    if (!serverToken) return { status: 401, data: { ok: false, reason: 'Entre na sua conta para comprar Glorys.' } };
+    try {
+      const result = await api(path, options);
+      if (Number.isInteger(result.data?.glorys)) applyGlorysBalance(result.data.glorys);
+      return result;
+    } catch {
+      return { status: 0, data: { ok: false, reason: 'Sem conexão com o servidor agora. Nenhum pedido foi gerado.' } };
+    }
+  }
+  window.__WOHG_GLORYS_BUY__ = {
+    quote: usdCents => glorysBuyCall('/api/glorys/buy/quote', { method: 'POST', body: JSON.stringify({ usdCents }) }),
+    createOrder: (usdCents, idempotencyKey) => glorysBuyCall('/api/glorys/buy/orders', { method: 'POST', body: JSON.stringify({ usdCents, idempotencyKey }) }),
+    mine: () => glorysBuyCall('/api/glorys/buy/orders', { method: 'GET' }),
+  };
+  // Retirada de Glorys: mesma ponte autenticada. O pedido reserva saldo no
+  // servidor e o pagamento e manual posterior; aqui so reflete o saldo
+  // disponivel que o servidor devolver. Destino completo nunca volta.
+  async function glorysWithdrawCall(path, options = {}) {
+    if (!serverToken) return { status: 401, data: { ok: false, reason: 'Entre na sua conta para pedir retirada.' } };
+    try {
+      const result = await api(path, options);
+      if (Number.isInteger(result.data?.glorys)) applyGlorysBalance(result.data.glorys);
+      return result;
+    } catch {
+      return { status: 0, data: { ok: false, reason: 'Sem conexão com o servidor agora. Nenhum pedido foi gerado.' } };
+    }
+  }
+  window.__WOHG_GLORYS_WITHDRAW__ = {
+    createOrder: (glorys, idempotencyKey, destination) => glorysWithdrawCall('/api/glorys/withdrawals', { method: 'POST', body: JSON.stringify({ glorys, idempotencyKey, destination }) }),
+    mine: () => glorysWithdrawCall('/api/glorys/withdrawals', { method: 'GET' }),
+    cancel: id => glorysWithdrawCall('/api/glorys/withdrawals/' + encodeURIComponent(id) + '/cancel', { method: 'POST', body: '{}' }),
+  };
+  function createServerListing(escrow, priceGlorys) {
     if (!escrow) { toastSafe('Item ou poções insuficientes, ou item travado.'); return false; }
+    if (!Number.isInteger(priceGlorys) || priceGlorys <= 0) { toastSafe('Preço em Glorys inválido. Use número inteiro maior que zero.'); return false; }
     const req = requestId('market');
     const item = escrow.payloadItem || escrow.items[0] || null;
     const op = startPendingOp({ requestId: req, kind: 'marketCreate', escrow, timeoutMs: 14000 });
     const sent = sendGuarded({ type: 'marketCreate', requestId: req, sourceType: escrow.sourceType,
-      quantity: escrow.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, want }, 'Anúncio não enviado.');
+      quantity: escrow.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, priceGlorys }, 'Anúncio não enviado.');
     if (!sent) { finishPendingOp(req); restoreEscrow(escrow); return false; }
-    toastSafe('Anúncio enviado. Item reservado até o servidor confirmar.');
+    toastSafe('Anúncio enviado por ' + priceGlorys + ' Glorys. Item reservado até o servidor confirmar.');
     if (game && typeof updateHud === 'function') updateHud();
     return op;
   }
@@ -1096,64 +1429,52 @@
     if (!sendGuarded({ type: 'marketCancel', requestId: req, listingId: listing.id })) finishPendingOp(req);
     else toastSafe('Cancelamento enviado. Item só volta após confirmação do servidor.');
   }
-  function proposeTrade(listing) {
+  function buyServerListing(listing) {
     if (!game || !listing) return;
-    if (listing.simulated) { toastSafe('Player teste simulado não troca no multiplayer real.'); return; }
+    if (listing.simulated) { toastSafe('Player teste simulado não vende no multiplayer real.'); return; }
+    if (!listing.serverListing) { toastSafe('Esse anúncio não é real do servidor. Compra online só com anúncio confirmado.'); return; }
     if (listing.mine) { toastSafe('Esse anúncio é seu.'); return; }
     if (isOnline() && !serverMarketKnown) {
       send({ type: 'marketSync' });
-      toastSafe('Sincronizando mercado com o servidor antes de propor troca.');
+      toastSafe('Sincronizando mercado com o servidor antes de comprar.');
       return;
     }
-    const payment = typeof findTradePayment === 'function' ? findTradePayment(game.player, listing.want) : null;
-    if (!payment) { toastSafe('Você não tem ' + wantLabel(listing.want) + ' para trocar.'); return; }
-    const escrow = takePaymentEscrow(payment);
-    if (!escrow) { toastSafe('Não consegui reservar o item da troca.'); return; }
-    const req = requestId('trade');
-    startPendingOp({ requestId: req, kind: 'tradePropose', escrow, listingId: listing.id, timeoutMs: 45000,
-      onExpire: () => { if (activeTrade?.listingId === listing.id) activeTrade = null; } });
-    const paymentPayload = payment.type === 'potion'
-      ? { potions: { kind: payment.kind, quantity: payment.quantity } }
-      : { items: escrow.items };
-    const paymentItemIds = escrow.items.map(i => ({ id: i.id, quantity: i.count || 1 }));
-    const paymentPotions = payment.type === 'potion' ? { [payment.kind]: payment.quantity } : null;
-    if (!sendGuarded({ type: 'tradePropose', requestId: req, listingId: listing.id, slotIndex: game.player.slotIndex ?? null,
-      payment: paymentPayload, paymentItemIds, paymentPotions, want: listing.want })) {
-      finishPendingOp(req); restoreEscrow(escrow); return;
+    // Clique duplo: uma compra pendente por anuncio.
+    if ([...pendingOps.values()].some(o => o.kind === 'marketBuy' && o.listingId === listing.id)) return;
+    const req = requestId('market-buy');
+    startPendingOp({ requestId: req, kind: 'marketBuy', listingId: listing.id, timeoutMs: 14000,
+      timeoutMessage: 'Servidor não confirmou a compra. Confira seu saldo e o anúncio antes de tentar de novo.' });
+    if (!sendGuarded({ type: 'marketBuy', requestId: req, listingId: listing.id, slotIndex: game.player.slotIndex ?? null })) {
+      finishPendingOp(req); return;
     }
-    toastSafe('Proposta enviada. Seu item fica reservado até aceitar, recusar ou expirar.', 5200);
+    toastSafe('Compra enviada. Glorys só saem com confirmação do servidor.');
     renderPanel();
   }
-  function applyTradeCompleted(msg) {
-    const tradeId = msg.tradeId || msg.id || null;
-    const rewardId = tradeId ? 'trade:' + tradeId : (msg.requestId ? 'trade-req:' + msg.requestId : null);
+  function applyMarketSold(msg) {
+    const rewardId = msg.listingId ? 'market-sold:' + msg.listingId + ':' + (msg.requestId || 'seller') : null;
     if (rewardId && rewardAlreadyApplied(rewardId)) return;
-    let op = findPendingOp(o => (tradeId && o.tradeId === tradeId) ||
-      (msg.requestId && o.requestId === msg.requestId) ||
-      (msg.listingId && o.listingId === msg.listingId && o.kind === 'tradePropose'));
-    if (op && op.state === 'restored' && op.escrow && !removeEscrowAgain(op.escrow)) {
-      toastSafe('Troca confirmada tarde, mas o item reservado já voltou para a mochila e não foi encontrado. Nada foi recebido para não duplicar.', 7000);
-      send({ type: 'tradeReconcile', tradeId, listingId: msg.listingId || op.listingId, reason: 'payment-not-found' });
-      finishPendingOp(op.requestId);
-      return;
-    }
+    const op = findPendingOp(o => (msg.requestId && o.requestId === msg.requestId) ||
+      (msg.listingId && o.listingId === msg.listingId && o.kind === 'marketBuy'));
     if (op) finishPendingOp(op.requestId);
     if (rewardId) markRewardApplied(rewardId);
-    activeTrade = null;
+    applyGlorysBalance(msg.glorys);
     if (msg.listingId) {
       marketListings = marketListings.filter(l => l.id !== msg.listingId);
       if (game && game.market) {
         game.market.listings = (game.market.listings || []).filter(l => l.id !== msg.listingId);
+        if (serverGlorys !== null) game.market.glorys = serverGlorys;
         saveMarketData(game.market);
       }
     }
-    const received = msg.received || msg.reward || null;
-    if (received && !giveBundle(received)) toastSafe('Troca feita, mas mochila e baú estão cheios. Libere espaço.', 6500);
-    else toastSafe('Troca confirmada pelo servidor, item por item.', 5200);
+    // Item e saldo autoritativos chegam no profileSaved/marketState do
+    // servidor; nao entregar bundle local por cima para nao duplicar.
+    if (msg.received) toastSafe('Compra confirmada: ' + msg.priceGlorys + ' Glorys. Saldo: ' + msg.glorys + ' Glorys.', 5200);
+    else toastSafe('Seu item vendeu por ' + msg.priceGlorys + ' Glorys. Taxa ' + msg.feeGlorys + ', você recebeu ' + msg.sellerNetGlorys + ' Glorys.', 6000);
     if (typeof sfx === 'function') sfx('trade');
+    send({ type: 'marketSync' });
     if (game && typeof renderService === 'function' && game.serviceId === 'vendor' &&
         !document.getElementById('servicePanel')?.classList.contains('hidden')) renderService('vendor');
-    renderPanel();
+    renderPanel(true);
   }
   function claimBossChest() {
     if (!bossChest || bossChest.claimed || !bossChest.eligible) return;
@@ -1244,28 +1565,25 @@
     const marketSig = currentListings().map(l => l.id + l.mine).join('|') +
       (game ? game.player.inventory.map(i => i.id + (i.count || 1)).join('|') + game.player.potHp + '/' + game.player.potMp : '');
     const duelSig = activeDuel ? activeDuel.duelId + Math.round(activeDuel.myHp) + Math.round(activeDuel.opponentHp) : (pendingDuelOut?.targetId || '');
-    const tradeSig = [...tradeProposals.keys()].join('|') + (activeTrade ? activeTrade.tradeId + activeTrade.myConfirmed + activeTrade.otherConfirmed : '');
     const bossSig = bossChest ? bossChest.chestId + bossChest.claimed + bossChest.eligible : (bossContribution ? Math.round(bossContribution.partyPct) : '');
-    return [myId, connectionStatus, panelOpen, online, serverOnlineCount, partySig, guildSig, marketSig, duelSig, tradeSig, bossSig, syncStatus, pendingOps.size].join('#');
+    return [myId, connectionStatus, panelOpen, online, serverOnlineCount, partySig, guildSig, marketSig, duelSig, bossSig, syncStatus, pendingOps.size].join('#');
   }
   function preservePanelFields() {
     const saved = {};
     panel.querySelectorAll('input,select').forEach(el => { if (el.id) saved[el.id] = el.value; });
-    return { saved, focusId: document.activeElement?.id || null,
+    return { saved, focusId: panel.contains(document.activeElement) ? (document.activeElement?.id || null) : null,
+      scrollTop: panel.scrollTop,
       start: document.activeElement?.selectionStart, end: document.activeElement?.selectionEnd };
   }
   function restorePanelFields(state) {
     panel.querySelectorAll('input,select').forEach(el => {
       if (el.id && state.saved[el.id] !== undefined && el.value !== state.saved[el.id]) el.value = state.saved[el.id];
     });
+    if (Number.isFinite(state.scrollTop)) panel.scrollTop = state.scrollTop;
     if (state.focusId && panel.contains(document.getElementById(state.focusId))) {
       const el = document.getElementById(state.focusId); el.focus();
       try { el.setSelectionRange(state.start, state.end); } catch {}
     }
-  }
-  function wantOptions(selected = 'potHp') {
-    const wants = typeof TRADE_WANTS !== 'undefined' ? TRADE_WANTS : [{ id: 'potHp', label: 'Poção de HP' }, { id: 'potMp', label: 'Poção de Mana' }];
-    return wants.map(w => '<option value="' + esc(w.id) + '"' + (w.id === selected ? ' selected' : '') + '>' + esc(w.label) + '</option>').join('');
   }
   function renderPanel(force = false) {
     duelBanner.style.display = activeDuel ? 'block' : 'none';
@@ -1293,14 +1611,19 @@
     panel.style.display = 'block'; chat.style.display = 'block'; // historico legivel reconectando, nao some
     const online = [...remotes.values()];
     if (!panelOpen) {
-      let compact = '<button id="mpToggle" aria-expanded="false" title="Online, party, guild, mercado e duelo">👥 ' + (serverOnlineCount ?? (online.length + (myId ? 1 : 0))) + '</button>';
+      const countAria = serverOnlineCount === null
+        ? 'Jogadores online: reconectando. Abrir painel de online, party, guild, vendedor e duelo'
+        : 'Jogadores online: ' + onlineCountLabel() + '. Abrir painel de online, party, guild, vendedor e duelo';
+      let compact = '<button id="mpToggle" aria-expanded="false" aria-label="' + countAria + '" title="Online, party, guild, vendedor e duelo">👥 ' + onlineCountLabel() + ' online</button>';
       if (!myId) compact += '<div class="mpPartyCompact">Reconectando...</div>';
       if (activeDuel) compact += '<div class="mpPartyCompact">⚔️ Duelo: ' + esc(activeDuel.opponentName) + '<br>' +
         Math.max(0, Math.round(activeDuel.myHp)) + ' x ' + Math.max(0, Math.round(activeDuel.opponentHp)) + '</div>';
       if (party) {
         compact += '<div class="mpPartyCompact">';
         for (const m of party.members) {
-          compact += '<div class="mpRow"><span>' + (m.id === party.leaderId ? '👑 ' : '') + esc(m.name) + '</span><span>' + hpText(m) + '</span></div>' + hpBar(m.hp, m.maxHp);
+          compact += '<div class="mpRow"><span>' + (m.id === party.leaderId ? '👑 ' : '') + esc(m.name) +
+            (m.contributionPct !== undefined ? ' <span class="mpSmall">Boss ' + num(m.contributionPct).toFixed(1) + '%</span>' : '') +
+            '</span><span>' + hpText(m) + '</span></div>' + hpBar(m.hp, m.maxHp);
         }
         compact += '</div>';
       }
@@ -1313,18 +1636,19 @@
     panel.style.width = 'min(340px,92vw)';
     const perms = guildPermissions();
     const g = guildState || game.guild;
-    let html = '<div class="mpRow"><h3>🌐 Online (' + (serverOnlineCount ?? (online.length + (myId ? 1 : 0))) + ')</h3><button id="mpToggle" aria-expanded="true" title="Recolher">–</button></div>' +
+    let html = '<div class="mpRow"><h3>🌐 Online (' + (serverOnlineCount === null ? 'reconectando' : onlineCountLabel()) + ')</h3><button id="mpToggle" aria-expanded="true" aria-label="Recolher painel de jogadores online" title="Recolher">–</button></div>' +
       '<div class="mpSmall">💾 ' + esc(syncStatus) + '<br>Conexão: ' + esc(connectionStatus) +
-      (serverGuildKnown || serverMarketKnown ? '<br>Sistemas do servidor: ' + [serverGuildKnown ? 'guild' : '', serverMarketKnown ? 'mercado' : '', capabilities.has('duel') ? 'duelo' : ''].filter(Boolean).join(', ') : '<br>Guild/mercado reais aguardam resposta do servidor.') + '</div>';
+      (serverGuildKnown || serverMarketKnown ? '<br>Sistemas do servidor: ' + [serverGuildKnown ? 'guild' : '', serverMarketKnown ? 'vendedor' : '', capabilities.has('duel') ? 'duelo' : ''].filter(Boolean).join(', ') : '<br>Guild/vendedor reais aguardam resposta do servidor.') + '</div>';
     if (!myId) html += '<div class="mpCard">Reconectando ao servidor. O jogo não trava; ações reais ficam aguardando confirmação.</div>';
-    if (!online.length) html += '<div class="mpRow"><span>Só você online.</span></div>';
+    if (!online.some(p => !p.ghost)) html += '<div class="mpRow"><span>Só você online.</span></div>';
     for (const p of online) {
-      html += '<div class="mpCard"><div class="mpRow"><span><b>' + esc(p.name) + '</b> • Nv ' + esc(p.level ?? '?') + (p.ghost ? ' • desconectado' : '') +
+      html += '<div class="mpCard"><div class="mpRow"><span><b>' + esc(p.name) + '</b> • Nv ' + esc(p.level ?? '?') + (p.ghost ? ' • desconectado em combate (vulnerável)' : '') +
         (p.guildName ? '<br><span class="mpSmall">🛡️ ' + esc(p.guildName) + '</span>' : '') + '</span><span>' + hpText(p) + '</span></div>' + hpBar(p.hp, p.maxHp) +
+        (p.ghost ? '' :
         '<div class="mpBtns"><button data-party-invite="' + esc(p.id) + '">Party</button>' +
         '<button data-duel-invite="' + esc(p.id) + '" data-name="' + esc(p.name) + '">Duelo</button>' +
         (g && perms.invite ? '<button data-guild-invite="' + esc(p.id) + '" data-name="' + esc(p.name) + '">Guild</button>' : '') +
-        '</div></div>';
+        '</div>') + '</div>';
     }
     html += '<div class="mpForm"><div class="mpRow"><input id="mpInviteName" placeholder="Nome do jogador" style="flex:1"><button id="mpInviteBtn">Party</button></div></div>';
 
@@ -1394,45 +1718,32 @@
       html += '<div class="mpCard">Convite enviado para ' + esc(pendingDuelOut.targetName || 'jogador') + '.<br><button id="mpCancelDuel">Cancelar convite</button></div>';
     } else html += '<div class="mpSmall">Use o botão Duelo ao lado de um jogador online. Os dois precisam aceitar.</div>';
 
-    html += '<h4>🏪 Mercado de players</h4><div class="mpSmall">Troca item por item, sem moeda. Item só muda de dono após confirmação do servidor dos dois lados.</div>';
+    const glorys = serverGlorys ?? (game.market && Number.isInteger(game.market.glorys) ? game.market.glorys : 0);
+    html += '<h4>🏪 Vendedor</h4><div class="mpSmall">Vendas entre jogadores em Glorys. Taxa de 3% do vendedor, mínimo de 1 Glory. Seu saldo: <b>' + glorys + ' Glorys</b>.</div>';
     const listings = currentListings();
-    if (!serverMarketKnown) html += '<div class="mpSmall">Aguardando anúncios do servidor. Anúncios locais antigos não são tratados como reais.</div><button id="mpSyncMarket">Sincronizar mercado</button>';
+    if (!serverMarketKnown) html += '<div class="mpSmall">Aguardando anúncios do servidor. Anúncios locais antigos não são tratados como reais.</div><button id="mpSyncMarket">Sincronizar vendedor</button>';
     if (!listings.length) html += '<div class="mpSmall">Nenhum anúncio real agora.</div>';
     for (const listing of listings) {
-      const payment = !listing.mine && typeof findTradePayment === 'function' ? findTradePayment(game.player, listing.want) : null;
+      const fee = marketFeeGlorysMp(listing.priceGlorys), net = listing.priceGlorys - fee;
       html += '<div class="mpCard"><b>' + esc(itemLabel(listing.item, listing.quantity)) + '</b>' +
         '<div class="mpSmall">Player: ' + esc(listing.ownerName) + (listing.mine ? ' (você)' : '') +
-        '<br>Quer em troca: ' + esc(wantLabel(listing.want)) + '</div>' +
+        '<br>Quantidade: ' + (listing.quantity || listing.item.count || 1) + ' • Preço: ' + listing.priceGlorys + ' Glorys • taxa do vendedor ' + fee + ' (3%, mínimo de 1) • vendedor recebe ' + net + '</div>' +
         (listing.mine
           ? '<button data-market-cancel="' + esc(listing.id) + '">Cancelar anúncio</button>'
-          : '<button data-trade-propose="' + esc(listing.id) + '"' + (payment ? '' : ' disabled') + '>' +
-            (payment ? 'Propor troca: entregar ' + esc(payment.label) : 'Você não tem o item pedido') + '</button>') +
+          : '<button data-market-buy="' + esc(listing.id) + '"' + (glorys >= listing.priceGlorys ? '' : ' disabled') + '>' +
+            (glorys >= listing.priceGlorys ? 'Comprar por ' + listing.priceGlorys + ' Glorys' : 'Saldo insuficiente') + '</button>') +
         '</div>';
-    }
-    for (const proposal of tradeProposals.values()) {
-      html += '<div class="mpCard"><b>Proposta de troca</b><div class="mpSmall">' + esc(proposal.fromName || 'Player') +
-        ' oferece ' + esc(proposal.offerLabel || 'item') + ' pelo seu anúncio ' + esc(proposal.listingLabel || '') + '.</div>' +
-        '<div class="mpBtns" style="justify-content:flex-start"><button data-trade-accept="' + esc(proposal.tradeId) + '">Aceitar proposta</button>' +
-        '<button data-trade-decline="' + esc(proposal.tradeId) + '">Recusar</button></div></div>';
-    }
-    if (activeTrade) {
-      html += '<div class="mpCard"><b>Confirmar troca</b><div class="mpSmall">Você entrega: ' + esc(activeTrade.giveLabel || 'item reservado') +
-        '<br>Você recebe: ' + esc(activeTrade.receiveLabel || 'item do anúncio') +
-        '<br>Sua confirmação: ' + (activeTrade.myConfirmed ? 'pronta' : 'pendente') +
-        '<br>Outro lado: ' + (activeTrade.otherConfirmed ? 'pronta' : 'pendente') + '</div>' +
-        '<div class="mpBtns" style="justify-content:flex-start"><button id="mpConfirmTrade"' + (activeTrade.myConfirmed ? ' disabled' : '') + '>Confirmar troca</button>' +
-        '<button id="mpCancelTrade">Cancelar troca</button></div></div>';
     }
     html += '<div class="mpForm"><b style="font-size:13px">Anunciar item da mochila</b>' +
       '<select id="mpMarketItem">' + game.player.inventory.map((item, i) =>
         '<option value="' + i + '"' + (item.locked ? ' disabled' : '') + '>' + esc(itemLabel(item)) + (item.locked ? ' (travado)' : '') + '</option>').join('') + '</select>' +
       '<div class="mpRow"><label>Qtd <input id="mpMarketQty" type="number" min="1" max="100" value="1" style="width:58px"></label>' +
-      '<label>Quer <select id="mpMarketWant">' + wantOptions('potHp') + '</select></label>' +
-      '<label>Qtd <input id="mpMarketWantQty" type="number" min="1" max="100" value="1" style="width:58px"></label></div>' +
-      '<button id="mpCreateListing"' + (game.player.inventory.length ? '' : ' disabled') + '>Anunciar item</button>' +
+      '<label>Preço em Glorys <input id="mpMarketPrice" type="number" min="1" step="1" value="100" style="width:92px"></label></div>' +
+      '<button id="mpCreateListing"' + (game.player.inventory.length ? '' : ' disabled') + '>Anunciar venda</button>' +
       '<div class="mpRow"><span>🧪 Poção HP: ' + game.player.potHp + '</span><button id="mpCreatePotHp"' + (game.player.potHp ? '' : ' disabled') + '>Anunciar 1</button></div>' +
       '<div class="mpRow"><span>🔵 Poção Mana: ' + game.player.potMp + '</span><button id="mpCreatePotMp"' + (game.player.potMp ? '' : ' disabled') + '>Anunciar 1</button></div>' +
-      '<div class="mpSmall">Poções usam o pedido selecionado acima. Quantidade de poção pelo painel do Vendedor também é roteada ao servidor.</div></div>';
+      '<div class="mpSmall" id="mpMarketPreview" role="status"></div>' +
+      '<div class="mpSmall">Poções usam o preço em Glorys acima. Você escolhe o preço; taxa de 3% (mínimo de 1 Glory) sai do vendedor.</div></div>';
 
     panel.innerHTML = html;
     restorePanelFields(fields);
@@ -1469,59 +1780,72 @@
         (game.market.listings || []).find(l => l.id === b.dataset.marketCancel);
       cancelServerListing(listing);
     });
-    panel.querySelectorAll('[data-trade-propose]').forEach(b => b.onclick = () => {
-      proposeTrade(currentListings().find(l => l.id === b.dataset.tradePropose));
+    panel.querySelectorAll('[data-market-buy]').forEach(b => b.onclick = () => {
+      const listing = currentListings().find(l => l.id === b.dataset.marketBuy);
+      if (!listing) return;
+      const fee = marketFeeGlorysMp(listing.priceGlorys);
+      const balance = serverGlorys ?? (game.market && Number.isInteger(game.market.glorys) ? game.market.glorys : 0);
+      const confirmBuy = () => buyServerListing(listing);
+      if (typeof uxConfirm === 'function') uxConfirm('Comprar item?', itemLabel(listing.item, listing.quantity) + ' (quantidade ' + (listing.quantity || listing.item.count || 1) + ') por ' + listing.priceGlorys + ' Glorys. Taxa de 3% do vendedor (mínimo de 1 Glory): ' + fee + ' Glorys. Vendedor recebe ' + (listing.priceGlorys - fee) + ' Glorys. Seu saldo: ' + balance + ' Glorys, depois da compra: ' + (balance - listing.priceGlorys) + ' Glorys.', 'Comprar', confirmBuy);
+      else confirmBuy();
     });
-    panel.querySelectorAll('[data-trade-accept]').forEach(b => b.onclick = () => respondTrade(b.dataset.tradeAccept, true));
-    panel.querySelectorAll('[data-trade-decline]').forEach(b => b.onclick = () => respondTrade(b.dataset.tradeDecline, false));
-    const confirmTradeBtn = document.getElementById('mpConfirmTrade');
-    if (confirmTradeBtn) confirmTradeBtn.onclick = confirmTrade;
-    const cancelTradeBtn = document.getElementById('mpCancelTrade');
-    if (cancelTradeBtn) cancelTradeBtn.onclick = cancelTrade;
-    const readWant = () => ({ id: document.getElementById('mpMarketWant').value,
-      quantity: clampNum(Math.floor(num(document.getElementById('mpMarketWantQty').value, 1)), 1, 100) });
+    const readPrice = () => Number(document.getElementById('mpMarketPrice').value);
+    const updateSuggestedPrice = () => {
+      if (mpMarketPriceTouched) return;
+      const priceInput = document.getElementById('mpMarketPrice');
+      const itemIndex = Math.floor(num(document.getElementById('mpMarketItem')?.value, -1));
+      const item = game.player.inventory[itemIndex];
+      const qty = Math.max(1, Math.floor(num(document.getElementById('mpMarketQty')?.value, 1)));
+      if (priceInput && item && typeof tradeValueEstimate === 'function')
+        priceInput.value = Math.max(1, tradeValueEstimate(item, qty));
+    };
+    const updatePreview = () => {
+      const el = document.getElementById('mpMarketPreview'); if (!el) return;
+      const qty = Math.floor(num(document.getElementById('mpMarketQty')?.value, 1));
+      el.textContent = typeof marketFeePreviewText === 'function'
+        ? marketFeePreviewText(readPrice(), qty)
+        : '';
+    };
+    updateSuggestedPrice();
+    updatePreview();
+    const priceInputEl = document.getElementById('mpMarketPrice');
+    if (priceInputEl) priceInputEl.oninput = () => { mpMarketPriceTouched = true; updatePreview(); };
+    const qtyInputEl = document.getElementById('mpMarketQty');
+    if (qtyInputEl) qtyInputEl.oninput = () => { updateSuggestedPrice(); updatePreview(); };
+    const itemSelectEl = document.getElementById('mpMarketItem');
+    if (itemSelectEl) itemSelectEl.onchange = () => { mpMarketPriceTouched = false; updateSuggestedPrice(); updatePreview(); };
+    const confirmCreate = (label, qty, run) => {
+      if (typeof confirmMarketCreate === 'function' && confirmMarketCreate(label, qty, readPrice(), run)) return;
+      toastSafe('Preço em Glorys inválido. Use número inteiro maior que zero, e quantidade de 1 a 100.');
+    };
     const createListingBtn = document.getElementById('mpCreateListing');
     if (createListingBtn) createListingBtn.onclick = () => {
       const index = Math.floor(num(document.getElementById('mpMarketItem').value, -1));
-      const escrow = takeInventoryEscrow(index, document.getElementById('mpMarketQty').value);
-      if (!createServerListing(escrow, readWant()) && escrow) restoreEscrow(escrow);
-      renderPanel(true);
+      const qty = Math.floor(num(document.getElementById('mpMarketQty').value, 1));
+      const item = game.player.inventory[index];
+      if (!item) { toastSafe('Item ou poções insuficientes, ou item travado.'); return; }
+      confirmCreate(itemLabel(item, qty).replace(/^\d+x /, ''), qty, () => {
+        const escrow = takeInventoryEscrow(index, qty);
+        if (!createServerListing(escrow, readPrice()) && escrow) restoreEscrow(escrow);
+        renderPanel(true);
+      });
     };
     const createPotHpBtn = document.getElementById('mpCreatePotHp');
     if (createPotHpBtn) createPotHpBtn.onclick = () => {
-      const escrow = takePotionEscrow('potHp', 1);
-      if (!createServerListing(escrow, readWant()) && escrow) restoreEscrow(escrow);
-      renderPanel(true);
+      confirmCreate('Poção de HP', 1, () => {
+        const escrow = takePotionEscrow('potHp', 1);
+        if (!createServerListing(escrow, readPrice()) && escrow) restoreEscrow(escrow);
+        renderPanel(true);
+      });
     };
     const createPotMpBtn = document.getElementById('mpCreatePotMp');
     if (createPotMpBtn) createPotMpBtn.onclick = () => {
-      const escrow = takePotionEscrow('potMp', 1);
-      if (!createServerListing(escrow, readWant()) && escrow) restoreEscrow(escrow);
-      renderPanel(true);
+      confirmCreate('Poção de Mana', 1, () => {
+        const escrow = takePotionEscrow('potMp', 1);
+        if (!createServerListing(escrow, readPrice()) && escrow) restoreEscrow(escrow);
+        renderPanel(true);
+      });
     };
-  }
-  function respondTrade(tradeId, accept) {
-    const proposal = tradeProposals.get(tradeId);
-    if (!sendGuarded({ type: 'tradeRespond', tradeId, accept })) return;
-    tradeProposals.delete(tradeId);
-    if (accept && proposal) {
-      activeTrade = { tradeId, listingId: proposal.listingId, giveLabel: proposal.listingLabel,
-        receiveLabel: proposal.offerLabel, myConfirmed: false, otherConfirmed: false };
-    }
-    toastSafe(accept ? 'Proposta aceita. Falta confirmar a troca dos dois lados.' : 'Proposta de troca recusada.');
-    renderPanel(true);
-  }
-  function confirmTrade() {
-    if (!activeTrade) return;
-    if (!sendGuarded({ type: 'tradeConfirm', tradeId: activeTrade.tradeId })) return;
-    activeTrade.myConfirmed = true;
-    toastSafe('Sua confirmação foi enviada. Item só muda após o servidor confirmar os dois lados.');
-    renderPanel(true);
-  }
-  function cancelTrade() {
-    if (!activeTrade) return;
-    sendGuarded({ type: 'tradeCancel', tradeId: activeTrade.tradeId });
-    toastSafe('Cancelamento da troca enviado. Item reservado só volta após resposta do servidor.');
   }
   function showPrompt(html, actions) {
     document.getElementById('mpInvite')?.remove();
@@ -1532,6 +1856,46 @@
       btn.onclick = () => { const action = actions[Number(btn.dataset.promptAction)]; box.remove(); if (action.run) action.run(); };
     });
     setTimeout(() => box.remove(), 30000);
+  }
+  const SESSION_TEXTS = {
+    'same-account': 'Você foi desconectado porque esta conta entrou em outro lugar. Só uma sessão pode ficar aberta por conta.',
+    'same-network': 'Você foi desconectado porque outra conta entrou nesta rede. Só uma conta pode ficar aberta por rede.',
+    'same-ip': 'Você foi desconectado porque outra conta entrou nesta rede. Só uma conta pode ficar aberta por rede.',
+    'session-expired': 'Sua sessão expirou. Entre de novo para continuar.',
+    'session-ended': 'Sessão encerrada. Entre de novo para continuar.',
+    'auth-required': 'Conta não autenticada no servidor. Entre de novo para continuar.',
+  };
+  function showSessionReplaced(message, reasonCode) {
+    // Texto do servidor antigo com jargao nao vaza p/ tela: vale o
+    // texto por reasonCode (rede/conta, sem termo tecnico).
+    const text = SESSION_TEXTS[reasonCode] || (message && !/\bIP\b/.test(message) ? message : SESSION_TEXTS['same-account']);
+    intentionalClose = true; authFailed = true; sessionReplacedFlag = true; activeDuel = null; pendingDuelOut = null;
+    clearTimeout(reconnectTimer);
+    clearRememberedSessionIfMatches(serverToken);
+    serverToken = null;
+    connectionStatus = 'sessão encerrada';
+    syncStatus = text;
+    // Caixa persistente (sem sumir sozinha): so sai pelo botao, que
+    // volta p/ a tela de entrada.
+    document.getElementById('mpSessionReplaced')?.remove();
+    document.getElementById('mpInvite')?.remove();
+    const box = document.createElement('div');
+    box.id = 'mpSessionReplaced';
+    box.setAttribute('role', 'alertdialog');
+    box.setAttribute('aria-live', 'assertive');
+    box.dataset.reasonCode = reasonCode || 'same-account';
+    box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9998;width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.98),rgba(42,25,11,.98));border:2px solid #ffd978;border-radius:16px;padding:20px 22px;font-family:Georgia,serif;box-shadow:0 18px 44px rgba(0,0,0,.68);text-align:center';
+    box.innerHTML = '<b style="font-size:19px">Sessão encerrada</b><br><span style="font-size:14px;line-height:1.45;display:block;margin-top:8px">' + esc(text) + '</span>'
+      + '<button id="mpSessionBack" style="margin-top:16px;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:11px 22px;min-height:46px;cursor:pointer;font-family:Georgia,serif;font-weight:700">Voltar para a entrada</button>';
+    document.body.appendChild(box);
+    const back = box.querySelector('#mpSessionBack');
+    if (back) { back.focus(); back.onclick = () => {
+      box.remove();
+      if (typeof logoutToTitle === 'function') logoutToTitle();
+      else if (typeof buildClassChoices === 'function') buildClassChoices();
+    }; }
+    renderPanel(true);
+    try { ws?.close(); } catch {}
   }
   function showPartyInvite(msg) {
     showPrompt('<b>' + esc(msg.fromName) + '</b> convidou você para a party.', [
@@ -1551,23 +1915,6 @@
       { label: 'Recusar', run: () => sendGuarded({ type: 'duelRespond', inviteId: msg.inviteId, accept: false }) },
     ]);
   }
-  function showTradeProposal(msg) {
-    const proposal = {
-      tradeId: msg.tradeId || msg.id, listingId: msg.listingId, fromName: msg.fromName || msg.from?.name || 'Player',
-      offerLabel: msg.offerLabel || (msg.payment?.items ? msg.payment.items.map(i => itemLabel(i)).join(', ') :
-        msg.payment?.potions ? msg.payment.potions.quantity + 'x ' + (msg.payment.potions.kind === 'potHp' ? 'Poção de HP' : 'Poção de Mana') : 'item oferecido'),
-      listingLabel: msg.listingLabel || (msg.listing ? itemLabel(msg.listing.item, msg.listing.quantity) : 'seu anúncio'),
-    };
-    if (!proposal.tradeId) return;
-    tradeProposals.set(proposal.tradeId, proposal);
-    showPrompt('<b>' + esc(proposal.fromName) + '</b> propôs troca: oferece <b>' + esc(proposal.offerLabel) +
-      '</b> pelo seu <b>' + esc(proposal.listingLabel) + '</b>.', [
-      { label: 'Aceitar proposta', run: () => respondTrade(proposal.tradeId, true) },
-      { label: 'Recusar', run: () => respondTrade(proposal.tradeId, false) },
-    ]);
-    renderPanel(true);
-  }
-
   // ---------- Movimento, combate e morte ----------
   function aimAngleNow() {
     if (!game) return 0;
@@ -1683,7 +2030,11 @@
     if (Number.isFinite(maxHp) && maxHp > 0) p.serverMaxHp = maxHp;
     if (Number.isFinite(+msg.level) && msg.level !== undefined) p.level = clampNum(Math.round(+msg.level), 1, 999);
     if (Number.isFinite(+msg.xp) && msg.xp !== undefined) p.xp = Math.max(0, +msg.xp);
-    if (Number.isFinite(+msg.mana) && msg.mana !== undefined) p.mana = Math.max(0, +msg.mana);
+    if (Number.isFinite(+msg.mana) && msg.mana !== undefined) {
+      const maxMana = Number.isFinite(+msg.maxMana) && +msg.maxMana > 0 ? +msg.maxMana : derived(p).maxMana;
+      p.mana = clampNum(+msg.mana, 0, maxMana);
+    }
+    if (msg.buffs) applyBuffSync(msg);
     if (msg.potHp !== undefined && Number.isFinite(+msg.potHp)) p.potHp = Math.max(0, Math.floor(+msg.potHp));
     if (msg.potMp !== undefined && Number.isFinite(+msg.potMp)) p.potMp = Math.max(0, Math.floor(+msg.potMp));
     if (msg.potionKind === 'potHp' || msg.potionKind === 'potMp') {
@@ -1712,6 +2063,28 @@
     scheduleHudUpdate();
   }
   function monsterByNetId(netId) { return game && game.monsters.find(m => m.netId === netId); }
+  // Alvo de rede como segmento linear (sync 5Hz): cliente desliza em
+  // velocidade constante ate o proximo pacote, sem pulso exponencial.
+  // Boss clampado no domo ja no alvo (autorrecuperacao se vier fora).
+  function setMonsterNetTarget(m, x, y, replace = false) {
+    if (!Number.isFinite(+x) || !Number.isFinite(+y)) return;
+    let tx = +x, ty = +y;
+    if (m.boss && typeof BOSS_DOME !== 'undefined' && typeof clampBossDomePoint === 'function') {
+      const c = clampBossDomePoint(tx, ty, m.radius || 0); tx = c.x; ty = c.y;
+    }
+    const now = Date.now();
+    const dist = Math.hypot(tx - m.x, ty - m.y);
+    m.netX = tx; m.netY = ty;
+    if (replace || dist > 620) {
+      m.x = tx; m.y = ty; m.netFromX = tx; m.netFromY = ty;
+      m.netStartAt = now; m.netDurMs = 1; m.netMoving = false; m.lastNetSyncAt = now;
+      return;
+    }
+    const interval = m.lastNetSyncAt ? now - m.lastNetSyncAt : 200;
+    m.netFromX = m.x; m.netFromY = m.y; m.netStartAt = now;
+    m.netDurMs = Math.max(140, Math.min(320, interval));
+    m.lastNetSyncAt = now;
+  }
   function applyMonsterPublic(sm, replace = false) {
     if (!game || !sm?.netId) return null;
     const idx = game.monsters.findIndex(m => m.netId === sm.netId);
@@ -1744,13 +2117,7 @@
     // Posicao do servidor e ALVO de interpolacao (netX/netY), nao teleporte:
     // updateMonsters online desliza o sprite ate la. Snap so em replace
     // (welcome/respawn) ou salto grande demais para ser movimento.
-    if (Number.isFinite(+sm.x)) m.netX = +sm.x;
-    if (Number.isFinite(+sm.y)) m.netY = +sm.y;
-    if (replace || Math.hypot((m.netX ?? m.x) - m.x, (m.netY ?? m.y) - m.y) > 620) {
-      if (Number.isFinite(+sm.x)) m.x = +sm.x;
-      if (Number.isFinite(+sm.y)) m.y = +sm.y;
-      m.netMoving = false;
-    }
+    if (Number.isFinite(+sm.x) && Number.isFinite(+sm.y)) setMonsterNetTarget(m, +sm.x, +sm.y, replace);
     if (Number.isFinite(+sm.faceAngle)) m.faceAngle = +sm.faceAngle;
     if (Number.isFinite(+sm.moveAngle)) m.moveAngle = +sm.moveAngle;
     if (Number.isFinite(+sm.homeX)) m.homeX = +sm.homeX;
@@ -1806,7 +2173,7 @@
     } else if (serverProtocol < 2 && Number.isFinite(+msg.xp) && (isKiller || partyEligible)) {
       // Servidor atual confirma XP, mas nao registra drop. Nao inventar drop online.
       const xp = Math.max(1, Math.round(+msg.xp * (partyEligible ? 1.1 : 1)));
-      if (typeof gainXp === 'function') gainXp(xp);
+      if (typeof gainXp === 'function') gainXp(xp, { serverAuthoritative: true });
       if (isKiller) logSystem('Morte confirmada pelo servidor. Drop só cai quando o servidor registrar a recompensa.');
     }
     if (m.boss && !msg.reward && !msg.bossChest) toastSafe('Chefe derrotado. Baú e item visual só após registro do servidor.', 6000);
@@ -1815,6 +2182,44 @@
   }
   // Respawn sem permadeath: servidor manda cidade + HP/mana cheios.
   // Personagem, itens, XP, guild, party e ranking nao sao tocados aqui.
+  // Buffs autoritativos com remainingMs: soma no relogio local, sem
+  // depender do relogio do servidor. null limpa buff fantasma local.
+  function applyBuffSync(msg) {
+    if (!game || !game.player || !msg || typeof msg !== 'object') return;
+    const buffs = msg.buffs;
+    if (!buffs || typeof buffs !== 'object') return;
+    const now = Date.now(), p = game.player;
+    const applyOne = (entry, untilKey, multKey) => {
+      if (entry && Number.isFinite(+entry.remainingMs) && +entry.remainingMs > 0) {
+        p[untilKey] = now + +entry.remainingMs;
+        if (multKey && Number.isFinite(+entry.mult)) p[multKey] = +entry.mult;
+      } else { p[untilKey] = 0; if (multKey) p[multKey] = 1; }
+    };
+    applyOne(buffs.damage, 'buffUntil', 'buffMult');
+    applyOne(buffs.xp, 'xpBuffUntil', 'xpBuffMult');
+    applyOne(buffs.elixir, 'elixirUntil', null);
+    if (buffs.shield && +buffs.shield.remainingMs > 0) game.priestShieldUntil = now + +buffs.shield.remainingMs;
+    else game.priestShieldUntil = 0;
+    if (typeof updateHud === 'function') updateHud();
+  }
+  function rollbackSkillPrediction(msg) {
+    const pred = msg.seq != null ? pendingSkillPredictions.get(msg.seq) : null;
+    if (msg.seq != null) pendingSkillPredictions.delete(msg.seq);
+    if (!game || !game.player) return;
+    const p = game.player;
+    if (pred) {
+      // So desfaz o que a predicao mudou e ninguem confirmou depois.
+      if (p.mana === pred.predictedMana) p.mana = pred.mana;
+      if (p.hp === pred.predictedHp) p.hp = pred.hp;
+      game.skillCds[pred.skillIndex] = pred.skillCd;
+      game.priestShieldUntil = pred.priestShieldUntil;
+    }
+    if (Number.isFinite(+msg.skillCdRemainingMs)) game.skillCds[msg.skillIndex] = Math.max(0, +msg.skillCdRemainingMs / 1000);
+    applyAuthoritativeVitals(msg);
+    applyBuffSync(msg); // verdade do servidor limpa buff fantasma
+    if (typeof updateHud === 'function') updateHud();
+    if (typeof buildSkills === 'function') buildSkills();
+  }
   function applyRespawn(msg) {
     if (!game) return;
     if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
@@ -1827,6 +2232,8 @@
     if (Number.isFinite(+msg.level)) p.level = clampNum(Math.round(+msg.level), 1, 999);
     if (Number.isFinite(+msg.xp)) p.xp = Math.max(0, +msg.xp);
     correction = null;
+    applyBuffSync(msg);
+    if (!msg.buffs) { p.buffUntil = 0; p.xpBuffUntil = 0; p.elixirUntil = 0; game.priestShieldUntil = 0; }
     game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0]; game.attackTimer = 0;
     game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = [];
     if (game.dome) { game.dome.inside = false; game.dome.active = false; }
@@ -1872,7 +2279,9 @@
   function isMyClone(p) {
     if (!p || !game) return false;
     const user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
-    return !!(user && p.accountId && p.accountId === user.id && p.slotIndex === game.player.slotIndex);
+    // Sessao unica por conta: remoto da minha conta e meu clone ou meu
+    // ghost de outro slot, nunca outro jogador com botoes de convite.
+    return !!(user && p.accountId && p.accountId === user.id);
   }
   function upsertRemote(p) {
     // Clone: mesma conta+slot ou mesmo nome com outro id de conexao
@@ -1898,19 +2307,21 @@
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
-      if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
+      applyOnlineCount(msg);
       remotes.clear();
       for (const p of msg.players || []) if (p.id !== myId && !isMyClone(p)) upsertRemote(p);
       for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
       if (msg.self || msg.you || msg.player) applyCorrection(msg.self || msg.you || msg.player);
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
       if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      applyBuffSync(msg); // reconexao: buff herdado volta, expirado nao vira fantasma
       if (msg.profile?.guild !== undefined && msg.guild === undefined) applyGuildState(msg.profile.guild);
-      if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market);
+      if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market, msg.profile.market?.glorys ?? msg.profile.account?.glorys);
       if (msg.party !== undefined) { party = msg.party; partyTarget = party?.target || null; }
       if (msg.guild !== undefined) applyGuildState(msg.guild);
-      if (msg.market !== undefined) applyMarketState(msg.market?.listings || msg.market);
+      if (msg.market !== undefined) applyMarketState(msg.market?.listings || msg.market, msg.market?.glorys ?? msg.profile?.account?.glorys);
       if (msg.duel !== undefined) applyDuelState(msg.duel);
+      if (msg.bossContribution) applyContribution(msg.bossContribution);
       if (msg.bossChest) applyBossChest(msg.bossChest);
       // Welcome e a verdade do chao: drop coletado/expirado enquanto estava
       // desconectado nao pode ficar como ghost bloqueando o E para sempre.
@@ -1934,7 +2345,7 @@
       requestSystemSync();
       renderPanel(true);
     } else if (msg.type === 'playerJoined' || msg.type === 'playerState') {
-      if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
+      applyOnlineCount(msg);
       if (msg.player.id === myId) applyCorrection(msg.player);
       else if (!isMyClone(msg.player)) {
         upsertRemote(msg.player);
@@ -1945,10 +2356,10 @@
         renderPanel();
       }
     } else if (msg.type === 'onlineCount') {
-      if (Number.isFinite(+msg.onlineCount) && +msg.onlineCount !== serverOnlineCount) { serverOnlineCount = +msg.onlineCount; renderPanel(); }
+      if (applyOnlineCount(msg)) renderPanel();
     } else if (msg.type === 'playerLeft') {
       remotes.delete(msg.id);
-      if (Number.isFinite(+msg.onlineCount)) serverOnlineCount = +msg.onlineCount;
+      applyOnlineCount(msg);
       if (activeDuel && msg.id === activeDuel.opponentId) { activeDuel = null; pendingDuelOut = null; }
       renderPanel();
     }
@@ -1964,7 +2375,7 @@
       if (!xpId || !rewardAlreadyApplied('xp:' + xpId)) {
         if (xpId) markRewardApplied('xp:' + xpId);
         const amount = num(msg.amount ?? msg.xp);
-        if (game && game.player && (msg.slotIndex === undefined || msg.slotIndex === game.player.slotIndex) && Number.isFinite(+msg.level) && Number.isFinite(+msg.xp)) { const beforeLevel = game.player.level; game.player.level = +msg.level; game.player.xp = +msg.xp; if (amount > 0 && typeof addText === 'function') addText(game.player.x, game.player.y - 58, '+' + Math.round(amount * 10) / 10 + ' XP', '#ffffff'); if (game.player.level > beforeLevel) { game.player.points = (game.player.points || 0) + 5 * (game.player.level - beforeLevel); if (typeof toastSafe === 'function') toastSafe('Nível ' + game.player.level + '!', 3600); } if (typeof saveGame === 'function') saveGame(true); if (typeof updateHud === 'function') updateHud(); } else if (amount > 0 && msg.slotIndex === undefined && typeof gainXp === 'function') gainXp(amount); // XP de outro slot nunca entra no personagem atual
+        if (game && game.player && (msg.slotIndex === undefined || msg.slotIndex === game.player.slotIndex) && Number.isFinite(+msg.level) && Number.isFinite(+msg.xp)) { const beforeLevel = game.player.level; game.player.level = +msg.level; game.player.xp = +msg.xp; if (amount > 0 && typeof addText === 'function') addText(game.player.x, game.player.y - 58, '+' + Math.round(amount * 10) / 10 + ' XP', '#ffffff'); if (game.player.level > beforeLevel) { game.player.points = (game.player.points || 0) + 5 * (game.player.level - beforeLevel); if (typeof toastSafe === 'function') toastSafe('Nível ' + game.player.level + '!', 3600); } if (typeof saveGame === 'function') saveGame(true); if (typeof updateHud === 'function') updateHud(); } else if (amount > 0 && msg.slotIndex === undefined && typeof gainXp === 'function') gainXp(amount, { serverAuthoritative: true }); // XP de outro slot nunca entra no personagem atual
         if (msg.contribution) applyContribution(msg.contribution);
       }
     }
@@ -1988,6 +2399,40 @@
       try { ws?.close(); } catch {}
       renderPanel(true);
     }
+    else if (msg.type === 'priestBuff') {
+      if (game && game.player) {
+        if (msg.buffs) applyBuffSync(msg);
+        else {
+          const remaining = Number.isFinite(+msg.remainingMs) ? +msg.remainingMs
+            : Number.isFinite(+msg.until) && Number.isFinite(+msg.serverTime) ? Math.max(0, +msg.until - +msg.serverTime)
+            : +msg.durationMs || 0;
+          if (msg.kind === 'damage') { game.player.buffUntil = Date.now() + remaining; game.player.buffMult = msg.mult; }
+          if (msg.kind === 'xp') { game.player.xpBuffUntil = Date.now() + remaining; game.player.xpBuffMult = msg.mult; }
+        }
+        const pct = Math.round(((msg.mult || 1) - 1) * 10000) / 100;
+        const mins = Math.max(1, Math.round((msg.remainingMs ?? msg.durationMs ?? 0) / 60000));
+        toastSafe(msg.keptStronger
+          ? (msg.kind === 'damage' ? 'Bênção mais forte continua ativa.' : 'Luz Sagrada mais forte continua ativa.') + ' Recast fraco não rebaixou o buff.'
+          : (msg.kind === 'damage' ? 'Bênção de Dano +' : 'Luz Sagrada XP +') + String(pct).replace('.', ',') + '% por ' + mins + ' minutos.', 5000);
+        if (typeof updateHud === 'function') updateHud();
+      }
+    }
+    else if (msg.type === 'elixirBuff') {
+      elixirUseInFlight = false; pendingElixirUse = null;
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      applyBuffSync(msg);
+      if (!msg.duplicate) toastSafe('Elixir ativo: +20% de dano por 60s. Pet não recebe.', 4000);
+      refreshInventoryPanels();
+    }
+    else if (msg.type === 'skillAck') {
+      if (msg.seq != null) pendingSkillPredictions.delete(msg.seq);
+      // Buff da skill vem no priestBuff/vitals logo depois; ack nao limpa
+      // predicao de buff que o servidor ainda vai confirmar.
+    }
+    else if (msg.type === 'skillRejected') {
+      rollbackSkillPrediction(msg);
+      toastSafe(msg.message || 'Habilidade recusada pelo servidor.', 4000);
+    }
     else if (msg.type === 'partyInvite') showPartyInvite(msg);
     else if (msg.type === 'party') {
       const hadTarget = partyTarget?.netId;
@@ -2004,14 +2449,31 @@
       // sem perfil: revisao nao avanca, proximo PUT mescla via 409 sem perder
       syncStatus = 'Conta salva no servidor'; renderPanel();
     }
-    else if (msg.type === 'sessionReplaced') {
-      intentionalClose = true; authFailed = true; sessionReplacedFlag = true; activeDuel = null; pendingDuelOut = null;
-      toastSafe(msg.message || 'Personagem aberto em outra aba ou aparelho.', 7000);
-      connectionStatus = 'aberto em outra aba'; renderPanel(true);
+    else if (msg.type === 'accountCompletionRequired') {
+      // Sessao restrita: token e login lembrado ficam; volta para a
+      // tela completar cadastro sem apagar progresso.
+      if (msg.requestId) rejectPendingOp(msg.requestId, 'Complete seu cadastro para jogar.');
+      const user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
+      if (user) mirrorServerSession({ ...user, profileComplete: false, missingFields: msg.missingFields || user.missingFields || [] });
+      syncStatus = 'Complete seu cadastro para jogar';
+      intentionalClose = true;
       try { ws?.close(); } catch {}
+      ws = null; myId = null; joinedFor = null;
+      if (typeof closePanels === 'function') closePanels();
+      ['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      document.getElementById('deathScreen')?.classList.add('hidden');
+      document.getElementById('startScreen')?.classList.remove('hidden');
+      if (typeof game !== 'undefined') game = null;
+      if (typeof buildClassChoices === 'function') buildClassChoices();
+      toastSafe('Complete seu cadastro para jogar.', 6000);
+      renderPanel(true);
+    }
+    else if (msg.type === 'sessionReplaced') {
+      showSessionReplaced(msg.message, msg.reasonCode || msg.reason);
     }
     else if (msg.type === 'authError') {
-      authFailed = true; connectionStatus = 'conta não autenticada'; clearRememberedSession(); serverToken = null;
+      if (msg.reasonCode) { showSessionReplaced(msg.message, msg.reasonCode); return; }
+      authFailed = true; connectionStatus = 'conta não autenticada'; clearRememberedSessionIfMatches(serverToken); serverToken = null;
       toastSafe(msg.message || 'Conta não autenticada no servidor.', 6000);
       syncStatus = 'Entre de novo para salvar no servidor'; renderPanel(true);
     }
@@ -2022,7 +2484,7 @@
       if (msg.message) toastSafe(msg.message);
     }
     else if (msg.type === 'guildInvite') showGuildInvite(msg);
-    else if (msg.type === 'guildError' || msg.type === 'marketError' || msg.type === 'tradeError' || msg.type === 'duelError') {
+    else if (msg.type === 'guildError' || msg.type === 'marketError' || msg.type === 'duelError') {
       if (msg.requestId) rejectPendingOp(msg.requestId, msg.message);
       else toastSafe(msg.message || 'Servidor recusou o pedido.');
       if (msg.type === 'duelError' && pendingDuelOut) pendingDuelOut = null;
@@ -2030,7 +2492,7 @@
     }
     else if (msg.type === 'marketState' || msg.type === 'marketListings') {
       if (msg.requestId) finishPendingOp(msg.requestId);
-      applyMarketState(msg.listings || msg.market?.listings || []);
+      applyMarketState(msg.listings || msg.market?.listings || [], msg.glorys ?? msg.market?.glorys);
     }
     else if (msg.type === 'marketCreated' || msg.type === 'listingCreated') {
       const listing = normalizeServerListing(msg.listing);
@@ -2043,7 +2505,7 @@
       if (op) finishPendingOp(op.requestId);
       if (listing) {
         marketListings = [listing, ...marketListings.filter(l => l.id !== listing.id)];
-        applyMarketState(marketListings);
+        applyGlorysBalance(msg.glorys); applyMarketState(marketListings, msg.glorys);
         toastSafe('Anúncio confirmado pelo servidor: ' + itemLabel(listing.item, listing.quantity) + '.');
       }
     }
@@ -2056,44 +2518,13 @@
         game.market.listings = (game.market.listings || []).filter(l => l.id !== msg.listingId);
         saveMarketData(game.market);
       }
-      if (msg.returned) giveBundle(msg.returned);
-      else if (listing) {
-        if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') givePotions(listing.sourceType, listing.quantity);
-        else giveItem(listing.item);
-      }
+      applyGlorysBalance(msg.glorys);
       toastSafe('Anúncio cancelado e item devolvido pelo servidor.');
       renderPanel(true);
     }
-    else if (msg.type === 'tradeProposal') showTradeProposal(msg);
-    else if (msg.type === 'tradeProposed' || msg.type === 'tradeAccepted') {
-      const op = findPendingOp(o => o.requestId === msg.requestId || o.listingId === msg.listingId);
-      if (op && msg.tradeId) { op.tradeId = msg.tradeId; mirrorPending(op); }
-      if (msg.type === 'tradeAccepted' || msg.requiresConfirm) {
-        activeTrade = { tradeId: msg.tradeId, listingId: msg.listingId,
-          giveLabel: msg.giveLabel || 'item reservado', receiveLabel: msg.receiveLabel || 'item do anúncio',
-          myConfirmed: !!msg.myConfirmed, otherConfirmed: !!msg.otherConfirmed };
-        panelOpen = true;
-        toastSafe('Troca aceita. Confirme no painel Online para concluir dos dois lados.', 6000);
-      } else toastSafe(msg.message || 'Proposta registrada. Aguardando o outro player.');
-      renderPanel(true);
-    }
-    else if (msg.type === 'tradeConfirmState' || msg.type === 'tradeConfirmRequired') {
-      activeTrade = { tradeId: msg.tradeId, listingId: msg.listingId,
-        giveLabel: msg.giveLabel || activeTrade?.giveLabel || 'item reservado',
-        receiveLabel: msg.receiveLabel || activeTrade?.receiveLabel || 'item do anúncio',
-        myConfirmed: !!msg.myConfirmed, otherConfirmed: !!msg.otherConfirmed };
-      panelOpen = true; renderPanel(true);
-    }
-    else if (msg.type === 'tradeCompleted') applyTradeCompleted(msg);
-    else if (msg.type === 'tradeRejected' || msg.type === 'tradeCancelled' || msg.type === 'tradeExpired') {
-      const op = findPendingOp(o => o.requestId === msg.requestId || (msg.tradeId && o.tradeId === msg.tradeId) ||
-        (msg.listingId && o.listingId === msg.listingId && o.kind === 'tradePropose'));
-      activeTrade = null;
-      if (msg.tradeId) tradeProposals.delete(msg.tradeId);
-      if (op) rejectPendingOp(op.requestId, msg.message || 'Troca recusada ou cancelada. Item reservado devolvido.');
-      else toastSafe(msg.message || 'Troca recusada ou cancelada.');
-      renderPanel(true);
-    }
+    else if (msg.type === 'glorysBuyOrder') { if (Number.isInteger(msg.glorys)) applyGlorysBalance(msg.glorys); if (typeof loadGlorysBuyMine === 'function') loadGlorysBuyMine(); }
+    else if (msg.type === 'glorysCredited') { if (game?.market) game.market.glorys = msg.glorys; if (game?.account) game.account.glorys = msg.glorys; toast('Você recebeu ' + msg.amount + ' Glorys. Saldo: ' + msg.glorys + ' Glorys.'); if (typeof renderService === 'function' && !document.getElementById('servicePanel')?.classList.contains('hidden')) renderService('vendor'); }
+    else if (msg.type === 'marketSold') applyMarketSold(msg);
     else if (msg.type === 'duelInvite') showDuelInvite(msg);
     else if (msg.type === 'duelState' || msg.type === 'duelStarted') {
       if (pendingDuelOut) finishPendingOp(pendingDuelOut.requestId);
@@ -2112,6 +2543,7 @@
       renderPanel();
     }
     else if (msg.type === 'duelEnded' || msg.type === 'duelCancelled') endDuel(msg);
+    else if (msg.type === 'bossContribution') applyContribution(msg.contribution || msg);
     else if (msg.type === 'bossChest') applyBossChest(msg.bossChest || msg);
     else if (msg.type === 'bossChestReward' || msg.type === 'bossChestClaimed') {
       if (msg.requestId) finishPendingOp(msg.requestId);
@@ -2133,7 +2565,7 @@
       } else {
         applyReward(msg.reward || msg, { rewardId: msg.rewardId || (msg.chestId ? 'boss-chest:' + msg.chestId : null) });
       }
-      toastSafe('Baú do Chefe aberto com confirmação do servidor.');
+      toastSafe('Baú do Chefe aberto com confirmação do servidor.' + (msg.destination === 'chest' ? ' Item foi para o baú da cidade.' : msg.destination === 'inventory+chest' ? ' Item dividido entre mochila e baú.' : msg.destination === 'inventory' ? ' Item foi para a mochila.' : ''));
       renderPanel(true);
     }
     else if (msg.type === 'reward') applyReward(msg.reward || msg, { partyEligible: !!msg.partyXpEligible });
@@ -2163,10 +2595,14 @@
       const label = msg.label || msg.reward?.items?.[0]?.name || 'Drop';
       const potionCount = /Poção de HP/.test(label) && game ? ' Agora você tem ' + game.player.potHp + '.' :
         /Poção de Mana/.test(label) && game ? ' Agora você tem ' + game.player.potMp + '.' : '';
-      toastSafe('Pegou ' + label + '.' + potionCount);
+      const destinationText = msg.destination === 'chest' ? ' Foi para o baú da cidade.' :
+        msg.destination === 'inventory+chest' ? ' Dividido entre mochila e baú.' :
+        msg.destination === 'inventory' ? ' Foi para a mochila.' : '';
+      toastSafe('Pegou ' + label + '.' + destinationText + potionCount);
     }
     else if (msg.type === 'dropRejected') {
       if (msg.requestId) rejectPendingOp(msg.requestId, msg.message || 'Servidor não liberou esse drop.');
+      else toastSafe(msg.message || 'Servidor não liberou esse drop.');
       if (game && msg.dropId) {
         // Ghost (ja coletado por outro) e expirado saem da lista local, senao
         // o E tenta o mesmo drop morto toda vez e nunca pega o do lado.
@@ -2205,8 +2641,7 @@
         if (+msg.hp > 0) m.dead = false; // respawn que nao vimos revive aqui
         if (Number.isFinite(+msg.hp)) m.hp = +msg.hp;
         if (Number.isFinite(+msg.maxHp)) m.maxHp = +msg.maxHp;
-        if (Number.isFinite(+msg.x)) m.netX = +msg.x;
-        if (Number.isFinite(+msg.y)) m.netY = +msg.y;
+        if (Number.isFinite(+msg.x) && Number.isFinite(+msg.y) && !msg.returning) setMonsterNetTarget(m, +msg.x, +msg.y);
         if (msg.state) m.state = msg.state;
         m.lastHitAt = Date.now(); m.hurtUntil = Date.now() + 180;
         if (typeof addText === 'function' && game?.player) {
@@ -2241,6 +2676,8 @@
       if (msg.message || msg.text) logSystem(msg.message || msg.text);
     }
     else if (msg.type === 'error') {
+      if (msg.buffs) applyBuffSync(msg);
+      if (pendingElixirUse && msg.requestId === pendingElixirUse.requestId) { elixirUseInFlight = false; pendingElixirUse = null; }
       if (msg.requestId) rejectPendingOp(msg.requestId, msg.message);
       else { toastSafe(msg.message || 'Erro do servidor.'); logSystem(msg.message || 'Erro do servidor.'); }
     }
@@ -2307,7 +2744,7 @@
     joinedFor = null; myId = null; remotes.clear(); serverOnlineCount = null;
     originalStartGame(player);
     authFailed = false; intentionalClose = false;
-    party = null; partyTarget = null; activeDuel = null; pendingDuelOut = null; activeTrade = null;
+    party = null; partyTarget = null; activeDuel = null; pendingDuelOut = null;
     bossChest = null; bossContribution = null; correction = null; pendingDeath = null; predictedBySeq.clear();
     guildState = game.guild && game.guild.server ? game.guild : null;
     recoverPendingOps();
@@ -2403,14 +2840,14 @@
     if (!PERMADEATH_ENABLED || serverPermadeathEnabled === false) {
       // Sem permadeath: originalDie ja voltou para a cidade cheio (solo/
       // degradacao) ou o respawn do servidor cuidou disso. Party, guild,
-      // trade e personagem ficam; nada de playerDead para o servidor.
+      // anuncios e personagem ficam; nada de playerDead para o servidor.
       activeDuel = null; pendingDuelOut = null;
       queueProfileSync(true);
       renderPanel(true);
       return result;
     }
     // Permadeath apaga personagem. Conta, bau, guild, anuncios e pets ficam no perfil/conta.
-    party = null; partyTarget = null; activeDuel = null; pendingDuelOut = null; activeTrade = null;
+    party = null; partyTarget = null; activeDuel = null; pendingDuelOut = null;
     if (dead && !applyingServerDeath) {
       send({ type: 'playerDead', name: dead.name, slotIndex: dead.slotIndex, cause: String(source || ''), seq: ++seq });
     }
@@ -2462,15 +2899,27 @@
       if (!skill) return;
       const unlock = typeof skillUnlockLevel === 'function' ? skillUnlockLevel(i, p.accelerated) : 1;
       if (p.level < unlock || game.skillCds[i] > 0 || p.mana < skill.mana) return originalUseSkill(i);
-      if (typeof inCity === 'function' && inCity(p) && !(p.classId === 'priest' && i < 2)) return originalUseSkill(i);
+      // Cidade: as 3 skills do Sacerdote vao ao servidor (cura, buff de
+      // dano e Luz Sagrada de XP, sem dano em mob). i<=2, nao i<2.
+      if (typeof inCity === 'function' && inCity(p) && !(p.classId === 'priest' && i <= 2)) return originalUseSkill(i);
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
-      const sent = send({ type: 'skill', seq: ++seq, skillIndex: i, index: i, netId: target?.netId || null,
+      const skillSeq = ++seq;
+      const sent = send({ type: 'skill', seq: skillSeq, skillIndex: i, index: i, netId: target?.netId || null,
         targetId: target?.netId || null, kind: 'skill', aimAngle: aimAngleNow(), target: target ? { x: target.x, y: target.y } : null,
         x: cursor.x, y: cursor.y,
         predicted: { x: game.player.x, y: game.player.y } });
-      if (sent) { suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 2000; suppressMonsterIntentUntilByKind.skill = Date.now() + 2000; }
-      return originalUseSkill(i);
+      if (!sent) return toastSafe('Sem conexão com o servidor agora. Habilidade não foi gasta.');
+      suppressMonsterIntentKind = 'skill'; suppressMonsterIntentUntil = Date.now() + 2000; suppressMonsterIntentUntilByKind.skill = Date.now() + 2000;
+      // Predicao com snapshot: skillRejected desfaz mana/cd/cura/escudo
+      // e o buff fantasma com o estado autoritativo do servidor.
+      const pred = { skillIndex: i, mana: p.mana, hp: p.hp, skillCd: game.skillCds[i] || 0,
+        priestShieldUntil: game.priestShieldUntil || 0, predictedMana: null, predictedHp: null };
+      pendingSkillPredictions.set(skillSeq, pred);
+      if (pendingSkillPredictions.size > 12) pendingSkillPredictions.delete(pendingSkillPredictions.keys().next().value);
+      const result = originalUseSkill(i);
+      pred.predictedMana = p.mana; pred.predictedHp = p.hp;
+      return result;
     }
     if (!activeDuel) return originalUseSkill(i);
     if (!game || game.paused) return;
@@ -2512,11 +2961,30 @@
     }
     return originalUsePotion(kind);
   };
+  const originalUseInventoryItem = useInventoryItem;
+  useInventoryItem = function (index) {
+    const item = game?.player?.inventory?.[index];
+    if (item?.kind === 'elixir_damage' && serverProtocol >= 2 && isOnline()) {
+      // Online quem consome e aplica +20% e o servidor. Nada consome
+      // local antes da confirmacao; retry reusa o mesmo requestId.
+      if (elixirUseInFlight) return toastSafe('Elixir aguardando confirmação do servidor.');
+      if (!pendingElixirUse) pendingElixirUse = { requestId: requestId('elixir') };
+      elixirUseInFlight = true;
+      if (!send({ type: 'useElixir', requestId: pendingElixirUse.requestId, seq: ++seq })) {
+        elixirUseInFlight = false;
+        return toastSafe('Sem conexão com o servidor agora. Elixir não foi consumido.');
+      }
+      return;
+    }
+    return originalUseInventoryItem(index);
+  };
   // Drop reservado para outro (5s do dono, bau de Boss 600s) nao e pegavel:
   // servidor manda ownerAccountId opaco no dropPublic. Sem pular ele, o E e
   // o clique tentavam o drop alheio e ignoravam o pegavel do lado.
   function isReservedForOther(drop) {
-    if (!drop || !(drop.reservedUntil > Date.now())) return false;
+    if (!drop) return false;
+    const protectedKey = drop.protectedOwner || drop.item?.kind === 'character_slot';
+    if (!protectedKey && !(drop.reservedUntil > Date.now())) return false;
     if (drop.ownerAccountId && myAccountId) return drop.ownerAccountId !== myAccountId;
     if (drop.ownerId && myId) return drop.ownerId !== myId;
     return false;
@@ -2524,6 +2992,7 @@
   function isDropExpired(drop) {
     // Folga de 5s para relogio do cliente adiantado nao apagar drop valido;
     // a recusa do servidor remove o ghost de verdade.
+    if (drop && (drop.protectedOwner || drop.item?.kind === 'character_slot')) return false;
     return !!(drop && drop.expiresAt && drop.expiresAt < Date.now() - 5000);
   }
   function dropClaimable(drop) {
@@ -2545,7 +3014,7 @@
         .sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0];
       if (pile) best = pile;
       else {
-        if (isReservedForOther(best)) toastSafe('Esse drop está reservado para outro jogador.');
+        if (isReservedForOther(best)) toastSafe(best.protectedOwner || best.item?.kind === 'character_slot' ? 'Essa Chave do Novo Herói está protegida para o dono dela.' : 'Esse drop está reservado para outro jogador.');
         else if (best.claimPending) toastSafe('Coleta aguardando confirmação do servidor.');
         else if (!best.serverDrop || !best.dropId) toastSafe('Drop aguardando confirmação do servidor.');
         return false;
@@ -2663,9 +3132,8 @@
       toastSafe('Guild real é alterada pelo servidor no painel Online.');
     };
   }
-  function readVendorWant(suffix) {
-    return { id: document.getElementById('marketWant' + suffix)?.value || 'potHp',
-      quantity: clampNum(Math.floor(num(document.getElementById('marketWantQty' + suffix)?.value, 1)), 1, 100) };
+  function readVendorPrice(suffix) {
+    return Number(document.getElementById('marketPrice' + suffix)?.value);
   }
   if (typeof doCreatePotionListing === 'function') {
     const originalDoCreatePotionListing = doCreatePotionListing;
@@ -2674,7 +3142,7 @@
       if (onlineSystemsBlocked()) return;
       const suffix = kind === 'potHp' ? 'PotHp' : 'PotMp';
       const escrow = takePotionEscrow(kind, document.getElementById('marketQty' + suffix)?.value);
-      if (!createServerListing(escrow, readVendorWant(suffix)) && escrow) restoreEscrow(escrow);
+      if (!createServerListing(escrow, readVendorPrice(suffix)) && escrow) restoreEscrow(escrow);
       if (typeof refreshService === 'function') refreshService('vendor');
     };
   }
@@ -2684,7 +3152,7 @@
       if (!isOnline() && !isConnecting()) return originalDoCreateItemListing(index);
       if (onlineSystemsBlocked()) return;
       const escrow = takeInventoryEscrow(index, document.getElementById('marketQty-' + index)?.value);
-      if (!createServerListing(escrow, readVendorWant('-' + index)) && escrow) restoreEscrow(escrow);
+      if (!createServerListing(escrow, readVendorPrice('-' + index)) && escrow) restoreEscrow(escrow);
       if (typeof refreshService === 'function') refreshService('vendor');
     };
   }
@@ -2694,12 +3162,18 @@
       if (!isOnline() && !isConnecting()) return originalDoCreateSelectedListing();
       if (onlineSystemsBlocked()) return;
       const sel = (typeof uiState !== 'undefined' && uiState.marketCreate) || { kind: 'item', index: 0 };
-      const qty = document.getElementById('marketQtySel')?.value;
-      const want = { id: (typeof uiState !== 'undefined' && uiState.marketWantId) || 'potHp',
-        quantity: clampNum(Math.floor(num(document.getElementById('marketWantQtySel')?.value, 1)), 1, 100) };
-      const escrow = sel.kind === 'potion' ? takePotionEscrow(sel.potion, qty) : takeInventoryEscrow(sel.index, qty);
-      if (!createServerListing(escrow, want) && escrow) restoreEscrow(escrow);
-      if (typeof refreshService === 'function') refreshService('vendor');
+      const qty = Math.floor(num(document.getElementById('marketQtySel')?.value, 1));
+      const priceGlorys = Number(document.getElementById('marketPriceSel')?.value);
+      const selItem = sel.kind === 'potion' ? null : game.player.inventory[sel.index];
+      const label = sel.kind === 'potion' ? (sel.potion === 'potHp' ? 'Poção de HP' : 'Poção de Mana')
+        : (selItem ? itemLabel(selItem, qty).replace(/^\d+x /, '') : 'item');
+      const run = () => {
+        const escrow = sel.kind === 'potion' ? takePotionEscrow(sel.potion, qty) : takeInventoryEscrow(sel.index, qty);
+        if (!createServerListing(escrow, priceGlorys) && escrow) restoreEscrow(escrow);
+        if (typeof refreshService === 'function') refreshService('vendor');
+      };
+      if (typeof confirmMarketCreate === 'function' && confirmMarketCreate(label, qty, priceGlorys, run)) return;
+      toastSafe('Preço em Glorys inválido. Use número inteiro maior que zero, e quantidade de 1 a 100.');
     };
   }
   if (typeof doCancelListing === 'function') {
@@ -2711,25 +3185,23 @@
       cancelServerListing(listing);
     };
   }
-  if (typeof doAcceptTrade === 'function') {
-    const originalDoAcceptTrade = doAcceptTrade;
-    doAcceptTrade = function (id) {
-      if (!isOnline() && !isConnecting()) return originalDoAcceptTrade(id);
+  if (typeof doBuyListingConfirmed === 'function') {
+    const originalDoBuyListingConfirmed = doBuyListingConfirmed;
+    doBuyListingConfirmed = function (id) {
+      if (!isOnline() && !isConnecting()) return originalDoBuyListingConfirmed(id);
       if (onlineSystemsBlocked()) return;
       const listing = currentListings().find(l => l.id === id) || (game.market.listings || []).find(l => l.id === id);
       if (!listing || listing.simulated || !listing.serverListing) {
-        toastSafe('Esse anúncio não é real do servidor. Troca online só com anúncio confirmado.');
+        toastSafe('Esse anúncio não é real do servidor. Compra online só com anúncio confirmado.');
         return;
       }
-      proposeTrade(listing);
-      panelOpen = true; renderPanel(true);
+      buyServerListing(listing);
     };
   }
   if (typeof doAcceptOwnBySimulated === 'function') {
     const originalDoAcceptOwnBySimulated = doAcceptOwnBySimulated;
     doAcceptOwnBySimulated = function (id) {
-      if (!isOnline() && !isConnecting()) return originalDoAcceptOwnBySimulated(id);
-      toastSafe('Player teste simulado não aceita troca no multiplayer real.');
+      toastSafe('Player teste não compra. Seu anúncio vende só para outro jogador, em Glorys.');
     };
   }
 
@@ -2775,7 +3247,7 @@
       else if (remoteDt > 0) { const rk = 1 - Math.exp(-remoteDt * 14); p.x += rdx * rk; p.y += rdy * rk; }
       const inParty = !!(partyIds && partyIds.has(p.id));
       const isDuelOpponent = activeDuel && p.id === activeDuel.opponentId;
-      const offscreen = p.x < cam.x + 40 || p.y < cam.y + 40 || p.x > cam.x + canvas.width - 40 || p.y > cam.y + canvas.height - 40;
+      const offscreen = p.x < cam.x - 90 || p.y < cam.y - 70 || p.x > cam.x + canvas.width + 90 || p.y > cam.y + canvas.height + 130; /* margem externa pela altura do sprite/nome: parcial na borda desenha, sem pop; seta so fora de verdade */
       if (offscreen) {
         if ((inParty && game.settings.partyArrows !== false) || isDuelOpponent) {
           const sx = Math.max(cam.x + 54, Math.min(cam.x + canvas.width - 54, p.x));
@@ -2939,7 +3411,7 @@
     get duel() { return activeDuel; },
     get bossChest() { return bossChest; },
     get capabilities() { return [...capabilities]; },
-    syncProfileNow,
+    syncProfileNow, mergeProfilesMonotonic, applyBuffSync,
     logChat, scrollChatToBottom, applyCorrection, renderPanel, onMessage,
     get chatUnread() { return chatUnread; },
     get correction() { return correction; },

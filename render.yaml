@@ -18,3 +18,21 @@ services:
       # Opcional: admin do banco (export/import/backup). Valor so no painel.
       - key: WOHG_ADMIN_TOKEN
         sync: false
+      # Mercado Pago Checkout Transparente so Pix. Valores so no painel
+      # do host, vindos do cofre seguro. Sem os dois, o Pix fica
+      # desligado com aviso honesto e o jogo continua igual.
+      - key: MERCADO_PAGO_ACCESS_TOKEN
+        sync: false
+      - key: MERCADO_PAGO_WEBHOOK_SECRET
+        sync: false
+      # URL publica do servidor publicado, para a notificacao do Pix.
+      - key: WOHG_PUBLIC_URL
+        sync: false
+      # Render atras de Cloudflare + ingress da plataforma: confiar nos
+      # headers de proxy; cliente real vem de cf-connecting-ip (XFF so
+      # fallback, ultimo endereco). Sem isso todos dividem o IP do proxy
+      # e a regra de 1 conta por rede derruba um jogador quando outro entra.
+      # Manter 1 instancia: sessoes tem CAS/merge, mas clone WS em outra
+      # instancia so cai no proximo comando/tick dela (sem pub/sub).
+      - key: WOHG_TRUST_PROXY
+        value: "1"

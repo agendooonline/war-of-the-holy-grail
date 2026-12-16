@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard admin: Glorys</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#17110b;color:#fff7d6;margin:0;padding:20px}
+main{max-width:1180px;margin:auto}
+.panel{background:#24170f;border:2px solid #8a6a3b;border-radius:18px;padding:18px;margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.grid .panel{margin:0}
+h1{margin:0 0 6px} h2{margin:0 0 10px;font-size:19px}
+label{display:block;margin:12px 0 6px;font-weight:700}
+input,textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #8a6a3b;background:#120c07;color:#fff7d6}
+button{margin:10px 8px 0 0;padding:10px 14px;border:0;border-radius:12px;background:#f6c453;color:#24170f;font-weight:900;cursor:pointer}
+button.sec{background:#3a2817;color:#fff7d6;border:1px solid #8a6a3b}
+button:disabled{opacity:.55;cursor:wait}
+.small{color:#d8c49a} .big{font-size:34px;font-weight:900}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #4a3520;vertical-align:top}
+.alert{background:#5a1414;border:2px solid #e05252;border-radius:14px;padding:14px;font-weight:800}
+.okbox{background:#17351c;border:2px solid #4f9d5d;border-radius:14px;padding:14px;font-weight:800}
+pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;overflow:auto}
+.clickable{cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<main>
+<section class="panel">
+<h1>Dashboard admin: Glorys</h1>
+<p class="small">Manual, só para Marcelo. O token é digitado aqui, usado só nas requisições desta tela e nunca é salvo. Atualização automática a cada 10 segundos depois de carregar.</p>
+<label>Token admin</label>
+<input id="token" type="password" autocomplete="off">
+<button id="load">Carregar dashboard</button>
+<span id="status" class="small"></span>
+</section>
+
+<div class="grid">
+<section class="panel"><h2>Online agora</h2><div class="big" id="onlineNow">-</div>
+<p class="small" id="onlinePeak">Pico do dia: -</p><div id="onlineList"></div></section>
+
+<section class="panel"><h2>Reconciliação de Glorys</h2><div id="recon">Carregue com o token.</div></section>
+
+<section class="panel"><h2>Creditar Glorys manual</h2>
+<label>Conta alvo (login, email ou personagem)</label><input id="creditAccount" autocomplete="off">
+<label>Quantidade inteira positiva</label><input id="creditAmount" type="number" min="1" step="1">
+<label>Motivo obrigatório</label><textarea id="creditReason" rows="2"></textarea>
+<button id="creditBtn">Creditar agora</button>
+<p class="small">Clique duplo com a mesma intenção credita uma vez só. O jogador online vê na hora, sem relogar.</p>
+</section>
+
+<section class="panel"><h2>Comprados por dia</h2><div id="purchased">-</div>
+<h2 style="margin-top:16px">Taxas do Vendedor</h2><div id="fees">-</div></section>
+</div>
+
+<section class="panel" style="margin-top:16px"><h2>Pedidos de compra de Glorys</h2><div id="buyOrders">-</div></section>
+
+<section class="panel"><h2>Pedidos de retirada</h2>
+<p class="small">Destino completo não é revelado neste dashboard. Para pagar, use o canal que você decidir para ver o destino, pague fora daqui e registre a referência do pagamento ao marcar como pago. Conversão da retirada ainda é decisão pendente.</p>
+<div id="withdrawals">-</div></section>
+
+<section class="panel"><h2>Contas (mascaradas)</h2><p class="small">Clique numa conta para ver a trilha de movimentos dela.</p><div id="accounts">-</div></section>
+
+<section class="panel"><h2>Trilha por conta</h2><div id="trail">Nenhuma conta selecionada.</div></section>
+
+<section class="panel"><h2>Resultado da última ação</h2><pre id="out"></pre></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = v => Number(v || 0).toLocaleString('pt-BR');
+const when = v => v ? new Date(v).toLocaleString('pt-BR') : '-';
+const headers = () => ({ 'content-type': 'application/json', 'x-admin-token': $('token').value });
+let creditKey = null;
+let timer = null;
+const newKey = () => 'dash-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2));
+async function api(path, options = {}) {
+  const res = await fetch(path, { ...options, headers: headers() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.reason || ('Erro ' + res.status));
+  return data;
+}
+function table(head, rows) {
+  if (!rows.length) return '<p class="small">Nada aqui ainda.</p>';
+  return '<table><thead><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+}
+const chars = list => (list || []).map(c => esc(c.name) + ' Nv' + esc(c.level)).join(', ') || '-';
+function render(d) {
+  $('onlineNow').textContent = fmt(d.onlineCount);
+  $('onlinePeak').textContent = 'Pico do dia: ' + fmt(d.onlinePeakToday.count) +
+    (d.onlinePeakToday.at ? ' às ' + when(d.onlinePeakToday.at) : '') +
+    ' | Contas: ' + fmt(d.accountsCount) + ' | Personagens: ' + fmt(d.charactersCount);
+  $('onlineList').innerHTML = table(['Personagem', 'Conta', 'Mapa'],
+    d.online.map(o => [esc(o.name) + ' Nv' + esc(o.level), esc(o.login || '-'), esc(o.biome || o.map || '-')]));
+  const r = d.reconciliation;
+  const box = r.alert
+    ? '<div class="alert">ALERTA: diferença de ' + fmt(r.difference) + ' Glorys. Circulação não bate com o esperado. Veja a conta divergente e a trilha dela.</div>'
+    : '<div class="okbox">Economia fechada: diferença zero.</div>';
+  $('recon').innerHTML = box + table(['Item', 'Glorys'], [
+    ['Baseline de abertura (' + esc(when(r.baseline.at)) + ')', fmt(r.baseline.circulation)],
+    ['Creditado manual acumulado', fmt(r.counters.manualCredited)],
+    ['Comprado creditado acumulado', fmt(r.counters.purchasedCredited)],
+    ['Taxas queimadas acumuladas', fmt(r.counters.feesBurned)],
+    ['Retiradas pagas acumuladas', fmt(r.counters.withdrawalsPaid)],
+    ['Esperado', fmt(r.expected)],
+    ['Circulação (disponível ' + fmt(r.available) + ' + reservado ' + fmt(r.held) + ')', fmt(r.circulation)],
+    ['Diferença', fmt(r.difference)],
+  ]) + (r.discrepancies.length ? '<h3>Contas divergentes</h3>' + table(['Conta', 'Personagens', 'Diferença', 'Total', 'Esperado'],
+    r.discrepancies.map(x => ['<span class="clickable" data-account="' + esc(x.login) + '">' + esc(x.login) + '</span>',
+      esc((x.characters || []).join(', ')), fmt(x.discrepancy), fmt(x.total), fmt(x.expected)])) : '');
+  $('purchased').innerHTML = table(['Dia', 'Glorys comprados', 'Pedidos'],
+    d.purchasedByDay.map(x => [esc(x.day), fmt(x.glorys), fmt(x.count)]));
+  $('fees').innerHTML = '<p>Total queimado: <strong>' + fmt(d.fees.total) + '</strong> em ' + fmt(d.fees.count) + ' vendas.</p>' +
+    table(['Quando', 'Vendedor', 'Item', 'Preço', 'Taxa'],
+      d.fees.transactions.slice(0, 20).map(t => [esc(when(t.at)), esc(t.sellerLogin || '-'), esc(t.itemName || '-'), fmt(t.priceGlorys), fmt(t.feeGlorys)]));
+  $('buyOrders').innerHTML = table(['Quando', 'Conta', 'Personagens', 'Glorys', 'USD', 'BRL', 'Estado', 'Pagamento Pix', 'Revisão manual'],
+    d.buyOrders.map(o => {
+      const review = o.manualReview
+        ? '<strong>' + esc(o.manualReview.reason) + '</strong><br><span class="small">pagamento ' +
+          esc(o.manualReview.paymentId || '-') + ' | recebido ' +
+          (o.manualReview.amountBrlCents == null ? '-' : 'R$ ' + (o.manualReview.amountBrlCents / 100).toFixed(2)) +
+          ' | esperado R$ ' + ((o.manualReview.expectedBrlCents ?? o.brlCents) / 100).toFixed(2) +
+          (o.manualReview.approvedAt ? '<br>aprovado em ' + esc(when(o.manualReview.approvedAt)) : '') + '</span>'
+        : '-';
+      const payment = o.paymentId
+        ? esc(o.paymentStatus || '-') + '<br><span class="small">id ' + esc(o.paymentId) + '</span>' +
+          (o.paidAt ? '<br><span class="small">pago em ' + esc(when(o.paidAt)) + '</span>' : '')
+        : (o.pixError ? esc(o.pixError) : 'sem Pix gerado');
+      return [esc(when(o.createdAt)), esc(o.login || '-'), chars(o.characters), fmt(o.glorys),
+        'US$ ' + (o.usdCents / 100).toFixed(2), 'R$ ' + (o.brlCents / 100).toFixed(2),
+        esc(o.status), payment, review];
+    }));
+  $('withdrawals').innerHTML = table(['Quando', 'Conta', 'Glorys', 'Destino mascarado', 'Estado', 'Ações'],
+    d.withdrawals.map(w => {
+      const dest = w.destination && w.destination.type === 'bank'
+        ? esc(w.destination.bank) + ' ag ' + esc(w.destination.agencyMasked) + ' conta ' + esc(w.destination.accountMasked) + ' CPF ' + esc(w.destination.holderCpfMasked)
+        : 'Pix CPF ' + esc(w.destination ? w.destination.cpfMasked : '-');
+      let actions = '';
+      if (w.status === 'pending') actions += '<button data-act="approve" data-id="' + esc(w.id) + '">Aprovar</button>';
+      if (w.status === 'pending' || w.status === 'approved') actions += '<button class="sec" data-act="reject" data-id="' + esc(w.id) + '">Rejeitar</button>';
+      if (w.status === 'approved') actions += '<button data-act="pay" data-id="' + esc(w.id) + '">Marcar pago</button>';
+      if (w.paymentReference) actions += '<span class="small">Ref: ' + esc(w.paymentReference) + '</span>';
+      return [esc(when(w.createdAt)), esc(w.login || '-') + '<br><span class="small">' + chars(w.characters) + '</span>',
+        fmt(w.glorys), dest, esc(w.status), actions || '-'];
+    }));
+  $('accounts').innerHTML = table(['Conta', 'Personagens', 'Email', 'CPF', 'Disponível', 'Reservado', 'Total', 'Online'],
+    d.accounts.map(a => ['<span class="clickable" data-account="' + esc(a.login) + '">' + esc(a.login) + '</span>',
+      chars(a.characters), esc(a.emailMasked || '-'), esc(a.cpfMasked || '-'),
+      fmt(a.glorys), fmt(a.glorysHeld), fmt(a.glorysTotal), a.online ? 'sim' : 'não']));
+  document.querySelectorAll('[data-account]').forEach(el => el.onclick = () => loadTrail(el.dataset.account));
+  document.querySelectorAll('[data-act]').forEach(el => el.onclick = () => withdrawalAction(el.dataset.id, el.dataset.act));
+}
+async function load() {
+  if (!$('token').value) { $('status').textContent = 'Digite o token admin.'; return; }
+  try {
+    const d = await api('/api/admin/dashboard');
+    render(d);
+    $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+    if (!timer) timer = setInterval(load, 10000);
+  } catch (err) { $('status').textContent = err.message; }
+}
+async function loadTrail(account) {
+  try {
+    const d = await api('/api/admin/dashboard/movements?account=' + encodeURIComponent(account));
+    $('trail').innerHTML = '<p><strong>' + esc(d.account.login) + '</strong> | Total ' + fmt(d.account.glorysTotal) +
+      ' (disponível ' + fmt(d.account.glorys) + ', reservado ' + fmt(d.account.glorysHeld) + ')' +
+      ' | Baseline da conta ' + fmt(d.baseline.accountTotal) + ' em ' + esc(when(d.baseline.at)) +
+      ' | Diferença da conta ' + fmt(d.discrepancy.discrepancy) + '</p>' +
+      table(['Dia e hora', 'Tipo', 'Valor', 'Saldo depois', 'Motivo ou referência', 'Origem'],
+        d.movements.map(m => [esc(m.day) + '<br>' + esc(when(m.at)), esc(m.type), fmt(m.amount),
+          fmt(m.balanceAfter) + ' <span class="small">(disp ' + fmt(m.availableAfter) + ', res ' + fmt(m.heldAfter) + ')</span>',
+          esc(m.reason || '-') + '<br><span class="small">' + esc(m.reference || '') + '</span>', esc(m.source || '-')]));
+  } catch (err) { $('out').textContent = err.message; }
+}
+async function withdrawalAction(id, action) {
+  let body = {};
+  if (action === 'reject' && !confirm('Rejeitar esta retirada e devolver a reserva ao jogador?')) return;
+  if (action === 'approve' && !confirm('Aprovar esta retirada mantendo a reserva?')) return;
+  if (action === 'pay') {
+    const reference = prompt('Referência do pagamento manual já feito fora do dashboard:');
+    if (!reference) return;
+    if (!confirm('Marcar como pago e baixar o reservado? Isso não faz o pagamento, só registra.')) return;
+    body = { paymentReference: reference };
+  }
+  try {
+    const d = await api('/api/admin/dashboard/withdrawals/' + encodeURIComponent(id) + '/' + action,
+      { method: 'POST', body: JSON.stringify(body) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    await load();
+  } catch (err) { $('out').textContent = err.message; }
+}
+$('load').onclick = load;
+$('creditBtn').onclick = async () => {
+  const account = $('creditAccount').value.trim();
+  const amount = Number($('creditAmount').value);
+  const reason = $('creditReason').value.trim();
+  if (!account || !Number.isInteger(amount) || amount <= 0 || !reason) {
+    $('out').textContent = 'Preencha conta, quantidade inteira positiva e motivo.'; return;
+  }
+  if (!confirm('Creditar ' + amount + ' Glorys para ' + account + '?')) return;
+  if (!creditKey) creditKey = newKey();
+  $('creditBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/glorys/credit', { method: 'POST',
+      body: JSON.stringify({ account, amount, reason, idempotencyKey: creditKey }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    creditKey = null;
+    await load();
+  } catch (err) { $('out').textContent = err.message; }
+  finally { $('creditBtn').disabled = false; }
+};
+</script>
+</body>
+</html>
