@@ -1822,6 +1822,13 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 @media(max-width:900px){#topInfo .topActions{right:0;top:180px;padding:5px;gap:5px}#topInfo .topActions button{width:34px;height:34px;min-height:34px}}
 @media(max-width:680px){.buyGlorysCta{margin-left:0;width:100%}}
 @media(max-height:620px) and (orientation:landscape){#topInfo .topActions{right:0;top:168px}#topInfo .topActions button{width:32px;height:32px;min-height:32px}}
+/* Marcelo 17:13: sem N, online alinhado, icones dentro da barra */
+#minimapWrap:after{content:none!important;display:none!important}
+#topInfo .topActions{align-items:center;overflow:hidden}
+#topInfo .topActions button{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;padding:0!important;overflow:hidden!important;flex:0 0 44px;display:grid!important;place-items:center}
+#topInfo .topActions .topMenuIcon{width:26px!important;height:26px!important;margin:0!important}
+@media(max-width:900px){#topInfo .topActions button{width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;flex-basis:38px}#topInfo .topActions .topMenuIcon{width:22px!important;height:22px!important}}
+@media(max-height:620px) and (orientation:landscape){#topInfo .topActions button{width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;flex-basis:34px}#topInfo .topActions .topMenuIcon{width:20px!important;height:20px!important}}
 </style>
 </head>
 <body>
