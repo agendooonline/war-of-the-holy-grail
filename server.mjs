@@ -502,8 +502,14 @@ function makeSpecialItem(kind, level, rng) {
   }
   return normalizeItem({ ...base, ...(defs[kind] || { name: 'Item misterioso' }) });
 }
+// Marcelo (2026-12-16): drop 3x mais dificil que a tabela anterior.
+// Todas as taxas aleatorias (pocao, equipamento, gema, material e especial,
+// comum/elite/mini/boss de bioma/Chefe do Mapa) sao divididas por 3.
+// Garantias fora desta tabela nao mudam: bau individual do Chefe para party
+// qualificada e item visual da primeira morte continuam garantidos.
+const DROP_DIFFICULTY = 3;
 function dropRates(diff, elite, boss) {
-  const mod = levelDiffModifiers(diff).drop;
+  const mod = levelDiffModifiers(diff).drop / DROP_DIFFICULTY;
   if (boss) return { potHp: 0.25 * mod, potMp: 0.15 * mod, equipment: 0.60 * mod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod };
   if (elite) return { potHp: 0.09 * mod, potMp: 0.05 * mod, equipment: 0.04 * mod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod };
   return { potHp: 0.045 * mod, potMp: 0.0217 * mod, equipment: 0.008 * mod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
@@ -4837,7 +4843,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, xpCurveVersion: XP_CURVE_VERSION, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
+    if (url.pathname === '/health') return json(storageError ? 503 : 200, { ok: !storageError, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, xpCurveVersion: XP_CURVE_VERSION, dropDifficulty: DROP_DIFFICULTY, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated });
     if (url.pathname.startsWith('/api/')) {
       try {
         await ready;
@@ -5162,7 +5168,7 @@ export function createGameServer(options = {}) {
   };
   return {
     server, clients, parties, monsters, dataFile, ready, storageMode,
-    permadeathEnabled: PERMADEATH_ENABLED, xpCurveVersion: XP_CURVE_VERSION,
+    permadeathEnabled: PERMADEATH_ENABLED, xpCurveVersion: XP_CURVE_VERSION, dropDifficulty: DROP_DIFFICULTY,
     get guilds() { return store.guilds; },
     get market() { return store.market; },
     get memorial() { return store.memorial; },
