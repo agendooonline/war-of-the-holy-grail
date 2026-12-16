@@ -2405,8 +2405,22 @@ function renderAuth(){
   bindCpfMask();
   return;
  }
+ if(authMode==='forgot'||authMode==='reset'){
+  const resetting=authMode==='reset';
+  panel.innerHTML=`<div class="authHead"><h2>${resetting?'Criar senha nova':'Esqueci minha senha'}</h2><span class="small">${resetting?'Digite a senha nova duas vezes. O link vale por 30 minutos e só pode ser usado uma vez.':'Informe seu nome, personagem ou email. Enviamos o link para o email cadastrado.'}</span></div>
+  <form id="authForm" novalidate><div class="authGrid">
+  ${resetting?`<label for="authPassword">Senha nova<input id="authPassword" name="password" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" required placeholder="Senha nova"></label>
+  <label for="authPasswordConfirm">Confirmar senha nova<input id="authPasswordConfirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="done" required placeholder="Repita a senha nova"></label>`
+  :`<label for="authLogin">Nome, personagem ou email<input id="authLogin" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" required placeholder="Seu nome, personagem ou email" value="${escapeHtml(authFormValues.login)}"></label>`}
+  </div><div class="authActions">
+  <button id="authSubmit" type="submit" class="action">${resetting?'Trocar senha':'Enviar link de recuperação'}</button>
+  <button type="button" class="action secondary" onclick="showLoginMode()">Voltar para entrar</button>
+  </div></form><div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
+  const form=$('authForm');if(form)form.onsubmit=submitPasswordRecovery;
+  return;
+ }
  const creating=authMode==='create';const hasLegacy=legacyProfileExists()&&!loadAuthStore().legacyClaimedBy;
- panel.innerHTML=`<div class="authHead"><h2>${creating?'Criar conta':'Entrar na conta'}</h2><span class="small">${creating?'Nome, email, CPF, nascimento e senha. Só para maiores de 18 anos.':'Entre com seu login antigo ou com seu email.'}</span></div>
+ panel.innerHTML=`<div class="authHead"><h2>${creating?'Criar conta':'Entrar na conta'}</h2><span class="small">${creating?'Nome, email, CPF, nascimento e senha. Só para maiores de 18 anos.':'Entre com seu nome, personagem ou email.'}</span></div>
  ${hasLegacy?'<div class="note">Achamos um salvamento antigo neste navegador. Ao criar sua conta, personagens, baú, anúncios e guild antigos passam para ela, sem apagar nada.</div>':''}
  <form id="authForm" novalidate>
  <div class="authGrid">
@@ -2414,7 +2428,7 @@ function renderAuth(){
   <label for="authEmail">Email<input id="authEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" required placeholder="voce@email.com" value="${escapeHtml(authFormValues.email)}"${inv('email')}></label>
   <label for="authCpf">CPF<input id="authCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" required placeholder="000.000.000-00" value=""${inv('cpf')}></label>
   <label for="authBirthDate">Data de nascimento<input id="authBirthDate" name="birthDate" type="date" autocomplete="bday" max="${maxBirthDateClient()}" enterkeyhint="next" required value=""${inv('birthDate')}></label>`
-  :`<label for="authLogin">Personagem, conta ou email<input id="authLogin" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required placeholder="Nome do personagem, da conta ou email" value="${escapeHtml(authFormValues.login)}"${inv('login')}></label>`}
+  :`<label for="authLogin">Nome, personagem ou email<input id="authLogin" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required placeholder="Seu nome, personagem ou email" value="${escapeHtml(authFormValues.login)}"${inv('login')}></label>`}
   <label for="authPassword">Senha<span class="passWrap"><input id="authPassword" name="password" type="password" maxlength="${creating?'128':'1024'}" autocomplete="${creating?'new-password':'current-password'}" autocapitalize="none" enterkeyhint="${creating?'next':'done'}" required placeholder="Sua senha" value="${escapeHtml(authFormValues.password)}"${inv('password')}><button type="button" class="passToggle" aria-label="Mostrar ou esconder senha" onclick="const el=document.getElementById('authPassword');el.type=el.type==='password'?'text':'password';el.focus()">◉</button></span></label>
   ${creating?`<label for="authPasswordConfirm">Confirmar senha<input id="authPasswordConfirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" required placeholder="Repita a senha" value="${escapeHtml(authFormValues.confirmPassword)}"${inv('confirmPassword')}></label>
   <label class="authDeclaration authFull" for="authAdultDeclaration"><input id="authAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
@@ -2423,15 +2437,39 @@ function renderAuth(){
  <div class="authActions">
   <button id="authSubmit" type="submit" class="action">${creating?'Criar conta e entrar':'Entrar'}</button>
   <button id="authToggle" type="button" class="action secondary" onclick="toggleAuthMode()">${creating?'Já tenho conta':'Criar conta'}</button>
+  ${creating?'':'<button type="button" class="action secondary" onclick="showForgotMode()">Esqueci minha senha</button>'}
  </div>
  </form>
  <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>
  <div class="small">Conta local deste protótipo, salva neste navegador. Conta real do multiplayer exigirá servidor.</div>
- <div class="small">Recuperação de senha por email ainda não está disponível. Guarde sua senha.</div>`;
+ <div class="small">Esqueceu a senha? Use Esqueci minha senha e receba o link no email cadastrado.</div>`;
  const form=$('authForm');if(form)form.onsubmit=submitAuth;
  bindCpfMask();
 }
 function toggleAuthMode(){if(authSubmitting)return;captureAuthForm();clearSensitiveFormValues();authMode=authMode==='create'?'login':'create';authMessage='';authErrorField=null;renderAuth();const el=$(authMode==='create'?'authName':'authLogin');if(el)el.focus()}
+let passwordResetToken='';
+function showForgotMode(){if(authSubmitting)return;captureAuthForm();authMode='forgot';authMessage='';authErrorField=null;renderAuth();const el=$('authLogin');if(el)el.focus()}
+function showLoginMode(){if(authSubmitting)return;authMode='login';authMessage='';authErrorField=null;passwordResetToken='';renderAuth();const el=$('authLogin');if(el)el.focus()}
+async function submitPasswordRecovery(event){
+ if(event&&event.preventDefault)event.preventDefault();
+ if(authSubmitting)return;captureAuthForm();authSubmitting=true;
+ const btn=$('authSubmit');if(btn){btn.disabled=true;btn.textContent=authMode==='reset'?'Trocando...':'Enviando...'}
+ try{
+  const resetting=authMode==='reset';
+  const payload=resetting?{token:passwordResetToken,password:authFormValues.password,confirmPassword:authFormValues.confirmPassword}:{identifier:authFormValues.login};
+  const res=await fetch(resetting?'/api/auth/reset-password':'/api/auth/forgot-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const data=await res.json().catch(()=>({}));
+  authFormValues.password='';authFormValues.confirmPassword='';
+  if(!res.ok||!data.ok){authMessage=data.reason||'Não deu certo agora. Tente de novo.';renderAuth();return}
+  if(resetting){passwordResetToken='';authMode='login';authMessage=data.reason||'Senha trocada. Entre com a senha nova.'}
+  else authMessage=data.reason||'Se essa conta existir, enviamos o link para o email cadastrado.';
+  renderAuth();
+ }catch{authMessage='Servidor não respondeu. Tente de novo em instantes.';renderAuth()}
+ finally{authSubmitting=false}
+}
+// Link do email: ?resetToken=... abre direto a tela de senha nova e
+// tira o token da barra de endereco/historico na hora.
+(function(){try{const q=new URLSearchParams(location.search);const t=q.get('resetToken');if(t){passwordResetToken=t;authMode='reset';q.delete('resetToken');history.replaceState(null,'',location.pathname+(q.toString()?'?'+q.toString():'')+location.hash)}}catch{}})();
 async function submitAuth(event){
  if(event&&event.preventDefault)event.preventDefault();
  if(authSubmitting)return; // trava duplo envio (Enter + clique, clique duplo)

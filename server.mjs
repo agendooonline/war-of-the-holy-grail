@@ -1619,6 +1619,13 @@ function passwordMatches(password, account) {
   const actual = Buffer.from(hashServerPassword(password, account.salt), 'hex');
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
+// Recuperacao de senha: token aleatorio so vai no email; banco guarda
+// apenas sha256(token), validade curta e uso unico (campo apagado no uso).
+function normalizePasswordReset(raw) {
+  if (!isObj(raw) || !/^[0-9a-f]{64}$/.test(String(raw.tokenHash || '')) ||
+      !Number.isFinite(raw.expiresAt) || !Number.isFinite(raw.createdAt)) return null;
+  return { tokenHash: raw.tokenHash, createdAt: raw.createdAt, expiresAt: raw.expiresAt };
+}
 
 // ---------- Envelope de banco v2 (unico) + leitura dos formatos antigos ----
 // Checksum cobre schemaVersion + storeRevision + todo o conteudo do jogo
@@ -2119,6 +2126,34 @@ export function createGameServer(options = {}) {
     : (typeof options.mercadoPagoFetch === 'function' ? options.mercadoPagoFetch : globalThis.fetch);
   const mercadoPagoApiBase = String(mpOptions.apiBaseUrl || 'https://api.mercadopago.com').replace(/\/$/, '');
   const publicBaseUrl = String(options.publicBaseUrl || process.env.WOHG_PUBLIC_URL || '').replace(/\/$/, '');
+  // Email de recuperacao: Resend (RESEND_API_KEY + WOHG_EMAIL_FROM) ou
+  // webhook proprio (WOHG_PASSWORD_RESET_WEBHOOK_URL + segredo opcional).
+  // Sem provedor, a rota responde indisponivel em vez de fingir envio.
+  const passwordResetMailer = typeof options.passwordResetMailer === 'function' ? options.passwordResetMailer : null;
+  const resendApiKey = String(options.resendApiKey ?? process.env.RESEND_API_KEY ?? '').trim();
+  const emailFrom = String(options.emailFrom ?? process.env.WOHG_EMAIL_FROM ?? '').trim();
+  const passwordResetWebhookUrl = String(options.passwordResetWebhookUrl ?? process.env.WOHG_PASSWORD_RESET_WEBHOOK_URL ?? '').trim();
+  const passwordResetWebhookSecret = String(options.passwordResetWebhookSecret ?? process.env.WOHG_PASSWORD_RESET_WEBHOOK_SECRET ?? '').trim();
+  const passwordResetEmailConfigured = !!passwordResetMailer || (!!resendApiKey && !!emailFrom) || !!passwordResetWebhookUrl;
+  const passwordResetTtlMs = Number.isFinite(options.passwordResetTtlMs) && options.passwordResetTtlMs > 0
+    ? options.passwordResetTtlMs : 30 * 60 * 1000;
+  async function sendPasswordResetEmail({ to, name, resetUrl, expiresAt }) {
+    if (passwordResetMailer) return passwordResetMailer({ to, name, resetUrl, expiresAt });
+    const subject = 'Recuperação de senha - War of the Holy Grail';
+    const text = 'Olá' + (name ? ', ' + name : '') + '.\n\nRecebemos um pedido para trocar a senha da sua conta no War of the Holy Grail.\n\nAbra este link em até 30 minutos para criar uma senha nova:\n' + resetUrl + '\n\nSe não foi você, ignore este email. Sua senha atual continua valendo.';
+    if (passwordResetWebhookUrl) {
+      const res = await fetchImpl(passwordResetWebhookUrl, { method: 'POST',
+        headers: { 'content-type': 'application/json', ...(passwordResetWebhookSecret ? { authorization: 'Bearer ' + passwordResetWebhookSecret } : {}) },
+        body: JSON.stringify({ to, name, subject, text, resetUrl, expiresAt }) });
+      if (!res.ok) throw new Error('password-reset-webhook-' + res.status);
+      return true;
+    }
+    const res = await fetchImpl('https://api.resend.com/emails', { method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + resendApiKey },
+      body: JSON.stringify({ from: emailFrom, to: [to], subject, text }) });
+    if (!res.ok) throw new Error('password-reset-resend-' + res.status);
+    return true;
+  }
   const mercadoPagoNotificationUrl = String(mpOptions.notificationUrl ||
     process.env.MERCADO_PAGO_NOTIFICATION_URL || '').trim();
   // Retirada: TTL so por options do processo (teste prova expiracao sem
@@ -2505,6 +2540,8 @@ export function createGameServer(options = {}) {
         account.private = normalizePrivateDetails(account.private);
         const eligibility = normalizeEligibility(account.eligibility);
         if (eligibility) account.eligibility = eligibility; else delete account.eligibility;
+        const passwordReset = normalizePasswordReset(account.passwordReset);
+        if (passwordReset && passwordReset.expiresAt > Date.now()) account.passwordReset = passwordReset; else delete account.passwordReset;
         // Item antigo armazenado canoniza nome, descricao e raridade na carga.
         for (const c of account.profile.characters || []) {
           if (!c) continue;
@@ -2553,6 +2590,7 @@ export function createGameServer(options = {}) {
         updatedAt: Number.isFinite(rawAccount.updatedAt) ? rawAccount.updatedAt : 0,
         private: normalizePrivateDetails(rawAccount.private),
         ...(normalizeEligibility(rawAccount.eligibility) ? { eligibility: normalizeEligibility(rawAccount.eligibility) } : {}),
+        ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
@@ -8540,7 +8578,8 @@ export function createGameServer(options = {}) {
         {
           const allowed = (req.method === 'GET' && url.pathname === '/api/auth/me') ||
             (req.method === 'POST' && (url.pathname === '/api/auth/account-details' || url.pathname === '/api/auth/logout' ||
-              url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) ||
+              url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login' ||
+              url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password')) ||
             (req.method === 'GET' && url.pathname === '/api/auth/status') ||
             isMercadoPagoWebhook ||
             url.pathname.startsWith('/api/admin/');
@@ -8549,7 +8588,7 @@ export function createGameServer(options = {}) {
             if (gate) return json(403, { ok: false, code: 'account_completion_required', missingFields: gate.missingFields, reason: 'Complete seu cadastro para jogar.' });
           }
         }
-        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, protocol: 2, capabilities: CAPABILITIES, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
+        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, protocol: 2, capabilities: CAPABILITIES, passwordResetConfigured: passwordResetEmailConfigured, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
         if (url.pathname.startsWith('/api/admin/')) {
           if (req.method === 'POST' && url.pathname === '/api/admin/login') {
             if (!adminLoginConfigured) return json(503, { ok: false, code: 'admin_login_not_configured',
@@ -8823,6 +8862,103 @@ export function createGameServer(options = {}) {
         if (req.method === 'GET' && url.pathname === '/api/ranking') return json(200, { ok: true, ranking: rankingPublic() });
         if (req.method === 'GET' && url.pathname === '/api/guilds') return json(200, { ok: true, guilds: Object.values(store.guilds).map(guildSummary) });
         if (req.method === 'GET' && url.pathname === '/api/market/listings') return json(200, { ok: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic), feePercent: MARKET_FEE_PERCENT });
+        if (req.method === 'POST' && (url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password')) {
+          const body = await readBody(16_384);
+          if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+          const clientIp = clientIpFromRequest(req);
+          const rateIp = clientIp === 'unknown' ? 'unknown:' + (req.socket?.remotePort || crypto.randomBytes(4).toString('hex')) : clientIp;
+          if (url.pathname.endsWith('/forgot-password')) {
+            if (!passwordResetEmailConfigured)
+              return json(503, { ok: false, code: 'password_reset_not_configured', reason: 'Recuperação por email ainda não foi ativada no servidor. Chame o suporte do jogo para recuperar sua conta.' });
+            const identifier = String(body.identifier || body.email || body.login || '').trim();
+            if (!identifier || identifier.length > 254)
+              return json(400, { ok: false, field: 'identifier', reason: 'Informe seu nome, personagem ou email.' });
+            const retry = authRateHit('forgot:' + rateIp + ':' + identifier.toLowerCase(), 5, 15 * 60 * 1000) ||
+              authRateHit('forgot-ip:' + rateIp, 20, 15 * 60 * 1000);
+            if (retry) return json(429, { ok: false, reason: 'Pedidos demais. Espere alguns minutos e tente de novo.' }, { 'retry-after': String(retry) });
+            const generic = { ok: true, reason: 'Se essa conta existir, enviamos um link de recuperação para o email cadastrado. Confira também o spam.' };
+            const candidates = loginCandidateKeys(store.accounts, identifier);
+            // Nome repetido/ambiguo nao escolhe conta: pede email na tela,
+            // sem revelar quantas contas existem.
+            if (candidates.length !== 1) return json(200, generic);
+            const accountKey = candidates[0];
+            const account = store.accounts[accountKey];
+            const to = emailKeyOf(account);
+            if (!to || !validateEmail(to).ok) return json(200, generic);
+            const now = Date.now();
+            if (account.passwordReset?.createdAt && now - account.passwordReset.createdAt < 60 * 1000)
+              return json(200, generic); // cooldown: nao gera token novo nem reenvia
+            const token = crypto.randomBytes(32).toString('base64url');
+            const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+            const expiresAt = now + passwordResetTtlMs;
+            const saved = await commit(() => {
+              const fresh = store.accounts[accountKey];
+              if (!fresh || emailKeyOf(fresh) !== to) return { ok: false, status: 409, reason: 'Conta mudou. Tente de novo.' };
+              fresh.passwordReset = { tokenHash, createdAt: now, expiresAt };
+              fresh.updatedAt = now;
+              return { ok: true };
+            });
+            if (!saved.ok) return json(503, { ok: false, reason: 'Não consegui gerar o link agora. Tente de novo em instantes.' });
+            let base = publicBaseUrl;
+            if (!base) {
+              const host = String(req.headers.host || '').trim();
+              if (/^[A-Za-z0-9.-]+(?::\d{1,5})?$/.test(host)) {
+                const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
+                let proto = local ? 'http' : 'https';
+                if (trustProxy) {
+                  const forwarded = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+                  if (forwarded === 'http' || forwarded === 'https') proto = forwarded;
+                }
+                base = proto + '://' + host;
+              }
+            }
+            const resetUrl = base + '/?resetToken=' + encodeURIComponent(token);
+            try { await sendPasswordResetEmail({ to, name: account.private?.name || null, resetUrl, expiresAt }); }
+            catch (err) {
+              console.error('Falha ao enviar email de recuperacao:', err?.message || 'erro');
+              // Apaga o token que nao chegou e libera novo pedido imediato.
+              await commit(() => {
+                const fresh = store.accounts[accountKey];
+                if (fresh?.passwordReset?.tokenHash === tokenHash) delete fresh.passwordReset;
+                return { ok: true };
+              }).catch(() => {});
+              return json(502, { ok: false, code: 'password_reset_email_failed', reason: 'Não consegui enviar o email agora. Tente de novo em instantes.' });
+            }
+            return json(200, generic);
+          }
+          // reset-password: token de uso unico + senha nova confirmada.
+          const retry = authRateHit('reset:' + rateIp, 20, 15 * 60 * 1000);
+          if (retry) return json(429, { ok: false, reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
+          const token = typeof body.token === 'string' ? body.token.trim() : '';
+          const pwV = validateNewPassword(body.password);
+          if (!pwV.ok) return json(400, { ok: false, field: pwV.field, code: pwV.code, reason: pwV.reason });
+          if (typeof body.confirmPassword !== 'string' || body.password !== body.confirmPassword)
+            return json(400, { ok: false, field: 'confirmPassword', code: 'password_mismatch', reason: 'As senhas não conferem.' });
+          const invalidToken = () => json(400, { ok: false, code: 'invalid_reset_token', reason: 'Esse link venceu ou já foi usado. Peça um novo em Esqueci minha senha.' });
+          if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) return invalidToken();
+          const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+          const now = Date.now();
+          const result = await commit(() => {
+            const entry = Object.entries(store.accounts).find(([, a]) =>
+              a.passwordReset?.tokenHash === tokenHash && a.passwordReset.expiresAt > now);
+            if (!entry) return { ok: false, status: 400, code: 'invalid_reset_token' };
+            const [accountKey, account] = entry;
+            const salt = crypto.randomBytes(16).toString('hex');
+            account.salt = salt;
+            account.hash = hashServerPassword(body.password, salt);
+            account.algo = 'scrypt';
+            delete account.passwordReset;
+            account.updatedAt = now;
+            return { ok: true, accountKey };
+          });
+          if (!result.ok) return result.code === 'invalid_reset_token' ? invalidToken()
+            : json(503, { ok: false, reason: 'Não consegui trocar a senha agora. Tente de novo em instantes.' });
+          // Senha trocada derruba todas as sessoes antigas da conta.
+          revokeConflictingSessions({ accountKey: result.accountKey, notify: false });
+          for (const c of [...clients.values()]) if (c.accountKey === result.accountKey) supersedeClient(c, 'session-ended');
+          try { await persistSessions(); } catch { /* proximo login revoga de novo */ }
+          return json(200, { ok: true, reason: 'Senha trocada. Entre com seu nome ou email e a senha nova.' });
+        }
         if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
           // Corpo de auth e pequeno de proposito (nome/email/senha/CPF).
           const body = await readBody(16_384);
