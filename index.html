@@ -6687,10 +6687,13 @@ function drawMinimapStatic(g,view){
   g.strokeStyle='#8a6a42';g.lineWidth=7;g.lineCap='round';g.beginPath();g.moveTo(px(br.x1),py(br.y1));g.lineTo(px(br.x2),py(br.y2));g.stroke();
   g.fillStyle='#7c4dff';g.strokeStyle='#fff';g.beginPath();g.arc(px(br.x2),py(br.y2),6,0,Math.PI*2);g.fill();g.stroke();
  }else{
-  blob(CENTRAL_ISLAND.x,CENTRAL_ISLAND.y,CENTRAL_ISLAND.r,7.3);g.fillStyle='#5f7f35';g.fill();g.strokeStyle='#d6b36a';g.lineWidth=2;g.stroke();
-  const c=WORLD.city;g.fillStyle='#d6b36a';g.fillRect(px(c.x),py(c.y),c.w*scale,c.h*scale);
+  // Marcelo 17:20: cidade exatamente redonda no minimapa, circulo perfeito sem quadrado
+  const ccx=px(CITY_CENTER.x),ccy=py(CITY_CENTER.y),cr=CENTRAL_ISLAND.r*scale;
+  g.beginPath();g.arc(ccx,ccy,cr,0,Math.PI*2);g.fillStyle='#5f7f35';g.fill();g.strokeStyle='#d6b36a';g.lineWidth=2;g.stroke();
+  g.beginPath();g.arc(ccx,ccy,(WORLD.city.w/2)*scale,0,Math.PI*2);g.fillStyle='#d6b36a';g.fill();g.strokeStyle='#b8934f';g.lineWidth=1.5;g.stroke();
   g.strokeStyle='#8a6a42';g.lineWidth=4;g.lineCap='round';
-  BRIDGES.forEach(br=>{g.beginPath();g.moveTo(px(br.x1),py(br.y1));g.lineTo(px(CITY_CENTER.x+br.ux*CENTRAL_ISLAND.r),py(CITY_CENTER.y+br.uy*CENTRAL_ISLAND.r));g.stroke()}); // so o comeco das pontes na ilha da cidade
+  BRIDGES.forEach(br=>{g.beginPath();g.moveTo(px(br.x1),py(br.y1));g.lineTo(px(CITY_CENTER.x+br.ux*CENTRAL_ISLAND.r),py(CITY_CENTER.y+br.uy*CENTRAL_ISLAND.r));g.stroke();
+   g.fillStyle='#7c4dff';g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.arc(px(CITY_CENTER.x+br.ux*CENTRAL_ISLAND.r),py(CITY_CENTER.y+br.uy*CENTRAL_ISLAND.r),4.5,0,Math.PI*2);g.fill();g.stroke()}); // portais nas pontas
  }
  g.font='bold 12px Georgia';const tw=(g.measureText(label)?.width||label.length*7)+12;
  g.fillStyle='rgba(32,20,10,.88)';g.strokeStyle='#c9a45c';g.lineWidth=1;
