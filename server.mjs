@@ -1146,7 +1146,7 @@ const SPECIAL_ITEM_DEFS = {
   reset: { name: '🔄 Pergaminho de Reset', desc: 'Redistribui todos os pontos de atributo.', rarity: 'epic' },
   chest_expansion: { name: '📦 Expansão de Baú', desc: '+1 espaço permanente no baú da cidade.', rarity: 'legendary' },
   character_slot: { name: '🗝️ Chave do Novo Herói', desc: 'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
-  elixir_damage: { name: '⚗️ Elixir de Dano', desc: '+30% de dano por 30 minutos. Usar de novo renova o prazo, não acumula.', rarity: 'uncommon' },
+  elixir_damage: { name: '⚗️ Elixir de Dano', desc: 'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.', rarity: 'uncommon' },
   food: { name: '🍖 Banquete de Caçador', desc: 'Recupera 55% do HP fora de combate.', rarity: 'uncommon' },
   pliers: { name: '🗜️ Alicate Imperfeito', desc: 'Remove gema de socket com 40% de sucesso.', rarity: 'rare' },
   potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP de drop. Use para guardar no contador e beber com Q.', rarity: 'common' },

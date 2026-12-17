@@ -1478,6 +1478,7 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 .tipSec:last-of-type{border-bottom:0}
 .tipSec h4{margin:0 0 6px;font-size:14.5px;color:#ffe9ad;letter-spacing:.02em}
 .tipRow{display:flex;align-items:center;gap:8px;padding:2.5px 0;font-size:14px}
+.tipRow.tipDesc{align-items:flex-start}.tipRow.tipDesc>span:last-child{flex:1;min-width:0;overflow-wrap:break-word}
 .tipRow .tipMark{color:#c49a4e;font-weight:900}
 .tipRow .tipVal{margin-left:auto;font-weight:900;color:#fff7d6;text-align:right}
 .tipRow .tipVal.good{color:#86efac}.tipRow .tipVal.bad{color:#fca5a5}
@@ -3186,7 +3187,7 @@ function makeSpecialItem(kind,level,rng=Math.random){
  if(kind==='reset')return{...base,name:'🔄 Pergaminho de Reset',desc:'Use no inventário para redistribuir todos os pontos de atributo.',rarity:'epic',stackable:true};
  if(kind==='chest_expansion')return{...base,name:'📦 Expansão de Baú',desc:'Use no inventário para liberar +1 espaço permanente no baú da cidade.',rarity:'legendary',stackable:true};
  if(kind==='character_slot')return{...base,name:'🗝️ Chave do Novo Herói',desc:'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.',rarity:'legendary',stackable:true};
- if(kind==='elixir_damage')return{...base,name:'⚗️ Elixir de Dano',desc:'Use no inventário: +30% de dano por 30 minutos. Usar de novo renova o prazo, não acumula.',rarity:'uncommon'};
+ if(kind==='elixir_damage')return{...base,name:'⚗️ Elixir de Dano',desc:'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.',rarity:'uncommon'};
  if(kind==='food')return{...base,name:'🍖 Banquete de Caçador',desc:'Use no inventário: recupera 55% do HP fora de combate.',rarity:'uncommon'};
  if(kind==='pliers')return{...base,name:'🗜️ Alicate Imperfeito',desc:'Remove gema de socket com 40% de sucesso. Se falhar, perde a gema e o alicate.',rarity:'rare'};
  if(kind==='visual_guardian')return{...base,kind:'visual_boss',name:'Manto do Último Guardião',desc:'Item visual exclusivo do Mestre Kaito. Sem atributo de combate.',rarity:'mythic',stackable:false,locked:true};
@@ -3520,7 +3521,7 @@ function registerTooltip(item,extra='',ctx=null){
 }
 function isOnlineMode(){try{return !!(globalThis.__MP_TEST__&&globalThis.__MP_TEST__.myId)}catch{return false}}
 const GEM_COLORS={Rubi:'#ef4444',Safira:'#3b82f6',Esmeralda:'#22c55e','Topázio':'#eab308',Ametista:'#a855f7','Ônix':'#4b5563',Diamante:'#e0f2fe'};
-function cleanItemName(item){return String(item?.name||'Item').replace(/^[^A-Za-zÀ-ÿ✦]+/,'').trim()||'Item'}
+function cleanItemName(item){return String(item?.name||'Item').replace(/^[^\p{L}\p{N}+✦]+/u,'').trim()||'Item'}
 function tipAttrRows(item){
  const e=itemEffectiveStats(item),rows=[];
  const add=(label,val,suffix='')=>{if(val)rows.push(`<div class="tipRow"><span class="tipMark">▸</span><span>${label}</span><span class="tipVal">+${suffix==='%'?Math.round(val*10)/10:Math.round(val)}${suffix}</span></div>`)};
@@ -3533,7 +3534,7 @@ function itemTooltipHtml(item,extra='',ctx={}){
  const isEquip=item.kind==='equipment';
  const slotLabel=isEquip?(SLOTS.find(s=>s[0]===item.slot)?.[1]||item.slot):({gem:'Gema de socket',material_tear:'Material de fortificação',material_sun:'Material de fortificação',reset:'Consumível',chest_expansion:'Expansão',character_slot:'Slot de personagem',elixir_damage:'Consumível',food:'Consumível',pliers:'Ferramenta',visual_boss:'Item visual exclusivo',potion_hp:'Poção',potion_mp:'Poção'}[item.kind]||'Item');
  const powerLabel=!isEquip?(item.count>1?'Quantidade':'Efeito'):item.slot==='weapon'?'Poder de Ataque':['offhand','helmet','armor','gloves','boots'].includes(item.slot)?'Poder de Defesa':'Poder do item';
- const powerValue=!isEquip?(item.count>1?'x'+item.count:(item.kind==='gem'?'Nv '+(item.gemLevel||1):'—')):itemPower(item);
+ const powerValue=!isEquip?(item.count>1?'x'+item.count:(item.kind==='gem'?'Nv '+(item.gemLevel||1):item.kind==='elixir_damage'?'+30%':'—')):itemPower(item);
  const grade=`Grau ${rarity} • ${slotLabel}${isEquip&&item.level?' • item de nível '+item.level:''}${item.perfect?' • ✦ Perfeito':''}`;
  let html=`<button class="tipClose" onclick="hideItemTooltip(true)" aria-label="Fechar detalhes">×</button><div class="tipHead"><div class="tipArt">${itemTileHtml(item,{staticTile:true})}</div><div><h3 class="${item.rarity||''}">${escapeHtml(cleanItemName(item))}${item.fortify?' +'+item.fortify:''}</h3><div class="tipGrade">${grade}</div><div class="tipPower">${powerLabel}<b>${powerValue}</b></div></div></div>`;
  if(isEquip){
@@ -3559,7 +3560,7 @@ function itemTooltipHtml(item,extra='',ctx={}){
    }
   }
  }else{
-  const desc=item.kind==='character_slot'?'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.':String(item.desc||'').replace(/^[^A-Za-zÀ-ÿ]+/,'');
+  const desc=item.kind==='elixir_damage'?'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.':item.kind==='character_slot'?'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.':String(item.desc||'').replace(/^[^\p{L}\p{N}+✦]+/u,'');
   let slotRows='';
   if(item.kind==='character_slot'){
    const slotsNow=typeof loadCharacters==='function'?loadCharacters():[];
@@ -3569,7 +3570,7 @@ function itemTooltipHtml(item,extra='',ctx={}){
       ?'<div class="tipRow"><span class="tipMark">▸</span><span>Limite atingido. A chave não é consumida.</span></div>'
       :`<div class="tipRow"><span class="tipMark">▸</span><span>Efeito ao usar</span><span class="tipVal">+1 slot, de ${current} para ${current+1}</span></div>`);
   }
-  html+=`<div class="tipSec"><h4>Atributos Inerentes</h4>${desc?`<div class="tipRow"><span class="tipMark">▸</span><span>${escapeHtml(desc)}</span></div>`:''}${slotRows}${item.kind==='gem'?`<div class="tipRow"><span class="tipMark">▸</span><span>${GEM_DEFS[item.gem]?.label||''} ao encaixar</span><span class="tipVal">+${Math.round((gemBonus({gem:item.gem,gemLevel:item.gemLevel})[GEM_DEFS[item.gem]?.stat==='all'?'damage':GEM_DEFS[item.gem]?.stat]||0)*10)/10}</span></div><div class="tipRow"><span class="tipMark">▸</span><span>3 iguais sintetizam a próxima</span><span class="tipVal">Nv ${Math.min(10,(item.gemLevel||1)+1)}</span></div>`:''}</div>`;
+  html+=`<div class="tipSec"><h4>Atributos Inerentes</h4>${desc?`<div class="tipRow tipDesc"><span class="tipMark">▸</span><span>${escapeHtml(desc)}</span></div>`:''}${slotRows}${item.kind==='gem'?`<div class="tipRow"><span class="tipMark">▸</span><span>${GEM_DEFS[item.gem]?.label||''} ao encaixar</span><span class="tipVal">+${Math.round((gemBonus({gem:item.gem,gemLevel:item.gemLevel})[GEM_DEFS[item.gem]?.stat==='all'?'damage':GEM_DEFS[item.gem]?.stat]||0)*10)/10}</span></div><div class="tipRow"><span class="tipMark">▸</span><span>3 iguais sintetizam a próxima</span><span class="tipVal">Nv ${Math.min(10,(item.gemLevel||1)+1)}</span></div>`:''}</div>`;
  }
  if(extra)html+=`<div class="tipSec"><h4>Venda</h4><div class="tipRow"><span class="tipMark">▸</span><span>${extra}</span></div></div>`;
  html+=`<div class="tipSec"><div class="tipRow"><span class="tipTrade">Vendável entre jogadores</span><span class="tipVal">em Glorys</span></div>${item.locked?'<div class="tipRow"><span class="tipMark">▸</span><span>Travado: destrave para anunciar</span></div>':''}${item.classReq?`<div class="tipRow"><span class="${game&&item.classReq===game.player.classId?'tipReqOk':'tipReq'}">${game&&item.classReq===game.player.classId?'✓':'✕'} Requer ${CLASSES[item.classReq].name}</span><span class="tipVal">sem nível mínimo</span></div>`:isEquip?'<div class="tipRow"><span class="tipMark">▸</span><span>Sem restrição de classe</span><span class="tipVal">sem nível mínimo</span></div>':''}</div>`;
@@ -4197,7 +4198,7 @@ function buffBarEntries(now=Date.now()){
  const fmt=ms=>{const sec=Math.max(0,Math.ceil(ms/1000));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
  if(p.buffUntil>now)out.push({id:'damage',art:'holy',pct:'+'+formatPriestPct(p.buffMult||1)+'%',timer:fmt(p.buffUntil-now),label:'Bênção de Dano +'+formatPriestPct(p.buffMult||1)+'% de dano físico e mágico. Restam '+fmt(p.buffUntil-now)+'.'});
  if(p.xpBuffUntil>now)out.push({id:'xp',art:'sun',pct:'+'+formatPriestPct(p.xpBuffMult||1)+'%',timer:fmt(p.xpBuffUntil-now),label:'Luz Sagrada +'+formatPriestPct(p.xpBuffMult||1)+'% de XP. Restam '+fmt(p.xpBuffUntil-now)+'.'});
- if(p.elixirUntil>now)out.push({id:'elixir',art:'elixir',pct:'+30%',timer:fmt(p.elixirUntil-now),label:'Elixir de Dano +30% de dano. Restam '+fmt(p.elixirUntil-now)+'. Pet não recebe.'});
+ if(p.elixirUntil>now)out.push({id:'elixir',art:'elixir',pct:'+30%',timer:fmt(p.elixirUntil-now),label:'Elixir de Dano: dano de todas as fontes +30%. Restam '+fmt(p.elixirUntil-now)+'. Pet não recebe.'});
  if(game.priestShieldUntil>now)out.push({id:'shield',art:'relic',pct:'-25%',timer:fmt(game.priestShieldUntil-now),label:'Escudo do Sacerdote: -25% de dano recebido só nele. Restam '+fmt(game.priestShieldUntil-now)+'.'});
  return out;
 }
@@ -8785,7 +8786,7 @@ function useInventoryItem(index){
      toast('Slot de personagem liberado: agora são '+acc.characterSlotsUnlocked+' na conta.');sfx('quest');
     });
  }else if(item.kind==='elixir_damage'){
-   p.elixirUntil=Date.now()+30*60000;consume();toast('Elixir ativo: +30% de dano por 30 minutos.');sfx('trade');
+   p.elixirUntil=Date.now()+30*60000;consume();toast('Elixir ativo: dano de todas as fontes +30% por 30 minutos.');sfx('trade');
  }else if(item.kind==='food'){
    if(Date.now()-game.lastCombat<7000&&!inCity(p))return toast('Banquete só fora de combate.');
    const d=derived(p);p.hp=clamp(p.hp+d.maxHp*.55,0,d.maxHp);consume();toast('HP recuperado.');sfx('trade');

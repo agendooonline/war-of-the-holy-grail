@@ -2626,7 +2626,7 @@
       elixirUseInFlight = false; pendingElixirUse = null;
       if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       applyBuffSync(msg);
-      if (!msg.duplicate) toastSafe('Elixir ativo: +30% de dano por 30 minutos. Pet não recebe.', 4000);
+      if (!msg.duplicate) toastSafe('Elixir ativo: dano de todas as fontes +30% por 30 minutos. Pet não recebe.', 4000);
       refreshInventoryPanels();
     }
     else if (msg.type === 'skillAck') {
