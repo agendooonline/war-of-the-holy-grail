@@ -1890,6 +1890,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #helpPanel .biomeCard{grid-template-columns:96px minmax(0,1fr);overflow:hidden}
 #helpPanel .biomeArt{width:96px;height:96px;border:2px solid #a98243;border-radius:12px;background-size:cover;background-position:center;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35),0 6px 14px rgba(0,0,0,.45)}
 #helpPanel .rewardTile{width:58px;height:58px}
+#helpPanel .npcPortrait{width:84px;height:84px;border-radius:12px}
 #helpPanel .rewardTile .splashIcon{width:52px;height:52px}
 @media(max-width:820px){#helpPanel .helpGrid{grid-template-columns:1fr}#helpPanel .biomeCard{grid-template-columns:76px minmax(0,1fr)}#helpPanel .biomeArt{width:76px;height:76px}.helpArt{flex-basis:72px;width:72px;height:72px}}
 </style>
@@ -3534,7 +3535,7 @@ initTopMenuIcons();
 function starsHtml(n){return `<span class="stars" aria-label="Dificuldade ${n} de 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5-n)}</span></span>`}
 function rewardChip(type,label,qty=''){return `<span class="rewardTile" title="${label}" role="img" aria-label="${label}${qty!==''?' '+qty:''}">${typeArtHtml(type)}${qty!==''&&qty!==null&&qty!==undefined?`<span class="iconQty">${qty}</span>`:''}</span>`}
 function biomeCardsHtml(){
- const tex={forest:'assets/env-texture-floresta.webp',desert:'assets/env-texture-deserto.webp',swamp:'assets/env-texture-pantano.webp',snow:'assets/env-texture-neve.webp',darkforest:'assets/env-texture-floresta-sombria.webp',bosslands:'assets/env-texture-brasas.webp'};
+ const tex={forest:'assets/ext-art16.webp',desert:'assets/ext-art17.webp',swamp:'assets/ext-art19.webp',snow:'assets/ext-art18.webp',darkforest:'assets/ext-art20.webp',bosslands:'assets/ext-art21.webp'}; // nomes publicados (ext-), iguais as texturas do jogo
  return BIOMES.map((b,i)=>{
   const monsters=b.types.map(t=>b.names[t]||MONSTER_TYPES[t].name).join(' • ');
   const drops=b.bossBiome?'Chefe do Mapa: volta 24h depois de cair. Baú individual só para quem contribuiu com dano ou cura efetiva em grupo com 5% ou mais e estiver vivo no domo. Roll do Chefe: poção 40%, equipamento 15,79%, com lendário e mítico possíveis.':'No mesmo nível: poção 6,67% (média 1/15, sem garantia), equipamento 1/475, gema e material raros. Na PT, cada membro no mesmo mapa rola o próprio drop.';
@@ -8734,7 +8735,7 @@ function toggleHelp(){
  const panel=$('helpPanel');
  if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;
- const npcCard=(img,name,desc)=>`<div class="listCard"><div class="listMain"><span class="helpArt"><img src="assets/${img}" alt="Arte de ${name}"></span><div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`;
+ const npcCard=(id,name,desc)=>`<div class="listCard"><div class="listMain">${npcPortraitSvg(id)}<div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`; // retrato do atlas publicado ext-NPC_SPRITE_DATA
  const splashCard=(type,name,desc)=>`<div class="listCard"><div class="listMain"><span class="helpArt splash">${splashArtHtml(type)}</span><div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`;
  panel.innerHTML=`${panelHeader('map','Ajuda: War of the Holy Grail','Alpha test. Permadeath ligado: morreu, o personagem apaga.')}
  <div class="note"><b>Alpha:</b> XP temporário x5 para testar os mapas. Todo mundo joga no mesmo canal. O servidor decide dano, XP, drop e itens: o navegador só manda a intenção.</div>
@@ -8744,10 +8745,10 @@ function toggleHelp(){
  <h3>Habilidades nível 10</h3>
  <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits, um a cada 0,75s.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de raios de energia, um a cada 0,75s.<br><b>Sacerdote, Louvor Divino:</b> +10% de XP para ela e a PT no mesmo bioma ao conjurar, por 10 minutos.</div></div>
  <h3>Cidade e NPCs</h3>
- ${npcCard('npc-chest.webp','Baú da Cidade','Guardar e retirar. Compartilhado entre os personagens da conta e preservado na morte.')}
- ${npcCard('npc-smith.webp','Ferreiro Bruno','Fortalecimento, sockets, gemas e síntese, com materiais de drop.')}
- ${npcCard('npc-guild.webp','Mestre das Guildas','Criar e cuidar da sua guilda.')}
- ${npcCard('npc-vendor.webp','Vendedor do Mercado','Vende poção de HP por 3 Glorys e de mana por 4 Glorys. Também é onde jogadores anunciam itens para outros jogadores, em Glorys. Taxa de 3% de quem vende, mínimo de 1 Glory.')}
+ ${npcCard('chest','Baú da Cidade','Guardar e retirar. Compartilhado entre os personagens da conta e preservado na morte.')}
+ ${npcCard('smith','Ferreiro Bruno','Fortalecimento, sockets, gemas e síntese, com materiais de drop.')}
+ ${npcCard('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
+ ${npcCard('vendor','Vendedor do Mercado','Vende poção de HP por 3 Glorys e de mana por 4 Glorys. Também é onde jogadores anunciam itens para outros jogadores, em Glorys. Taxa de 3% de quem vende, mínimo de 1 Glory.')}
  <div class="note">Fora as poções do Vendedor, equipamento, material, gema e consumível vêm de drop e circulam entre jogadores. Nenhum NPC compra item.</div>
  <h3>Morte e personagens</h3>
  <div class="listCard"><div class="listText"><b>Permadeath ligado.</b> Morreu, o personagem apaga e entra no memorial. Baú, anúncios, guilda e Glorys da conta ficam.<br><br>Conta nova começa com <b>1 slot</b> de personagem. A Chave do Novo Herói libera +1 slot permanente, até o limite de <b>5 slots</b>. Ela dropa raríssimo e pode ser vendida no Vendedor.</div></div>
@@ -8767,7 +8768,7 @@ function toggleHelp(){
  <h3>Sockets, gemas e fortificação</h3>
  <div class="listCard"><div class="listText">Encaixe gemas pela mochila, sintetize 3 iguais no Ferreiro e remova com alicate. Fortifique com Lágrima da Deusa até +9 e Sol Divino de +10 a +15. Material e alicate vêm de drop ou de compra de outro jogador em Glorys.</div></div>
  <h3>Chefe do Mapa</h3>
- <div class="listCard"><div class="listMain"><span class="helpArt"><img src="assets/mob-ogre.webp" alt="Arte do Mestre Kaito" style="object-position:left center"></span><div class="listText">Cada bioma tem seu chefe, 10 níveis acima da faixa dele: no mapa de nível 1 a 10, o <b>Mestre Kaito é nível 20</b>. Matar o chefe libera o próximo mapa para o servidor inteiro.<br><br>Área marcada no chão é aviso: saia ou use dash. Boss muda de padrão ao longo da luta, sem marca de fase. No nível do chefe é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div></div></div>
+ <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/ext-art15.webp);background-size:1800% 100%;background-position:0 0;background-repeat:no-repeat"></span><div class="listText">Cada bioma tem seu chefe, 10 níveis acima da faixa dele: no mapa de nível 1 a 10, o <b>Mestre Kaito é nível 20</b>. Matar o chefe libera o próximo mapa para o servidor inteiro.<br><br>Área marcada no chão é aviso: saia ou use dash. Boss muda de padrão ao longo da luta, sem marca de fase. No nível do chefe é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div></div></div>
  </div></div>`;
  panel.scrollTop=0;
 }
