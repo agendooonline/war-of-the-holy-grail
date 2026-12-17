@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-danca-laminas-3-hits';
+  const BUILD_ID = '20261217-pontos-atributos-preservados';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -582,6 +582,8 @@
       if (inv && !inv.classList.contains('hidden') && typeof renderInventory === 'function') renderInventory();
       const service = document.getElementById('servicePanel');
       if (service && !service.classList.contains('hidden') && game?.serviceId && typeof renderService === 'function') renderService(game.serviceId);
+      const attrsPanel = document.getElementById('attributesPanel');
+      if (attrsPanel && !attrsPanel.classList.contains('hidden') && game?.player && typeof renderAttributes === 'function') renderAttributes();
     } catch {}
   }
   // Anuncio do servidor vive so na memoria da sessao: nao entra no
@@ -972,6 +974,15 @@
     const scope = resolveAuthScope(options);
     if (!scope) return false;
     const isCurrent = authScopeIsCurrent(scope);
+    // Gasto de pontos ainda nao confirmado (sync em voo quando clicou):
+    // corrections adotadas direto nao podem devolver os pontos. So gasto
+    // puro dentro do orcamento do nivel do servidor e preservado; acima
+    // do orcamento ou diminuindo atributo, o servidor continua mandando.
+    const unsavedAttrSpend = isCurrent && game?.player ? {
+      slot: Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0,
+      name: game.player.name, createdAt: game.player.createdAt ?? null,
+      attrs: clone(game.player.attrs || {}),
+    } : null;
     if (isCurrent && !authoritative && game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
     // Com corrections o servidor ja reconciliou: adota direto, sem merge
     // do espelho local (merge trazia de volta o que foi corrigido e o
@@ -986,6 +997,23 @@
       // estiver logado agora.
       : mergeProfilesMonotonic(!isCurrent && options.localProfile
           ? options.localProfile : snapshotProfile(scope.ownerId), profile, scope);
+    const preserveUnsavedAttrSpend = (() => {
+      if (!unsavedAttrSpend) return false;
+      const saved = (merged.characters || [])[unsavedAttrSpend.slot];
+      if (!saved || saved.name !== unsavedAttrSpend.name ||
+          (saved.createdAt ?? null) !== unsavedAttrSpend.createdAt) return false;
+      const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade'];
+      const level = Math.min(50, Math.max(1, Math.floor(saved.level || 1)));
+      const budget = 5 * keys.length + 5 + 5 * (level - 1);
+      const clean = attrs => Object.fromEntries(keys.map(k =>
+        [k, Math.max(5, Math.floor(+attrs?.[k] || 5))]));
+      const mine = clean(unsavedAttrSpend.attrs), theirs = clean(saved.attrs);
+      const sum = attrs => keys.reduce((total, k) => total + attrs[k], 0);
+      if (!keys.every(k => mine[k] >= theirs[k])) return false; // redistribuir nao entra aqui
+      if (sum(mine) <= sum(theirs) || sum(mine) > budget) return false; // sem gasto novo ou forja
+      saved.attrs = mine; saved.points = budget - sum(mine);
+      return true;
+    })();
     applyServerProfile(merged, { ackDeletions: authoritative === true, ackProfile: profile, scope });
     if (isCurrent && game && game.player) {
       const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
@@ -1004,7 +1032,7 @@
       if (merged.guild !== undefined) game.guild = merged.guild;
       if (merged.market) game.market = merged.market;
       if (merged.account) game.account = merged.account;
-      if (typeof saveGame === 'function') saveGame(true);
+      if (typeof saveGame === 'function') saveGame(true); // gasto preservado entra no espelho e enfileira sync
       if (typeof updateHud === 'function') updateHud();
       refreshInventoryPanels();
     }
@@ -4355,7 +4383,7 @@
     get duel() { return activeDuel; },
     get bossChest() { return bossChest; },
     get capabilities() { return [...capabilities]; },
-    syncProfileNow, mergeProfilesMonotonic, applyBuffSync,
+    syncProfileNow, mergeProfilesMonotonic, applyBuffSync, applyAuthoritativeProfile,
     logChat, scrollChatToBottom, applyCorrection, renderPanel, onMessage,
     get chatUnread() { return chatUnread; },
     get correction() { return correction; },
