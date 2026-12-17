@@ -322,14 +322,16 @@ const CLASSES = {
 // manual nos dois lados; melee usa o mesmo cone de 1.15 rad.
 const MELEE_CONE = 1.15, PROJECTILE_RANGE_BONUS = 140, PROJECTILE_SPAWN_OFFSET = 24, TELEGRAPH_MIN_MS = 750;
 // Marcelo 2026-12-16: autoataque de mob carrega antes de bater e o ciclo
-// inteiro (inicio da carga ate a proxima carga) e de 2s para todo mob.
-// Sair do range de impacto evita o golpe; fugir alem da margem cancela a
-// carga e o mob volta a perseguir, sem reiniciar o golpe na hora.
+// inteiro e de 2s. Correcao 2026-12-17: elite, mini-boss e boss de bioma
+// batem instantaneo, sem carregamento, com cooldown de 1,75s. Comum e
+// Chefe do Mapa seguem carga + 2s; sair do range evita o golpe carregado.
 const MONSTER_AUTO_ATTACK_COOLDOWN_MS = 2000;
+const SPECIAL_AUTO_ATTACK_COOLDOWN_MS = 1750;
+const SPECIAL_AUTO_ATTACK_CATEGORIES = new Set(['elite', 'mini', 'boss']);
+const monsterAutoAttackCooldownMs = m => SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category) ? SPECIAL_AUTO_ATTACK_COOLDOWN_MS : MONSTER_AUTO_ATTACK_COOLDOWN_MS;
 const MONSTER_AUTO_ATTACK_CANCEL_GRACE = { melee: 58, ranged: 95 };
 const MONSTER_AUTO_ATTACK_CANCEL_DELAY_MS = 450;
-const monsterAutoAttackChargeMs = m => Math.round(Math.max(TELEGRAPH_MIN_MS, (m.windup || 0.9) * 1000)
-  + (m.category === 'elite' ? 100 : m.category === 'mini' ? 200 : m.category === 'boss' ? 250 : 0));
+const monsterAutoAttackChargeMs = m => SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category) ? 0 : Math.round(Math.max(TELEGRAPH_MIN_MS, (m.windup || 0.9) * 1000));
 const monsterAutoAttackHitRange = m => m.range + m.radius + 10;
 // Skills: mesmos numeros do solo (index.html useSkill). Ranged de skill e
 // projetil simulado igual ao basico (velocidade/raio/vida do cliente), nao
@@ -387,8 +389,10 @@ const SPAWN_CATEGORY_QUOTA = { common: 114, elite: 10, mini: 4, boss: 2 };
 // desde o inicio. HP nasce do dano esperado do jogador (build de referencia
 // 60% atributo principal + equipamento normal parcial), nao de um numero solto:
 // conforme atributo e item sobem de nivel, o HP do mob sobe junto e o custo
-// em hits se mantem. Elite/mini/boss com HP +35% de 2026-12-17: elite
-// ~57 hits basicos na media das classes, mini ~97, boss ~102 (mesmo nivel). Detalhe e
+// em hits se mantem. Elite/mini/boss com HP +35% e depois +100% sobre o
+// atual em 2026-12-17: elite ~114 hits basicos na media das classes, mini
+// ~194 (mesmo nivel). Boss de bioma depois ganhou HP +500% (6x) e defesa
+// +50%: luta de PT, mais de mil hits basicos solo na referencia. Detalhe e
 // tabela em BALANCEAMENTO-HITS.md, prova em hits-balance-test.mjs.
 // Marcelo 2026-12-15 (depois do teste com skills): +15% de HP em TODOS os
 // mobs, porque as pessoas vao usar skill. Dano do mob cai 5% para a luta
@@ -439,7 +443,12 @@ const categoryLevelFor = (biome, baseLevel, category) =>
 // continuam usando levelDiffModifiers direto.
 const SPECIAL_CATEGORIES = new Set(['elite', 'mini', 'boss']);
 const SPECIAL_HP_MULT = 1.35;
+const SPECIAL_EXTRA_HP_MULT = 2; // Marcelo 2026-12-17: +100% sobre o HP atual
 const SPECIAL_DAMAGE_MULT = 1.25;
+// Marcelo 2026-12-17: so o boss de bioma ganha HP +500% sobre o atual ja
+// dobrado (6x o HP que ele tinha) e defesa +50%. Elite, mini e Kaito nao.
+const BIOME_BOSS_HP_MULT = 6;
+const BIOME_BOSS_DEFENSE_MULT = 1.5;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;
@@ -451,12 +460,15 @@ function monsterStats(type, level, categoryOrElite = false) {
   const base = MONSTER_TYPES[type], l = Math.max(1, level);
   const category = monsterCategoryOf(type, typeof categoryOrElite === 'string' ? categoryOrElite : null, categoryOrElite === true);
   const cat = MONSTER_CATEGORIES[category];
-  const defense = base.defense + (l - 1) * (base.boss ? 1.1 : 0.9) + cat.defense;
+  const baseDefense = base.defense + (l - 1) * (base.boss ? 1.1 : 0.9) + cat.defense;
+  const defense = category === 'boss' ? baseDefense * BIOME_BOSS_DEFENSE_MULT : baseDefense;
   // HP = hits alvo x dano esperado por hit ja descontando defesa do mob,
   // chance de acerto do mesmo nivel (96%) e critico medio. Assim o custo em
   // hits fica estavel conforme o dano do jogador cresce com nivel e item.
-  const expectedHit = referenceHitDamage(l) * referenceGearFactor(l) * referenceCritFactor(l) * 0.96 * (100 / (100 + defense));
-  const hp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_HP_MULT : 1));
+  // No boss de bioma o expectedHit usa a defesa anterior de proposito: o HP
+  // final e exatamente 6x o atual, e a defesa nova reduz o dano por cima.
+  const expectedHit = referenceHitDamage(l) * referenceGearFactor(l) * referenceCritFactor(l) * 0.96 * (100 / (100 + baseDefense));
+  const hp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_HP_MULT * SPECIAL_EXTRA_HP_MULT : 1) * (category === 'boss' ? BIOME_BOSS_HP_MULT : 1));
   // Dano do mob: escala 16% por nivel acompanhando HP e defesa do jogador,
   // com base 20% menor porque a luta agora dura mais hits. O custo total de
   // HP por abate sobe, sem cada mob comum custar metade da vida jogando bem.
@@ -1194,9 +1206,24 @@ const SPECIAL_ITEM_DEFS = {
   potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP de drop. Use para guardar no contador e beber com Q.', rarity: 'common' },
   potion_mp: { name: '🔵 Poção de Mana', desc: 'Poção de Mana de drop. Use para guardar no contador e beber com R.', rarity: 'common' },
 };
-const stackKeyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
+// Envio de item de PT (Marcelo 2026-12-17): item que dropou durante a
+// PT nasce marcado com a sessao da party. Stack marcado nunca funde com
+// stack comum nem de outra sessao, senao item antigo/comprado ganhava a
+// marca (ou o marcado perdia) na fusao. A marca no item e so exibicao:
+// quem manda e o registro do servidor (store.items[].ptDrop).
+const ptDropOf = item => {
+  const raw = item?.ptDrop;
+  if (!isObj(raw) || typeof raw.partyId !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(raw.partyId)) return null;
+  return { partyId: raw.partyId, droppedAt: Number.isFinite(raw.droppedAt) ? Math.floor(raw.droppedAt) : 0 };
+};
+const stackKeyOf = item => {
+  const base = item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
+  const pt = ptDropOf(item);
+  return pt ? base + '@pt:' + pt.partyId : base;
+};
 const canonicalStackKey = key => {
   if (typeof key !== 'string') return key;
+  if (key.includes('@pt:')) return key;
   if (key.startsWith('gem:')) return key;
   const kind = key.split(':')[0];
   return STACKABLE_KINDS.has(kind) ? kind : key;
@@ -1214,6 +1241,7 @@ function normalizeItem(raw) {
   if (!raw.id) return null;
   const id = sanitizedItemId(raw.id);
   const item = { id, kind: raw.kind, name: clean(raw.name, 80) || raw.kind, level: int(raw.level, 1, MAX_LEVEL, 1), rarity: RARITIES[raw.rarity] ? raw.rarity : 'common', locked: !!raw.locked };
+  const ptDrop = ptDropOf(raw); if (ptDrop) item.ptDrop = ptDrop;
   if (raw.desc) item.desc = clean(raw.desc, 220);
   if (item.kind === 'equipment') {
     if (!SLOTS.includes(raw.slot)) return null;
@@ -2110,7 +2138,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
       hp: Math.round(stats.hp * (base.boss ? bossHpMultiplier : 1)), maxHp: Math.round(stats.hp * (base.boss ? bossHpMultiplier : 1)),
       damage: stats.damage, defense: stats.defense, xp: stats.xp,
       speed: base.speed * MONSTER_CATEGORIES[cat].speed, range: base.range, radius: base.radius * MONSTER_CATEGORIES[cat].radius,
-      attackCd: MONSTER_AUTO_ATTACK_COOLDOWN_MS / 1000, windup: base.windup, ranged: !!base.ranged, aggro: (base.aggro + level * 1.2) * (MONSTER_CATEGORIES[cat].aggroMult || 1),
+      attackCd: monsterAutoAttackCooldownMs({ category: cat }) / 1000, windup: base.windup, ranged: !!base.ranged, aggro: (base.aggro + level * 1.2) * (MONSTER_CATEGORIES[cat].aggroMult || 1),
       deadUntil: 0, killerId: null, targetId: null, nextAttackAt: 0, pendingAttack: null, heat: 0, heatTier: 1, baseSpeed: base.speed, baseAttackCd: base.attackCd, baseDamage: stats.damage, baseWindup: base.windup,
       pendingSpawn: null, deathX: null, deathY: null, respawnRetries: 0, threat: new Map(), tauntUntil: 0, tauntTargetId: null,
       contribAccount: new Map(), contribParty: new Map(), participants: new Map(), lastDamageAt: 0, state: 'idle',
@@ -2256,6 +2284,7 @@ export function createGameServer(options = {}) {
   const chatHistory = [];
   const parties = new Map();
   const partyInvites = new Map();
+  const partyItemOffers = new Map(); // envio de item dropado na PT (pendente de confirmacao)
   const duels = new Map();
   const duelInvites = new Map();
   const monsters = buildMonsterCatalog(options.bossHpMultiplier ?? 1);
@@ -2287,7 +2316,12 @@ export function createGameServer(options = {}) {
     // transferencia legitima mantem o id e troca o dono; duplicado muda de id
     if (existing && existing.owner !== accountKey && !opts.transfer) item.id = newId('item');
     const prev = store.items[item.id];
-    store.items[item.id] = { id: item.id, owner: accountKey, kind: item.kind, stackable: !!item.stackable, stackKey: item.stackable ? stackKeyOf(item) : null, core: itemCore(item), source: prev?.source || source, createdAt: prev?.createdAt || Date.now() };
+    // Procedencia de drop de PT: opts.ptDrop explicito manda (spawn do
+    // drop, compra que limpa a marca); sem opts, vale a do registro
+    // anterior ou a copia do item (split de stack herda a marca).
+    const ptDrop = opts.ptDrop !== undefined ? ptDropOf({ ptDrop: opts.ptDrop }) : (ptDropOf(prev) || ptDropOf(item));
+    if (ptDrop) item.ptDrop = clone(ptDrop); else delete item.ptDrop;
+    store.items[item.id] = { id: item.id, owner: accountKey, kind: item.kind, stackable: !!item.stackable, stackKey: item.stackable ? stackKeyOf(item) : null, core: itemCore(item), source: prev?.source || source, createdAt: prev?.createdAt || Date.now(), ...(ptDrop ? { ptDrop: clone(ptDrop) } : {}) };
     return item;
   }
   function escrowItems() {
@@ -2339,7 +2373,7 @@ export function createGameServer(options = {}) {
     for (const id of Object.keys(store.items)) if (!seen.has(id)) delete store.items[id];
   }
   const guildOfAccount = key => { for (const id in store.guilds) { const g = store.guilds[id]; if (g.members[key]) return g; } return null; };
-  const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'friends', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
+  const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'partyItemSend', 'friends', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
   // Membro de guild e a CONTA; o personagem exibido resolve ao vivo: o
   // representativo (charName) se vivo, senao o vivo de maior nivel. Snapshot
   // velho (morto/excluido/nivel antigo) nunca aparece em ranking/guild.
@@ -3735,7 +3769,7 @@ export function createGameServer(options = {}) {
         const result = await persist({ forceBackup: true });
         // Estado vivo tambem zera: ninguem continua jogando conta apagada.
         for (const client of [...clients.values()]) supersedeClient(client, 'session-ended', { notify: true });
-        clients.clear(); parties.clear(); partyInvites.clear(); duels.clear(); duelInvites.clear();
+        clients.clear(); parties.clear(); partyInvites.clear(); partyItemOffers.clear(); duels.clear(); duelInvites.clear();
         chatHistory.length = 0;
         onlinePeak.day = null; onlinePeak.count = 0; onlinePeak.at = null;
         bossState.domeEnteredAt.clear(); bossState.active = false;
@@ -4451,7 +4485,7 @@ export function createGameServer(options = {}) {
       // Migracao autorizada de conta pre-corte vazia: itens que ja existiam
       // no salvamento antigo entram no registro, sem apagar nada. Item de
       // outra conta ganha id novo no registro, nunca rouba identidade.
-      for (const { item } of collectItems(incoming)) registerItem(accountKey, item, 'legacy-migration');
+      for (const { item } of collectItems(incoming)) registerItem(accountKey, item, 'legacy-migration', { ptDrop: null });
       for (const k of Object.keys(afterAgg.byStack)) explainedGain[k] = Math.max(explainedGain[k] || 0, gainedStack(k));
     }
     // Sintese/encaixe/fortify/alicate/comida/expansao: so comando
@@ -4476,6 +4510,10 @@ export function createGameServer(options = {}) {
         seenIds.add(item.id);
         const reg = store.items[item.id];
         if (!reg || reg.owner !== accountKey) { corr(`item nao registrado pelo servidor removido: ${item.name}`); return false; }
+        // Marca de drop de PT e do registro: snapshot nao marca item
+        // antigo/comprado como drop da PT nem apaga a marca legitima.
+        const regPtDrop = ptDropOf(reg);
+        if (regPtDrop) item.ptDrop = clone(regPtDrop); else delete item.ptDrop;
         // nucleo imutavel; fortify/sockets/locked podem mudar com material
         const core = reg.core, oldItem = beforeAgg.ids.get(item.id);
         Object.assign(item, { kind: core.kind, name: core.name, rarity: core.rarity, level: core.level });
@@ -4498,6 +4536,12 @@ export function createGameServer(options = {}) {
         return true;
       }
       // stackavel: teto pelo ledger da conta (perfil + escrow + drops)
+      // Idem no stack: a marca valida e a do registro daquele id; id
+      // novo de split so herda se a chave de stack marcada ja tem
+      // total no ledger (o teto abaixo barra quantidade inventada).
+      const regPtDrop = store.items[item.id]?.owner === accountKey ? ptDropOf(store.items[item.id]) : null;
+      if (regPtDrop) item.ptDrop = clone(regPtDrop);
+      else if (store.items[item.id]) delete item.ptDrop;
       const key = stackKeyOf(item);
       const regCore = store.items[item.id]?.core;
       if (regCore && store.items[item.id].owner === accountKey) {
@@ -5069,8 +5113,15 @@ export function createGameServer(options = {}) {
     if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') {
       deliverOrOverflow(accountKey, listing.sourceType, listing.quantity, slotIndex);
     } else {
-      if (!deliverToAccount(accountKey, listing.item, listing.quantity, slotIndex))
+      // Item comprado nao e drop de PT: a marca sai (item e registro)
+      // antes da entrega, senao fundia com stack marcado do comprador
+      // e voltava enviavel. Sem espaco, a marca volta e nada muda.
+      const listingPtDrop = ptDropOf(store.items[listing.item.id]) || ptDropOf(listing.item);
+      registerItem(listing.sellerAccountKey, listing.item, 'market-buy', { transfer: true, ptDrop: null });
+      if (!deliverToAccount(accountKey, listing.item, listing.quantity, slotIndex)) {
+        if (listingPtDrop) registerItem(listing.sellerAccountKey, listing.item, 'market-buy', { transfer: true, ptDrop: listingPtDrop });
         return { ok: false, reason: 'Comprador sem espaço na mochila e no baú.', glorys: gloryBalanceOf(buyer), priceGlorys };
+      }
       buyerGuard = recordDeliveryGuard(accountKey, slotIndex, listing.item);
       lowerLootGuardsForStack(listing.sellerAccountKey, listing.item, listing.quantity);
     }
@@ -5300,6 +5351,7 @@ export function createGameServer(options = {}) {
   }
   function sendParty(party) { if (!party) return; for (const id of party.members) { const viewer = clients.get(id); if (viewer) send(viewer, { type: 'party', party: partyPayload(party, viewer) }); } }
   function leaveParty(c, notify = true) {
+    cancelPartyItemOffersFor(c, 'A PT mudou e o envio foi cancelado.');
     const party = partyOf(c); if (!party) return;
     party.members.delete(c.id); c.partyId = null;
     if (party.members.size === 0) { parties.delete(party.id); return; }
@@ -5329,6 +5381,162 @@ export function createGameServer(options = {}) {
     bucket.count++; return true;
   }
   function storedChar(c) { return c.accountKey && c.slotIndex !== null ? store.accounts[c.accountKey]?.profile.characters[c.slotIndex] : null; }
+
+  // ---------- Envio de item dropado na PT (Marcelo 2026-12-17) ----------
+  // Nao e troca: quem pegou um item que dropou durante ESTA sessao de
+  // PT pode enviar para outro membro atual da mesma PT. Item antigo,
+  // comprado, de outra sessao ou solo nao entra: a marca valida e a do
+  // registro do servidor, nunca a que o navegador manda. O item fica
+  // com quem envia ate o destinatario confirmar; no aceite tudo e
+  // revalidado e a transferencia e atomica (tira de um, entra no outro,
+  // mesmo id; split de stack ganha id proprio com a mesma marca).
+  const PARTY_ITEM_OFFER_TTL_MS = 30000;
+  function partyItemRoom(char, item, quantity) {
+    if (!char) return false;
+    if (!item.stackable) return char.inventory.length < INVENTORY_CAP;
+    let room = Math.max(0, INVENTORY_CAP - char.inventory.length) * 100;
+    for (const ex of char.inventory) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(item)) room += Math.max(0, 100 - (ex.count || 1));
+    return room >= quantity;
+  }
+  function validatePartyItemSend(sender, target, itemId) {
+    const party = partyOf(sender);
+    if (!party) return { ok: false, reason: 'Você não está em uma PT.' };
+    if (!target || target.id === sender.id || !target.player || target.dead || target.ghostUntil || target.superseded)
+      return { ok: false, reason: 'Destinatário não está online na PT.' };
+    if (!party.members.has(target.id) || target.partyId !== party.id)
+      return { ok: false, reason: 'Só dá para enviar para quem está na mesma PT agora.' };
+    if (target.accountKey === sender.accountKey) return { ok: false, reason: 'Não dá para enviar para a própria conta.' };
+    if (sender.dead || sender.ghostUntil || sender.superseded) return { ok: false, reason: 'Personagem indisponível para enviar.' };
+    const senderChar = storedChar(sender), targetChar = storedChar(target);
+    if (!senderChar || !targetChar) return { ok: false, reason: 'Personagem não encontrado.' };
+    const index = (senderChar.inventory || []).findIndex(i => i.id === itemId);
+    if (index < 0) return { ok: false, reason: 'Item não está na sua mochila.' };
+    const item = senderChar.inventory[index];
+    if (item.locked) return { ok: false, reason: 'Item travado. Destrave para enviar.' };
+    const reg = store.items[item.id];
+    const mark = reg && reg.owner === sender.accountKey ? ptDropOf(reg) : null;
+    if (!mark || mark.partyId !== party.id)
+      return { ok: false, reason: 'Só item que dropou durante esta PT pode ser enviado. Item antigo ou comprado não entra.' };
+    item.ptDrop = clone(mark); // exibicao alinhada ao registro
+    const quantity = item.stackable ? (item.count || 1) : 1;
+    if (!partyItemRoom(targetChar, item, quantity))
+      return { ok: false, reason: 'Mochila de ' + target.player.name + ' sem espaço para esse item.' };
+    return { ok: true, party, senderChar, targetChar, index, item, quantity, mark };
+  }
+  function partyItemResultFor(offer, client, extra = {}) {
+    const account = store.accounts[client.accountKey];
+    return { type: 'partyItemResult', offerId: offer.id, requestId: offer.requestId || null,
+      itemId: offer.itemId, itemLabel: offer.itemLabel, quantity: offer.quantity,
+      fromName: offer.fromName, toName: offer.toName,
+      profile: publicProfile(client.accountKey), revision: account?.revision || 0, ...extra };
+  }
+  function finishPartyItemOffer(offer, status, message, extraByClient = {}) {
+    if (offer.status !== 'pending') return offer;
+    offer.status = status; offer.finishedAt = Date.now(); offer.message = message;
+    for (const id of [offer.fromId, offer.toId]) {
+      const client = clients.get(id);
+      if (client?.player) send(client, partyItemResultFor(offer, client,
+        { ok: status === 'sent', status, message, ...(extraByClient[id] || {}) }));
+    }
+    return offer;
+  }
+  function cancelPartyItemOffersFor(c, message) {
+    for (const offer of [...partyItemOffers.values()])
+      if (offer.status === 'pending' && (offer.fromId === c.id || offer.toId === c.id))
+        finishPartyItemOffer(offer, 'cancelled', message);
+  }
+  function createPartyItemOffer(sender, msg) {
+    const requestId = typeof msg.requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(msg.requestId) ? msg.requestId : null;
+    if (requestId) {
+      const dup = [...partyItemOffers.values()].find(o => o.fromId === sender.id && o.requestId === requestId);
+      if (dup) { // clique duplo/retry: mesma oferta, sem prompt novo
+        send(sender, partyItemResultFor(dup, sender, { ok: dup.status === 'sent', status: dup.status, duplicate: true,
+          message: dup.status === 'pending' ? 'Envio aguardando confirmação de ' + dup.toName + '.' : dup.message }));
+        return;
+      }
+    }
+    const target = clients.get(String(msg.targetId || ''));
+    const itemId = sanitizedItemId(msg.itemId || '');
+    const v = validatePartyItemSend(sender, target, itemId);
+    if (!v.ok) return send(sender, { type: 'partyItemResult', requestId, ok: false, status: 'rejected', message: v.reason });
+    if ([...partyItemOffers.values()].some(o => o.status === 'pending' && o.itemId === itemId && o.fromAccountKey === sender.accountKey))
+      return send(sender, { type: 'partyItemResult', requestId, ok: false, status: 'rejected', message: 'Esse item já tem um envio aguardando confirmação.' });
+    const offer = { id: newId('ptitem'), requestId, status: 'pending',
+      fromId: sender.id, toId: target.id, fromAccountKey: sender.accountKey, toAccountKey: target.accountKey,
+      fromSlot: sender.slotIndex, toSlot: target.slotIndex, partyId: v.party.id,
+      itemId, quantity: v.quantity, itemLabel: v.item.name, item: clone(v.item),
+      fromName: sender.player.name, toName: target.player.name,
+      createdAt: Date.now(), expiresAt: Date.now() + PARTY_ITEM_OFFER_TTL_MS };
+    partyItemOffers.set(offer.id, offer);
+    // ofertas velhas nao acumulam para sempre
+    if (partyItemOffers.size > 500) for (const [id, o] of partyItemOffers) {
+      if (partyItemOffers.size <= 500) break;
+      if (o.status !== 'pending') partyItemOffers.delete(id);
+    }
+    send(target, { type: 'partyItemOffer', offerId: offer.id, fromId: sender.id, fromName: offer.fromName,
+      item: clone(v.item), itemLabel: offer.itemLabel, quantity: offer.quantity, expiresAt: offer.expiresAt });
+    send(sender, partyItemResultFor(offer, sender, { ok: false, status: 'pending',
+      message: 'Envio aguardando confirmação de ' + offer.toName + '.' }));
+  }
+  function respondPartyItemOffer(target, msg) {
+    const offer = partyItemOffers.get(String(msg.offerId || ''));
+    if (!offer || offer.toId !== target.id)
+      return send(target, { type: 'partyItemResult', offerId: msg.offerId || null, ok: false, status: 'rejected', message: 'Envio não encontrado.' });
+    if (offer.status !== 'pending') { // aceite duplo nao duplica
+      send(target, partyItemResultFor(offer, target, { ok: offer.status === 'sent', status: offer.status, duplicate: true, message: offer.message }));
+      return;
+    }
+    if (offer.expiresAt < Date.now()) return finishPartyItemOffer(offer, 'expired', 'O envio expirou sem confirmação.');
+    if (!msg.accept) return finishPartyItemOffer(offer, 'refused', offer.toName + ' recusou o envio.');
+    const sender = clients.get(offer.fromId);
+    if (!sender?.player || sender.accountKey !== offer.fromAccountKey || sender.slotIndex !== offer.fromSlot
+      || target.accountKey !== offer.toAccountKey || target.slotIndex !== offer.toSlot)
+      return finishPartyItemOffer(offer, 'cancelled', 'A PT mudou e o envio foi cancelado.');
+    const v = validatePartyItemSend(sender, target, offer.itemId);
+    if (!v.ok) return finishPartyItemOffer(offer, 'rejected', v.reason);
+    if (v.quantity < offer.quantity)
+      return finishPartyItemOffer(offer, 'rejected', 'A quantidade do item mudou. Envie de novo.');
+    // Atomico: espaco ja provado; tira do remetente e entrega na
+    // mochila do destinatario (nunca bau), sem passar por escrow.
+    const quantity = offer.quantity;
+    const delivered = clone(v.item); delivered.count = quantity;
+    if (v.item.stackable && (v.item.count || 1) > quantity) {
+      v.item.count -= quantity;
+      delivered.id = newId('item'); // split: identidade propria, mesma marca
+    } else v.senderChar.inventory.splice(v.index, 1);
+    if (delivered.stackable) {
+      let remaining = quantity, firstChunk = true;
+      for (const ex of v.targetChar.inventory) {
+        if (!remaining) break;
+        if (ex.stackable && stackKeyOf(ex) === stackKeyOf(delivered) && (ex.count || 1) < 100) {
+          const add = Math.min(100 - (ex.count || 1), remaining);
+          ex.count = (ex.count || 1) + add; remaining -= add;
+        }
+      }
+      while (remaining > 0) {
+        const chunk = Math.min(100, remaining);
+        v.targetChar.inventory.push({ ...clone(delivered), id: firstChunk ? delivered.id : newId('item'), count: chunk });
+        firstChunk = false; remaining -= chunk;
+      }
+    } else v.targetChar.inventory.push(delivered);
+    registerItem(target.accountKey, delivered, 'party-item-send', { transfer: true, ptDrop: v.mark });
+    // Guardas: snapshot velho do remetente nao ressuscita o enviado;
+    // o do destinatario nao apaga o recebido.
+    if (delivered.stackable) lowerLootGuardsForStack(sender.accountKey, delivered, quantity);
+    else {
+      const senderAccount = store.accounts[sender.accountKey];
+      if (senderAccount) senderAccount.server.lootGuards = lootGuards(senderAccount).filter(g => g.itemId !== delivered.id);
+    }
+    const guard = recordDeliveryGuard(target.accountKey, target.slotIndex, delivered);
+    bumpRevision(sender.accountKey, 'party-item-send', false);
+    bumpRevision(target.accountKey, 'party-item-send', false);
+    recomputeLedger(); saveSoon(true);
+    finishPartyItemOffer(offer, 'sent', offer.fromName + ' enviou ' + offer.itemLabel + (quantity > 1 ? ' x' + quantity : '') + ' para ' + offer.toName + '.',
+      { [sender.id]: { removedItemId: offer.itemId, removedQuantity: quantity },
+        [target.id]: { lootGuardId: guard?.id || null, receivedItemId: delivered.id } });
+    notifyProfile(sender.accountKey, 'party-item-send', sender);
+    notifyProfile(target.accountKey, 'party-item-send', target);
+  }
 
   // Amigos por personagem (Marcelo 16/12): codigo aleatorio unico de 7
   // digitos por personagem; adicionar pelo codigo cria amizade mutua e
@@ -6060,7 +6268,7 @@ export function createGameServer(options = {}) {
     broadcastState(c, true);
     return false;
   }
-  function spawnDrop({ type, item = null, label, x, y, ownerAccountKey, reservedFor = null, bossChest = false, ttlMs = 120000 }) {
+  function spawnDrop({ type, item = null, label, x, y, ownerAccountKey, reservedFor = null, bossChest = false, ttlMs = 120000, ptPartyId = null }) {
     // Chave do Novo Heroi no chao e protegida do dono: reserva permanente
     // e sem expiracao. Drop raro de 1 em 20000 nao some por relogio nem
     // vai para outro jogador depois de 5 segundos.
@@ -6070,7 +6278,10 @@ export function createGameServer(options = {}) {
       protectedOwner: protectedKey,
       reservedUntil: protectedKey ? PROTECTED_DROP_EXPIRES_AT : Date.now() + (bossChest ? ttlMs : 5000),
       expiresAt: protectedKey ? PROTECTED_DROP_EXPIRES_AT : Date.now() + ttlMs, bossChest };
-    if (item) registerItem(ownerAccountKey, item, bossChest ? 'boss-chest' : 'drop');
+    // Drop durante a PT nasce marcado com a sessao dela (envio entre
+    // membros). Solo nao marca; bau do Chefe em PT marca igual.
+    if (item) registerItem(ownerAccountKey, item, bossChest ? 'boss-chest' : 'drop',
+      { ptDrop: ptPartyId ? { partyId: ptPartyId, droppedAt: Date.now() } : null });
     store.pendingDrops[drop.id] = drop;
     sendNearby(drop.x, drop.y, { type: 'dropSpawned', drop: dropPublic(drop) }, 2600);
     return drop;
@@ -6151,7 +6362,7 @@ export function createGameServer(options = {}) {
       // empilhados no mesmo pixel (solo mantem o espalhamento antigo).
       const angle = dropMembers.length > 1 ? (index / dropMembers.length) * Math.PI * 2 : rng() * Math.PI * 2;
       const radius = dropMembers.length > 1 ? 34 : rng() * 25;
-      drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey })));
+      drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey, ptPartyId: party?.id || null })));
     });
     // Bau individual do Boss: grupo (party no momento da contribuicao ou
     // solo) com >=5%; recebe somente quem contribuiu com dano ou cura
@@ -6177,7 +6388,7 @@ export function createGameServer(options = {}) {
         let chestDrop = null;
         for (let i = 0; i < 12 && !chestDrop; i++) { const r = rollDrop(m.level, 0, false, true, member.player.classId, rng); if (r?.type === 'item') chestDrop = r; }
         if (!chestDrop) { const item = makeItem(m.level, 'boss', member.player.classId, rng); chestDrop = { type: 'item', item, label: item.name }; }
-        const chest = spawnDrop({ ...chestDrop, x: member.player.x + (rng() - 0.5) * 60, y: member.player.y + (rng() - 0.5) * 60, ownerAccountKey: accountKey, reservedFor: accountKey, bossChest: true, ttlMs: 600000 });
+        const chest = spawnDrop({ ...chestDrop, x: member.player.x + (rng() - 0.5) * 60, y: member.player.y + (rng() - 0.5) * 60, ownerAccountKey: accountKey, reservedFor: accountKey, bossChest: true, ttlMs: 600000, ptPartyId: party?.id || null });
         drops.push(dropPublic(chest));
         bossChestFor.push(member.id);
         const mine = contributionForClient(member, m);
@@ -7303,7 +7514,7 @@ export function createGameServer(options = {}) {
         if (!from || !from.player) return send(c, { type: 'error', message: 'Quem convidou saiu do jogo.' });
         if (c.partyId && c.partyId !== from.partyId) leaveParty(c);
         let party = partyOf(from);
-        if (!party) { party = { id: 'party' + (nextId++), leaderId: from.id, members: new Set([from.id]), target: null }; parties.set(party.id, party); from.partyId = party.id; }
+        if (!party) { party = { id: newId('party'), leaderId: from.id, members: new Set([from.id]), target: null }; parties.set(party.id, party); from.partyId = party.id; }
         if (party.members.size >= PARTY_CAP && !party.members.has(c.id)) return send(c, { type: 'error', message: 'Party cheia (10).' });
         party.members.add(c.id); c.partyId = party.id;
         sendParty(party);
@@ -7314,6 +7525,18 @@ export function createGameServer(options = {}) {
       case 'partyLeave': {
         leaveParty(c); send(c, { type: 'party', party: null });
         broadcastState(c, true);
+        return;
+      }
+      case 'partyItemSend': {
+        if (!rateAllow(c, 'partyItemSend', 20, 60000)) return send(c, { type: 'partyItemResult', requestId: msg.requestId || null, ok: false, status: 'rejected', message: 'Envios demais. Espere um pouco.' });
+        createPartyItemOffer(c, msg);
+        return;
+      }
+      case 'partyItemRespond': { respondPartyItemOffer(c, msg); return; }
+      case 'partyItemCancel': {
+        const offer = partyItemOffers.get(String(msg.offerId || ''));
+        if (offer && offer.fromId === c.id && offer.status === 'pending')
+          finishPartyItemOffer(offer, 'cancelled', 'Envio cancelado por ' + offer.fromName + '.');
         return;
       }
       case 'duelInvite': {
@@ -7501,7 +7724,7 @@ export function createGameServer(options = {}) {
     m.hp = stats.hp; m.maxHp = stats.hp; m.damage = stats.damage; m.defense = stats.defense; m.xp = stats.xp;
     m.speed = base.speed * MONSTER_CATEGORIES[plan.category].speed;
     m.range = base.range; m.radius = base.radius * MONSTER_CATEGORIES[plan.category].radius;
-    m.attackCd = MONSTER_AUTO_ATTACK_COOLDOWN_MS / 1000; m.windup = base.windup; m.ranged = !!base.ranged; m.nextAttackAt = 0;
+    m.attackCd = monsterAutoAttackCooldownMs(m) / 1000; m.windup = base.windup; m.ranged = !!base.ranged; m.nextAttackAt = 0;
     m.aggro = (base.aggro + plan.level * 1.2) * (MONSTER_CATEGORIES[plan.category].aggroMult || 1);
     m.deadUntil = 0; m.killerId = null; m.targetId = null; m.pendingAttack = null;
     m.pendingSpawn = null; m.deathX = null; m.deathY = null; m.respawnRetries = 0; m.state = 'idle'; m.wanderTarget = null; m.wanderTargetAt = 0; m.wanderMoving = false; m.returnStuckMs = 0; m.wanderPauseUntil = Date.now() + 400 + rng() * 3000; // respawn com pausa aleatoria
@@ -7940,16 +8163,34 @@ export function createGameServer(options = {}) {
         }
       } else if (dist <= hitRange && now >= m.nextAttackAt) {
         const durationMs = monsterAutoAttackChargeMs(m);
-        m.nextAttackAt = now + MONSTER_AUTO_ATTACK_COOLDOWN_MS;
-        m.pendingAttack = { targetId: target.id, startedAt: now, at: now + durationMs,
-          x: target.player.x, y: target.player.y, hitRange,
-          faceAngle: Math.atan2(target.player.y - m.y, target.player.x - m.x) };
-        sendNearby(m.x, m.y, { type: 'monsterTelegraph', netId: m.netId, autoAttack: true,
-          x: Math.round(m.x), y: Math.round(m.y),
-          targetX: Math.round(target.player.x), targetY: Math.round(target.player.y),
-          mx: Math.round(m.x), my: Math.round(m.y), ranged: !!m.ranged,
-          r: Math.round(hitRange), hitRange: Math.round(hitRange),
-          durationMs, chargeMs: durationMs, cooldownMs: MONSTER_AUTO_ATTACK_COOLDOWN_MS }, 2600);
+        const cooldownMs = monsterAutoAttackCooldownMs(m);
+        m.nextAttackAt = now + cooldownMs;
+        const faceAngle = Math.atan2(target.player.y - m.y, target.player.x - m.x);
+        if (durationMs <= 0) {
+          // Elite/mini/boss: golpe instantaneo, sem pendingAttack/telegraph
+          // de carga. Ranged dispara o projetil na hora (viagem desviavel).
+          sendNearby(m.x, m.y, { type: 'monsterAttackInstant', netId: m.netId, autoAttack: true,
+            x: Math.round(m.x), y: Math.round(m.y), mx: Math.round(m.x), my: Math.round(m.y),
+            targetX: Math.round(target.player.x), targetY: Math.round(target.player.y),
+            ranged: !!m.ranged, hitRange: Math.round(hitRange), durationMs: 0, chargeMs: 0, cooldownMs }, 2600);
+          if (m.ranged) {
+            const pr = { kind: 'enemy', x: m.x, y: m.y, vx: Math.cos(faceAngle) * 470, vy: Math.sin(faceAngle) * 470, r: 10, life: 1.6,
+              damage: m.damage * (0.9 + rng() * 0.2), source: m.name, sourceLevel: m.level, boss: m.boss, category: m.category };
+            spawnServerProjectile(pr);
+            sendNearby(m.x, m.y, { type: 'enemyProjectile', x: Math.round(pr.x), y: Math.round(pr.y), vx: Math.round(pr.vx), vy: Math.round(pr.vy), r: pr.r, lifeMs: 1600 }, 2600);
+          } else {
+            damagePlayer(target, m.damage * (0.9 + rng() * 0.2), m.name, m.level, { boss: m.boss, category: m.category });
+          }
+        } else {
+          m.pendingAttack = { targetId: target.id, startedAt: now, at: now + durationMs,
+            x: target.player.x, y: target.player.y, hitRange, faceAngle };
+          sendNearby(m.x, m.y, { type: 'monsterTelegraph', netId: m.netId, autoAttack: true,
+            x: Math.round(m.x), y: Math.round(m.y),
+            targetX: Math.round(target.player.x), targetY: Math.round(target.player.y),
+            mx: Math.round(m.x), my: Math.round(m.y), ranged: !!m.ranged,
+            r: Math.round(hitRange), hitRange: Math.round(hitRange),
+            durationMs, chargeMs: durationMs, cooldownMs }, 2600);
+        }
       } else if (dist > (m.ranged ? m.range * 0.8 : m.range * 0.85)) {
         const step = m.speed * (now < (m.slowUntil || 0) ? 0.45 : 1) * dt; // slow de skill igual ao solo
         moveMonsterEntity(m, (target.player.x - m.x) / dist * step, (target.player.y - m.y) / dist * step);
@@ -7963,6 +8204,7 @@ export function createGameServer(options = {}) {
     // expiracoes leves
     if (tickCount % 50 === 0) {
       for (const [id, inv] of partyInvites) if (inv.expiresAt < now) partyInvites.delete(id);
+      for (const offer of [...partyItemOffers.values()]) if (offer.status === 'pending' && offer.expiresAt < now) finishPartyItemOffer(offer, 'expired', 'O envio expirou sem confirmação.');
       for (const [id, inv] of duelInvites) if (inv.expiresAt < now) duelInvites.delete(id);
       let dirty = false;
       for (const [id, drop] of Object.entries(store.pendingDrops)) if (!drop.protectedOwner && drop.item?.kind !== 'character_slot' && drop.expiresAt < now) { delete store.pendingDrops[id]; broadcastMap(mapIdAt(drop.x, drop.y), { type: 'dropRemoved', dropId: id, expired: true }); dirty = true; }

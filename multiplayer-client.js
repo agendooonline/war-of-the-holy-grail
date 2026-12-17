@@ -179,6 +179,7 @@
   const duelBanner = document.createElement('div'); duelBanner.id = 'mpDuelBanner'; duelBanner.style.display = 'none';
   const socialPanel=document.createElement('div');socialPanel.id='mpSocial';socialPanel.style.display='none';document.body.append(panel, chat, duelBanner, socialPanel);
 
+  const sentPartyItems = new Map(); // id -> {at,key,quantity} do envio PT confirmado
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (v, fallback = 0) => Number.isFinite(+v) ? +v : fallback;
   const clampNum = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -490,7 +491,9 @@
     // Dedupe global: mesmo item nao fica na mochila e no bau/equipado ao
     // mesmo tempo. Stack soma por tipo com teto no maior total conhecido,
     // nunca uniao de ids que duplica gema/material ao trocar de pilha.
-    const keyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind);
+    // Stack dropado na PT nao funde com stack comum nem de outra sessao.
+    const keyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
+      + (item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
     const collect = profile => {
       const rows = [];
       (profile.characters || []).forEach((c, slot) => {
@@ -502,6 +505,12 @@
       return rows;
     };
     const serverRows = collect(server), localRows = collect(local);
+    // Item enviado p/ membro da PT: o perfil local velho nao ressuscita
+    // o que o servidor ja transferiu (lapide curta, so p/ corrida de sync).
+    const nowMs = Date.now();
+    for (const [id, t] of sentPartyItems) if (nowMs - t.at > 120000) sentPartyItems.delete(id);
+    const sentStackQty = {};
+    for (const t of sentPartyItems.values()) if (t.key) sentStackQty[t.key] = (sentStackQty[t.key] || 0) + t.quantity;
     const serverIds = new Set(serverRows.map(r => r.item?.id).filter(Boolean));
     // Escrow do mercado: item anunciado (meu ou de outro) nao e progresso
     // local p/ mesclar. Snapshot velho de antes do anuncio, ou compra
@@ -536,7 +545,7 @@
           && (local.characters || []).some((lc, slot) => lc && server.characters?.[slot]
             && JSON.stringify(lc.attrs || {}) !== JSON.stringify(server.characters[slot].attrs || {}));
         const targetTotal = resetIntent ? (localStacks[key] || 0)
-          : Math.max(serverStacks[key] || 0, (localStacks[key] || 0) - (escrowStacks[key] || 0) - slotKeysConsumed);
+          : Math.max(serverStacks[key] || 0, (localStacks[key] || 0) - (escrowStacks[key] || 0) - slotKeysConsumed - (sentStackQty[key] || 0));
         let missing = targetTotal - (mergedStackQty[key] || 0);
         if (missing <= 0) continue;
         const lists = [];
@@ -556,7 +565,7 @@
           else out.chest.items.push(copy);
           mergedStackQty[key] += chunk; missing -= chunk;
         }
-      } else if (!serverIds.has(item.id)) {
+      } else if (!serverIds.has(item.id) && !sentPartyItems.has(item.id)) {
         if (row.where === 'equipment' && row.slot !== null && out.characters[row.slot] && !out.characters[row.slot].equipment[row.equipSlot])
           out.characters[row.slot].equipment[row.equipSlot] = clone(item);
         else if (row.slot !== null && out.characters[row.slot]) out.characters[row.slot].inventory.push(clone(item));
@@ -1763,7 +1772,7 @@
       html='<div class="mpRow"><h3>PT '+(party?members.length+'/10':'0/10')+'</h3>'+close+'</div>';
       if (party) {
         for (const m of members) html+='<div class="mpCard"><div class="mpRow"><span>'+(m.id===party.leaderId?'👑 ':'')+'<b>'+esc(m.name)+'</b> • Nv '+esc(m.level??'?')+'</span><span>'+hpText(m)+'</span></div>'+hpBar(m.hp,m.maxHp)+'</div>';
-        html+='<div class="mpSmall">Limite da PT: 10 personagens.</div><button id="mpLeaveParty">Sair da PT</button>';
+        html+='<div class="mpSmall">Limite da PT: 10 personagens. Item que dropou durante esta PT pode ser enviado para outro membro: clique direito nele na mochila e escolha Enviar para PT.</div><button id="mpLeaveParty">Sair da PT</button>';
       } else html+='<div class="mpCard">Você não está em uma PT. Convide um amigo online ou um jogador abaixo. Limite: 10 personagens.</div>';
       const onlineFriends=(friendsState.friends||[]).filter(f=>f.online&&!f.sameParty);
       if (onlineFriends.length) { html+='<h3 style="font-size:14px;margin-top:10px">Amigos online</h3>';
@@ -2068,6 +2077,30 @@
       btn.onclick = () => { const action = actions[Number(btn.dataset.promptAction)]; box.remove(); if (action.run) action.run(); };
     });
     setTimeout(() => box.remove(), 30000);
+  }
+  // Envio de item dropado na PT: escolhe membro, confirma, servidor
+  // valida a marca da sessao e o destinatario aceita/recusa. Nao e troca.
+  function partyItemSend(item) {
+    if (!item?.ptDrop?.partyId) return toastSafe('Só item que dropou durante esta PT pode ser enviado.');
+    if (!party || party.id !== item.ptDrop.partyId) return toastSafe('Esse item dropou em outra PT. Só dá para enviar durante a PT em que ele caiu.');
+    if (item.locked) return toastSafe('Item travado. Destrave para enviar.');
+    const members = (party.members || []).filter(m => m.id !== myId);
+    if (!members.length) return toastSafe('Ninguém mais na PT para receber.');
+    const qty = item.stackable ? (item.count || 1) : 1;
+    const label = esc(item.name) + (qty > 1 ? ' x' + qty : '');
+    showPrompt('<b>Enviar para a PT</b><br>' + label + '<br><span class="mpSmall">Dropou durante esta PT. Não é troca: o item vai para quem você escolher, se a pessoa aceitar.</span>',
+      [...members.map(m => ({ label: m.name, run: () => showPrompt(
+        '<b>Confirmar envio</b><br>' + label + ' para <b>' + esc(m.name) + '</b>?<br><span class="mpSmall">A pessoa confirma e precisa de espaço na mochila.</span>',
+        [{ label: 'Enviar', run: () => sendGuarded({ type: 'partyItemSend', requestId: requestId('ptitem'), itemId: item.id, targetId: m.id }) },
+         { label: 'Cancelar' }]) })),
+       { label: 'Cancelar' }]);
+  }
+  window.partyItemSend = partyItemSend;
+  function showPartyItemOffer(msg) {
+    const qty = msg.quantity || 1;
+    showPrompt('<b>Item da PT</b><br><b>' + esc(msg.fromName) + '</b> quer te enviar ' + esc(msg.itemLabel) + (qty > 1 ? ' x' + qty : '') + '.<br><span class="mpSmall">Dropou durante esta PT. Precisa de espaço na mochila.</span>',
+      [{ label: 'Aceitar', run: () => sendGuarded({ type: 'partyItemRespond', offerId: msg.offerId, accept: true }) },
+       { label: 'Recusar', run: () => sendGuarded({ type: 'partyItemRespond', offerId: msg.offerId, accept: false }) }]);
   }
   const SESSION_TEXTS = {
     'same-account': 'Você foi desconectado porque esta conta entrou em outro lugar. Só uma sessão pode ficar aberta por conta.',
@@ -2698,6 +2731,20 @@
     }
     else if (msg.type === 'friends') { friendsState = msg.friends || {code:null,friends:[]}; renderSocial(); }
     else if (msg.type === 'partyInvite') showPartyInvite(msg);
+    else if (msg.type === 'partyItemOffer') showPartyItemOffer(msg);
+    else if (msg.type === 'partyItemResult') {
+      if (msg.status === 'sent' && msg.removedItemId) {
+        const localItem = (game?.player?.inventory || []).find(i => i.id === msg.removedItemId);
+        const key = localItem?.stackable
+          ? (localItem.kind === 'gem' ? `gem:${localItem.gem}:${localItem.gemLevel}` : String(localItem.kind))
+            + (localItem.ptDrop?.partyId ? '@pt:' + localItem.ptDrop.partyId : '')
+          : null;
+        sentPartyItems.set(msg.removedItemId, { at: Date.now(), key, quantity: msg.removedQuantity || msg.quantity || 1 });
+      }
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (msg.revision != null) serverRevision = msg.revision; }
+      if (msg.message) toastSafe(msg.message, 4200);
+      renderPanel(); renderSocial();
+    }
     else if (msg.type === 'party') {
       const hadTarget = partyTarget?.netId;
       party = msg.party; partyTarget = party?.target || null;
@@ -2918,6 +2965,16 @@
         m.attackStartedAt = Date.now(); m.attackImpactAt = Date.now() + duration * 1000; m.attackAnimUntil = m.attackImpactAt + 340;
         m.charging = true; m.chargeUntil = m.attackImpactAt;
         if (Number.isFinite(msg.mx) && Number.isFinite(msg.my)) { m.x = msg.mx; m.y = msg.my; m.netX = msg.mx; m.netY = msg.my; }
+      }
+    }
+    else if (msg.type === 'monsterAttackInstant') {
+      const m = monsterByNetId(msg.netId);
+      if (m && game && Array.isArray(game.telegraphs)) {
+        game.telegraphs = game.telegraphs.filter(t => !(t.monster === m && t.autoAttack));
+        m.attackStartedAt = Date.now(); m.attackImpactAt = Date.now(); m.attackAnimUntil = Date.now() + 340;
+        m.charging = false; m.chargeUntil = 0; m.pendingAttack = null;
+        if (Number.isFinite(msg.mx) && Number.isFinite(msg.my)) { m.x = msg.mx; m.y = msg.my; m.netX = msg.mx; m.netY = msg.my; }
+        if (Number.isFinite(msg.targetX) && Number.isFinite(msg.targetY)) m.faceAngle = Math.atan2(msg.targetY - m.y, msg.targetX - m.x);
       }
     }
     else if (msg.type === 'monsterTelegraphCancel') {
@@ -3752,7 +3809,7 @@
 
   window.__MP_TEST__ = {
     remotes,
-    get party() { return party; },
+    get party() { return party; }, partyItemSend,
     get friends() { return friendsState; }, toggleSocial, renderSocial,
     get partyTarget() { return partyTarget; },
     get myId() { return myId; },
