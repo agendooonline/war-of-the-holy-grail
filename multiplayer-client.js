@@ -175,7 +175,7 @@
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
   const chat = document.createElement('div'); chat.id = 'mpChat'; chat.style.display = 'none';
-  chat.innerHTML = '<div id="mpChatLog" aria-label="Histórico do chat"></div><button id="mpChatNew" type="button" aria-label="Ir para as mensagens novas"></button><input id="mpChatInput" maxlength="160" placeholder="Conversar (Enter)" aria-label="Conversar">';
+  chat.innerHTML = '<div id="mpChatLog" aria-label="Histórico do chat"></div><button id="mpChatNew" type="button" aria-label="Ir para as mensagens novas"></button><input id="mpChatInput" maxlength="160" placeholder="Conversar (Enter)" aria-label="Conversar" readonly tabindex="-1">';
   const duelBanner = document.createElement('div'); duelBanner.id = 'mpDuelBanner'; duelBanner.style.display = 'none';
   const socialPanel=document.createElement('div');socialPanel.id='mpSocial';socialPanel.style.display='none';document.body.append(panel, chat, duelBanner, socialPanel);
 
@@ -199,6 +199,29 @@
   // enviar a propria mensagem. Perto do fim, acompanha automaticamente.
   const CHAT_LIMIT = 50; // teto do historico: ao bater 50, apaga as antigas
   const chatLogEl = () => document.getElementById('mpChatLog');
+  // Marcelo 2026-12-16: digitacao do chat SO abre no Enter. O campo nasce
+  // readonly e fora do Tab; clique/toque nao foca e foco sem Enter e
+  // revogado na hora, para tecla do jogo (WASD, 1-4, Q, R...) nunca cair
+  // na digitacao nem ficar presa nela.
+  let chatTyping = false;
+  const chatInputEl = () => document.getElementById('mpChatInput');
+  function openChatTyping() {
+    const input = chatInputEl(); if (!input) return;
+    chatTyping = true; input.readOnly = false;
+    if (typeof resetHeldInput === 'function') resetHeldInput();
+    input.focus();
+  }
+  function closeChatTyping() {
+    const input = chatInputEl();
+    chatTyping = false;
+    if (input) { input.readOnly = true; if (document.activeElement === input) input.blur(); }
+  }
+  (function initChatTypingGate() {
+    const input = chatInputEl(); if (!input) return;
+    input.addEventListener('pointerdown', e => { if (!chatTyping) e.preventDefault(); });
+    input.addEventListener('focus', () => { if (!chatTyping) { input.readOnly = true; input.blur(); } });
+    input.addEventListener('blur', () => { chatTyping = false; input.readOnly = true; });
+  })();
   function chatNearBottom(log) { return !log || log.scrollHeight - log.scrollTop - log.clientHeight <= 48; }
   function updateChatNewIndicator() {
     const btn = document.getElementById('mpChatNew'); if (!btn) return;
@@ -3174,7 +3197,7 @@
       if (p.level < unlock || game.skillCds[i] > 0 || p.mana < skill.mana) return originalUseSkill(i);
       // Cidade: skills de buff do Sacerdote (i<=3, inclui Louvor) e a
       // Egide do Guerreiro vao ao servidor, sem dano em mob.
-      if (typeof inCity === 'function' && inCity(p) && !((p.classId === 'priest' && i <= 3) || (p.classId === 'warrior' && i === 3))) return originalUseSkill(i);
+      if (typeof inCity === 'function' && inCity(p) && !((p.classId === 'priest' && i <= 3) || (p.classId === 'warrior' && i === 1))) return originalUseSkill(i);
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
       const skillSeq = ++seq;
@@ -3695,18 +3718,21 @@
       else toastSafe('Agrue ou mire um monstro para marcar para a party.');
       return;
     }
-    if (e.code === 'Enter' && game && myId && document.activeElement !== input && !editing) { e.preventDefault(); if (typeof resetHeldInput === 'function') resetHeldInput(); input.focus(); }
-    else if (document.activeElement === input) {
+    const isEnter = e.code === 'Enter' || e.code === 'NumpadEnter';
+    const editingOther = editing && document.activeElement !== input;
+    if (document.activeElement === input && !chatTyping) closeChatTyping(); // foco sem Enter: revoga e a tecla segue para o jogo
+    if (isEnter && game && myId && document.activeElement !== input && !editingOther) { e.preventDefault(); openChatTyping(); }
+    else if (document.activeElement === input && chatTyping) {
       e.stopPropagation();
-      if (e.code === 'Enter') {
+      if (isEnter) {
         const text = input.value.trim();
         if (text && Date.now() - lastChatAt > 650) {
-          if (sendGuarded({ type: 'chat', text })) { lastChatAt = Date.now(); input.value = ''; scrollChatToBottom(); input.blur(); }
+          if (sendGuarded({ type: 'chat', text })) { lastChatAt = Date.now(); input.value = ''; scrollChatToBottom(); closeChatTyping(); }
           else toastSafe('Sem conexão: mensagem ficou no campo, tente de novo ao reconectar.');
         } else if (text) toastSafe('Chat rápido demais. Aguarde um instante.');
-        else input.blur();
+        else closeChatTyping();
       }
-      if (e.code === 'Escape') input.blur();
+      if (e.code === 'Escape') closeChatTyping();
     }
   }, true);
   canvas.addEventListener('mousedown', e => {

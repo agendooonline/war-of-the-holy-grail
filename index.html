@@ -2602,24 +2602,24 @@ const CLASSES={
 const SKILLS={
  warrior:[
   {name:'Corte em Arco',icon:'🌙',mana:12,cd:5,mult:1.65,desc:'Dano alto em arco à frente.'},
+  {name:'Égide Solar',icon:'🌞',mana:80,cd:240,desc:'+10% de defesa e +15% de HP máximo por 5 minutos. Custo de mana altíssimo. Recast renova, não empilha.'},
   {name:'Investida',icon:'💨',mana:16,cd:8,desc:'Avança ao cursor, causa dano e lentidão.'},
-  {name:'Grito de Provocação',icon:'📣',mana:20,cd:12,desc:'Tanque: puxa aggro, postura defensiva e quebra guarda.'},
-  {name:'Égide Solar',icon:'🌞',mana:80,cd:240,desc:'+10% de defesa e +15% de HP máximo por 5 minutos. Custo de mana altíssimo. Recast renova, não empilha.'}],
+  {name:'Grito de Provocação',icon:'📣',mana:20,cd:12,desc:'Tanque: puxa aggro, postura defensiva e quebra guarda.'}],
  archer:[
   {name:'Flecha Perfurante',icon:'➹',mana:12,cd:5,mult:1.8,desc:'Flecha forte que atravessa monstros.'},
+  {name:'Chuva de Flechas',icon:'🌧️',mana:34,cd:18,mult:.85,desc:'Marca um círculo no chão: 5 hits de flechas caindo, um a cada 0,75s, em quem estiver dentro. Sair do círculo desvia.'},
   {name:'Tiro em Leque',icon:'🎯',mana:18,cd:7,desc:'Cinco flechas em leque.'},
-  {name:'Flecha de Gelo',icon:'❄️',mana:16,cd:8,desc:'Dano e lentidão forte.'},
-  {name:'Chuva de Flechas',icon:'🌧️',mana:34,cd:18,mult:.85,desc:'Marca um círculo no chão: 5 hits de flechas caindo, um a cada 0,75s, em quem estiver dentro. Sair do círculo desvia.'}],
+  {name:'Flecha de Gelo',icon:'❄️',mana:16,cd:8,desc:'Dano e lentidão forte.'}],
  mage:[
   {name:'Bola de Fogo',icon:'🔥',mana:18,cd:6,mult:1.7,desc:'Explode em área no cursor.'},
+  {name:'Fúria Arcana',icon:'☄️',mana:38,cd:18,mult:.85,desc:'Marca um círculo no chão: 5 hits de raios de energia, um a cada 0,75s, em quem estiver dentro. Sair do círculo desvia.'},
   {name:'Raio em Cadeia',icon:'⚡',mana:22,cd:8,desc:'Salta entre até 4 monstros.'},
-  {name:'Nova de Gelo',icon:'🧊',mana:24,cd:11,desc:'Dano e lentidão ao redor.'},
-  {name:'Fúria Arcana',icon:'☄️',mana:38,cd:18,mult:.85,desc:'Marca um círculo no chão: 5 hits de raios de energia, um a cada 0,75s, em quem estiver dentro. Sair do círculo desvia.'}],
+  {name:'Nova de Gelo',icon:'🧊',mana:24,cd:11,desc:'Dano e lentidão ao redor.'}],
  priest:[
   {name:'Cura em Área',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Cura você e a party perto: 34% do HP +1 por ponto de Fé (+5 a cada 5 de Fé). Limpa maldição. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
+  {name:'Louvor Divino',icon:'🎵',mana:30,cd:60,desc:'+10% de XP para você e a party no mesmo bioma ao conjurar, por 10 minutos. Empilha com a Luz Sagrada. Recast renova, não empilha.'},
   {name:'Bênção de Dano',icon:'☀️',mana:18,cd:14,desc:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +35% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.'},
-  {name:'Luz Sagrada',icon:'🌟',mana:26,cd:10,desc:'XP por 10 minutos para você e party no mesmo mapa ao conjurar: +10% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.'},
-  {name:'Louvor Divino',icon:'🎵',mana:30,cd:60,desc:'+10% de XP para você e a party no mesmo bioma ao conjurar, por 10 minutos. Empilha com a Luz Sagrada. Recast renova, não empilha.'}]
+  {name:'Luz Sagrada',icon:'🌟',mana:26,cd:10,desc:'XP por 10 minutos para você e party no mesmo mapa ao conjurar: +10% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.'}],
 };
 const MONSTER_TYPES={
  goblin:{name:'Goblin Saqueador',icon:'👺',color:'#4d7c0f',hp:330,damage:30,speed:184,range:62,xp:30,radius:22,attackCd:2,windup:.9,defense:4},
@@ -3141,7 +3141,7 @@ function resize(){canvas.width=innerWidth;canvas.height=innerHeight} addEventLis
 const MAX_LEVEL=50;
 const MAP_LEVEL_CAP_STEP=50; // cada mapa fecha em múltiplo de 50: 50, 100, 150...
 const XP_DIFFICULTY=5,XP_CURVE_VERSION=21;function xpForLevel(level){return Math.round(500*Math.pow(level,1.35))} // Marcelo 2026-12-16: XP temporario x5 p/ testar mapas (vigente era x20, nao x25); migracao proporcional mantem level e fracao da barra
-function skillUnlockLevel(index,accelerated){return accelerated?[1,3,6,10][index]:[1,20,40,10][index]} // Marcelo 2026-12-16: skills novas nivel 10
+function skillUnlockLevel(index,accelerated){return accelerated?[1,10,3,6][index]:[1,10,20,40][index]} // Marcelo 2026-12-16: barra em ordem 1/10/20/40, skill nova na tecla 2
 const RARITIES={
  common:{name:'Comum',mult:1},uncommon:{name:'Incomum',mult:1.3},rare:{name:'Raro',mult:1.75},
  epic:{name:'Épico',mult:2.3},legendary:{name:'Lendário',mult:3.1},mythic:{name:'Mítico',mult:4.2}
@@ -4134,27 +4134,27 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 {const mm=$('minimapWrap');if(mm&&mm.addEventListener){mm.addEventListener('click',()=>{if(game)toggleBigMap()});mm.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&game){e.preventDefault();toggleBigMap()}})}}
 
 function skillIconType(classId,index){
- return {warrior:['sword','dash','shield','sun'],archer:['bow','bow','ice','bow'],mage:['fire','lightning','ice','lightning'],priest:['holy','sun','holy','holy']}[classId]?.[index]||'sword';
+ return {warrior:['sword','sun','dash','shield'],archer:['bow','bow','bow','ice'],mage:['fire','lightning','lightning','ice'],priest:['holy','holy','sun','holy']}[classId]?.[index]||'sword';
 }
 
 function skillArtHtml(classId,index){
  const art={
   warrior:['<path d="M14 50 Q32 8 54 18 Q38 30 34 52Z" fill="#f8fafc" stroke="#1c1106" stroke-width="3"/><path d="M12 52 L24 40" stroke="#b45309" stroke-width="7" stroke-linecap="round"/>',
+           '<path d="M32 6 L52 14 V34 Q52 52 32 60 Q12 52 12 34 V14Z" fill="#f59e0b" stroke="#1c1106" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="30" r="10" fill="#fef3c7" stroke="#b45309" stroke-width="3"/><g stroke="#fde047" stroke-width="4" stroke-linecap="round"><path d="M32 12 V17 M16 20 L20 24 M48 20 L44 24"/></g>',
            '<path d="M10 44 Q30 20 50 24 L42 14 L58 28 L40 40 L44 30 Q26 30 16 52Z" fill="#f59e0b" stroke="#1c1106" stroke-width="3" stroke-linejoin="round"/><path d="M8 54 H34" stroke="#fff7d6" stroke-width="5" stroke-linecap="round"/>',
-           '<path d="M18 26 L46 14 L46 50 L18 38Z" fill="#facc15" stroke="#1c1106" stroke-width="3" stroke-linejoin="round"/><path d="M24 38 L20 54" stroke="#b45309" stroke-width="7" stroke-linecap="round"/><path d="M52 22 Q60 32 52 42" fill="none" stroke="#fff7d6" stroke-width="4" stroke-linecap="round"/>',
-           '<path d="M32 6 L52 14 V34 Q52 52 32 60 Q12 52 12 34 V14Z" fill="#f59e0b" stroke="#1c1106" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="30" r="10" fill="#fef3c7" stroke="#b45309" stroke-width="3"/><g stroke="#fde047" stroke-width="4" stroke-linecap="round"><path d="M32 12 V17 M16 20 L20 24 M48 20 L44 24"/></g>'],
+           '<path d="M18 26 L46 14 L46 50 L18 38Z" fill="#facc15" stroke="#1c1106" stroke-width="3" stroke-linejoin="round"/><path d="M24 38 L20 54" stroke="#b45309" stroke-width="7" stroke-linecap="round"/><path d="M52 22 Q60 32 52 42" fill="none" stroke="#fff7d6" stroke-width="4" stroke-linecap="round"/>'],
   archer:['<path d="M8 56 L50 14" stroke="#d9c58f" stroke-width="5" stroke-linecap="round"/><path d="M50 8 L58 8 L58 16 L46 20Z" fill="#f8fafc" stroke="#1c1106" stroke-width="2.5"/><path d="M8 56 L18 54 L10 46Z" fill="#65a30d"/>',
-          '<g stroke="#d9c58f" stroke-width="4" stroke-linecap="round"><path d="M32 58 L14 14"/><path d="M32 58 L32 10"/><path d="M32 58 L50 14"/></g><g fill="#f8fafc"><path d="M14 8 L20 16 L9 18Z"/><path d="M32 4 L38 13 L26 13Z"/><path d="M50 8 L55 18 L44 16Z"/></g>',
-          '<path d="M10 54 L48 16" stroke="#bae6fd" stroke-width="5" stroke-linecap="round"/><path d="M48 8 L58 8 L58 18 L44 20Z" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/><path d="M22 30 L30 38 M30 30 L22 38" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round"/>',
-          '<ellipse cx="32" cy="50" rx="24" ry="8" fill="none" stroke="#65a30d" stroke-width="3"/><g stroke="#d9c58f" stroke-width="4" stroke-linecap="round"><path d="M18 8 L24 34"/><path d="M32 4 L32 36"/><path d="M46 8 L40 34"/></g><g fill="#f8fafc"><path d="M24 40 L18 32 L29 33Z"/><path d="M32 43 L26 34 L38 34Z"/><path d="M40 40 L35 33 L46 32Z"/></g>'],
+           '<ellipse cx="32" cy="50" rx="24" ry="8" fill="none" stroke="#65a30d" stroke-width="3"/><g stroke="#d9c58f" stroke-width="4" stroke-linecap="round"><path d="M18 8 L24 34"/><path d="M32 4 L32 36"/><path d="M46 8 L40 34"/></g><g fill="#f8fafc"><path d="M24 40 L18 32 L29 33Z"/><path d="M32 43 L26 34 L38 34Z"/><path d="M40 40 L35 33 L46 32Z"/></g>',
+           '<g stroke="#d9c58f" stroke-width="4" stroke-linecap="round"><path d="M32 58 L14 14"/><path d="M32 58 L32 10"/><path d="M32 58 L50 14"/></g><g fill="#f8fafc"><path d="M14 8 L20 16 L9 18Z"/><path d="M32 4 L38 13 L26 13Z"/><path d="M50 8 L55 18 L44 16Z"/></g>',
+           '<path d="M10 54 L48 16" stroke="#bae6fd" stroke-width="5" stroke-linecap="round"/><path d="M48 8 L58 8 L58 18 L44 20Z" fill="#e0f2fe" stroke="#0369a1" stroke-width="2.5"/><path d="M22 30 L30 38 M30 30 L22 38" stroke="#7dd3fc" stroke-width="4" stroke-linecap="round"/>'],
   mage:['<circle cx="34" cy="34" r="17" fill="#f97316" stroke="#7c2d12" stroke-width="3"/><path d="M34 8 Q44 22 38 30 Q50 24 46 40 Q42 54 28 52 Q14 48 20 32 Q24 20 34 8Z" fill="#facc15" opacity=".9"/>',
-        '<path d="M38 4 L16 36 L30 36 L24 60 L52 26 L36 26Z" fill="#fde047" stroke="#854d0e" stroke-width="3" stroke-linejoin="round"/>',
-        '<g stroke="#bae6fd" stroke-width="5" stroke-linecap="round"><path d="M32 8 V56 M12 20 L52 44 M52 20 L12 44"/></g><circle cx="32" cy="32" r="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="3"/>',
-        '<ellipse cx="32" cy="52" rx="24" ry="8" fill="none" stroke="#7c3aed" stroke-width="3"/><g fill="#c084fc" stroke="#581c87" stroke-width="2.5" stroke-linejoin="round"><path d="M20 6 L12 28 L19 28 L15 44 L29 20 L21 20Z"/><path d="M40 4 L31 28 L38 28 L34 46 L49 19 L41 19Z"/></g>'],
+           '<ellipse cx="32" cy="52" rx="24" ry="8" fill="none" stroke="#7c3aed" stroke-width="3"/><g fill="#c084fc" stroke="#581c87" stroke-width="2.5" stroke-linejoin="round"><path d="M20 6 L12 28 L19 28 L15 44 L29 20 L21 20Z"/><path d="M40 4 L31 28 L38 28 L34 46 L49 19 L41 19Z"/></g>',
+           '<path d="M38 4 L16 36 L30 36 L24 60 L52 26 L36 26Z" fill="#fde047" stroke="#854d0e" stroke-width="3" stroke-linejoin="round"/>',
+           '<g stroke="#bae6fd" stroke-width="5" stroke-linecap="round"><path d="M32 8 V56 M12 20 L52 44 M52 20 L12 44"/></g><circle cx="32" cy="32" r="8" fill="#e0f2fe" stroke="#0369a1" stroke-width="3"/>'],
   priest:['<path d="M32 10 V54 M14 28 H50" stroke="#facc15" stroke-width="11" stroke-linecap="round"/><circle cx="32" cy="32" r="25" fill="none" stroke="#fef9c3" stroke-width="4"/>',
-          '<circle cx="32" cy="32" r="13" fill="#fde047" stroke="#854d0e" stroke-width="3"/><g stroke="#facc15" stroke-width="5" stroke-linecap="round"><path d="M32 4 V14 M32 50 V60 M4 32 H14 M50 32 H60 M12 12 L19 19 M45 45 L52 52 M52 12 L45 19 M19 45 L12 52"/></g>',
-          '<path d="M32 6 L38 24 L56 26 L42 38 L47 56 L32 45 L17 56 L22 38 L8 26 L26 24Z" fill="#fef9c3" stroke="#b45309" stroke-width="3" stroke-linejoin="round"/>',
-          '<circle cx="32" cy="32" r="24" fill="none" stroke="#fde047" stroke-width="3"/><path d="M26 44 V18 L44 14 V38" fill="none" stroke="#facc15" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="46" r="6" fill="#fef9c3" stroke="#b45309" stroke-width="3"/><circle cx="39" cy="40" r="6" fill="#fef9c3" stroke="#b45309" stroke-width="3"/>']
+           '<circle cx="32" cy="32" r="24" fill="none" stroke="#fde047" stroke-width="3"/><path d="M26 44 V18 L44 14 V38" fill="none" stroke="#facc15" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="21" cy="46" r="6" fill="#fef9c3" stroke="#b45309" stroke-width="3"/><circle cx="39" cy="40" r="6" fill="#fef9c3" stroke="#b45309" stroke-width="3"/>',
+           '<circle cx="32" cy="32" r="13" fill="#fde047" stroke="#854d0e" stroke-width="3"/><g stroke="#facc15" stroke-width="5" stroke-linecap="round"><path d="M32 4 V14 M32 50 V60 M4 32 H14 M50 32 H60 M12 12 L19 19 M45 45 L52 52 M52 12 L45 19 M19 45 L12 52"/></g>',
+           '<path d="M32 6 L38 24 L56 26 L42 38 L47 56 L32 45 L17 56 L22 38 L8 26 L26 24Z" fill="#fef9c3" stroke="#b45309" stroke-width="3" stroke-linejoin="round"/>'],
  };
  const inner=(art[classId]||art.warrior)[index]||art.warrior[0];
  return `<span class="skillArt" aria-hidden="true"><svg viewBox="0 0 64 64">${inner}</svg></span>`;
@@ -4171,8 +4171,8 @@ function skillDescFor(p,i){
  if(p.classId!=='priest')return skill.desc;
  const d=derived(p);
  if(i===0)return `Cura agora você e a party perto por 34% do HP +${d.healFlatBonus} (Fé ${p.attrs.fe}: +1 por ponto, +5 a cada 5), limpa maldição e dá escudo de -25% de dano por 4,2s só no Sacerdote. Na cidade cura sem causar dano.`;
- if(i===1)return `Buff agora +${formatPriestPct(d.buffMult)}% de dano físico e mágico por 5 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.`;
- if(i===2)return `XP agora +${formatPriestPct(d.xpBuffMult)}% por 10 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.`;
+ if(i===2)return `Buff agora +${formatPriestPct(d.buffMult)}% de dano físico e mágico por 5 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.`;
+ if(i===3)return `XP agora +${formatPriestPct(d.xpBuffMult)}% por 10 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.`;
  return skill.desc;
 }
 function buildSkills(){
@@ -4490,36 +4490,36 @@ function castRainSkill(p,target,kind){
 function useSkill(i){
  if(!game||game.paused)return;const p=game.player,skill=SKILLS[p.classId][i],unlock=skillUnlockLevel(i,p.accelerated);
  const citySafe=inCity(p);
- if(citySafe&&!((p.classId==='priest'&&i<=3)||(p.classId==='warrior'&&i===3)))return toast('Cidade segura.');
+ if(citySafe&&!((p.classId==='priest'&&i<=3)||(p.classId==='warrior'&&i===1)))return toast('Cidade segura.');
  if(p.level<unlock)return toast(`${skill.name} libera no nível ${unlock}${p.accelerated?' no teste acelerado':' na regra final'}.`);
  if(game.skillCds[i]>0)return;if(p.mana<skill.mana)return deniedFeedback('mana','skill'+i);
  p.mana-=skill.mana;game.skillCds[i]=skill.cd;const target=screenToWorld(),ang=aimAngleFromCursor(p,target),near=game.monsters.filter(m=>!m.dead);p.facing=ang;p.aimAngle=ang;ringFx(p.x,p.y,CLASSES[p.classId].color,86+i*22);game.attackAnim=.36;game.attackTimer=Math.max(game.attackTimer||0,.18);game.attackKind='skill'+i;markCombat();showSkillSplash(skill);spawnSkillFx(i);sfx('skill_'+p.classId);
  const hit=(m,mult,slow=0)=>{const r=rollDamage(mult);if(slow&&m.state!=='return')m.slowUntil=Date.now()+slow*1000;applyClassStatus(m,p.classId,i,r.amount);damageMonster(m,r.amount,r.crit,{skill:true,skillIndex:i})};
  if(p.classId==='warrior'){
    if(i===0)near.filter(m=>dist(m,p)<150+m.radius&&Math.abs(((angleTo(p,m)-ang+Math.PI*3)%(Math.PI*2))-Math.PI)<1.35).forEach(m=>hit(m,1.65));
-   if(i===1){for(let step=0;step<10;step++){tryMove(p,Math.cos(ang)*23,Math.sin(ang)*23);collide(p)} /* collide por passo igual servidor: nao atravessa tronco nem cai na agua */near.filter(m=>dist(m,p)<105+m.radius).forEach(m=>hit(m,1.45,2));burst(p.x,p.y,'#f59e0b',24)}
-   if(i===3){const wasActive=(p.egideUntil||0)>Date.now(),oldMax=derived(p).maxHp;p.egideUntil=Date.now()+5*60*1000;const newMax=derived(p).maxHp;if(!wasActive)p.hp=Math.min(newMax,p.hp+(newMax-oldMax));addText(p.x,p.y-72,'🌞 ÉGIDE SOLAR','#fde047',18,1.4);if(!isOnlineMode())toast('Égide Solar: +10% defesa e +15% HP máximo por 5 minutos.')}
-   if(i===2){game.tankStanceUntil=Date.now()+4500;near.filter(m=>dist(m,p)<340&&m.state!=='return').forEach(m=>{m.tauntUntil=Date.now()+6000;tryMoveMonster(m,(p.x-m.x)*.18,(p.y-m.y)*.18);hit(m,.75)});addText(p.x,p.y-72,'🛡️ TANQUE SEGURANDO','#93c5fd',18,1.4)}
+   if(i===2){for(let step=0;step<10;step++){tryMove(p,Math.cos(ang)*23,Math.sin(ang)*23);collide(p)} /* collide por passo igual servidor: nao atravessa tronco nem cai na agua */near.filter(m=>dist(m,p)<105+m.radius).forEach(m=>hit(m,1.45,2));burst(p.x,p.y,'#f59e0b',24)}
+   if(i===1){const wasActive=(p.egideUntil||0)>Date.now(),oldMax=derived(p).maxHp;p.egideUntil=Date.now()+5*60*1000;const newMax=derived(p).maxHp;if(!wasActive)p.hp=Math.min(newMax,p.hp+(newMax-oldMax));addText(p.x,p.y-72,'🌞 ÉGIDE SOLAR','#fde047',18,1.4);if(!isOnlineMode())toast('Égide Solar: +10% defesa e +15% HP máximo por 5 minutos.')}
+   if(i===3){game.tankStanceUntil=Date.now()+4500;near.filter(m=>dist(m,p)<340&&m.state!=='return').forEach(m=>{m.tauntUntil=Date.now()+6000;tryMoveMonster(m,(p.x-m.x)*.18,(p.y-m.y)*.18);hit(m,.75)});addText(p.x,p.y-72,'🛡️ TANQUE SEGURANDO','#93c5fd',18,1.4)}
  }
  if(p.classId==='archer'){
    if(i===0){const r=rollDamage(1.8);fireProjectile(ang,980,r.amount,r.crit,{pierce:true,color:'#bef264',r:8,life:1.2,skill:true})}
-   if(i===1)for(let k=-2;k<=2;k++){const r=rollDamage(.95);fireProjectile(ang+k*.16,820,r.amount,r.crit,{color:'#d9f99d',skill:true})}
-   if(i===2){const r=rollDamage(1.55);fireProjectile(ang,900,r.amount,r.crit,{color:'#7dd3fc',slow:3.5,r:9,skill:true})}
-   if(i===3)castRainSkill(p,target,'arrows')
+   if(i===2)for(let k=-2;k<=2;k++){const r=rollDamage(.95);fireProjectile(ang+k*.16,820,r.amount,r.crit,{color:'#d9f99d',skill:true})}
+   if(i===3){const r=rollDamage(1.55);fireProjectile(ang,900,r.amount,r.crit,{color:'#7dd3fc',slow:3.5,r:9,skill:true})}
+   if(i===1)castRainSkill(p,target,'arrows')
  }
  if(p.classId==='mage'){
    if(i===0){const r=rollDamage(1.7);fireProjectile(ang,650,r.amount,r.crit,{explode:120,color:'#fb923c',r:14,life:1.4,skill:true})}
-   if(i===1){let pool=near.filter(m=>dist(m,p)<560).sort((a,b)=>dist(a,p)-dist(b,p)).slice(0,4);pool.forEach((m,idx)=>{burst(m.x,m.y,'#facc15',18);hit(m,1.65-idx*.18)})}
-   if(i===2)near.filter(m=>dist(m,p)<220+m.radius).forEach(m=>hit(m,1.55,3));
-   if(i===3)castRainSkill(p,target,'arcane')
+   if(i===2){let pool=near.filter(m=>dist(m,p)<560).sort((a,b)=>dist(a,p)-dist(b,p)).slice(0,4);pool.forEach((m,idx)=>{burst(m.x,m.y,'#facc15',18);hit(m,1.65-idx*.18)})}
+   if(i===3)near.filter(m=>dist(m,p)<220+m.radius).forEach(m=>hit(m,1.55,3));
+   if(i===1)castRainSkill(p,target,'arcane')
  }
  if(p.classId==='priest'){
    const d=derived(p);
    if(i===0){p.hp=clamp(p.hp+d.maxHp*d.healPct+d.healFlatBonus,0,d.maxHp);game.webSlowUntil=0;game.raidCurseUntil=0;game.priestShieldUntil=Date.now()+4200;if(!citySafe)near.filter(m=>dist(m,p)<230).forEach(m=>hit(m,1.05));burst(p.x,p.y,'#4ade80',fxCount(20,8));addText(p.x,p.y-72,'💚 CURA E LIMPEZA','#4ade80',18,1.4)}
-   if(i===1){const merged=mergeBuff(p.buffUntil||0,p.buffMult||1,d.buffMult,5*60*1000);p.buffUntil=merged.until;p.buffMult=merged.mult;if(!citySafe)near.filter(m=>dist(m,p)<240).forEach(m=>hit(m,.9));if(!isOnlineMode())toast(merged.keptStronger?'Bênção mais forte continua ativa. Recast fraco não rebaixou o buff.':'Bênção de Dano +'+formatPriestPct(d.buffMult)+'% ativa por 5 minutos para a party no mesmo mapa.')} // online o toast e o priestBuff do servidor; predicao nao duplica
-   if(i===2){const merged=mergeBuff(p.xpBuffUntil||0,p.xpBuffMult||1,d.xpBuffMult,10*60*1000);p.xpBuffUntil=merged.until;p.xpBuffMult=merged.mult;const td=dist(target,p),tc=td>860?860/td:1,tx=p.x+(target.x-p.x)*tc,ty=p.y+(target.y-p.y)*tc;game.telegraphs.push({x:tx,y:ty,r:150,timer:.45,duration:.45,friendly:true,damage:rollDamage(2.25).amount,color:'250,204,21'});burst(tx,ty,'#fde047',20);if(!isOnlineMode())toast(merged.keptStronger?'Luz Sagrada mais forte continua ativa. Recast fraco não rebaixou o buff de XP.':'Luz Sagrada: XP +'+formatPriestPct(d.xpBuffMult)+'% por 10 minutos para a party no mesmo mapa.')} // online o toast e o priestBuff do servidor; predicao nao duplica
+   if(i===2){const merged=mergeBuff(p.buffUntil||0,p.buffMult||1,d.buffMult,5*60*1000);p.buffUntil=merged.until;p.buffMult=merged.mult;if(!citySafe)near.filter(m=>dist(m,p)<240).forEach(m=>hit(m,.9));if(!isOnlineMode())toast(merged.keptStronger?'Bênção mais forte continua ativa. Recast fraco não rebaixou o buff.':'Bênção de Dano +'+formatPriestPct(d.buffMult)+'% ativa por 5 minutos para a party no mesmo mapa.')} // online o toast e o priestBuff do servidor; predicao nao duplica
+   if(i===3){const merged=mergeBuff(p.xpBuffUntil||0,p.xpBuffMult||1,d.xpBuffMult,10*60*1000);p.xpBuffUntil=merged.until;p.xpBuffMult=merged.mult;const td=dist(target,p),tc=td>860?860/td:1,tx=p.x+(target.x-p.x)*tc,ty=p.y+(target.y-p.y)*tc;game.telegraphs.push({x:tx,y:ty,r:150,timer:.45,duration:.45,friendly:true,damage:rollDamage(2.25).amount,color:'250,204,21'});burst(tx,ty,'#fde047',20);if(!isOnlineMode())toast(merged.keptStronger?'Luz Sagrada mais forte continua ativa. Recast fraco não rebaixou o buff de XP.':'Luz Sagrada: XP +'+formatPriestPct(d.xpBuffMult)+'% por 10 minutos para a party no mesmo mapa.')} // online o toast e o priestBuff do servidor; predicao nao duplica
  }
- if(p.classId==='priest'&&i===3){p.louvorUntil=Date.now()+10*60*1000;burst(p.x,p.y,'#fde047',fxCount(24,10));addText(p.x,p.y-72,'🎵 LOUVOR DIVINO +10% XP','#fde047',18,1.4);if(!isOnlineMode())toast('Louvor Divino: +10% de XP por 10 minutos para você e a party no mesmo bioma. Empilha com Luz Sagrada.')}
+ if(p.classId==='priest'&&i===1){p.louvorUntil=Date.now()+10*60*1000;burst(p.x,p.y,'#fde047',fxCount(24,10));addText(p.x,p.y-72,'🎵 LOUVOR DIVINO +10% XP','#fde047',18,1.4);if(!isOnlineMode())toast('Louvor Divino: +10% de XP por 10 minutos para você e a party no mesmo bioma. Empilha com Luz Sagrada.')}
  // Fora do caminho do input: HUD completo e save vao para o tick (20Hz / saveTimer).
   game.hudTimer=Math.min(game.hudTimer||0,.016);game.saveTimer=Math.min(game.saveTimer||0,1.2);buildSkills();
 }
@@ -5478,15 +5478,16 @@ function spawnSkillFx(index){
  const colors={warrior:'#f59e0b',archer:'#bef264',mage:'#fb923c',priest:'#fde047'};
  const color=colors[p.classId];
  for(let i=0;i<Math.min(fxCount(24,10),particleRoom());i++){const a=rand(0,Math.PI*2),sp=rand(70,310);
-   const fx=p.classId==='warrior'?'slash':p.classId==='archer'?'streak':p.classId==='mage'?(index===1?'lightning':index===2?'ice':'flame'):'ray';
-   game.particles.push({x:p.x,y:p.y-10,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-rand(0,55),life:rand(.35,.9),color:index===2&&p.classId==='mage'?'#7dd3fc':color,r:rand(3,8),fx,angle:a});
+   const fx=p.classId==='warrior'?'slash':p.classId==='archer'?'streak':p.classId==='mage'?(index===1||index===2?'lightning':index===3?'ice':'flame'):'ray';
+   game.particles.push({x:p.x,y:p.y-10,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-rand(0,55),life:rand(.35,.9),color:index===3&&p.classId==='mage'?'#7dd3fc':color,r:rand(3,8),fx,angle:a});
  }
  ringFx(p.x,p.y,color,105+index*28);
- if(p.classId==='warrior'){burst(p.x,p.y,'#fbbf24',fxCount(22,8));if(index===2)ringFx(p.x,p.y,'#ef4444',190)}
+ if(p.classId==='warrior'){burst(p.x,p.y,'#fbbf24',fxCount(22,8));if(index===3)ringFx(p.x,p.y,'#ef4444',190)}
  if(p.classId==='archer'){const ang=angleTo(p,target);for(let k=-3;k<=3;k++)game.particles.push({x:p.x,y:p.y-18,vx:Math.cos(ang+k*.13)*520,vy:Math.sin(ang+k*.13)*520,life:.34,color:'#ecfccb',r:4,fx:'streak',angle:ang+k*.13})}
  if(p.classId==='mage'&&index===0){burst(target.x,target.y,'#fb923c',fxCount(34,12));ringFx(target.x,target.y,'#f97316',130)}
- if(p.classId==='mage'&&index===1)burst(target.x,target.y,'#facc15',fxCount(28,10));
- if(p.classId==='mage'&&index===2){burst(p.x,p.y,'#7dd3fc',fxCount(34,12));ringFx(p.x,p.y,'#bae6fd',170)}
+ if(p.classId==='mage'&&index===1){burst(target.x,target.y,'#c084fc',fxCount(28,10));ringFx(target.x,target.y,'#a855f7',170)}
+ if(p.classId==='mage'&&index===2)burst(target.x,target.y,'#facc15',fxCount(28,10));
+ if(p.classId==='mage'&&index===3){burst(p.x,p.y,'#7dd3fc',fxCount(34,12));ringFx(p.x,p.y,'#bae6fd',170)}
  if(p.classId==='priest'){burst(p.x,p.y-28,'#fde047',fxCount(32,12));ringFx(p.x,p.y,'#fef08a',150);for(let i=0;i<fxCount(12,5);i++)game.particles.push({x:p.x+rand(-70,70),y:p.y+30,vx:rand(-18,18),vy:rand(-190,-90),life:rand(.5,1),color:'#fff7d6',r:rand(2,4),fx:'ray',angle:-Math.PI/2})}
 }
 function showSkillSplash(skill){
@@ -9211,8 +9212,8 @@ function applyStatus(m,kind,seconds,power=0){
 }
 function applyClassStatus(m,classId,skillIndex,amount){
  if(classId==='warrior')return applyStatus(m,'bleed',4,amount*.045);
- if(classId==='archer')return applyStatus(m,'marked',skillIndex===2?6:4,0);
- if(classId==='mage')return applyStatus(m,skillIndex===2?'chill':'burn',skillIndex===2?3:4,amount*.055);
+ if(classId==='archer')return applyStatus(m,'marked',skillIndex===3?6:4,0); // Flecha de Gelo e a tecla 4
+ if(classId==='mage')return applyStatus(m,skillIndex===3?'chill':'burn',skillIndex===3?3:4,amount*.055); // Nova de Gelo e a tecla 4
  if(classId==='priest')return applyStatus(m,'marked',5,0);
  return false;
 }
