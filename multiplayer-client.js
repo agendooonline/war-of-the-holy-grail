@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-cache-assets-30d';
+  const BUILD_ID = '20261217-espadachim-painel';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3029,6 +3029,9 @@
     }
     else if (msg.type === 'attackAck') { /* ack confirma intent; suppress segue cobrindo voo local */ }
     else if (msg.type === 'profileSaved') {
+      // Aba online de build antigo (ex.: sem a classe Espadachim)
+      // recarrega uma vez ao receber perfil do servidor novo.
+      if (checkBuildHandshake(msg)) return;
       // Perfil autoritativo junto: aplica merge, nunca so a revisao (snapshot
       // velho com revisao nova apagava item/XP no proximo PUT).
       if (msg.profile) { applyAuthoritativeProfile(msg.profile); serverRevision = msg.revision; }

@@ -2686,6 +2686,18 @@ const CLASSES={
  dualblade:{name:'Espadachim',icon:'⚔️',color:'#dc2626',desc:'Classe exclusiva do Marcelo. Duas espadas, melee rápido de Destreza, cortes em área e investida gêmea.',range:178,rate:.50,damage:19,projectile:0,main:'destreza',exclusive:true}
 };
 const PUBLIC_CLASS_IDS=['warrior','archer','mage','priest'];
+// Identidade de classe do personagem salvo. Aba antiga/profileSaved de
+// antes da classe exclusiva podia mostrar o Espadachim como Guerreiro
+// com icone vazio (fallback). Nome fixo Espadachim e aliases sempre
+// resolvem para dualblade; classe valida nunca e trocada.
+function characterClassId(save){
+ if(String(save?.name||'').trim().toLowerCase()==='espadachim')return 'dualblade';
+ const raw=String(save?.classId||'').trim();
+ if(CLASSES[raw])return raw;
+ const alias=raw.toLowerCase().replace(/[\s_-]+/g,'');
+ if(alias==='dualblade'||alias==='espadachim')return 'dualblade';
+ return 'warrior';
+}
 function canUseDualblade(){const user=typeof currentAuthUser==='function'?currentAuthUser():null;let account=null;try{account=typeof loadAccount==='function'?loadAccount():null}catch{}return user?.exclusiveDualblade===true||account?.exclusiveDualblade===true}
 function visibleClassIds(){return canUseDualblade()?[...PUBLIC_CLASS_IDS,'dualblade']:[...PUBLIC_CLASS_IDS]}
 const SKILLS={
@@ -2705,7 +2717,7 @@ const SKILLS={
   {name:'Raio em Cadeia',icon:'⚡',mana:22,cd:8,desc:'Salta entre até 4 monstros.'},
   {name:'Nova de Gelo',icon:'🧊',mana:24,cd:11,desc:'Dano e lentidão ao redor.'}],
  priest:[
-  {name:'Cura em Área',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Cura você e a party perto: 34% do HP +1 por ponto de Fé (+5 a cada 5 de Fé). Limpa maldição. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
+  {name:'Cura em Área',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Cura você e todo mundo da PT, mesmo separados: 34% do HP +1 por ponto de Fé (+5 a cada 5 de Fé). Limpa maldição. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
   {name:'Louvor Divino',icon:'🎵',mana:30,cd:60,desc:'+10% de XP para você e a party no mesmo bioma ao conjurar, por 10 minutos. Empilha com a Luz Sagrada. Recast renova, não empilha.'},
   {name:'Bênção de Dano',icon:'☀️',mana:18,cd:14,desc:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +35% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.'},
   {name:'Luz Sagrada',icon:'🌟',mana:26,cd:10,desc:'XP por 10 minutos para você e party no mesmo mapa ao conjurar: +10% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.'}],
@@ -3491,6 +3503,7 @@ function routeAggroCounts(monsters,points){
 }
 function normalizePlayer(player){
  const p=player;
+ p.classId=characterClassId(p);
  p.level=clamp(p.level||1,1,MAX_LEVEL);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){const oldCoeff=p.xpCurveVersion>=21?500:p.xpCurveVersion>=20?2000:1200;p.xp=p.level>=MAX_LEVEL?0:Math.min(xpForLevel(p.level)-1,Math.round(clamp(p.xp||0,0,Math.round(oldCoeff*Math.pow(p.level,1.35))-1)*50/oldCoeff));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=p.xp||0;p.points=p.points??5;
  p.inventory=p.inventory||[];p.equipment=p.equipment||{};
  delete p['gold'];delete p.quests;
@@ -3894,10 +3907,13 @@ function ensureSpritePreviewStyles(){
  document.head.appendChild(style);
 }
 function classSpriteHtml(classId,variant='card'){
+ classId=characterClassId({classId});
  ensureClassSprite(classId);
  ensureSpritePreviewStyles();
  const c=CLASSES[classId];if(!c)return '';
- return `<div class="spritePreview sprite-${classId} ${variant}Sprite" role="img" aria-label="Sprite animado do ${c.name} correndo, com cabelo e cachecol balançando"></div>`;
+ // background inline: icone nao depende de CSS injetado/cache de aba
+ // antiga. Espadachim sempre aponta para sprite-dualblade.webp.
+ return `<div class="spritePreview sprite-${classId} ${variant}Sprite" style="background-image:url('${SPRITE_SHEETS[classId]}')" role="img" aria-label="Sprite animado do ${c.name} correndo, com cabelo e cachecol balançando"></div>`;
 }
 function heroSpriteHtml(classId){
  return `<div class="heroSpriteStage">${classSpriteHtml(classId,'hero')}</div>`;
@@ -4167,7 +4183,7 @@ function buildClassChoices(){
    const entry=normalSlots[ordinal];
    if(entry){
     const save=entry.save;
-    cards+=`<span class="slotCard occupied"><span class="slotArt">${classSpriteHtml(save.classId,'slot')}</span><b>${escapeHtml(save.name)}</b><span>${CLASSES[save.classId].name} Nv ${save.level}</span><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
+    cards+=`<span class="slotCard occupied"><span class="slotArt">${classSpriteHtml(characterClassId(save),'slot')}</span><b>${escapeHtml(save.name)}</b><span>${CLASSES[characterClassId(save)].name} Nv ${save.level}</span><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
    }else if(ordinal<unlocked){
     cards+=`<span class="slotCard free"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>Slot livre</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Escolha classe e nome para criar</span></span>`;
    }else{
@@ -4176,7 +4192,7 @@ function buildClassChoices(){
   }
   for(const entry of reviveSlots){
    const save=entry.save;
-   cards+=`<span class="slotCard slotRevive" title="Slot extra de revive por bug"><span class="slotArt">${classSpriteHtml(save.classId,'slot')}</span><b>${escapeHtml(save.name)}</b><span>${CLASSES[save.classId].name} Nv ${save.level} • revive por bug</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
+   cards+=`<span class="slotCard slotRevive" title="Slot extra de revive por bug"><span class="slotArt">${classSpriteHtml(characterClassId(save),'slot')}</span><b>${escapeHtml(save.name)}</b><span>${CLASSES[characterClassId(save)].name} Nv ${save.level} • revive por bug</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
   }
   $('characterSlots').innerHTML=cards;
  }
@@ -4279,7 +4295,7 @@ function skillDescFor(p,i){
  const skill=SKILLS[p.classId][i];
  if(p.classId!=='priest')return skill.desc;
  const d=derived(p);
- if(i===0)return `Cura agora você e a party perto por 34% do HP +${d.healFlatBonus} (Fé ${p.attrs.fe}: +1 por ponto, +5 a cada 5), limpa maldição e dá escudo de -25% de dano por 4,2s só no Sacerdote. Na cidade cura sem causar dano.`;
+ if(i===0)return `Cura agora você e todo mundo da PT, mesmo separados, por 34% do HP +${d.healFlatBonus} (Fé ${p.attrs.fe}: +1 por ponto, +5 a cada 5), limpa maldição e dá escudo de -25% de dano por 4,2s só no Sacerdote. Na cidade cura sem causar dano.`;
  if(i===2)return `Buff agora +${formatPriestPct(d.buffMult)}% de dano físico e mágico por 5 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.`;
  if(i===3)return `XP agora +${formatPriestPct(d.xpBuffMult)}% por 10 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.`;
  return skill.desc;
@@ -8926,7 +8942,7 @@ const SKILL_DETAILS={
   {mult:1.65,damage:'165% no 1º alvo, 147% no 2º, 129% no 3º e 111% no 4º: até 551% somando os 4',effect:'Salta entre até 4 monstros mais perto de você, alcance 560.'},
   {mult:1.55,damage:'155% do dano base em cada monstro atingido',effect:'Nova ao redor de você, raio 220. Lentidão de 3s: monstro anda a 45% da velocidade.'}],
  priest:[
-  {mult:1.05,damage:'105% do dano base em monstros a até 230 de você, fora da cidade',effect:'Cura você e a party perto (até 300): 34% do HP máximo de cada um +1 por ponto de Fé do Sacerdote. Limpa maldição. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
+  {mult:1.05,damage:'105% do dano base em monstros a até 230 de você, fora da cidade',effect:'Cura você e todo mundo da PT, sem limite de distância e mesmo separados de mapa: 34% do HP máximo de cada um +1 por ponto de Fé do Sacerdote. Limpa maldição. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
   {mult:0,damage:'Sem dano. É buff de XP',effect:'+10% de XP por 10 minutos para você e a party no mesmo bioma no momento da conjuração. Empilha multiplicando com a Luz Sagrada. Recast renova, não empilha. Pode conjurar na cidade.'},
   {mult:.9,damage:'90% do dano base em monstros a até 240 de você, fora da cidade',effect:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +35% +0,05% por ponto de Devoção (+0,25% a cada 5). Quem entrar depois não recebe. Recast mais fraco não rebaixa buff maior.'},
   {mult:2.25,damage:'225% do dano base em cada monstro na área',effect:'Luz no cursor com aviso de 0,45s e raio 150: sair da área desvia. XP por 10 minutos para você e party no mesmo mapa ao conjurar: +10% +0,05% por ponto de Devoção (+0,25% a cada 5). Na cidade entra só o buff de XP.'}],
@@ -9001,7 +9017,7 @@ function toggleHelp(){
  <h3>Morte e personagens</h3>
  <div class="listCard"><div class="listText"><b>Permadeath ligado.</b> Morreu, o personagem apaga e entra no memorial, com os <b>últimos 10 hits</b> registrados: fonte, dano, HP antes e depois, defesa e horário, para saber o que aconteceu. Baú, anúncios, guilda e Glorys da conta ficam.<br><br>Conta nova começa com <b>1 slot</b> de personagem. A Chave do Novo Herói libera +1 slot permanente, até o limite de <b>5 slots</b>. Ela dropa raríssimo e pode ser vendida no Vendedor.<br><br><b>Trocar de personagem:</b> no menu lateral da direita, toque no retrato com ⇄. O painel mostra ícone, nome, classe e nível de cada personagem, marca o atual, mostra slot livre e bloqueado e permite criar no slot livre. Em combate recente, o personagem que saiu fica vulnerável por 10 segundos: trocar não é fuga.</div></div>
  <h3>Party, amigos e drops</h3>
- <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. O drop nasce reservado para o dono.<br><br><b>Enviar item da PT:</b> pegou um item que <b>dropou durante esta PT</b> e ele é de outro membro? Clique direito nele na mochila e escolha <b>Enviar para PT</b>. Não é troca nem venda: o item vai para quem você escolher, se a pessoa aceitar e tiver espaço na mochila. Item antigo, comprado ou de outra PT não pode ser enviado. Sair da PT encerra o envio.</div></div>
+ <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>XP de PT:</b> vale no <b>mapa inteiro</b>, mesmo com a PT separada. Mas tem que estar batendo: ficou <b>10 segundos sem bater</b> em monstro desse mapa, para de receber XP da PT. Bateu de novo, volta a receber na hora. Quem não faz nada não ganha.<br><br><b>Cura do Sacerdote:</b> pega <b>todo mundo da PT</b>, mesmo separados.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. O drop nasce reservado para o dono.<br><br><b>Enviar item da PT:</b> pegou um item que <b>dropou durante esta PT</b> e ele é de outro membro? Clique direito nele na mochila e escolha <b>Enviar para PT</b>. Não é troca nem venda: o item vai para quem você escolher, se a pessoa aceitar e tiver espaço na mochila. Item antigo, comprado ou de outra PT não pode ser enviado. Sair da PT encerra o envio.</div></div>
  </div><div class="helpCol">
  <h3>Mapa, pontes e portais</h3>
  <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
@@ -9056,10 +9072,10 @@ function characterSwitchCurrentIndex(slots){
  return slots.findIndex(c=>c&&c.createdAt===p.createdAt&&c.name===p.name);
 }
 function characterSwitchCard(save,index,ordinal,currentIndex,reviveExtra=false){
- const cls=CLASSES[save.classId]||CLASSES.warrior,current=index===currentIndex;
+ const classId=characterClassId(save),cls=CLASSES[classId],current=index===currentIndex;
  return `<article class="characterSwitchCard${current?' current':''}" aria-label="${escapeHtml(save.name)}, ${cls.name}, nível ${save.level}${current?', personagem atual':''}">
   ${current?'<span class="characterSwitchBadge">Atual</span>':''}
-  <span class="characterSwitchArt">${classSpriteHtml(save.classId,'switchCard')}</span>
+  <span class="characterSwitchArt">${classSpriteHtml(classId,'switchCard')}</span>
   <b class="characterSwitchName">${escapeHtml(save.name)}</b>
   <span class="characterSwitchMeta"><span>${cls.name}</span><span>Nível ${save.level}</span></span>
   <span class="characterSwitchSlot">${reviveExtra?'Slot extra de revive':'Slot '+(ordinal+1)+' de '+MAX_NORMAL_CHARACTER_SLOTS}</span>
@@ -9093,7 +9109,7 @@ function renderCharacterSwitch(){
   </article>`;
  }
  for(const entry of reviveSlots)cards+=characterSwitchCard(entry.save,entry.i,0,currentIndex,true);
- const p=game.player,currentCls=CLASSES[p.classId]||CLASSES.warrior;
+ const p=game.player,currentCls=CLASSES[characterClassId(p)];
  const combatRisk=!inCity(p)&&Date.now()-(game.lastCombat||0)<10000;
  const createBox=free>0&&characterSwitchCreateOpen?`<div class="characterCreateBox">
   <h3>Criar personagem no slot livre</h3>
@@ -9109,7 +9125,7 @@ function renderCharacterSwitch(){
  </div>`:'';
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
  <div class="characterSwitchHead">
-  <span class="characterSwitchHeadArt">${classSpriteHtml(p.classId,'switchHead')}</span>
+  <span class="characterSwitchHeadArt">${classSpriteHtml(characterClassId(p),'switchHead')}</span>
   <div><h2>Trocar de personagem</h2>
   <p class="small">Atual: <b>${escapeHtml(p.name)}</b> • ${currentCls.name} • Nível ${p.level}<br>
   Slots: ${normalCharacterCount(slots)} de ${unlocked} liberado(s), limite de ${MAX_NORMAL_CHARACTER_SLOTS}${free?` • ${free} livre(s)`:' • nenhum livre'}. Baú, anúncios, guilda e Glorys são da conta.</p></div>
@@ -9153,7 +9169,7 @@ async function switchCharacter(index){
  target.slotIndex=index;
  characterSwitchBusy=false;characterSwitchCreateOpen=false;
  closePanels();startGame(target);
- toast(`Você entrou com ${target.name}, ${CLASSES[target.classId].name} nível ${target.level}.`);
+ toast(`Você entrou com ${target.name}, ${CLASSES[characterClassId(target)].name} nível ${target.level}.`);
  return true;
 }
 async function createCharacterFromSwitch(){
@@ -11275,8 +11291,8 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,RARITIES,rollRarity,DROP_DIFFICULTY,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,ATTACK_SPEED_VERSION,ATTACK_SPEED_DEX_FOR_5X,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,ATTACK_SPEED_VERSION,ATTACK_SPEED_DEX_FOR_5X,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-cache-assets-30d"></script>
+<script src="multiplayer-client.js?v=20261217-espadachim-painel"></script>
 </body>
 </html>

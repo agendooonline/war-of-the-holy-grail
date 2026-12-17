@@ -361,6 +361,7 @@ const SKILLS = {
 const skillUnlock = (i, accelerated) => accelerated ? [1, 10, 3, 6][i] : [1, 10, 20, 40][i]; // ordem da barra 1/10/20/40; acelerado preserva o nivel de cada skill
 const EGIDE_MS = 5 * 60 * 1000, EGIDE_DEF_MULT = 1.10, EGIDE_HP_MULT = 1.15;
 const LOUVOR_MS = 10 * 60 * 1000, LOUVOR_XP_MULT = 1.10;
+const PARTY_XP_ACTIVITY_MS = 10000; // Marcelo 2026-12-17: 10s sem bater, para o XP da PT
 // Marcelo 2026-12-16: mob persegue o dobro da area de antes (leash do
 // servidor 1100 -> 2200 do home; retarget da party 1050 -> 2100).
 const MONSTER_CHASE_HOME_RANGE = 2200, MONSTER_RETARGET_RANGE = 2100;
@@ -2303,7 +2304,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-cache-assets-30d');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-espadachim-painel');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -4389,7 +4390,7 @@ export function createGameServer(options = {}) {
   }
   function notifyProfile(accountKey, reason, exceptClient = null) {
     const account = store.accounts[accountKey]; if (!account) return;
-    const msg = { type: 'profileSaved', revision: account.revision || 0, reason, profile: publicProfile(accountKey) };
+    const msg = { type: 'profileSaved', buildId: BUILD_ID, revision: account.revision || 0, reason, profile: publicProfile(accountKey) };
     for (const c of clients.values()) if (c.accountKey === accountKey && c !== exceptClient) send(c, msg);
   }
   function bumpRevision(accountKey, reason, notify = true) {
@@ -5973,7 +5974,7 @@ export function createGameServer(options = {}) {
     account.revision = (account.revision || 0) + 1;
     account.updatedAt = Date.now();
     syncSummaries(accountKey, true);
-    for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', revision: account.revision, reason });
+    for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', buildId: BUILD_ID, revision: account.revision, reason });
   }
   function tryMoveEntity(p, dx, dy) {
     // Mesmo deslize do cliente: eixos separados e, na margem curva, projecao
@@ -6535,7 +6536,7 @@ export function createGameServer(options = {}) {
     c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0; c.lastMoveAt = now;
     c.buffUntil = 0; c.xpBuffUntil = 0; c.elixirUntil = 0; c.shieldUntil = 0; c.tankUntil = 0; c.egideUntil = 0; c.louvorUntil = 0;
     rememberBuffState(c); // respawn limpa tambem o estado salvo, sem fantasma
-    c.dead = false; c.ghostUntil = 0; c.lastCombatAt = 0; c.recentHits = []; c.deathLogKey = null;
+    c.dead = false; c.ghostUntil = 0; c.lastCombatAt = 0; c.lastPartyXpHitAt = 0; c.lastPartyXpHitMapId = null; c.recentHits = []; c.deathLogKey = null;
     c.player.x = CITY_RESPAWN.x; c.player.y = CITY_RESPAWN.y;
     c.player.maxHp = d.maxHp; c.player.maxMana = d.maxMana;
     c.player.hp = d.maxHp; c.player.mana = d.maxMana;
@@ -6708,10 +6709,13 @@ export function createGameServer(options = {}) {
     const party = partyOf(killer);
     const mod = levelDiffModifiers(m.level - killer.player.level);
     const baseXp = Math.max(1, Math.round(m.xp * mod.xp));
-    // XP: solo 100%; party ativa perto ganha +10% (inclusive quem matou)
-    const effectiveSupport = o => !!party && o.lastSupportPartyId === party.id && now - (o.lastSupportAt || 0) < 15000 &&
-      [...(o.lastSupportTargetAccounts || [])].some(accountKey => accountKey !== o.accountKey && [...party.members].some(id => clients.get(id)?.accountKey === accountKey));
-    const activeMembers = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && clientMapId(o) === monsterMapId(m) && Math.hypot(o.player.x - m.x, o.player.y - m.y) <= 1500 && (o.id === killer.id || m.contribAccount.has(o.accountKey) || effectiveSupport(o))) : [killer]; // sem leech: suporte so conta se curou/buffou de verdade outro membro desta party
+    // Marcelo 2026-12-17: XP da PT vale no mapa inteiro, mesmo separados.
+    // Anti-leech autoritativo: so recebe quem bateu em monstro deste mapa
+    // nos ultimos 10s (golpe validado pelo servidor, inclusive miss de
+    // acerto; golpe no ar, pet, cura/buff e timestamp do cliente nao
+    // contam). Passou de 10s sem bater, para; bateu de novo, volta na hora.
+    const xpActive = o => o.id === killer.id || (o.lastPartyXpHitMapId === monsterMapId(m) && now - (o.lastPartyXpHitAt || 0) <= PARTY_XP_ACTIVITY_MS);
+    const activeMembers = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && clientMapId(o) === monsterMapId(m) && xpActive(o)) : [killer];
     const partyXpIds = party ? activeMembers.map(o => o.id) : [];
     const xpById = {};
     for (const member of activeMembers) {
@@ -6871,6 +6875,7 @@ export function createGameServer(options = {}) {
     const d = derived(char, store.world?.unlockedMap || 1);
     const mod = monsterCombatModifiers(m, m.level, char.level);
     c.lastCombatAt = now; c.lastAttackAt = now;
+    if (!pet) { c.lastPartyXpHitAt = now; c.lastPartyXpHitMapId = monsterMapId(m); } // bater de verdade renova os 10s do XP da PT
     m.lastDamageAt = now;
     if (!m.targetId) m.targetId = c.id;
     m.state = 'chase'; m.wanderTarget = null; m.wanderMoving = false;
@@ -7203,7 +7208,10 @@ export function createGameServer(options = {}) {
       c.shieldUntil = now + 4200; // escudo so no Sacerdote que conjurou, nao na party curada
       // Cura nao mira morto nem ghost (desconectado em combate): igual ao
       // buff. Sem isso curava cadaver/fantasma e contava suporte efetivo.
-      const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && o.player.hp > 0 && clientMapId(o) === clientMapId(c) && inDome(o.player) === inDome(c.player) && Math.hypot(o.player.x - c.player.x, o.player.y - c.player.y) <= 300) : [c];
+      // Marcelo 2026-12-17: o curar do Sacerdote pega todo mundo da PT,
+      // sem raio de distancia e mesmo separados de mapa/domo. Morto e
+      // ghost continuam fora; solo cura so a si.
+      const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && o.player.hp > 0) : [c];
       if (!targets.includes(c) && !c.dead && !c.ghostUntil && c.player.hp > 0) targets.push(c);
       let healedTotal = 0;
       const healedByTarget = new Map();
@@ -7573,6 +7581,7 @@ export function createGameServer(options = {}) {
     c.accountKey = accountKey;
     c.sessionHash = tokenHash(msg.token);
     c.slotIndex = slot;
+    c.lastPartyXpHitAt = 0; c.lastPartyXpHitMapId = null; // entrou/trocou: XP da PT so depois de bater
     c.dead = false;
     c.ghostUntil = 0;
     c.sessionStartedAt = Date.now();
