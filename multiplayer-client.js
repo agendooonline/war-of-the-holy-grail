@@ -307,9 +307,10 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  let probePromise = null;
+  let probePromise = null, probeRetryAt = 0;
   async function probeServer() {
-    if (serverMode !== null) return serverMode;
+    if (serverMode === true) return true;
+    if (serverMode === false && Date.now() < probeRetryAt) return false;
     if (probePromise) return probePromise;
     probePromise = (async () => {
       const startedAt = Date.now();
@@ -322,18 +323,18 @@
             const res = await fetch('/api/auth/status', { method: 'GET', signal: controller ? controller.signal : undefined });
             if (timeout) clearTimeout(timeout);
             let data = {}; try { data = await res.json(); } catch {}
-            if (res.status === 200 && data.serverAccounts === true) {
+            if (data.serverAccounts === true) { // 503 durante deploy tambem e servidor: login nao cai no espelho local
               serverStorage = data.storage || null;
               if (data.protocol >= 2) { serverProtocol = data.protocol; capabilities.add('authoritative'); }
               syncStatus = data.persistent ? 'Conta salva no banco externo' : 'Conta salva neste servidor';
               serverMode = true;
               return true;
             }
-            if (res.status === 404) { serverMode = false; return false; }
+            if (res.status === 404) { serverMode = false; probeRetryAt = Date.now() + 30000; return false; }
           } catch { /* servidor acordando ou rede oscilando: tenta de novo */ }
           await new Promise(r => setTimeout(r, 3000));
         }
-        serverMode = false;
+        serverMode = false; probeRetryAt = Date.now() + 5000; // deploy/rede: proxima tentativa reprova, nao fica preso offline
         return false;
       } finally {
         clearTimeout(wakeDelay);
@@ -782,6 +783,16 @@
       // Cadastro novo sem servidor nao cria conta jogavel.
       if (mode === 'create')
         return { ok: false, reason: 'Sem conexão para confirmar o cadastro. Conecte e tente de novo.' };
+      // Espelho de conta do servidor tem hash sentinela, nao senha local.
+      // Cair no login local aqui dizia 'senha incorreta' para todo mundo
+      // quando a pagina abria durante deploy; pede reconexao em vez disso.
+      const wanted = String(login || '').trim().toLowerCase();
+      const localStore = typeof loadAuthStore === 'function' ? loadAuthStore() : { users: {} };
+      const serverMirror = Object.values(localStore.users || {}).some(u => u?.algo === 'server-scrypt' &&
+        (String(u.login || '').toLowerCase() === wanted || String(u.email || '').trim().toLowerCase() === wanted ||
+         String(u.name || '').trim().toLowerCase() === wanted));
+      if (serverMirror)
+        return { ok: false, code: 'server_unavailable', reason: 'Servidor reconectando. Aguarde alguns segundos e tente entrar de novo.' };
       return originalLoginLocalAccount(login, password);
     }
     // Migracao sem orfanar: conta local achada pelo EMAIL do cadastro (ou
