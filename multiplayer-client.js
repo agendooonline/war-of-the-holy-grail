@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-permadeath-desativado-alpha';
+  const BUILD_ID = '20261217-drop-mais-facil-200';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -635,7 +635,7 @@
     local = stripUnsafeItems(sanitizeLocalProfile(clone(local)));
     const xpCoeff = c => (c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 50 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 50 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(50 * Math.pow(l, 1.35)); return t; }; // XP facil (50 em ~1h): compara curvas na mesma escala
     const out = clone(server);
-    // Contagem nova (250 Destreza = 5x mapa 1): pontos livres recalculados
+    // Contagem de pontos: pontos livres recalculados
     // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot
     // velho com points errado nao desfaz nem duplica ponto no merge.
     const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(50, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 2; return out2; };
@@ -2910,7 +2910,7 @@
     }
     else if (msg.type === 'mapUnlocked' || msg.type === 'bossFirstKill') {
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
-      if (msg.type === 'mapUnlocked') toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + (msg.attackSpeedCap || 5 * msg.unlockedMap) + 'x.', 6000);
+      if (msg.type === 'mapUnlocked') toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + String(msg.attackSpeedCap || 3 * msg.unlockedMap).replace('.', ',') + 'x.', 6000);
     }
     else if (msg.type === 'selfState' || msg.type === 'moveCorrection' || msg.type === 'playerCorrection' ||
              msg.type === 'positionCorrection' || msg.type === 'authoritativeState' || msg.type === 'correction') applyCorrection(msg);

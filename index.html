@@ -2085,14 +2085,16 @@ function dexMoveBonus(dex){const t=Math.min(Math.max((dex||5)-5,0),200)/200;retu
 function moveSpeedForDex(dex){return PLAYER_MOVE_SPEED*(1+dexMoveBonus(dex))}
 function runFrameMs(p){return PLAYER_RUN_FRAME_MS*PLAYER_MOVE_SPEED/moveSpeedForDex(p?.attrs?.destreza)}
 // Teto de velocidade de ataque do MAPA LIBERADO no servidor (mundo unico):
-// mapa N teto 5*N x sobre a base da classe. Nao e participacao pessoal: abriu
+// Marcelo 2026-12-17: mapa 1 teto 3x, +3x cumulativo por mapa
+// (mapa 2: 6x, mapa 3: 9x) sobre a base da classe. Nao e participacao pessoal: abriu
 // no servidor, libera p/ todos na hora com a Destreza ja acumulada.
 let unlockedMap=1;
 const WARRIOR_PASSIVE_ATTACK_SPEED_MULT=1.25; // Marcelo 2026-12-17: 3a skill Guerreiro passiva nv20
 function warriorPassiveActive(classId,level,accelerated){return classId==='warrior'&&(level||1)>=(accelerated?3:20)}
-function attackSpeedCapForMap(map,warriorPassive=false){return 5*Math.max(1,Math.floor(map||1))*(warriorPassive?WARRIOR_PASSIVE_ATTACK_SPEED_MULT:1)}
-const ATTACK_SPEED_VERSION=2,ATTACK_SPEED_DEX_FOR_5X=250; // Marcelo: 250 Destreza total = 5x mapa 1: 1+(250-5)*(4/245)=5
-function attackSpeedMultiplier(dex,map=unlockedMap,warriorPassive=false){const raw=1+Math.max(0,(dex||5)-5)*(4/245);return Math.min(raw*(warriorPassive?WARRIOR_PASSIVE_ATTACK_SPEED_MULT:1),attackSpeedCapForMap(map,warriorPassive))} // passiva multiplica todas as fontes e o teto: mapa1 5x -> 6,25x
+const ATTACK_SPEED_CAP_PER_MAP=3;
+function attackSpeedCapForMap(map,warriorPassive=false){return ATTACK_SPEED_CAP_PER_MAP*Math.max(1,Math.floor(map||1))*(warriorPassive?WARRIOR_PASSIVE_ATTACK_SPEED_MULT:1)}
+const ATTACK_SPEED_VERSION=2,ATTACK_SPEED_DEX_FOR_CAP_MAP1=128; // formula 1+(dex-5)*(4/245): 128 Destreza bate no teto 3x do mapa 1
+function attackSpeedMultiplier(dex,map=unlockedMap,warriorPassive=false){const raw=1+Math.max(0,(dex||5)-5)*(4/245);return Math.min(raw*(warriorPassive?WARRIOR_PASSIVE_ATTACK_SPEED_MULT:1),attackSpeedCapForMap(map,warriorPassive))} // passiva multiplica todas as fontes e o teto: mapa1 3x -> 3,75x
 function setUnlockedMap(map){const next=Math.max(1,Math.floor(map||1));if(next===unlockedMap)return unlockedMap;unlockedMap=next;if(typeof renderAttributes==='function'&&game&&!document.getElementById('attributesPanel')?.classList?.contains('hidden'))renderAttributes();if(typeof updateHud==='function'&&game)updateHud();return unlockedMap}
 // Combate: mesmos números no servidor (server.mjs CLASSES/handleAttack).
 const ATTACK_BUFFER_MS=150,MELEE_CONE=1.15,AIM_STICKY_PX=28,PROJECTILE_SPAWN_OFFSET=24,PROJECTILE_RANGE_BONUS=140,TELEGRAPH_MIN_S=.75;
@@ -2706,7 +2708,7 @@ const SKILLS={
  warrior:[
   {name:'Corte em Arco',icon:'🌙',mana:12,cd:5,mult:1.65,desc:'Dano alto em arco à frente.'},
   {name:'Égide Solar',icon:'🌞',mana:80,cd:240,desc:'+10% de defesa e +15% de HP máximo por 5 minutos. Custo de mana altíssimo. Recast renova, não empilha.'},
-  {name:'Ritmo de Batalha',icon:'⚡',mana:0,cd:0,passive:true,desc:'Passiva nível 20: +25% de velocidade de ataque de todas as fontes e teto do mapa +25% (mapa 1: 6,25x). Sempre ativa, sem mana nem cooldown.'},
+  {name:'Ritmo de Batalha',icon:'⚡',mana:0,cd:0,passive:true,desc:'Passiva nível 20: +25% de velocidade de ataque de todas as fontes e teto do mapa +25% (mapa 1: 3,75x). Sempre ativa, sem mana nem cooldown.'},
   {name:'Grito de Provocação',icon:'📣',mana:20,cd:12,desc:'Tanque: puxa aggro, postura defensiva e quebra guarda.'}],
  archer:[
   {name:'Flecha Perfurante',icon:'➹',mana:12,cd:5,mult:1.8,desc:'Flecha forte que atravessa monstros.'},
@@ -3277,6 +3279,20 @@ function rollRarity(source='common',rng=Math.random){
  // Monstro comum: épico muito difícil, lendário e mítico nunca.
  if(r<.015)return'epic';if(r<.07)return'rare';if(r<.28)return'uncommon';return'common';
 }
+const EXTRA_STAT_DEFS={xp:{label:'XP',cap:15},hp:{label:'Vida máxima',cap:15},defense:{label:'Defesa',cap:15},allAttrs:{label:'Todos os atributos',cap:10}};
+// Marcelo 2026-12-17 (correcao): XP so anel/amuleto/capa (slot bracelet);
+// Vida so armadura/elmo/escudo (offhand); Defesa so armadura/escudo/botas/
+// luvas; Todos os atributos so anel/amuleto lendario+. Chance/linhas por
+// raridade; perfeito sempre 5 linhas do melhor status do slot. Linhas podem
+// repetir o mesmo status e somam, respeitando o teto do personagem.
+const EXTRA_STAT_RARITY={common:{chance:.10,lines:1,min:.5,max:1},uncommon:{chance:.15,lines:1,min:1,max:2},rare:{chance:.25,lines:2,min:1.5,max:3},epic:{chance:.50,lines:3,min:2,max:4},legendary:{chance:.75,lines:4,min:3,max:5},mythic:{chance:1,lines:5,min:4,max:5}};
+function extraStatPool(slot,rarity){const legendaryPlus=rarity==='legendary'||rarity==='mythic';return{weapon:[],offhand:['hp','defense'],helmet:['hp'],armor:['hp','defense'],gloves:['defense'],boots:['defense'],amulet:legendaryPlus?['xp','allAttrs']:['xp'],earring:[],ring:legendaryPlus?['xp','allAttrs']:['xp'],bracelet:['xp']}[slot]||[]}
+function extraStatBestForSlot(slot,rarity){const pool=extraStatPool(slot,rarity);if(!pool.length)return null;return{offhand:'defense',helmet:'hp',armor:'hp',gloves:'defense',boots:'defense',amulet:pool.includes('allAttrs')?'allAttrs':'xp',ring:pool.includes('allAttrs')?'allAttrs':'xp',bracelet:'xp'}[slot]||pool[0]}
+function normalizeExtraStats(raw,rarity,perfect=false,slot=null){const rule=EXTRA_STAT_RARITY[rarity]||EXTRA_STAT_RARITY.common,pool=extraStatPool(slot,rarity),maxLines=perfect?5:rule.lines,out=[];for(const e of Array.isArray(raw)?raw:[]){if(!e||!pool.includes(e.stat))continue;const pct=Math.round(clamp(Number(e.pct)||0,0,Math.min(5,rule.max))*10)/10;if(pct<=0)continue;out.push({stat:e.stat,pct});if(out.length>=maxLines)break}return out}
+function rollExtraStats(slot,rarity,perfect,rng=Math.random){const rule=EXTRA_STAT_RARITY[rarity]||EXTRA_STAT_RARITY.common,pool=extraStatPool(slot,rarity);if(!pool.length)return[];if(!perfect&&rng()>=rule.chance)return[];const lines=perfect?5:rule.lines,best=perfect?extraStatBestForSlot(slot,rarity):null,out=[];for(let i=0;i<lines;i++){const stat=best||pool[Math.floor(rng()*pool.length)];out.push({stat,pct:Math.round((rule.min+rng()*(rule.max-rule.min))*10)/10})}return out}
+function itemExtraStats(item){const filled=(item?.sockets||[]).filter(Boolean).length,mult=1+filled*.10,out={xp:0,hp:0,defense:0,allAttrs:0};for(const e of normalizeExtraStats(item?.extraStats,item?.rarity,item?.perfect,item?.slot))out[e.stat]+=e.pct*mult;return out}
+function characterExtraStats(p){const raw={xp:0,hp:0,defense:0,allAttrs:0};Object.entries(p?.equipment||{}).forEach(([slot,item])=>{if(item){const e=itemExtraStats({...item,slot:item.slot||slot});for(const k in raw)raw[k]+=e[k]}});const out={raw:{}};for(const k in raw){out.raw[k]=Math.round(raw[k]*10)/10;out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,out.raw[k])}return out}
+const fmtPct=v=>(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'').replace('.',',');
 function makeItem(level,source=false,playerClass=null,rng=Math.random){
  const src=source===true?'boss':source||'common';
  const slot=choice(SLOTS)[0],rarity=rollRarity(src,rng),mult=RARITIES[rarity].mult;
@@ -3301,6 +3317,7 @@ function makeItem(level,source=false,playerClass=null,rng=Math.random){
  if(rng()<.7)item.main=Math.max(1,Math.round((1+level*.35)*mult*pm));
  if(rng()<.35)item.crit=Math.round((1+level*.12)*mult*pm*10)/10;
  item.sockets=Array.from({length:socketCountForItem(item,rng)},()=>null);
+ item.extraStats=rollExtraStats(slot,rarity,perfect,rng);
  return item;
 }
 const GEM_TYPES=['Rubi','Safira','Esmeralda','Topázio','Ametista','Ônix','Diamante'];
@@ -3320,56 +3337,76 @@ function makeSpecialItem(kind,level,rng=Math.random){
  if(kind==='visual_boss')return{...base,name:'👑 Coroa Carmesim do Primeiro Abate',desc:'Item visual exclusivo de teste da primeira derrota do Chefe do Mapa. Sem atributo de combate.',rarity:'mythic',stackable:false,locked:true};
  return{...base,name:'Item misterioso',desc:''};
 }
-// Marcelo (2026-12-16): drop 3x mais difícil, EXCETO poção. Equipamento,
-// gema, material e especial divididos por 3 (equipamento 1/475 no mesmo
-// nível). Poção mantém a taxa antiga, sem aumentar: comum no mesmo
-// nível 6,67% no total, 4,5% HP + 2,17% mana, média de 1 a cada 15
-// monstros, porcentagem pura sem garantia a cada
-// 15 e sem garantia por contagem. Elite mantém 14% e Chefe do Mapa mantém 40% de poção.
-// Garantias do baú do Chefe e visual da primeira morte ficam fora da tabela.
-const DROP_DIFFICULTY=3;
-const POTION_DROP_RATE=.0667;
-const EQUIPMENT_DROP_RATE=1/475;
+// Marcelo (2026-12-17): drop 200% mais fácil, taxas x3 no total,
+// inclusive poção, teto de 100% por taxa (igual ao servidor).
+// Comum mesmo nível: poção 20,01% (13,5% HP + 6,51% mana, média
+// 1/5, sem garantia), equipamento 3/475, cerca de 1/158.
+// Elite/mini/boss de bioma: poção 42%, equipamento cerca de 1/32.
+// Chefe do Mapa: poção HP 75% + mana 45%, equipamento 47,37%.
+// Gema/material/especial: base /3 voltou a base cheia. Baú do Chefe e visual da primeira
+// morte continuam garantidos fora da tabela.
+const DROP_DIFFICULTY=1;
+const DROP_RATE_MULT=3;
+const POTION_DROP_RATE=.2001;
+const EQUIPMENT_DROP_RATE=3/475;
+const capDropRate=rate=>Math.min(1,Math.max(0,rate));
 function dropRates(diff=0,elite=false,boss=false){
  const levelMod=levelDiffModifiers(diff).drop,mod=levelMod/DROP_DIFFICULTY;
- if(boss)return{potHp:.25*levelMod,potMp:.15*levelMod,equipment:75*EQUIPMENT_DROP_RATE*levelMod,material_tear:.20*mod,material_sun:.08*mod,gem:.25*mod,reset:.03*mod,chest_expansion:.02*mod,character_slot:.02*mod,elixir_damage:.10*mod,food:.10*mod,pliers:.05*mod};
- if(elite)return{potHp:.09*levelMod,potMp:.05*levelMod,equipment:5*EQUIPMENT_DROP_RATE*levelMod,material_tear:.012*mod,material_sun:.004*mod,gem:.018*mod,reset:.002*mod,chest_expansion:.001*mod,character_slot:.001*mod,elixir_damage:.008*mod,food:.008*mod,pliers:.003*mod};
- return{potHp:.045*levelMod,potMp:.0217*levelMod,equipment:EQUIPMENT_DROP_RATE*levelMod,material_tear:.0025*mod,material_sun:.0008*mod,gem:.0035*mod,reset:.0005*mod,chest_expansion:.0003*mod,character_slot:.00015*mod,elixir_damage:.002*mod,food:.002*mod,pliers:.0005*mod};
+ const rates=boss
+  ?{potHp:.75*levelMod,potMp:.45*levelMod,equipment:75*EQUIPMENT_DROP_RATE*levelMod,material_tear:.20*mod,material_sun:.08*mod,gem:.25*mod,reset:.03*mod,chest_expansion:.02*mod,character_slot:.02*mod,elixir_damage:.10*mod,food:.10*mod,pliers:.05*mod}
+  :elite
+   ?{potHp:.27*levelMod,potMp:.15*levelMod,equipment:5*EQUIPMENT_DROP_RATE*levelMod,material_tear:.012*mod,material_sun:.004*mod,gem:.018*mod,reset:.002*mod,chest_expansion:.001*mod,character_slot:.001*mod,elixir_damage:.008*mod,food:.008*mod,pliers:.003*mod}
+   :{potHp:.135*levelMod,potMp:.0651*levelMod,equipment:EQUIPMENT_DROP_RATE*levelMod,material_tear:.0025*mod,material_sun:.0008*mod,gem:.0035*mod,reset:.0005*mod,chest_expansion:.0003*mod,character_slot:.00015*mod,elixir_damage:.002*mod,food:.002*mod,pliers:.0005*mod};
+ for(const kind in rates)rates[kind]=capDropRate(rates[kind]);
+ return rates;
+}
+function materializeDrop(kind,monsterLevel,elite=false,boss=false,playerClass=null,rng=Math.random){
+ if(kind==='potHp')return{type:'potHp',label:'Poção de HP',icon:'🧪'};
+ if(kind==='potMp')return{type:'potMp',label:'Poção de Mana',icon:'🔵'};
+ if(kind==='equipment')return{type:'item',item:makeItem(monsterLevel,boss?'boss':elite?'elite':'common',playerClass,rng),label:'Equipamento',icon:'🎒'};
+ const item=makeSpecialItem(kind,monsterLevel,rng);
+ return{type:'item',item,label:item.name,icon:item.name.split(' ')[0]};
 }
 function rollDrop(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random){
- const rates=dropRates(diff,elite,boss);let roll=rng();
- for(const [kind,rate] of Object.entries(rates)){
-   if(roll<rate){
-     if(kind==='potHp')return{type:'potHp',label:'Poção de HP',icon:'🧪'};
-     if(kind==='potMp')return{type:'potMp',label:'Poção de Mana',icon:'🔵'};
-     if(kind==='equipment')return{type:'item',item:makeItem(monsterLevel,boss?'boss':elite?'elite':'common',playerClass,rng),label:'Equipamento',icon:'🎒'};
-     const item=makeSpecialItem(kind,monsterLevel,rng);
-     return{type:'item',item,label:item.name,icon:item.name.split(' ')[0]};
-   }
-   roll-=rate;
- }
- return null;
+ // Um item só: tipos independentes na taxa atual, escolha ponderada
+ // entre os que acertaram (soma do Chefe passa de 100% com o x3).
+ const hits=Object.entries(dropRates(diff,elite,boss)).filter(([,rate])=>rng()<rate);
+ if(!hits.length)return null;
+ let roll=rng()*hits.reduce((sum,[,rate])=>sum+rate,0);
+ for(const [kind,rate] of hits){if(roll<rate)return materializeDrop(kind,monsterLevel,elite,boss,playerClass,rng);roll-=rate}
+ return materializeDrop(hits[hits.length-1][0],monsterLevel,elite,boss,playerClass,rng);
+}
+// Marcelo 2026-12-17: ate 3 itens por jogador no mesmo mob, rolagens
+// independentes por tipo na mesma tabela, sem inflar taxa (igual ao
+// servidor). Cada tipo rola contra a propria taxa atual; se mais de 3
+// acertarem, ficam os 3 mais raros.
+const MAX_DROPS_PER_PLAYER_PER_MOB=3;
+function rollDrops(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random){
+ const hits=[];
+ for(const [kind,rate] of Object.entries(dropRates(diff,elite,boss)))if(rng()<rate)hits.push([kind,rate]);
+ hits.sort((a,b)=>a[1]-b[1]);
+ return hits.slice(0,MAX_DROPS_PER_PLAYER_PER_MOB).map(([kind])=>materializeDrop(kind,monsterLevel,elite,boss,playerClass,rng));
 }
 function equipmentTotals(p){const t={damage:0,defense:0,hp:0,mana:0,main:0,crit:0};Object.values(p.equipment||{}).forEach(i=>{if(i){const e=itemEffectiveStats(i);for(const k in t)t[k]+=e[k]||0}});return t}
 const formatPriestPct=mult=>((mult-1)*100).toFixed(2).replace(/0+$/,'').replace(/\.$/,'').replace('.',',');
 function derived(p){
- const a=p.attrs,e=equipmentTotals(p),cls=CLASSES[p.classId];
+ const extra=characterExtraStats(p),attrMult=1+extra.allAttrs/100,a=Object.fromEntries(ATTRS.map(([k])=>[k,(p.attrs[k]||5)*attrMult])),e=equipmentTotals(p),cls=CLASSES[p.classId];
  const mainValue=a[cls.main]+e.main; // Sacerdote: dano basico so Forca/Ataque; Devocao nao entra no dano
  const efficiency=p.classId==='mage'||p.classId==='priest'?1.45:p.classId==='warrior'?1.4:p.classId==='dualblade'?1.18:1.35;
  const healPct=.34,healFlatBonus=Math.max(0,a.fe)*1,buffMult=1.35+Math.max(0,a.devocao)*.0005,xpBuffMult=1.10+Math.max(0,a.devocao)*.0005; // Marcelo 16/12: Fe +1 de cura/ponto (+5 a cada 5); Devocao +0,05%/ponto no buff e XP (+0,25% a cada 5), sem perder fracao
  const damage=(cls.damage+mainValue*efficiency+e.damage)*(p.buffUntil>Date.now()?(p.buffMult||buffMult):1)*(p.elixirUntil>Date.now()?1.3:1);
  const egideOn=p.classId==='warrior'&&(p.egideUntil||0)>Date.now();
  const warriorPassive=warriorPassiveActive(p.classId,p.level,p.accelerated);
- const defense=(a.defesa*.75+e.defense)*(egideOn?1.10:1),crit=clamp(5+a.destreza*.35+e.crit,5,60),attackMult=attackSpeedMultiplier(a.destreza,unlockedMap,warriorPassive),rate=cls.rate/attackMult;
- const maxHp=Math.round((125+a.vitalidade*13+a.defesa*2+e.hp)*(egideOn?1.15:1)),maxMana=Math.round(62+a.inteligencia*4+a.fe*5+e.mana);
+ const defense=(a.defesa*.75+e.defense)*(1+extra.defense/100)*(egideOn?1.10:1),crit=clamp(5+a.destreza*.35+e.crit,5,60),attackMult=attackSpeedMultiplier(a.destreza,unlockedMap,warriorPassive),rate=cls.rate/attackMult;
+ const maxHp=Math.round((125+a.vitalidade*13+a.defesa*2+e.hp)*(1+extra.hp/100)*(egideOn?1.15:1)),maxMana=Math.round(62+a.inteligencia*4+a.fe*5+e.mana);
  const mitigation=(1-100/(100+defense*2.2))*100,attacksPerSecond=1/rate,critDamage=1.75;
  const power=Math.round(damage*attacksPerSecond*4+maxHp*.22+maxMana*.12+defense*3+crit*1.4);
- return{maxHp,maxMana,damage,defense,crit,rate,attacksPerSecond,critDamage,mitigation,power,mainValue,healPct,healFlatBonus,buffMult,xpBuffMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,warriorPassive),warriorPassive,unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap,warriorPassive)};
+ return{maxHp,maxMana,damage,defense,crit,rate,extraStats:extra,attacksPerSecond,critDamage,mitigation,power,mainValue,healPct,healFlatBonus,buffMult,xpBuffMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,warriorPassive),warriorPassive,unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap,warriorPassive)};
 }
 function attributeHint(p,key){
  const cls=CLASSES[p.classId],main=key===cls.main,d0=derived(p);
  const hints={forca:p.classId==='priest'?'Próximo ponto: +1,45 de dano melee da maça. É o atributo de dano do Sacerdote.':p.classId==='dualblade'?'Sem dano para o Espadachim. O dano dele é Destreza.':main?'Próximo ponto: +1,4 de dano do Guerreiro.':'Sem dano para esta classe. Força é dano de Guerreiro e Sacerdote.',
- destreza:`250 Destreza = 5x no mapa 1${d0.warriorPassive?' (6,25x com Ritmo de Batalha)':''}. Ataque ${d0.attackSpeedMult.toFixed(2).replace('.',',')}x/${String(d0.attackSpeedCap).replace('.',',')}x${d0.attackSpeedCapped?' 🔒 teto do mapa':''}${d0.warriorPassive?' · passiva +25% ativa':p.classId==='warrior'?' · no nível 20, Ritmo de Batalha dá +25% e teto 6,25x no mapa 1':''} · Movimento +${dexMoveBonus(p.attrs.destreza)*100<10?(dexMoveBonus(p.attrs.destreza)*100).toFixed(1).replace('.',','):Math.round(dexMoveBonus(p.attrs.destreza)*100)}% (${Math.round(moveSpeedForDex(p.attrs.destreza))} px/s, teto 408). Próximo: +0,35% crítico${CLASSES[p.classId].main==='destreza'?', dano':''}`,
+ destreza:`128 Destreza = teto 3x no mapa 1${d0.warriorPassive?' (3,75x com Ritmo de Batalha)':''}. Ataque ${d0.attackSpeedMult.toFixed(2).replace('.',',')}x/${String(d0.attackSpeedCap).replace('.',',')}x${d0.attackSpeedCapped?' 🔒 teto do mapa':''}${d0.warriorPassive?' · passiva +25% ativa':p.classId==='warrior'?' · no nível 20, Ritmo de Batalha dá +25% e teto 3,75x no mapa 1':''} · Movimento +${dexMoveBonus(p.attrs.destreza)*100<10?(dexMoveBonus(p.attrs.destreza)*100).toFixed(1).replace('.',','):Math.round(dexMoveBonus(p.attrs.destreza)*100)}% (${Math.round(moveSpeedForDex(p.attrs.destreza))} px/s, teto 408). Próximo: +0,35% crítico${CLASSES[p.classId].main==='destreza'?', dano':''}`,
  inteligencia:main?'Próximo ponto: +1,45 de dano do Mago e +4 de mana máxima.':'Próximo ponto: +4 de mana máxima. Não dá dano para esta classe.',
  fe:p.classId==='priest'?`Fé não dá dano. Cura atual: 34% do HP +${d0.healFlatBonus} (+1 por Fé, +5 a cada 5). Próximo ponto: +5 de mana máxima e +1 de cura.`:'Próximo ponto: +5 de mana máxima. Cura com Fé é só do Sacerdote.',
  devocao:p.classId==='priest'?`Devoção não dá dano básico. Buff atual +${formatPriestPct(d0.buffMult)}% e XP +${formatPriestPct(d0.xpBuffMult)}% (+0,05% por ponto, +0,25% a cada 5).`:'Sem efeito para esta classe. Devoção só aumenta buff de dano e XP do Sacerdote.',
@@ -3379,7 +3416,7 @@ function attributeHint(p,key){
 }
 function itemPower(item){
  if(!item||item.kind!=='equipment')return 0;const e=itemEffectiveStats(item);
- return Math.round((e.damage||0)*6+(e.defense||0)*4+(e.hp||0)*.35+(e.mana||0)*.25+(e.main||0)*5+(e.crit||0)*7+(item.level||0)*1.5+(item.fortify||0)*9+((item.sockets||[]).filter(Boolean).length*12));
+ const x=itemExtraStats(item);return Math.round((x.xp+x.hp+x.defense+x.allAttrs)*8+(e.damage||0)*6+(e.defense||0)*4+(e.hp||0)*.35+(e.mana||0)*.25+(e.main||0)*5+(e.crit||0)*7+(item.level||0)*1.5+(item.fortify||0)*9+((item.sockets||[]).filter(Boolean).length*12));
 }
 function socketPipsHtml(item){
  if(!item||item.kind!=='equipment'||!(item.sockets||[]).length)return'';
@@ -3515,7 +3552,7 @@ function normalizePlayer(player){
  p.tutorial=p.tutorial||{step:0,done:!!(p.level>1||p.kills>0),skipped:false};
  p.inventory=p.inventory.map(normalizeItem);Object.keys(p.equipment).forEach(k=>{if(p.equipment[k])p.equipment[k]=normalizeItem(p.equipment[k])});
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=Math.max(5,Math.floor((p.attrs&&p.attrs[k])||5)));p.attrs=attrs;
- // Contagem nova (250 Destreza = 5x): pontos livres recalculados do nivel
+ // Contagem de pontos: pontos livres recalculados do nivel
  // e do ja distribuido, sem perder ponto nem nivel e sem tocar nos attrs.
  // 5 livres iniciais + 5 por nivel acima do 1, menos o distribuido acima
  // dos 5 base de cada atributo. Campo points velho/errado e ignorado.
@@ -3641,10 +3678,10 @@ function biomeCardsHtml(){
  const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'}; // nomes publicados (ext-), iguais as texturas do jogo
  return BIOMES.map((b,i)=>{
   const monsters=b.bossBiome?'Sem outros mobs: só o Mestre Kaito, numa arena 30% maior':b.types.map(t=>b.names[t]||MONSTER_TYPES[t].name).join(' • ');
-  const drops=b.bossBiome?'Chefe do Mapa: volta 24h depois de cair. Baú individual só para quem contribuiu com dano ou cura efetiva em grupo com 5% ou mais e estiver vivo no domo. Roll do Chefe: poção 40%, equipamento 15,79%, com lendário e mítico possíveis.':'No mesmo nível: poção 6,67% (média 1/15, sem garantia), equipamento 1/475, gema e material raros. Na PT, cada membro no mesmo mapa rola o próprio drop.';
+  const drops=b.bossBiome?'Chefe do Mapa: volta 24h depois de cair. Baú individual só para quem contribuiu com dano ou cura efetiva em grupo com 5% ou mais e estiver vivo no domo. Roll do Chefe: poção HP 75% e mana 45%, equipamento 47,37%, com lendário e mítico possíveis.':'No mesmo nível: poção 20% (média 1/5, sem garantia), equipamento cerca de 1/158, gema e material raros. Na PT, cada membro no mesmo mapa rola o próprio drop. Cada jogador pode receber até 3 itens do mesmo mob, em rolagens independentes com as mesmas taxas por item.';
   const rewards=b.bossBiome
-    ? `${rewardChip('potionHp','Poção do Chefe','40%')}${rewardChip('sword','Equipamento do Chefe','15,79%')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`
-    : `${rewardChip('potionHp','Poção','1/15')}${rewardChip('sword','Equipamento','1/475')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`;
+    ? `${rewardChip('potionHp','Poção do Chefe','75% HP')}${rewardChip('sword','Equipamento do Chefe','47,37%')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`
+    : `${rewardChip('potionHp','Poção','1/5')}${rewardChip('sword','Equipamento','1/158')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`;
   return `<article class="biomeCard"><div class="biomeArt" role="img" aria-label="Arte de ${b.name}" style="background-image:url(${tex[b.id]||tex.forest})"></div><div><h3>${b.name} ${starsHtml(Math.min(5,i+1))}</h3><p><b>${b.bossBiome?'Bioma do Boss • nível 50':'Níveis '+b.minLevel+' a '+b.maxLevel}</b> • ponte e portal a partir da Cidade Central</p><p>${monsters}${b.bossBiome?' • Chefe do Mapa nível 50 no domo vermelho':''}</p><div class="rewardRow">${rewards}</div><p class="small">${drops}</p></div></article>`;
  }).join('');
 }
@@ -3675,6 +3712,9 @@ function itemTooltipHtml(item,extra='',ctx={}){
  if(isEquip){
   const rows=tipAttrRows(item);
   html+=`<div class="tipSec"><h4>Atributos Inerentes</h4>${rows||'<div class="tipRow"><span class="tipMark">▸</span><span>Sem bônus de atributo</span></div>'}</div>`;
+  const extraLines=normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot);
+  if(extraLines.length){const filled=(item.sockets||[]).filter(Boolean).length,eff=itemExtraStats(item),totals=game?characterExtraStats(game.player):null;
+   html+=`<div class="tipSec"><h4>Status extras</h4>${extraLines.map(e=>`<div class="tipRow"><span class="tipMark">✦</span><span>${EXTRA_STAT_DEFS[e.stat].label}</span><span class="tipVal">+${fmtPct(e.pct*(1+filled*.10))}%</span></div>`).join('')}<div class="tipRow"><span class="tipMark">▸</span><span>Conta</span><span class="tipVal">linha até 5%${filled?' + '+filled+' gema(s) x10%':''}</span></div>${totals?[...new Map(extraLines.map(e=>[e.stat,e])).values()].map(e=>`<div class="tipRow"><span class="tipMark">▸</span><span>Total equipado: ${EXTRA_STAT_DEFS[e.stat].label}</span><span class="tipVal">${fmtPct(totals[e.stat])}% / teto ${EXTRA_STAT_DEFS[e.stat].cap}%${totals.raw[e.stat]>totals[e.stat]?' (excesso ignorado)':''}</span></div>`).join(''):''}</div>`;}
   if(item.fortify)html+=`<div class="tipSec"><h4>Fortificação +${item.fortify}</h4><div class="tipRow"><span class="tipMark">▸</span><span>Atributos base</span><span class="tipVal">+${item.fortify*8}%</span></div></div>`;
   const sockets=item.sockets||[];
   if(sockets.length){
@@ -3691,7 +3731,8 @@ function itemTooltipHtml(item,extra='',ctx={}){
     const delta=itemPowerDelta(item),eff=itemEffectiveStats(item),curEff=cur?itemEffectiveStats(cur):{};
     const parts=[['damage','Dano'],['defense','Defesa'],['hp','Vida Máx.'],['mana','Mana Máx.'],['main','Principal'],['crit','Crítico']]
      .map(([k,label])=>{const d=k==='crit'?Math.round(((eff[k]||0)-(curEff[k]||0))*10)/10:Math.round((eff[k]||0)-(curEff[k]||0));return d?`<div class="tipRow"><span class="tipMark">▸</span><span>${label}</span><span class="tipVal ${d>0?'good':'bad'}">${d>0?'+':''}${d}${k==='crit'?'%':''}</span></div>`:''}).join('');
-    html+=`<div class="tipSec"><h4>Comparação com o equipado <span class="tipVerdict ${delta>0?'good':delta<0?'bad':'same'}">${delta>0?'Melhor':delta<0?'Pior':'Igual'}</span></h4><div class="tipRow"><span class="tipMark">▸</span><span>Poder total</span><span class="tipVal ${delta>0?'good':delta<0?'bad':''}">${delta>0?'+':''}${delta}</span></div>${parts||'<div class="tipRow"><span class="tipMark">▸</span><span>Atributos iguais</span></div>'}</div>`;
+    const extraEff=itemExtraStats(item),curExtra=cur?itemExtraStats(cur):{},extraParts=Object.keys(EXTRA_STAT_DEFS).map(k=>{const d=Math.round(((extraEff[k]||0)-(curExtra[k]||0))*10)/10;return d?`<div class="tipRow"><span class="tipMark">✦</span><span>${EXTRA_STAT_DEFS[k].label}</span><span class="tipVal ${d>0?'good':'bad'}">${d>0?'+':''}${fmtPct(d)}%</span></div>`:''}).join('');
+    html+=`<div class="tipSec"><h4>Comparação com o equipado <span class="tipVerdict ${delta>0?'good':delta<0?'bad':'same'}">${delta>0?'Melhor':delta<0?'Pior':'Igual'}</span></h4><div class="tipRow"><span class="tipMark">▸</span><span>Poder total</span><span class="tipVal ${delta>0?'good':delta<0?'bad':''}">${delta>0?'+':''}${delta}</span></div>${parts+extraParts||'<div class="tipRow"><span class="tipMark">▸</span><span>Atributos iguais</span></div>'}</div>`;
    }
   }
  }else{
@@ -4482,7 +4523,7 @@ function die(source,serverDeathLog){
  resetHeldInput();game=null;['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));closePanels();$('deathScreen').classList.remove('hidden');
 }
 function gainXp(amount,opts={}){
- const p=game.player;if(p.level>=MAX_LEVEL||amount<=0)return;const priestXpMult=!opts.serverAuthoritative&&Date.now()<(p.xpBuffUntil||0)?(p.xpBuffMult||1):1;const louvorMult=!opts.serverAuthoritative&&Date.now()<(p.louvorUntil||0)?1.10:1;const boosted=applyPetXp(amount*priestXpMult*louvorMult,game.account);p.xp+=boosted;const shown=Math.round(boosted*10)/10;addText(p.x,p.y-58,'+'+(Number.isInteger(shown)?shown:shown.toFixed(1))+' XP','#ffffff');
+ const p=game.player;if(p.level>=MAX_LEVEL||amount<=0)return;const priestXpMult=!opts.serverAuthoritative&&Date.now()<(p.xpBuffUntil||0)?(p.xpBuffMult||1):1;const louvorMult=!opts.serverAuthoritative&&Date.now()<(p.louvorUntil||0)?1.10:1;const itemXpMult=!opts.serverAuthoritative?1+characterExtraStats(p).xp/100:1;const boosted=applyPetXp(amount*priestXpMult*louvorMult*itemXpMult,game.account);p.xp+=boosted;const shown=Math.round(boosted*10)/10;addText(p.x,p.y-58,'+'+(Number.isInteger(shown)?shown:shown.toFixed(1))+' XP','#ffffff');
  while(p.level<MAX_LEVEL&&p.xp>=xpForLevel(p.level)){p.xp-=xpForLevel(p.level);p.level++;p.points+=5;const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;burst(p.x,p.y,'#ffd978',90);ringFx(p.x,p.y,'#facc15',150);ringFx(p.x,p.y,(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,105);for(let i=0;i<34;i++)game.particles.push({x:p.x+rand(-46,46),y:p.y+34,vx:rand(-22,22),vy:rand(-250,-120),life:rand(.65,1.15),color:i%3?'#fde047':(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,r:rand(2.5,5.5),fx:'spark',angle:-Math.PI/2});addText(p.x,p.y-104,'LEVEL UP!','#fde047',25,1.7);sfx('levelup');if(p.level%MAP_LEVEL_CAP_STEP===0)setTimeout(()=>sfx('auraGain'),260);game.shake=Math.max(game.shake,.14);toast(p.level%MAP_LEVEL_CAP_STEP===0?`✦ Nível ${p.level}! Máximo deste mapa: aura no pé liberada.`:`Nível ${p.level}!`,3600);
  if(p.level>=2)unlockAchievement('first_level');if(p.level>=10)unlockAchievement('level_10');if(p.level>=25)unlockAchievement('level_25');if(p.level>=50)unlockAchievement('level_50')}
  if(p.level>=MAX_LEVEL)p.xp=0;
@@ -4553,11 +4594,11 @@ function killMonster(m){
  if(xpBlocked)addText(p.x,p.y-58,'Sem XP: nível alto demais para este bioma','#9ca3af');
  else gainXp(Math.max(1,Math.round(m.xp*mod.xp)));
  burst(m.x,m.y,'#fbbf24',m.boss?70:24);sfx('kill');
- const drop=m.noDrop?null:rollDrop(m.level,m.level-p.level,m.elite,m.boss,p.classId);
- if(drop){const dropX=m.x+rand(-25,25),dropY=m.y+rand(-25,25);game.drops.push({...drop,x:dropX,y:dropY,bornAt:Date.now(),reservedUntil:Date.now()+5000});
+ const rolledDrops=m.noDrop?[]:rollDrops(m.level,m.level-p.level,m.elite,m.boss,p.classId);
+ rolledDrops.forEach((drop,slot)=>{const angle=rand(0,Math.PI*2)+slot*.85,radius=14+slot*24,dropX=m.x+Math.cos(angle)*radius,dropY=m.y+Math.sin(angle)*radius;game.drops.push({...drop,x:dropX,y:dropY,bornAt:Date.now(),reservedUntil:Date.now()+5000});
   const rare=drop.type==='item'&&drop.item&&['rare','epic','legendary','mythic'].includes(drop.item.rarity);
   const style=dropRarityStyle(drop);burst(dropX,dropY-18,style.color,rare?54:16);ringFx(dropX,dropY,style.color,rare?92:48);
-  if(rare){addText(m.x,m.y-78,'DROP RARO!','#fde047',22,1.6);sfx('dropRare');game.shake=Math.max(game.shake,.1)}else sfx('drop')}
+  if(rare){addText(m.x,m.y-78,'DROP RARO!','#fde047',22,1.6);sfx('dropRare');game.shake=Math.max(game.shake,.1)}else sfx('drop')});
  if(m.boss){p.stats.bossKills=(p.stats.bossKills||0)+1;unlockAchievement('boss_kill');game.dome.active=false;game.dome.inside=false;
    const first=registerBossFirstKill(p,game.account);
    if(first.first){if(!addToInventory(p,first.visual)){game.chest.push(first.visual);saveChest()}toast('🏆 Primeira morte registrada. O próximo mapa abriu para o servidor inteiro. Manto do Último Guardião guardado.',7000)}
@@ -7198,6 +7239,7 @@ function loop(now){requestAnimationFrame(loop);if(typeof document!=='undefined'&
 function socketText(item){if(item.kind!=='equipment')return'';const sockets=item.sockets||[];return sockets.length?'Sockets: '+sockets.map(g=>g?`💎 ${g.gem} Nv ${g.gemLevel}`:'○ vazio').join(' • '):'Sem sockets'}
 function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e=itemEffectiveStats(item),parts=[];
  if(e.damage)parts.push(`Dano +${e.damage}`);if(e.defense)parts.push(`Defesa +${e.defense}`);if(e.hp)parts.push(`HP +${e.hp}`);if(e.mana)parts.push(`Mana +${e.mana}`);if(e.main)parts.push(`Atributo principal +${e.main}`);if(e.crit)parts.push(`Crítico +${e.crit}%`);
+ for(const stat of [...new Set(normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot).map(e=>e.stat))])parts.push(`${EXTRA_STAT_DEFS[stat].label} +${fmtPct(itemExtraStats(item)[stat])}%`);
  if(item.fortify)parts.push(`Fortificação +${item.fortify} (+${item.fortify*8}% nos atributos base)`);
  const gems=itemGemTotals(item);if(Object.values(gems).some(v=>v>0))parts.push('Gemas já somadas acima');
  return (parts.join(' • ')||'Sem bônus')+'<br>'+socketText(item)}
@@ -8935,7 +8977,7 @@ const SKILL_DETAILS={
  warrior:[
   {mult:1.65,damage:'165% do dano base em cada monstro atingido',effect:'Arco à frente, alcance 150. Mira com o mouse: quem estiver fora do arco não toma.'},
   {mult:0,damage:'Sem dano. É buff de defesa',effect:'+10% de defesa e +15% de HP máximo por 5 minutos. O HP extra entra uma vez ao conjurar. Recast renova o prazo, não empilha. Pode conjurar na cidade.'},
-  {mult:0,passive:true,damage:'Sem dano direto. É passiva de velocidade de ataque',effect:'+25% de velocidade de ataque de todas as fontes, sempre ativa a partir do nível 20. O teto do mapa também sobe 25%: mapa 1 vai de 5x para 6,25x, mapa 2 para 12,5x, mapa 3 para 18,75x. Sem mana, sem cooldown, não precisa apertar.'},
+  {mult:0,passive:true,damage:'Sem dano direto. É passiva de velocidade de ataque',effect:'+25% de velocidade de ataque de todas as fontes, sempre ativa a partir do nível 20. O teto do mapa também sobe 25%: mapa 1 vai de 3x para 3,75x, mapa 2 para 7,5x, mapa 3 para 11,25x. Sem mana, sem cooldown, não precisa apertar.'},
   {mult:.75,damage:'75% do dano base em cada monstro atingido',effect:'Raio 340 ao redor. Puxa o aggro para você por 6s e postura de tanque por 4,5s: você recebe 62% do dano (-38%).'}],
  archer:[
   {mult:1.8,damage:'180% do dano base',effect:'Flecha que atravessa monstros em linha, alcance 700. Mira manual: pode errar.'},
@@ -9015,7 +9057,7 @@ function toggleHelp(){
  <h3>Habilidades nível 10</h3>
  <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits, um a cada 0,75s.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de raios de energia, um a cada 0,75s.<br><b>Sacerdote, Louvor Divino:</b> +10% de XP para ela e a PT no mesmo bioma ao conjurar, por 10 minutos.</div></div>
  <h3>Passiva do Guerreiro nível 20</h3>
- <div class="listCard"><div class="listText"><b>Guerreiro, Ritmo de Batalha (tecla 3, nível 20):</b> passiva sempre ativa, sem mana nem cooldown. <b>+25% de velocidade de ataque de todas as fontes</b> e o <b>teto do mapa sobe 25%</b>: mapa 1 vai de 5x para <b>6,25x</b>, mapa 2 para 12,5x e mapa 3 para 18,75x. Com 250 de Destreza no mapa 1, o Guerreiro nível 20 bate a 6,25x.</div></div>
+ <div class="listCard"><div class="listText"><b>Guerreiro, Ritmo de Batalha (tecla 3, nível 20):</b> passiva sempre ativa, sem mana nem cooldown. <b>+25% de velocidade de ataque de todas as fontes</b> e o <b>teto do mapa sobe 25%</b>: mapa 1 vai de 3x para <b>3,75x</b>, mapa 2 para 7,5x e mapa 3 para 11,25x. Com 128 de Destreza no mapa 1, o Guerreiro nível 20 bate a 3,75x.</div></div>
  <h3>Cidade e NPCs</h3>
  ${npcCard('chest','Baú da Cidade','Guardar e retirar. Compartilhado entre os personagens da conta e preservado na morte.')}
  ${npcCard('smith','Ferreiro Bruno','Fortalecimento, sockets, gemas e síntese, com materiais de drop.')}
@@ -9025,7 +9067,7 @@ function toggleHelp(){
  <h3>Morte e personagens</h3>
  <div class="listCard"><div class="listText"><b>Permadeath desativado por enquanto</b> neste alpha teste pessoal. Morreu, você volta para a Cidade Central com HP e mana cheios: personagem, nível, XP, itens e equipamentos ficam intactos, sem entrar no memorial. Baú, anúncios, guilda e Glorys da conta também ficam.<br><br>Conta nova começa com <b>1 slot</b> de personagem. A Chave do Novo Herói libera +1 slot permanente, até o limite de <b>5 slots</b>. Ela dropa raríssimo e pode ser vendida no Vendedor.<br><br><b>Trocar de personagem:</b> no menu lateral da direita, toque no retrato com ⇄. O painel mostra ícone, nome, classe e nível de cada personagem, marca o atual, mostra slot livre e bloqueado e permite criar no slot livre. Em combate recente, o personagem que saiu fica vulnerável por 10 segundos: trocar não é fuga.</div></div>
  <h3>Party, amigos e drops</h3>
- <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>XP de PT:</b> vale no <b>mapa inteiro</b>, mesmo com a PT separada. Mas tem que estar batendo: ficou <b>10 segundos sem bater</b> em monstro desse mapa, para de receber XP da PT. Bateu de novo, volta a receber na hora. Quem não faz nada não ganha.<br><br><b>Cura do Sacerdote:</b> pega <b>todo mundo da PT no mesmo mapa</b>, mesmo separados dentro dele. Outro mapa não cura, igual ao buff de XP.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. O drop nasce reservado para o dono.<br><br><b>Enviar item da PT:</b> pegou um item que <b>dropou durante esta PT</b> e ele é de outro membro? Clique direito nele na mochila e escolha <b>Enviar para PT</b>. Não é troca nem venda: o item vai para quem você escolher, se a pessoa aceitar e tiver espaço na mochila. Item antigo, comprado ou de outra PT não pode ser enviado. Sair da PT encerra o envio.</div></div>
+ <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>XP de PT:</b> vale no <b>mapa inteiro</b>, mesmo com a PT separada. Mas tem que estar batendo: ficou <b>10 segundos sem bater</b> em monstro desse mapa, para de receber XP da PT. Bateu de novo, volta a receber na hora. Quem não faz nada não ganha.<br><br><b>Cura do Sacerdote:</b> pega <b>todo mundo da PT no mesmo mapa</b>, mesmo separados dentro dele. Outro mapa não cura, igual ao buff de XP.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. <b>Cada jogador pode receber até 3 itens do mesmo mob</b>, em rolagens independentes, cada tipo na própria taxa. No mesmo nível, poção 20% e equipamento cerca de 1/158. Os drops de cada um nascem reservados para o dono.<br><br><b>Enviar item da PT:</b> pegou um item que <b>dropou durante esta PT</b> e ele é de outro membro? Clique direito nele na mochila e escolha <b>Enviar para PT</b>. Não é troca nem venda: o item vai para quem você escolher, se a pessoa aceitar e tiver espaço na mochila. Item antigo, comprado ou de outra PT não pode ser enviado. Sair da PT encerra o envio.</div></div>
  </div><div class="helpCol">
  <h3>Mapa, pontes e portais</h3>
  <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
@@ -9033,7 +9075,7 @@ function toggleHelp(){
  <h3>Regra de nível</h3>
  <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução. Mob <b>3 ou mais níveis abaixo</b> do seu personagem tem <b>debuff de 80% de XP</b>: rende só <b>20% do XP</b>. Na PT a conta é por personagem, cada membro pelo próprio nível.<br><br><b>Mob ranged não tem cast no autoataque</b>: dispara instantâneo em qualquer categoria, comum com cooldown de <b>2 segundos</b> e elite, mini-boss e boss de bioma com <b>1,75 segundo</b>. Elite, mini-boss e boss de bioma melee também batem instantâneo. Mob comum melee e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.</div></div>
  <h3>Atributos</h3>
- <div class="listCard"><div class="listText">5 pontos por nível. <b>250 de Destreza = 5x de velocidade de ataque</b> no mapa 1, teto que sobe +5x a cada mapa novo liberado. <b>Guerreiro nível 20:</b> a passiva Ritmo de Batalha multiplica a velocidade de ataque de todas as fontes por 1,25 e o teto também: <b>6,25x no mapa 1</b>. Destreza também acelera o movimento até +20%.</div></div>
+ <div class="listCard"><div class="listText">5 pontos por nível. <b>128 de Destreza = teto de 3x de velocidade de ataque</b> no mapa 1, teto que sobe +3x a cada mapa novo liberado (6x no mapa 2, 9x no mapa 3). Destreza acima do teto segue contando para os mapas seguintes. <b>Guerreiro nível 20:</b> a passiva Ritmo de Batalha multiplica a velocidade de ataque de todas as fontes por 1,25 e o teto também: <b>3,75x no mapa 1</b>. Destreza também acelera o movimento até +20%.</div></div>
  ${splashCard('elixir','Elixir de Dano','Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.')}
  <h3>Pets</h3>
  <div class="listCard"><div class="listText">Mate <b>50.000 mobs comuns</b> do mesmo tipo para desbloquear o pet dele uma vez: <b>+1% de XP</b> para sempre, somando com os outros pets. Elite e chefe não contam. O pet segue você e ataca sozinho. Aperte <kbd>P</kbd> para ver o progresso.</div></div>
@@ -9301,6 +9343,7 @@ function normalizeItem(item){
    const cap=socketCapacity(item.slot);
    if(!Array.isArray(item.sockets))item.sockets=Array.from({length:socketCountForItem(item,()=>.1)},()=>null);
    item.sockets=item.sockets.slice(0,cap).map(g=>g&&GEM_DEFS[g.gem]?{gem:g.gem,gemLevel:clamp(g.gemLevel||1,1,10)}:null);
+   item.extraStats=normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot);
  }
  if(item.stackable)item.count=clamp(item.count||1,1,100);
  if(item.kind==='character_slot'){item.name='🗝️ Chave do Novo Herói';item.desc='Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
@@ -9509,7 +9552,7 @@ const TUTORIAL_STEPS=[
  {id:'market',text:'🏪 Fale com o Vendedor do Mercado. Ele não tem estoque: você anuncia seu item pelo seu preço em Glorys e outro player compra. Taxa de 3% do vendedor, mínimo de 1 Glory. Item vem de drop.'},
  {id:'bridge',text:'🌉 Saia pela ponte da Floresta Verde, ao norte. Cada bioma fica numa ilha e só se chega por ponte.'},
  {id:'kill',text:'⚔️ Farme monstros do seu nível. Segure o clique para atacar, mire com o mouse e use Espaço para dash.'},
- {id:'loot',text:'🎒 Pegue drops com E. Item caído ganha estrela pulsante no mundo, no minimapa e no mapa grande (M), na cor da raridade. Poção mantém 6,67% de chance, média de 1 a cada 15 monstros, sem garantia. Q usa poção de HP e R usa mana.'},
+ {id:'loot',text:'🎒 Pegue drops com E. Item caído ganha estrela pulsante no mundo, no minimapa e no mapa grande (M), na cor da raridade. Poção tem 20% de chance, média de 1 a cada 5 monstros, sem garantia. Equipamento cerca de 1 a cada 158 no mesmo nível. Q usa poção de HP e R usa mana.'},
  {id:'inventory',text:'🎒 Aperte I para inventário e C para atributos. Guarde o que importa no baú da cidade, porque morte apaga o personagem.'},
  {id:'done',text:'✅ Tutorial concluído. Respeite a parede de nível: monstro acima de você não é desafio, é morte.'}];
 function advanceTutorial(player,stepId){
@@ -11296,11 +11339,11 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,RARITIES,rollRarity,DROP_DIFFICULTY,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,warriorPassiveActive,WARRIOR_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_DEX_FOR_5X,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,warriorPassiveActive,WARRIOR_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP_MAP1,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-permadeath-desativado-alpha"></script>
+<script src="multiplayer-client.js?v=20261217-drop-mais-facil-200"></script>
 </body>
 </html>

@@ -94,15 +94,17 @@ const KAITO_BASE_SPEED = 340, KAITO_FINAL_SPEED = 585;
 function dexMoveBonus(dex) { const t = Math.min(Math.max((dex || 5) - 5, 0), 200) / 200; return .20 * (2 * t - t * t); }
 function moveSpeedForDex(dex) { return PLAYER_SPEED * (1 + dexMoveBonus(dex)); }
 // Teto de velocidade de ataque do MAPA LIBERADO no servidor (mundo unico):
-// mapa N teto 5*N x. Abriu p/ o servidor, libera p/ todos na hora.
+// Marcelo 2026-12-17: mapa 1 teto 3x, +3x cumulativo por mapa
+// (mapa 2: 6x, mapa 3: 9x). Abriu p/ o servidor, libera p/ todos.
 const WARRIOR_PASSIVE_ATTACK_SPEED_MULT = 1.25; // Marcelo 2026-12-17: 3a skill Guerreiro passiva nv20
 const warriorPassiveActive = (classId, level, accelerated) => classId === 'warrior' && (level || 1) >= (accelerated ? 3 : 20);
-function attackSpeedCapForMap(map, warriorPassive = false) { return 5 * Math.max(1, Math.floor(map || 1)) * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1); }
-// Marcelo 2026-12-16: 250 de Destreza TOTAL = 5x no mapa 1.
-// 1 + (250 - 5) * (4/245) = 5 exato. A mesma reta segue p/ os tetos
-// cumulativos dos mapas seguintes (10x no mapa 2, 15x no mapa 3...).
-const ATTACK_SPEED_VERSION = 2, ATTACK_SPEED_DEX_FOR_5X = 250;
-function attackSpeedMultiplier(dex, map = 1, warriorPassive = false) { const raw = 1 + Math.max(0, (dex || 5) - 5) * (4 / 245); return Math.min(raw * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1), attackSpeedCapForMap(map, warriorPassive)); } // passiva multiplica todas as fontes e o teto: mapa1 5x -> 6,25x
+const ATTACK_SPEED_CAP_PER_MAP = 3;
+function attackSpeedCapForMap(map, warriorPassive = false) { return ATTACK_SPEED_CAP_PER_MAP * Math.max(1, Math.floor(map || 1)) * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1); }
+// Formula da Destreza intacta: 1 + (dex - 5) * (4/245). O teto novo de
+// 3x no mapa 1 e atingido com 128 de Destreza total (127,5 exato);
+// Destreza acima disso segue contando p/ os tetos dos mapas seguintes.
+const ATTACK_SPEED_VERSION = 2, ATTACK_SPEED_DEX_FOR_CAP_MAP1 = 128;
+function attackSpeedMultiplier(dex, map = 1, warriorPassive = false) { const raw = 1 + Math.max(0, (dex || 5) - 5) * (4 / 245); return Math.min(raw * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1), attackSpeedCapForMap(map, warriorPassive)); } // passiva multiplica todas as fontes e o teto: mapa1 3x -> 3,75x
 // Mesmo modelo de movimento do cliente (index.html): aceleracao, freio, boost
 // de curva/reversao e integracao trapezoidal. Servidor autoritativo andando
 // instantaneo fazia a correcao puxar o jogador na partida e na parada.
@@ -518,6 +520,37 @@ const GEM_DEFS = { Rubi: { stat: 'damage', base: 3 }, Safira: { stat: 'mana', ba
 const GEM_TYPES = Object.keys(GEM_DEFS);
 const RARITIES = { common: 1, uncommon: 1.3, rare: 1.75, epic: 2.3, legendary: 3.1, mythic: 4.2 };
 const RARITY_ORDER = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
+// Marcelo 2026-12-17 (correcao): XP so anel/amuleto/capa (slot bracelet);
+// Vida so armadura/elmo/escudo (offhand); Defesa so armadura/escudo/botas/
+// luvas; Todos os atributos so anel/amuleto lendario+. Chance/linhas por
+// raridade; perfeito sempre 5 linhas do melhor status do slot. Linhas podem
+// repetir o mesmo status e somam. Gema encaixada fortalece cada linha em
+// 10% relativo. Tetos do personagem: XP/Vida/Defesa 15%, Todos atributos 10%.
+const EXTRA_STAT_DEFS = { xp:{label:'XP',cap:15}, hp:{label:'Vida máxima',cap:15}, defense:{label:'Defesa',cap:15}, allAttrs:{label:'Todos os atributos',cap:10} };
+const EXTRA_STAT_RARITY = { common:{chance:.10,lines:1,min:.5,max:1}, uncommon:{chance:.15,lines:1,min:1,max:2}, rare:{chance:.25,lines:2,min:1.5,max:3}, epic:{chance:.50,lines:3,min:2,max:4}, legendary:{chance:.75,lines:4,min:3,max:5}, mythic:{chance:1,lines:5,min:4,max:5} };
+function extraStatPool(slot, rarity){
+ const legendaryPlus = rarity === 'legendary' || rarity === 'mythic';
+ return { weapon:[], offhand:['hp','defense'], helmet:['hp'], armor:['hp','defense'], gloves:['defense'], boots:['defense'], amulet:legendaryPlus?['xp','allAttrs']:['xp'], earring:[], ring:legendaryPlus?['xp','allAttrs']:['xp'], bracelet:['xp'] }[slot] || [];
+}
+function extraStatBestForSlot(slot, rarity){
+ const pool = extraStatPool(slot, rarity); if (!pool.length) return null;
+ return { offhand:'defense', helmet:'hp', armor:'hp', gloves:'defense', boots:'defense', amulet:pool.includes('allAttrs')?'allAttrs':'xp', ring:pool.includes('allAttrs')?'allAttrs':'xp', bracelet:'xp' }[slot] || pool[0];
+}
+function normalizeExtraStats(raw, rarity, perfect=false, slot=null){
+ const rule=EXTRA_STAT_RARITY[rarity]||EXTRA_STAT_RARITY.common, pool=extraStatPool(slot,rarity), maxLines=perfect?5:rule.lines, out=[];
+ for(const e of Array.isArray(raw)?raw:[]){ if(!isObj(e)||!pool.includes(e.stat))continue; const pct=Math.round(clamp(num(e.pct),0,Math.min(5,rule.max))*10)/10; if(pct<=0)continue; out.push({stat:e.stat,pct}); if(out.length>=maxLines)break; }
+ return out;
+}
+function rollExtraStats(slot,rarity,perfect,rng){
+ const rule=EXTRA_STAT_RARITY[rarity]||EXTRA_STAT_RARITY.common, pool=extraStatPool(slot,rarity);
+ if(!pool.length)return [];
+ if(!perfect&&rng()>=rule.chance)return [];
+ const lines=perfect?5:rule.lines, best=perfect?extraStatBestForSlot(slot,rarity):null, out=[];
+ for(let i=0;i<lines;i++){ const stat=best||pool[Math.floor(rng()*pool.length)]; out.push({stat,pct:Math.round((rule.min+rng()*(rule.max-rule.min))*10)/10}); }
+ return out;
+}
+const itemExtraStats=item=>{ const filled=(item.sockets||[]).filter(Boolean).length, mult=1+filled*.10, out={xp:0,hp:0,defense:0,allAttrs:0}; for(const e of normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot))out[e.stat]+=e.pct*mult; return out; };
+function characterExtraStats(char){ const raw={xp:0,hp:0,defense:0,allAttrs:0}; for(const [slot,item] of Object.entries(char.equipment||{})) if(item){const e=itemExtraStats({...item,slot:item.slot||slot}); for(const k in raw)raw[k]+=e[k];} const out={}; for(const k in raw)out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,Math.round(raw[k]*10)/10); out.raw=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Math.round(v*10)/10])); return out; }
 const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
 const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers']);
 const PET_KEYS = new Set();
@@ -1154,7 +1187,7 @@ const migrateXpToCurrent = (level, xp, version) => {
 // Total comparavel entre curvas: converte o xp parcial p/ escala atual.
 const totalXpCurrent = c => { let t = migrateXpToCurrent(c?.level || 1, c?.xp || 0, c?.xpCurveVersion); for (let l = 1; l < (c?.level || 1); l++) t += xpForLevel(l); return t; };
 const attrBudget = level => 5 * ATTRS.length + 5 + 5 * (clamp(level, 1, MAX_LEVEL) - 1);
-// Migracao da contagem nova (250 Destreza = 5x): quem ja distribuiu nao
+// Migracao da contagem de pontos: quem ja distribuiu nao
 // perde ponto nem nivel. Atributos distribuidos ficam como estao e os
 // pontos livres sao recalculados do orcamento do nivel (5 iniciais +
 // 5 por nivel acima do 1), ignorando o campo points velho/errado.
@@ -1189,7 +1222,8 @@ function itemEffectiveStats(item) {
   return out;
 }
 function derived(char, unlockedMap = 1) {
-  const a = char.attrs, cls = CLASSES[char.classId] || CLASSES.warrior;
+  const extra = characterExtraStats(char), attrMult = 1 + extra.allAttrs / 100;
+  const a = Object.fromEntries(ATTRS.map(k => [k, (char.attrs[k] || 5) * attrMult])), cls = CLASSES[char.classId] || CLASSES.warrior;
   const e = { damage: 0, defense: 0, hp: 0, mana: 0, main: 0, crit: 0 };
   for (const item of Object.values(char.equipment || {})) if (item) { const s = itemEffectiveStats(item); for (const k in e) e[k] += s[k] || 0; }
   const mainValue = a[cls.main] + e.main; // Sacerdote: dano basico so Forca/Ataque
@@ -1201,10 +1235,10 @@ function derived(char, unlockedMap = 1) {
   const xpBuffMult = 1.10 + Math.max(0, a.devocao) * 0.0005;
   const warriorPassive = warriorPassiveActive(char.classId, char.level, char.accelerated);
   return {
-    maxHp: Math.round(125 + a.vitalidade * 13 + a.defesa * 2 + e.hp),
+    maxHp: Math.round((125 + a.vitalidade * 13 + a.defesa * 2 + e.hp) * (1 + extra.hp / 100)), extraStats: extra,
     maxMana: Math.round(62 + a.inteligencia * 4 + a.fe * 5 + e.mana),
     damage: cls.damage + mainValue * cls.eff + e.damage, healPct, healFlatBonus, buffMult, xpBuffMult,
-    defense: a.defesa * 0.75 + e.defense,
+    defense: (a.defesa * 0.75 + e.defense) * (1 + extra.defense / 100),
     crit: clamp(5 + a.destreza * 0.35 + e.crit, 5, 60),
     rate: cls.rate / attackSpeedMultiplier(a.destreza, unlockedMap, warriorPassive),
     attackSpeedMult: attackSpeedMultiplier(a.destreza, unlockedMap, warriorPassive), attackSpeedCap: attackSpeedCapForMap(unlockedMap, warriorPassive), warriorPassive, unlockedMap,
@@ -1283,6 +1317,7 @@ function normalizeItem(raw) {
     const sockCap = SLOT_SOCKETS[item.slot] || 0;
     const rawSockets = Array.isArray(raw.sockets) ? raw.sockets.slice(0, sockCap) : [];
     item.sockets = rawSockets.map(g => isObj(g) && GEM_DEFS[g.gem] ? { gem: g.gem, gemLevel: int(g.gemLevel, 1, 10, 1) } : null);
+    item.extraStats = normalizeExtraStats(raw.extraStats, item.rarity, item.perfect, item.slot);
     item.stackable = false; item.count = 1;
   } else if (item.kind === 'gem') {
     if (!GEM_DEFS[raw.gem]) return null;
@@ -1308,7 +1343,7 @@ function normalizeItem(raw) {
   return item;
 }
 const itemCore = item => item.kind === 'equipment'
-  ? { kind: item.kind, slot: item.slot, classReq: item.classReq, rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, socketCap: (item.sockets || []).length }
+  ? { kind: item.kind, slot: item.slot, classReq: item.classReq, rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, extraStats: clone(item.extraStats || []), socketCap: (item.sockets || []).length }
   : { kind: item.kind, rarity: item.rarity, level: item.level, name: item.name, desc: item.desc || null, gem: item.gem || null, gemLevel: item.gemLevel || null };
 function rollRarity(source, rng) {
   const r = rng();
@@ -1332,6 +1367,7 @@ function makeItem(level, source, playerClass, rng) {
   if (rng() < 0.7) item.main = Math.max(1, Math.round((1 + level * 0.35) * mult * pm));
   if (rng() < 0.35) item.crit = Math.round((1 + level * 0.12) * mult * pm * 10) / 10;
   item.sockets = Array.from({ length: socketCountFor(slot, rarity, rng) }, () => null);
+  item.extraStats = rollExtraStats(slot, rarity, perfect, rng);
   return item;
 }
 function makeSpecialItem(kind, level, rng) {
@@ -1346,46 +1382,74 @@ function makeSpecialItem(kind, level, rng) {
   }
   return normalizeItem({ ...base, ...(defs[kind] || { name: 'Item misterioso' }) });
 }
-// Marcelo (2026-12-16): drop 3x mais dificil que a tabela anterior,
-// EXCETO pocao. Equipamento, gema, material e especial (comum/elite/
-// mini/boss de bioma/Chefe do Mapa) sao divididos por 3. Pocao e a
-// excecao mantendo a taxa antiga, sem aumentar: comum no mesmo nivel
-// tem 6,67% no total (4,5% HP + 2,17% mana, media de 1 a cada 15
-// monstros), elite/
-// mini/boss de bioma mantem 14% e Chefe do Mapa mantem 40%, taxas de
-// pocao anteriores ao x3. E porcentagem pura, sem garantia a cada 15
-// monstros e sem garantia por contagem: pode cair duas seguidas ou passar de 15 sem cair.
-// Diferenca de nivel continua multiplicando a pocao e o resto.
-// Garantias fora desta tabela nao mudam: bau individual do Chefe para
-// party qualificada e item visual da primeira morte continuam garantidos.
-const DROP_DIFFICULTY = 3;
-const POTION_DROP_RATE = 0.0667; // comum, mesmo nivel: 4,5% HP + 2,17% mana
-const EQUIPMENT_DROP_RATE = 1 / 475; // Marcelo 2026-12-16: equipamento comum mesmo nivel 1/475
-// DECISAO PENDENTE (Marcelo): o boss de bioma cai na tabela elite e, com
-// a diferenca de nivel dele, a chance efetiva da chave fica pior que a do
-// comum do mesmo nivel. Nao inventar numero novo aqui sem ele decidir.
-// Chave do Novo Heroi no comum mesmo nivel: 0,00015 / 3 = 0,00005
-// = 0,005% = 1 em 20.000, ja com a dificuldade x3 atual.
+// Marcelo (2026-12-17): drop 200% mais facil, taxas x3 no total
+// sobre a tabela anterior, inclusive pocao, teto de 100% por taxa.
+// Comum no mesmo nivel: pocao 20,01% no total (13,5% HP + 6,51%
+// mana, media de 1 a cada 5 monstros, sem garantia por contagem),
+// equipamento 3/475, cerca de 1 em 158.
+// Elite/mini/boss de bioma: pocao 42%, equipamento 15/475 = 1/31,7.
+// Chefe do Mapa: pocao HP 75% + mana 45% (cada taxa abaixo de 100%),
+// equipamento 225/475 = 47,37%.
+// Gema/material/especial: a base antiga dividida por 3 voltou a ser
+// a base cheia (exatamente x3). Diferenca de nivel continua multiplicando
+// tudo. Garantias fora desta tabela nao mudam: bau individual do
+// Chefe para party qualificada e item visual da primeira morte.
+const DROP_DIFFICULTY = 1; // efetivo: base antiga /3, agora x3 = base cheia
+const DROP_RATE_MULT = 3;
+const POTION_DROP_RATE = 0.2001; // comum, mesmo nivel: 13,5% HP + 6,51% mana
+const EQUIPMENT_DROP_RATE = 3 / 475; // comum mesmo nivel: cerca de 1/158
+// Chave do Novo Heroi no comum mesmo nivel: 0,00015 = 0,015%
+// = 1 em 6.667, ja com o x3 atual.
+const capDropRate = rate => Math.min(1, Math.max(0, rate));
 function dropRates(diff, elite, boss) {
   const levelMod = levelDiffModifiers(diff).drop;
   const mod = levelMod / DROP_DIFFICULTY;
-  if (boss) return { potHp: 0.25 * levelMod, potMp: 0.15 * levelMod, equipment: 75 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, character_slot: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod };
-  if (elite) return { potHp: 0.09 * levelMod, potMp: 0.05 * levelMod, equipment: 5 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, character_slot: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod };
-  return { potHp: 0.045 * levelMod, potMp: 0.0217 * levelMod, equipment: EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
+  const rates = boss
+    ? { potHp: 0.75 * levelMod, potMp: 0.45 * levelMod, equipment: 75 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, character_slot: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod }
+    : elite
+      ? { potHp: 0.27 * levelMod, potMp: 0.15 * levelMod, equipment: 5 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, character_slot: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod }
+      : { potHp: 0.135 * levelMod, potMp: 0.0651 * levelMod, equipment: EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
+  for (const kind in rates) rates[kind] = capDropRate(rates[kind]);
+  return rates;
 }
+function materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng) {
+  if (kind === 'potHp') return { type: 'potHp', label: 'Poção de HP' };
+  if (kind === 'potMp') return { type: 'potMp', label: 'Poção de Mana' };
+  if (kind === 'equipment') { const item = makeItem(monsterLevel, boss ? 'boss' : elite ? 'elite' : 'common', playerClass, rng); return { type: 'item', item, label: item.name }; }
+  const item = makeSpecialItem(kind, monsterLevel, rng);
+  return { type: 'item', item, label: item.name };
+}
+// Rolagem unica categorica antiga: continua so no bau garantido do Chefe,
+// que nao faz parte desta regra e nao muda.
 function rollDrop(monsterLevel, diff, elite, boss, playerClass, rng) {
-  let roll = rng();
-  for (const [kind, rate] of Object.entries(dropRates(diff, elite, boss))) {
-    if (roll < rate) {
-      if (kind === 'potHp') return { type: 'potHp', label: 'Poção de HP' };
-      if (kind === 'potMp') return { type: 'potMp', label: 'Poção de Mana' };
-      if (kind === 'equipment') { const item = makeItem(monsterLevel, boss ? 'boss' : elite ? 'elite' : 'common', playerClass, rng); return { type: 'item', item, label: item.name }; }
-      const item = makeSpecialItem(kind, monsterLevel, rng);
-      return { type: 'item', item, label: item.name };
-    }
-    roll -= rate;
-  }
-  return null;
+  // Um item so (bau do Chefe): rola cada tipo independente na taxa
+  // atual e, se mais de um acertar, escolhe um ponderado pela taxa.
+  // Com o x3 a soma do Chefe passa de 100%; sorteio categorico
+  // truncaria os tipos do fim da tabela.
+  const hits = Object.entries(dropRates(diff, elite, boss)).filter(([, rate]) => rng() < rate);
+  if (!hits.length) return null;
+  let roll = rng() * hits.reduce((sum, [, rate]) => sum + rate, 0);
+  for (const [kind, rate] of hits) { if (roll < rate) return materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng); roll -= rate; }
+  return materializeDrop(hits[hits.length - 1][0], monsterLevel, elite, boss, playerClass, rng);
+}
+// Marcelo (2026-12-17): ate 3 itens por jogador no mesmo mob, com
+// rolagens independentes e a MESMA tabela, sem inflar taxa. Cada tipo
+// da tabela rola sozinho contra a propria taxa atual (Bernoulli
+// independente): a chance marginal de cada tipo e exatamente a taxa de
+// dropRates, e o esperado por mob e a soma das taxas, igual ao sorteio
+// unico antigo. Nao e rolar a tabela inteira 3 vezes (isso triplicaria
+// o esperado). Como as taxas sao baixas, 2+ no mesmo mob e raro e 3 e
+// rarissimo no comum/elite. Se mais de 3 tipos acertarem (so plausivel
+// no Chefe), ficam os 3 mais raros: o teto nunca corta o drop raro e
+// so reduz, um pouco, o esperado dos tipos comuns nesse evento raro.
+const MAX_DROPS_PER_PLAYER_PER_MOB = 3;
+function rollDrops(monsterLevel, diff, elite, boss, playerClass, rng) {
+  const hits = [];
+  for (const [kind, rate] of Object.entries(dropRates(diff, elite, boss)))
+    if (rng() < rate) hits.push([kind, rate]);
+  hits.sort((a, b) => a[1] - b[1]); // mais raro primeiro; empate mantem ordem da tabela
+  return hits.slice(0, MAX_DROPS_PER_PLAYER_PER_MOB)
+    .map(([kind]) => materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng));
 }
 
 // ---------- Perfil: forma canonica e limites ----------
@@ -2260,7 +2324,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields };
+export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, MAX_DROPS_PER_PLAYER_PER_MOB };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -2308,7 +2372,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-permadeath-desativado-alpha');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-drop-mais-facil-200');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2470,7 +2534,7 @@ export function createGameServer(options = {}) {
   let nextId = 1;
   const bossState = { domeEnteredAt: new Map(), active: false };
   // Mapa liberado do servidor (mundo unico, persistente): teto de ataque
-  // 5x*mapa p/ todos. Primeira morte do Map Boss chama unlockNextMap().
+  // 3x*mapa p/ todos. Primeira morte do Map Boss chama unlockNextMap().
   function unlockNextMap() {
     if (!isObj(store.world)) store.world = { unlockedMap: 1 };
     store.world.unlockedMap = Math.max(1, Math.floor(store.world.unlockedMap || 1)) + 1;
@@ -2894,7 +2958,7 @@ export function createGameServer(options = {}) {
         // idempotente pelo marcador; level/item/kills intactos. Snapshot
         // de memorial antigo tambem converte p/ revive nao voltar velho.
         for (const c of account.profile.characters || []) if (c && !(c.xpCurveVersion >= XP_CURVE_VERSION)) { c.xp = migrateXpToCurrent(c.level || 1, c.xp, c.xpCurveVersion); c.xpCurveVersion = XP_CURVE_VERSION; }
-        // Contagem nova de pontos (250 Destreza = 5x) na carga: recalcula
+        // Contagem de pontos na carga: recalcula
         // pontos livres de quem ja distribuiu, sem perder ponto nem nivel.
         for (const c of account.profile.characters || []) if (c && !(c.attackSpeedVersion >= ATTACK_SPEED_VERSION)) recalcCharacterPoints(c);
         // Sacerdote melee na carga: build antiga de Fe ganha 1 redistribuicao gratis.
@@ -4896,7 +4960,7 @@ export function createGameServer(options = {}) {
         if (core.desc) item.desc = core.desc; else delete item.desc;
         if (item.kind === 'visual_boss') item.locked = true;
         if (item.kind === 'equipment') {
-          Object.assign(item, { slot: core.slot, classReq: core.classReq, perfect: core.perfect, damage: core.damage, defense: core.defense, hp: core.hp, mana: core.mana, main: core.main, crit: core.crit });
+          Object.assign(item, { slot: core.slot, classReq: core.classReq, perfect: core.perfect, damage: core.damage, defense: core.defense, hp: core.hp, mana: core.mana, main: core.main, crit: core.crit, extraStats: normalizeExtraStats(core.extraStats, core.rarity, core.perfect, core.slot) });
           // Fortify e sockets sao do servidor: RNG do Ferreiro/alicate
           // roda no comando itemAction, snapshot nao sobe nem troca gema.
           item.fortify = oldItem?.fortify || 0;
@@ -6469,7 +6533,8 @@ export function createGameServer(options = {}) {
     const char = storedChar(c); if (!char || !c.player) return null;
     const pets = store.accounts[c.accountKey].server.pets;
     const bonus = petUnlockedCount(pets) * PET_XP_PER;
-    let amount = Math.max(0, baseAmount) * (1 + bonus);
+    const itemXpPct = characterExtraStats(char).xp;
+    let amount = Math.max(0, baseAmount) * (1 + bonus) * (1 + itemXpPct / 100);
     const biome = BIOMES.find(b => b.id === source?.biome);
     // Trava bioma+5 (player acima do teto do bioma +5 nao ganha XP nele).
     // EXCECAO PENDENTE DE DECISAO DO MARCELO (verificacao 2026-12-16):
@@ -6494,7 +6559,7 @@ export function createGameServer(options = {}) {
       bumpRevisionLight(c.accountKey, 'xp');
     }
     char.points = Math.max(0, attrBudget(char.level) - ATTRS.reduce((sum,k)=>sum+(char.attrs[k]||5),0));
-    send(c, { type: 'xpGain', slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), levelsGained, source: source?.netId || null });
+    send(c, { type: 'xpGain', slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, itemXpPct, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), levelsGained, source: source?.netId || null });
     return { amount, levelsGained };
   }
   function endDuel(duel, winnerId, reason) {
@@ -6757,30 +6822,34 @@ export function createGameServer(options = {}) {
         }
       }
     }
-    // Marcelo (2026-12-16): drop de PT nao e so de quem matou. Cada
-    // membro vivo da party no MESMO mapa do mob faz a propria rolagem
-    // independente, na mesma tabela de taxas (diferenca de nivel e
-    // classe de cada membro, igual ao XP de party). Exemplo dele: o
-    // Sacerdote da PT tem a mesma chance do matador, e o drop dele
-    // nasce reservado para ele. Membro em outro mapa nao rola; solo
-    // continua com uma rolagem so. Cada drop tem id proprio e item
-    // registrado no ledger do dono (spawnDrop/registerItem), entao
-    // duas rolagens nunca viram o mesmo item nem duplicam na coleta.
+    // Marcelo (2026-12-16/17): drop de PT nao e so de quem matou. Cada
+    // membro vivo da party no MESMO mapa do mob faz as proprias
+    // rolagens independentes, na mesma tabela de taxas (diferenca de
+    // nivel e classe de cada membro, igual ao XP de party), e pode
+    // receber ate 3 itens do mesmo mob (rollDrops, sem inflar taxa).
+    // Exemplo dele: o Sacerdote da PT tem a mesma chance do matador, e
+    // os drops dele nascem reservados para ele. Membro em outro mapa
+    // nao rola; solo rola so para si, tambem ate 3. Cada drop tem id
+    // proprio e item registrado no ledger do dono
+    // (spawnDrop/registerItem), entao rolagens nunca viram o mesmo
+    // item nem duplicam na coleta.
     const drops = [];
     const dropMembers = party
       ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && clientMapId(o) === monsterMapId(m))
       : [killer];
-    const rolledAccounts = new Set(); // anti-dupe: uma rolagem por conta
+    const rolledAccounts = new Set(); // anti-dupe: um conjunto de rolagens por conta
     dropMembers.forEach((member, index) => {
       if (rolledAccounts.has(member.accountKey)) return;
       rolledAccounts.add(member.accountKey);
-      const drop = rollDrop(m.level, m.level - member.player.level, m.elite, m.boss, member.player.classId, rng);
-      if (!drop) return;
-      // Espalha os drops da PT ao redor do mob para nao nascerem todos
-      // empilhados no mesmo pixel (solo mantem o espalhamento antigo).
-      const angle = dropMembers.length > 1 ? (index / dropMembers.length) * Math.PI * 2 : rng() * Math.PI * 2;
-      const radius = dropMembers.length > 1 ? 34 : rng() * 25;
-      drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey, ptPartyId: party?.id || null })));
+      const memberDrops = rollDrops(m.level, m.level - member.player.level, m.elite, m.boss, member.player.classId, rng);
+      memberDrops.forEach((drop, slot) => {
+        // Espalha por membro e por slot: ate 3 do mesmo dono e os da PT
+        // inteira nao nascem empilhados no mesmo pixel.
+        const baseAngle = dropMembers.length > 1 ? (index / dropMembers.length) * Math.PI * 2 : rng() * Math.PI * 2;
+        const angle = baseAngle + slot * 0.85;
+        const radius = (dropMembers.length > 1 ? 34 : 14) + slot * 24;
+        drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey, ptPartyId: party?.id || null })));
+      });
     });
     // Bau individual do Boss: grupo (party no momento da contribuicao ou
     // solo) com >=5%; recebe somente quem contribuiu com dano ou cura
@@ -7626,7 +7695,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X,
+      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -10233,7 +10302,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -11670,7 +11739,7 @@ export function createGameServer(options = {}) {
   };
   return {
     server, clients, parties, monsters, dataFile, ready, storageMode,
-    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
+    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
     get guilds() { return store.guilds; },
     get market() { return store.market; },
     get glorysOrders() { return store.glorysOrders; },
