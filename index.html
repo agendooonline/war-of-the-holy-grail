@@ -1913,6 +1913,38 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .skillDamage b{color:#ffd978}
 @media(max-width:820px){.skillDetailGrid{grid-template-columns:1fr}.skillDetailArt{flex-basis:88px;width:88px;height:88px}}
 @media(max-width:820px){#helpPanel .helpGrid{grid-template-columns:1fr}#helpPanel .biomeCard{grid-template-columns:76px minmax(0,1fr)}#helpPanel .biomeArt{width:76px;height:76px}.helpArt{flex-basis:72px;width:72px;height:72px}}
+
+/* TROCAR_PERSONAGEM_20261217: menu lateral direito + painel de slots.
+   Arte = sprite real da classe e splash da Chave do Novo Heroi. */
+#topInfo .topActions #characterSwitchBtn{position:relative;background:radial-gradient(circle at 50% 28%,rgba(242,201,109,.34),transparent 58%),linear-gradient(180deg,#4a351b,#211609)}
+#characterSwitchIcon{width:38px;height:38px;display:grid;place-items:center;overflow:hidden;border-radius:50%;pointer-events:none}
+#characterSwitchIcon .spritePreview{width:54px;height:54px;margin:0;animation:spriteRunCard .86s steps(1,end) infinite}
+#characterSwitchBtn:after{content:"⇄";position:absolute;right:-1px;bottom:-1px;width:17px;height:17px;display:grid;place-items:center;border:1px solid #d9a83f;border-radius:50%;background:#171008;color:#ffd978;font-size:11px;font-weight:900;line-height:1;box-shadow:0 2px 7px rgba(0,0,0,.65)}
+#characterSwitchPanel{width:min(980px,97vw)!important;scroll-padding-top:12px}
+.characterSwitchHead{display:flex;align-items:center;gap:16px;padding:14px;border:1px solid rgba(217,173,85,.42);border-radius:16px;background:linear-gradient(180deg,rgba(255,236,190,.12),transparent 42%),linear-gradient(180deg,#302213,#1b130b);box-shadow:var(--ui-bevel),0 10px 24px rgba(0,0,0,.35)}
+.characterSwitchHeadArt{flex:0 0 92px;width:92px;height:92px;display:grid;place-items:center;overflow:hidden;border:2px solid #c49a4e;border-radius:16px;background:radial-gradient(circle at 50% 30%,rgba(242,201,109,.28),transparent 58%),#101a10;box-shadow:inset 0 0 0 2px rgba(0,0,0,.35),0 8px 20px rgba(0,0,0,.45)}
+.characterSwitchHeadArt .spritePreview{width:118px;height:118px;margin:0}
+.characterSwitchHead h2{margin:0 44px 4px 0}.characterSwitchHead p{margin:0}
+.characterSwitchGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px;margin-top:14px}
+.characterSwitchCard{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;min-height:238px;padding:13px 10px 12px;border:1px solid #6f532c;border-radius:16px;background:linear-gradient(180deg,rgba(255,236,190,.10),transparent 42%),linear-gradient(180deg,#2e2113,#171008);color:#ffe2a0;text-align:center;box-shadow:var(--ui-bevel),0 10px 22px rgba(0,0,0,.34)}
+.characterSwitchCard.current{border-color:#f2c96d;box-shadow:inset 0 0 0 1px rgba(242,201,109,.55),0 0 0 2px rgba(242,201,109,.18),0 12px 26px rgba(0,0,0,.42)}
+.characterSwitchCard.locked{border-style:dashed;color:#d8c9a3}.characterSwitchCard.free{border-style:dashed}
+.characterSwitchArt{width:104px;height:104px;display:grid;place-items:center;overflow:hidden;border:2px solid rgba(232,194,106,.58);border-radius:16px;background:radial-gradient(circle at 50% 32%,rgba(242,201,109,.24),transparent 56%),#101a10;box-shadow:inset 0 0 0 2px rgba(0,0,0,.32),0 8px 18px rgba(0,0,0,.4)}
+.characterSwitchArt .spritePreview{width:132px;height:132px;margin:0;animation:spriteRunCard .86s steps(1,end) infinite}
+.characterSwitchArt img{width:100%;height:100%;object-fit:cover;display:block}.characterSwitchCard.locked .characterSwitchArt img{filter:saturate(.62) brightness(.68)}
+.characterSwitchName{max-width:100%;font-size:18px;line-height:1.15;overflow-wrap:anywhere;color:#fff3c4}
+.characterSwitchMeta{display:flex;flex-wrap:wrap;justify-content:center;gap:5px}
+.characterSwitchMeta span{padding:3px 8px;border:1px solid rgba(201,162,78,.5);border-radius:999px;background:rgba(0,0,0,.36);color:#ffe2a0;font-size:12px;font-weight:800}
+.characterSwitchSlot{font-size:12px;color:#d8c9a3}.characterSwitchCard button{width:100%;min-height:42px;margin-top:auto}
+.characterSwitchBadge{position:absolute;top:9px;right:9px;padding:3px 8px;border:1px solid #f2c96d;border-radius:999px;background:#3d2c15;color:#fff3c4;font-size:11px;font-weight:900;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+.characterCreateBox{margin-top:14px;padding:14px;border:1px solid rgba(217,173,85,.42);border-radius:16px;background:linear-gradient(180deg,rgba(255,236,190,.09),transparent 42%),linear-gradient(180deg,#2a1e11,#171008)}
+.characterCreateBox h3{margin-top:0}.characterCreateClasses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:10px 0}
+.characterCreateClass{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:132px;padding:8px;border-radius:14px}
+.characterCreateClass .characterSwitchArt{width:78px;height:78px;border-radius:13px}.characterCreateClass .characterSwitchArt .spritePreview{width:102px;height:102px}
+.characterCreateClass[aria-selected=true]{border-color:#f2c96d;background:linear-gradient(180deg,#5a421f,#33240f);box-shadow:inset 0 -3px 0 #f2c96d,0 8px 18px rgba(0,0,0,.35)}
+.characterCreateActions{display:flex;gap:9px;flex-wrap:wrap;margin-top:11px}.characterCreateActions button{min-height:44px}
+@media(max-width:680px){.characterSwitchGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.characterSwitchCard{min-height:218px;padding:10px 7px}.characterSwitchArt{width:86px;height:86px}.characterSwitchArt .spritePreview{width:112px;height:112px}.characterCreateClasses{grid-template-columns:repeat(2,minmax(0,1fr))}.characterSwitchHeadArt{flex-basis:72px;width:72px;height:72px}.characterSwitchHeadArt .spritePreview{width:96px;height:96px}}
+@media(max-width:390px){.characterSwitchGrid{grid-template-columns:1fr}.characterSwitchCard{min-height:0}}
 </style>
 </head>
 <body>
@@ -1932,6 +1964,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <button onclick="toggleSettings()" title="Configurações (O)" aria-label="Abrir configurações"><span data-ui-icon="settings"></span></button>
     <button onclick="toggleBigMap()" title="Mapa grande dos seis biomas (M)" aria-label="Abrir mapa grande"><span data-ui-icon="map"></span></button>
     <button onclick="toggleHelp()" title="Ajuda (H)" aria-label="Abrir ajuda"><span data-ui-icon="help"></span></button>
+    <button id="characterSwitchBtn" onclick="toggleCharacterSwitch()" title="Trocar de personagem" aria-label="Trocar de personagem"><span id="characterSwitchIcon" aria-hidden="true"></span></button>
     <button onclick="logoutToTitle()" title="Sair da conta" aria-label="Sair da conta"><span data-ui-icon="close"></span></button>
   </div>
 </div>
@@ -2007,6 +2040,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 <section id="petsPanel" class="panel hidden" role="dialog" aria-label="Pets"></section>
 <section id="bigMapPanel" class="panel hidden" role="dialog" aria-label="Mapa grande dos seis biomas"></section>
 <section id="settingsPanel" class="panel hidden" role="dialog" aria-label="Configurações"></section>
+<section id="characterSwitchPanel" class="panel hidden" role="dialog" aria-label="Trocar de personagem"></section>
 
 <script>
 'use strict';
@@ -3749,7 +3783,7 @@ window.uxConfirm=uxConfirm;window.uxCloseConfirm=uxCloseConfirm;
 const uxPanelStack=[];let uxLastFocus=null;
 function uxTrackPanels(){
   if(typeof MutationObserver==='undefined')return;
-  const ids=['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel'];
+  const ids=['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel','characterSwitchPanel'];
   ids.forEach(id=>{
     const el=$(id);if(!el||!el.setAttribute||!el.dataset||el.dataset.uxTracked)return;el.dataset.uxTracked='1';
     el.setAttribute('aria-modal','true');el.setAttribute('tabindex','-1');
@@ -4283,7 +4317,9 @@ function updateHud(){
  const hudKey=p.classId+'|'+p.level+'|'+p.name;
  const identity=hudEl('identity');
  if(identity.dataset.hudKey!==hudKey){identity.dataset.hudKey=hudKey;
-  identity.innerHTML=`<span class="hudPortrait" title="${escapeHtml(p.name)} • ${CLASSES[p.classId].name} nível ${p.level}"><span class="hudPortraitClip">${classSpriteHtml(p.classId,'hud')}</span><em>Lv. ${p.level}</em></span><span class="hudMeta"><span class="hudName">${escapeHtml(p.name)}</span><span class="hudClass">${CLASSES[p.classId].name}</span></span>`}
+  identity.innerHTML=`<span class="hudPortrait" title="${escapeHtml(p.name)} • ${CLASSES[p.classId].name} nível ${p.level}"><span class="hudPortraitClip">${classSpriteHtml(p.classId,'hud')}</span><em>Lv. ${p.level}</em></span><span class="hudMeta"><span class="hudName">${escapeHtml(p.name)}</span><span class="hudClass">${CLASSES[p.classId].name}</span></span>`;
+  const switchIcon=hudEl('characterSwitchIcon');if(switchIcon)switchIcon.innerHTML=classSpriteHtml(p.classId,'switch');
+  const switchBtn=hudEl('characterSwitchBtn');if(switchBtn){switchBtn.title=`Trocar de personagem. Atual: ${p.name}, ${CLASSES[p.classId].name} nível ${p.level}`;switchBtn.setAttribute('aria-label',switchBtn.title)}}
  const hud=hudEl('hud'),quality=typeof effectiveQuality==='function'?effectiveQuality():(game.settings.quality||'medium');
  if(hud.dataset.quality!==quality)hud.dataset.quality=quality;
  hudSetWidth(hudEl('hpBar'),(p.hp/d.maxHp*100)+'%');hudSetText(hudEl('hpText'),`HP ${Math.ceil(p.hp)} / ${d.maxHp}`);
@@ -7114,7 +7150,7 @@ function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e
  const gems=itemGemTotals(item);if(Object.values(gems).some(v=>v>0))parts.push('Gemas já somadas acima');
  return (parts.join(' • ')||'Sem bônus')+'<br>'+socketText(item)}
 function toggleTopMenu(force){const box=$('topInfo');if(!box)return false;const open=force===undefined?!box.classList.contains('open'):!!force;box.classList.toggle('open',open);const btn=$('menuToggle');if(btn)btn.setAttribute('aria-expanded',String(open));return open}
-function closePanels(){['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=false}
+function closePanels(){['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel','characterSwitchPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=false}
 function togglePanel(kind){
  const panel=kind==='inventory'?$('inventoryPanel'):$('attributesPanel');
  if(!panel.classList.contains('hidden'))return closePanels();
@@ -8916,7 +8952,7 @@ function toggleHelp(){
  <div class="note"><b>Alpha:</b> XP fácil: nível 50 em cerca de 1 hora de jogo. Todo mundo joga no mesmo canal. O servidor decide dano, XP, drop e itens: o navegador só manda a intenção.</div>
  <div class="helpGrid"><div class="helpCol">
  <h3>Controles</h3>
- <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel</div></div>
+ <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel<br>No menu lateral da direita, o retrato com ⇄ troca de personagem sem sair da conta</div></div>
  <h3>Habilidades nível 10</h3>
  <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits, um a cada 0,75s.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de raios de energia, um a cada 0,75s.<br><b>Sacerdote, Louvor Divino:</b> +10% de XP para ela e a PT no mesmo bioma ao conjurar, por 10 minutos.</div></div>
  <h3>Cidade e NPCs</h3>
@@ -8926,7 +8962,7 @@ function toggleHelp(){
  ${npcCard('vendor','Vendedor do Mercado','Vende poção de HP por 3 Glorys e de mana por 4 Glorys. Também é onde jogadores anunciam itens para outros jogadores, em Glorys. Taxa de 3% de quem vende, mínimo de 1 Glory.')}
  <div class="note">Fora as poções do Vendedor, equipamento, material, gema e consumível vêm de drop e circulam entre jogadores. Nenhum NPC compra item.</div>
  <h3>Morte e personagens</h3>
- <div class="listCard"><div class="listText"><b>Permadeath ligado.</b> Morreu, o personagem apaga e entra no memorial, com os <b>últimos 10 hits</b> registrados: fonte, dano, HP antes e depois, defesa e horário, para saber o que aconteceu. Baú, anúncios, guilda e Glorys da conta ficam.<br><br>Conta nova começa com <b>1 slot</b> de personagem. A Chave do Novo Herói libera +1 slot permanente, até o limite de <b>5 slots</b>. Ela dropa raríssimo e pode ser vendida no Vendedor.</div></div>
+ <div class="listCard"><div class="listText"><b>Permadeath ligado.</b> Morreu, o personagem apaga e entra no memorial, com os <b>últimos 10 hits</b> registrados: fonte, dano, HP antes e depois, defesa e horário, para saber o que aconteceu. Baú, anúncios, guilda e Glorys da conta ficam.<br><br>Conta nova começa com <b>1 slot</b> de personagem. A Chave do Novo Herói libera +1 slot permanente, até o limite de <b>5 slots</b>. Ela dropa raríssimo e pode ser vendida no Vendedor.<br><br><b>Trocar de personagem:</b> no menu lateral da direita, toque no retrato com ⇄. O painel mostra ícone, nome, classe e nível de cada personagem, marca o atual, mostra slot livre e bloqueado e permite criar no slot livre. Em combate recente, o personagem que saiu fica vulnerável por 10 segundos: trocar não é fuga.</div></div>
  <h3>Party, amigos e drops</h3>
  <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. O drop nasce reservado para o dono.<br><br><b>Enviar item da PT:</b> pegou um item que <b>dropou durante esta PT</b> e ele é de outro membro? Clique direito nele na mochila e escolha <b>Enviar para PT</b>. Não é troca nem venda: o item vai para quem você escolher, se a pessoa aceitar e tiver espaço na mochila. Item antigo, comprado ou de outra PT não pode ser enviado. Sair da PT encerra o envio.</div></div>
  </div><div class="helpCol">
@@ -8974,6 +9010,135 @@ function renderRanking(){
  const cls=id=>CLASSES[id]?.name||id;
  const rows=!rankingData?'<div class="emptyState">Carregando ranking…</div>':rankingTab==='guild'?(rankingData.guilds.length?rankingData.guilds.map((g,i)=>`<article class="rankRow" title="${escapeHtml(g.name)} • ${g.members} membros • Nv total ${g.level} • ${g.kills} mobs • ${g.drops} drops"><div class="rankPos">${medal(i)}</div><div class="rankMain"><b>🛡️ ${escapeHtml(g.name)}</b><br><span class="small">👑 ${escapeHtml(g.leaderName||'')} • ${g.members} 👥 ${g.top.map(m=>escapeHtml(m.name)+' Nv'+m.level).join(' • ')}</span></div><div class="rankNums">Nv ${g.level}<span>⚔️ ${g.kills} 🎁 ${g.drops}</span></div></article>`).join(''):'<div class="emptyState">Nenhuma guild ainda.</div>'):((rankingTab==='level'?rankingData.level:rankingData.kills).map((c,i)=>`<article class="rankRow" title="${escapeHtml(c.name)} • ${cls(c.classId)} • Nv ${c.level} • XP ${c.xp}/${c.xpNext||'?'} • XP total ${c.totalXp??c.xp} • ${c.kills} mobs • ${c.drops} drops"><div class="rankPos">${medal(i)}</div><div class="rankMain"><b>${escapeHtml(c.name)}</b><br><span class="small">${cls(c.classId)}</span></div><div class="rankNums">${rankingTab==='level'?'Nv '+c.level:'⚔️ '+c.kills}<span>${rankingTab==='level'?'XP '+c.xp+'/'+(c.xpNext||'?')+' • ⚔️ '+c.kills:'Nv '+c.level+' • XP '+c.xp+'/'+(c.xpNext||'?')} • 🎁 ${c.drops}</span></div></article>`).join('')||'<div class="emptyState">Nenhum personagem ainda.</div>');
  $('rankingPanel').innerHTML=`${panelHeader('trophy','Ranking','Guild • Level • Mobs')}<div class="rankTabs">${[['guild','🛡️ Guild'],['level','⭐ Level'],['kills','⚔️ Mobs']].map(([id,label])=>`<button class="${rankingTab===id?'active':''}" onclick="setRankingTab('${id}')" title="${label}">${label}</button>`).join('')}</div>${rows}`;
+}
+let characterSwitchBusy=false,characterSwitchCreateOpen=false,characterSwitchClass='warrior',characterSwitchName='';
+function characterSwitchCurrentIndex(slots){
+ if(!game||!game.player)return -1;
+ const p=game.player;
+ if(Number.isInteger(p.slotIndex)&&slots[p.slotIndex]&&slots[p.slotIndex].createdAt===p.createdAt)return p.slotIndex;
+ return slots.findIndex(c=>c&&c.createdAt===p.createdAt&&c.name===p.name);
+}
+function characterSwitchCard(save,index,ordinal,currentIndex,reviveExtra=false){
+ const cls=CLASSES[save.classId]||CLASSES.warrior,current=index===currentIndex;
+ return `<article class="characterSwitchCard${current?' current':''}" aria-label="${escapeHtml(save.name)}, ${cls.name}, nível ${save.level}${current?', personagem atual':''}">
+  ${current?'<span class="characterSwitchBadge">Atual</span>':''}
+  <span class="characterSwitchArt">${classSpriteHtml(save.classId,'switchCard')}</span>
+  <b class="characterSwitchName">${escapeHtml(save.name)}</b>
+  <span class="characterSwitchMeta"><span>${cls.name}</span><span>Nível ${save.level}</span></span>
+  <span class="characterSwitchSlot">${reviveExtra?'Slot extra de revive':'Slot '+(ordinal+1)+' de '+MAX_NORMAL_CHARACTER_SLOTS}</span>
+  <button type="button" ${current||characterSwitchBusy?'disabled':''} onclick="switchCharacter(${index})">${current?'Personagem atual':'Trocar para este'}</button>
+ </article>`;
+}
+function renderCharacterSwitch(){
+ const panel=$('characterSwitchPanel');if(!panel||!game||!game.player)return;
+ const slots=loadCharacters(),currentIndex=characterSwitchCurrentIndex(slots);
+ if(currentIndex>=0)slots[currentIndex]=game.player;
+ const account=game.account||loadAccount(),unlocked=characterSlotsUnlocked(account,slots),free=freeCharacterSlots(account,slots);
+ const normalSlots=slots.map((save,i)=>save&&!save.reviveExtra?{save,i}:null).filter(Boolean);
+ const reviveSlots=slots.map((save,i)=>save&&save.reviveExtra?{save,i}:null).filter(Boolean);
+ let cards='';
+ for(let ordinal=0;ordinal<MAX_NORMAL_CHARACTER_SLOTS;ordinal++){
+  const entry=normalSlots[ordinal];
+  if(entry)cards+=characterSwitchCard(entry.save,entry.i,ordinal,currentIndex);
+  else if(ordinal<unlocked)cards+=`<article class="characterSwitchCard free" aria-label="Slot ${ordinal+1} livre">
+   <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp" alt=""></span>
+   <b class="characterSwitchName">Slot livre</b>
+   <span class="characterSwitchMeta"><span>Sem personagem</span><span>Nível 1 ao criar</span></span>
+   <span class="characterSwitchSlot">Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span>
+   <button type="button" ${characterSwitchBusy?'disabled':''} onclick="showCharacterSwitchCreate()">Criar personagem</button>
+  </article>`;
+  else cards+=`<article class="characterSwitchCard locked" aria-label="Slot ${ordinal+1} bloqueado">
+   <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp" alt=""></span>
+   <b class="characterSwitchName">Bloqueado</b>
+   <span class="characterSwitchMeta"><span>Chave do Novo Herói</span></span>
+   <span class="characterSwitchSlot">Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span>
+   <button type="button" disabled>Use a chave para liberar</button>
+  </article>`;
+ }
+ for(const entry of reviveSlots)cards+=characterSwitchCard(entry.save,entry.i,0,currentIndex,true);
+ const p=game.player,currentCls=CLASSES[p.classId]||CLASSES.warrior;
+ const combatRisk=!inCity(p)&&Date.now()-(game.lastCombat||0)<10000;
+ const createBox=free>0&&characterSwitchCreateOpen?`<div class="characterCreateBox">
+  <h3>Criar personagem no slot livre</h3>
+  <label class="fieldLabel" for="characterSwitchName">Nome</label>
+  <input id="characterSwitchName" type="text" maxlength="24" autocomplete="off" placeholder="Nome do personagem" value="${escapeHtml(characterSwitchName)}" oninput="characterSwitchName=this.value">
+  <div class="characterCreateClasses" role="listbox" aria-label="Classe do novo personagem">
+   ${Object.entries(CLASSES).map(([id,cls])=>`<button type="button" class="characterCreateClass" role="option" aria-selected="${id===characterSwitchClass}" aria-label="Criar ${cls.name}" ${characterSwitchBusy?'disabled':''} onclick="setCharacterSwitchClass('${id}')"><span class="characterSwitchArt">${classSpriteHtml(id,'switchCreate')}</span><b>${cls.name}</b><span class="small">Nível 1</span></button>`).join('')}
+  </div>
+  <div class="characterCreateActions">
+   <button type="button" class="action" ${characterSwitchBusy?'disabled':''} onclick="createCharacterFromSwitch()">${characterSwitchBusy?'Criando...':'Criar e entrar'}</button>
+   <button type="button" class="action secondary" ${characterSwitchBusy?'disabled':''} onclick="hideCharacterSwitchCreate()">Cancelar</button>
+  </div>
+ </div>`:'';
+ panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
+ <div class="characterSwitchHead">
+  <span class="characterSwitchHeadArt">${classSpriteHtml(p.classId,'switchHead')}</span>
+  <div><h2>Trocar de personagem</h2>
+  <p class="small">Atual: <b>${escapeHtml(p.name)}</b> • ${currentCls.name} • Nível ${p.level}<br>
+  Slots: ${normalCharacterCount(slots)} de ${unlocked} liberado(s), limite de ${MAX_NORMAL_CHARACTER_SLOTS}${free?` • ${free} livre(s)`:' • nenhum livre'}. Baú, anúncios, guilda e Glorys são da conta.</p></div>
+ </div>
+ ${combatRisk?'<div class="note"><b>Combate recente:</b> se trocar agora, o personagem atual fica vulnerável no mapa por 10 segundos. Trocar não é fuga.</div>':''}
+ <div class="characterSwitchGrid">${cards}</div>${createBox}`;
+}
+function toggleCharacterSwitch(){
+ const panel=$('characterSwitchPanel');if(!panel||!game)return;
+ if(!panel.classList.contains('hidden'))return closePanels();
+ closePanels();game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;renderCharacterSwitch();
+}
+function showCharacterSwitchCreate(){
+ characterSwitchCreateOpen=true;renderCharacterSwitch();
+ const input=$('characterSwitchName');if(input){input.focus();if(input.scrollIntoView)input.scrollIntoView({behavior:'smooth',block:'center'})}
+}
+function hideCharacterSwitchCreate(){characterSwitchCreateOpen=false;renderCharacterSwitch()}
+function setCharacterSwitchClass(classId){
+ const input=$('characterSwitchName');if(input)characterSwitchName=input.value;
+ if(CLASSES[classId])characterSwitchClass=classId;
+ renderCharacterSwitch();
+ const next=$('characterSwitchName');if(next)next.focus();
+}
+async function prepareCharacterSwitch(){
+ if(!game||!game.player)return{ok:false,reason:'Entre com um personagem primeiro.'};
+ try{saveGame(true)}catch{}
+ const hook=globalThis.__MP_PREPARE_CHARACTER_SWITCH__;
+ if(typeof hook!=='function')return{ok:true};
+ try{return await hook()}catch{return{ok:false,reason:'Não consegui salvar a conta no servidor. Troca cancelada para não perder progresso.'}}
+}
+async function switchCharacter(index){
+ if(characterSwitchBusy||!game||!requireAuth())return false;
+ const slotsBefore=loadCharacters(),currentIndex=characterSwitchCurrentIndex(slotsBefore);
+ if(index===currentIndex)return false;
+ if(!slotsBefore[index]){toast('Esse personagem não está mais no slot.');renderCharacterSwitch();return false}
+ characterSwitchBusy=true;renderCharacterSwitch();
+ const prepared=await prepareCharacterSwitch();
+ if(!prepared.ok){characterSwitchBusy=false;toast(prepared.reason||'Troca cancelada.');renderCharacterSwitch();return false}
+ const slots=loadCharacters(),target=slots[index];
+ if(!target){characterSwitchBusy=false;toast('Esse personagem não está mais no slot.');renderCharacterSwitch();return false}
+ target.slotIndex=index;
+ characterSwitchBusy=false;characterSwitchCreateOpen=false;
+ closePanels();startGame(target);
+ toast(`Você entrou com ${target.name}, ${CLASSES[target.classId].name} nível ${target.level}.`);
+ return true;
+}
+async function createCharacterFromSwitch(){
+ if(characterSwitchBusy||!game||!requireAuth())return false;
+ const input=$('characterSwitchName');if(input)characterSwitchName=input.value;
+ const name=String(characterSwitchName||'').trim();
+ if(!name){toast('Digite o nome do novo personagem.');if(input)input.focus();return false}
+ characterSwitchBusy=true;renderCharacterSwitch();
+ const prepared=await prepareCharacterSwitch();
+ if(!prepared.ok){characterSwitchBusy=false;toast(prepared.reason||'Criação cancelada.');renderCharacterSwitch();return false}
+ const slots=loadCharacters(),account=game.account||loadAccount();
+ if(freeCharacterSlots(account,slots)<=0){characterSwitchBusy=false;toast('Sem slot livre. Use uma Chave do Novo Herói para liberar +1 slot permanente.');renderCharacterSwitch();return false}
+ if(slots.some(p=>p&&p.name.toLowerCase()===name.toLowerCase())){characterSwitchBusy=false;toast('Já existe personagem vivo com esse nome.');renderCharacterSwitch();return false}
+ const reservation=nameReservationStatus(name,Date.now(),account.ownerId);
+ if(reservation.status==='reserved'){characterSwitchBusy=false;toast('Esse nome está reservado por 2 horas após a morte.');renderCharacterSwitch();return false}
+ const index=nextCharacterSlotIndex(slots);
+ if(index<0){characterSwitchBusy=false;toast('Sem índice livre para personagem.');renderCharacterSwitch();return false}
+ const player=newPlayer(name,characterSwitchClass,false);player.slotIndex=index;
+ characterSwitchBusy=false;characterSwitchCreateOpen=false;characterSwitchName='';
+ closePanels();startGame(player);
+ toast(`Personagem criado: ${player.name}, ${CLASSES[player.classId].name} nível 1.`);
+ return true;
 }
 function toggleSettings(){
  const panel=$('settingsPanel');if(!panel.classList.contains('hidden'))return closePanels();
@@ -11072,7 +11237,7 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,RARITIES,rollRarity,DROP_DIFFICULTY,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,ATTACK_SPEED_VERSION,ATTACK_SPEED_DEX_FOR_5X,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,ATTACK_SPEED_VERSION,ATTACK_SPEED_DEX_FOR_5X,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
 <script src="multiplayer-client.js"></script>
 </body>

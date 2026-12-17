@@ -685,6 +685,22 @@
     });
     return true;
   };
+  // Troca de personagem pelo menu lateral: a sessao continua a mesma e
+  // o join novo pede outro slot da mesma conta. Antes de fechar o
+  // socket atual, espera operacoes autoritativas e salva o perfil
+  // inteiro no servidor. Se nao salvar, a troca e cancelada no cliente.
+  globalThis.__MP_PREPARE_CHARACTER_SWITCH__ = async function () {
+    if (activeDuel) return { ok: false, reason: 'Termine o duelo antes de trocar de personagem.' };
+    if (pendingOps.size || slotUseInFlight || elixirUseInFlight || itemActionInFlight)
+      return { ok: false, reason: 'Aguarde a confirmação do servidor antes de trocar de personagem.' };
+    if (!serverToken || serverMode === false) return { ok: true, offline: true };
+    if (syncInFlight) await syncInFlight.catch(() => false);
+    const saved = await syncProfileNow();
+    if (!saved) return { ok: false, reason: 'Não consegui salvar a conta no servidor. Troca cancelada para não perder progresso.' };
+    if (pendingOps.size || slotUseInFlight || elixirUseInFlight || itemActionInFlight)
+      return { ok: false, reason: 'Aguarde a confirmação do servidor antes de trocar de personagem.' };
+    return { ok: true };
+  };
   let syncInFlight = null, syncDirty = false;
   async function syncProfileNow(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
     if (syncInFlight && !explicitSnapshot) { syncDirty = true; return syncInFlight; }
