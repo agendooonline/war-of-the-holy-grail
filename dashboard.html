@@ -17,7 +17,7 @@ main{max-width:1180px;margin:auto}
 .stat .value{font-size:30px;font-weight:900;margin-top:4px}
 h1{margin:0 0 6px} h2{margin:0 0 10px;font-size:19px} h3{margin:16px 0 8px}
 label{display:block;margin:12px 0 6px;font-weight:700}
-input,textarea{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #8a6a3b;background:#120c07;color:#fff7d6}
+input,textarea,select{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:1px solid #8a6a3b;background:#120c07;color:#fff7d6}
 button{margin:10px 8px 0 0;padding:10px 14px;border:0;border-radius:12px;background:#f6c453;color:#24170f;font-weight:900;cursor:pointer}
 button.sec{background:#3a2817;color:#fff7d6;border:1px solid #8a6a3b}
 button.danger{background:#b42318;color:#fff;border:2px solid #ffb4ab}
@@ -93,6 +93,29 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <div id="memorialList">Carregando…</div>
 <p class="small" id="reviveHint" role="status"></p>
 <p class="error" id="reviveError" role="alert"></p>
+</section>
+
+<section class="panel"><h2>Slots de personagem da conta</h2>
+<p class="small">Busque por conta, personagem ou email para ver o total atual e definir o total de slots normais, de <b>1 a 5</b>. Não apaga personagem: total abaixo dos personagens normais existentes é recusado. Personagem extra de revive não conta. Toda mudança fica registrada na auditoria da conta.</p>
+<label for="slotsAccount">Conta, personagem ou email</label><input id="slotsAccount" autocomplete="off" placeholder="Ex.: Aventureiro">
+<button id="slotsSearchBtn" type="button">Buscar conta</button>
+<div id="slotsResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="slotsAccountLabel"></b></p>
+<p style="margin:6px 0 0">Slots atuais: <b id="slotsCurrent" style="font-size:22px">-</b> <span class="small" id="slotsDetail"></span></p>
+<label for="slotsTotal">Total de slots (1 a 5)</label>
+<select id="slotsTotal">
+<option value="1">1 slot</option>
+<option value="2">2 slots</option>
+<option value="3">3 slots</option>
+<option value="4">4 slots</option>
+<option value="5">5 slots</option>
+</select>
+<label for="slotsReason">Motivo (opcional, fica na auditoria)</label><input id="slotsReason" autocomplete="off" placeholder="Ex.: conta do Marcelo">
+<button id="slotsSetBtn" type="button">Definir total de slots</button>
+<p class="small" id="slotsHint" role="status"></p>
+<div id="slotsAudit"></div>
+</div>
+<p class="error" id="slotsError" role="alert"></p>
 </section>
 
 <section class="panel"><h2>Senha temporária da conta</h2>
@@ -391,9 +414,11 @@ function render(d) {
           '</span>', dest, esc(w.status), actions || '-'];
     }));
 
-  $('accounts').innerHTML = table(['Conta', 'Personagens', 'Email', 'CPF', 'Disponível', 'Reservado', 'Total', 'Online'],
+  $('accounts').innerHTML = table(['Conta', 'Personagens', 'Slots', 'Email', 'CPF', 'Disponível', 'Reservado', 'Total', 'Online'],
     (d.accounts || []).map(a => ['<span class="clickable" data-account="' + esc(a.login) + '">' + esc(a.login) + '</span>',
-      chars(a.characters), esc(a.emailMasked || '-'), esc(a.cpfMasked || '-'),
+      chars(a.characters),
+      esc(a.characterSlotsUnlocked ?? '-') + '/' + esc(a.characterSlotsMax ?? 5),
+      esc(a.emailMasked || '-'), esc(a.cpfMasked || '-'),
       fmt(a.glorys), fmt(a.glorysHeld), fmt(a.glorysTotal), a.online ? 'sim' : 'não']));
 
   const onlineNames = new Set((d.online || []).map(o => o.name));
@@ -428,16 +453,23 @@ function reviveArmedFor(m) {
 }
 async function loadMemorial() {
   try {
-    const d = await api('/api/memorial');
+    const d = await api('/api/admin/memorial');
     const list = (d.memorial || []).slice().reverse();
     if (pendingRevive && pendingRevive.expiresAt <= Date.now()) clearPendingRevive();
     $('memorialList').innerHTML = list.length ? list.map(m => {
       const armed = reviveArmedFor(m);
+      const hits = Array.isArray(m.deathLog) ? m.deathLog : [];
+      const hitsHtml = hits.length ? '<details style="margin:4px 0 10px"><summary class="small">Últimos ' + hits.length + ' hits</summary>' +
+        table(['Hora', 'Fonte', 'Dano', 'HP antes → depois', 'Defesa'], hits.map(h => [
+          esc(h.at ? new Date(h.at).toLocaleTimeString('pt-BR') : '-'),
+          esc(h.source || '-') + (h.sourceLevel ? ' nv ' + esc(h.sourceLevel) : ''),
+          '-' + esc(h.damage), esc(h.hpBefore) + ' → ' + esc(h.hpAfter) + ' / ' + esc(h.maxHp),
+          esc(h.effectiveDefense ?? h.defense)])) + '</details>' : '';
       return '<p style="margin:0 0 8px"><b>' + esc(m.name) + '</b> nível ' + esc(m.level) +
       ' <span class="small">' + esc(m.cause || '') + ' em ' + esc(when(m.at)) + '</span> ' +
       '<button type="button"' + (armed ? ' class="danger" aria-pressed="true"' : '') +
       ' data-revive-name="' + esc(m.name) + '" data-revive-at="' + esc(m.at) + '">' +
-      (armed ? 'Confirmar revive de ' + esc(m.name) : 'Reviver ' + esc(m.name)) + '</button></p>';
+      (armed ? 'Confirmar revive de ' + esc(m.name) : 'Reviver ' + esc(m.name)) + '</button></p>' + hitsHtml;
     }).join('') : '<p class="small">Memorial vazio.</p>';
     document.querySelectorAll('[data-revive-name]').forEach(el => el.onclick = () => reviveCharacter(el));
   } catch (err) { $('memorialList').textContent = err.message; }
@@ -528,6 +560,127 @@ async function withdrawalAction(id, action) {
     else $('out').textContent = err.message;
   }
 }
+
+// Slots de personagem: buscar mostra o atual; definir pede confirmacao
+// em dois cliques na propria pagina (sem caixa nativa), igual ao revive.
+let slotsTarget = null; // { term, login, current }
+let slotsArmed = null; // { login, total, expiresAt }
+let slotsArmTimer = null;
+function disarmSlots() {
+  slotsArmed = null;
+  if (slotsArmTimer) { clearTimeout(slotsArmTimer); slotsArmTimer = null; }
+  const btn = $('slotsSetBtn');
+  if (btn) { btn.classList.remove('danger'); btn.removeAttribute('aria-pressed');
+    btn.textContent = 'Definir total de slots'; }
+  const hint = $('slotsHint'); if (hint) hint.textContent = '';
+}
+function renderSlotsAccount(account) {
+  const current = account.characterSlotsUnlocked;
+  slotsTarget = { term: $('slotsAccount').value.trim(), login: account.login, current };
+  disarmSlots();
+  $('slotsResult').hidden = false;
+  const charNames = (account.characters || []).map(c => c.name + ' Nv' + c.level).join(', ');
+  $('slotsAccountLabel').textContent = account.login +
+    (charNames ? ' (' + charNames + ')' : '') +
+    (account.emailMasked ? ' - ' + account.emailMasked : '');
+  $('slotsCurrent').textContent = current + ' de ' + (account.characterSlotsMax || 5);
+  $('slotsDetail').textContent = '(' + (account.normalCharacters ?? 0) + ' personagem(ns) normal(is)' +
+    (account.reviveExtraCharacters ? ', ' + account.reviveExtraCharacters + ' extra de revive fora do limite' : '') + ')';
+  $('slotsTotal').value = String(current);
+  const audit = account.slotAdminAudit || [];
+  $('slotsAudit').innerHTML = audit.length
+    ? '<h3>Últimos ajustes de slots</h3>' + table(['Quando', 'De', 'Para', 'Admin', 'Motivo'],
+        audit.slice().reverse().map(e => [esc(when(e.at)), esc(e.before), esc(e.after),
+          esc(e.adminLogin || '-'), esc(e.reason || '-')]))
+    : '<p class="small">Nenhum ajuste manual de slots registrado nesta conta.</p>';
+}
+async function searchSlotsAccount(termOverride) {
+  const term = (termOverride || $('slotsAccount').value).trim();
+  $('slotsError').textContent = '';
+  if (!term) { $('slotsError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('slotsAccount').value = term;
+  $('slotsSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/character-slots?account=' + encodeURIComponent(term));
+    renderSlotsAccount(d.account);
+  } catch (err) {
+    slotsTarget = null; disarmSlots(); $('slotsResult').hidden = true;
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.code === 'account_ambiguous') {
+      const candidates = err.data.candidates || [];
+      $('slotsError').textContent = err.message;
+      $('slotsResult').hidden = false;
+      $('slotsAccountLabel').textContent = 'Escolha a conta exata:';
+      $('slotsCurrent').textContent = '-';
+      $('slotsDetail').textContent = '';
+      $('slotsAudit').innerHTML = candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-slots-login="' + esc(c.login) + '">' +
+        esc(c.login) + ((c.characters || []).length ? ' (' + esc(c.characters.map(x => x.name).join(', ')) + ')' : '') +
+        ' - ' + esc(c.characterSlotsUnlocked) + '/' + esc(c.characterSlotsMax || 5) + ' slots</button></p>').join('');
+      document.querySelectorAll('[data-slots-login]').forEach(el =>
+        el.onclick = () => searchSlotsAccount(el.dataset.slotsLogin));
+    } else $('slotsError').textContent = err.message;
+  } finally { $('slotsSearchBtn').disabled = false; }
+}
+$('slotsSearchBtn').onclick = () => searchSlotsAccount();
+$('slotsAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchSlotsAccount(); }
+});
+$('slotsTotal').addEventListener('change', () => disarmSlots());
+$('slotsSetBtn').onclick = async () => {
+  $('slotsError').textContent = '';
+  if (!slotsTarget) { $('slotsError').textContent = 'Busque a conta primeiro.'; return; }
+  if ($('slotsAccount').value.trim() !== slotsTarget.term) {
+    $('slotsError').textContent = 'A busca mudou. Clique em Buscar conta de novo antes de definir.';
+    return;
+  }
+  const total = Number($('slotsTotal').value);
+  if (!Number.isInteger(total) || total < 1 || total > 5) {
+    $('slotsError').textContent = 'Total inválido. Escolha de 1 a 5.'; return;
+  }
+  if (total === slotsTarget.current) {
+    disarmSlots();
+    $('slotsHint').textContent = 'A conta já está com ' + total + ' slot(s). Nada mudou.';
+    return;
+  }
+  if (!slotsArmed || slotsArmed.login !== slotsTarget.login ||
+      slotsArmed.total !== total || slotsArmed.expiresAt <= Date.now()) {
+    disarmSlots();
+    slotsArmed = { login: slotsTarget.login, total, expiresAt: Date.now() + 30000 };
+    slotsArmTimer = setTimeout(disarmSlots, 30000);
+    const btn = $('slotsSetBtn');
+    btn.classList.add('danger'); btn.setAttribute('aria-pressed', 'true');
+    btn.textContent = 'Confirmar ' + total + ' slot(s) para ' + slotsTarget.login;
+    $('slotsHint').textContent = 'Clique de novo para definir o total de ' + slotsTarget.current +
+      ' para ' + total + ' slot(s) na conta ' + slotsTarget.login + '. Expira em 30 segundos.';
+    return;
+  }
+  const login = slotsTarget.login;
+  disarmSlots();
+  $('slotsSetBtn').disabled = true;
+  $('slotsSetBtn').textContent = 'Salvando…';
+  try {
+    const d = await api('/api/admin/accounts/character-slots', { method: 'POST',
+      body: JSON.stringify({ account: login, total, reason: $('slotsReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('slotsAccount').value = login;
+    renderSlotsAccount(d.account);
+    $('slotsHint').textContent = d.changed
+      ? 'Pronto: conta ' + login + ' agora tem ' + d.characterSlotsUnlocked + ' slot(s) no total.'
+      : 'A conta já estava com ' + d.characterSlotsUnlocked + ' slot(s). Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('slotsError').textContent = err.message;
+      if (err.data?.account) { $('slotsAccount').value = login; renderSlotsAccount(err.data.account); }
+    }
+  } finally {
+    $('slotsSetBtn').disabled = false;
+    if (!slotsArmed) $('slotsSetBtn').textContent = 'Definir total de slots';
+  }
+};
+
 $('creditBtn').onclick = async () => {
   const account = $('creditAccount').value.trim();
   const amount = Number($('creditAmount').value);

@@ -2517,7 +2517,7 @@
       return;
     }
     applyingServerDeath = true;
-    try { die(msg.cause || msg.source || 'servidor'); } finally { applyingServerDeath = false; }
+    try { die(msg.cause || msg.source || 'servidor', msg.deathLog || msg.memorial?.deathLog); } finally { applyingServerDeath = false; }
   }
 
   function requestSystemSync() {
@@ -3186,10 +3186,10 @@
     }
   };
   const originalDie = die;
-  die = function (source) {
+  die = function (source, serverDeathLog) {
     const dead = game && game.player ? { name: game.player.name, slotIndex: game.player.slotIndex } : null;
     if (pendingDeath) { clearTimeout(pendingDeath.timer); pendingDeath = null; }
-    const result = originalDie(source);
+    const result = originalDie(source, serverDeathLog);
     if (!PERMADEATH_ENABLED || serverPermadeathEnabled === false) {
       // Sem permadeath: originalDie ja voltou para a cidade cheio (solo/
       // degradacao) ou o respawn do servidor cuidou disso. Party, guild,

@@ -1399,6 +1399,34 @@ function characterSlotsUnlockedOf(account) {
   account.server.characterSlotsUnlocked = normalizeCharacterSlotsUnlocked(account.server.characterSlotsUnlocked, account.profile?.characters);
   return account.server.characterSlotsUnlocked;
 }
+// Auditoria do ajuste manual de slots pelo dashboard (Marcelo 2026-12-17).
+// Fica em account.server (fora do perfil sincronizavel): snapshot de
+// jogador nunca forja nem apaga. So metadados do ajuste, sem segredo.
+const SLOT_ADMIN_AUDIT_LIMIT = 50;
+function normalizeSlotAdminAudit(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set(), out = [];
+  for (const e of raw) {
+    if (!isObj(e)) continue;
+    const id = typeof e.id === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(e.id) ? e.id : null;
+    const at = Number.isFinite(e.at) && e.at > 0 ? Math.floor(e.at) : null;
+    const before = Number.isInteger(e.before) && e.before >= BASE_CHARACTER_SLOTS && e.before <= MAX_NORMAL_CHARACTER_SLOTS ? e.before : null;
+    const after = Number.isInteger(e.after) && e.after >= BASE_CHARACTER_SLOTS && e.after <= MAX_NORMAL_CHARACTER_SLOTS ? e.after : null;
+    if (!id || !at || before === null || after === null || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, at, action: 'admin-character-slots', before, after,
+      source: clean(e.source, 40) || 'admin-dashboard',
+      adminLogin: clean(e.adminLogin, 80) || null,
+      reason: clean(e.reason, 240) || null });
+  }
+  return out.sort((a, b) => (a.at - b.at) || a.id.localeCompare(b.id)).slice(-SLOT_ADMIN_AUDIT_LIMIT);
+}
+function slotAdminAuditOf(account) {
+  if (!account) return [];
+  if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
+  account.server.slotAdminAudit = normalizeSlotAdminAudit(account.server.slotAdminAudit);
+  return account.server.slotAdminAudit;
+}
 function normalizeLegacyMigrationState(account) {
   if (!account) return false;
   if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
@@ -2484,7 +2512,7 @@ export function createGameServer(options = {}) {
     if (!light || !isObj(p.market))
       p.market = { seeded: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic), glorys, glorysHeld, feePercent: MARKET_FEE_PERCENT };
     if (!light || !Array.isArray(p.memorial))
-      p.memorial = store.memorial.filter(m => m.accountKey === accountKey).slice(-100).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId }));
+      p.memorial = store.memorial.filter(m => m.accountKey === accountKey).slice(-100).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId, deathLog: sanitizeDeathLog(m.deathLog) }));
     const acc = normalizeAccountProfile(p.account, account);
     acc.deaths = account.server.deaths || 0;
     acc.pets = clone(account.server.pets || emptyPets());
@@ -2677,6 +2705,7 @@ export function createGameServer(options = {}) {
         // Indice 3 sem marca de revive e personagem normal existente:
         // preservar sempre, nunca anular na carga.
         characterSlotsUnlockedOf(account); // existente >1 preserva todos, limite nasce na quantidade existente
+        slotAdminAuditOf(account); // auditoria de slots do dashboard sobrevive a carga
         normalizeLegacyMigrationState(account);
         account.server.pets = normalizePets(account.server.pets);
         account.server.deaths = int(account.server.deaths, 0, 100000, 0);
@@ -2715,7 +2744,7 @@ export function createGameServer(options = {}) {
         ...(normalizeEligibility(rawAccount.eligibility) ? { eligibility: normalizeEligibility(rawAccount.eligibility) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
-        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
+        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
@@ -3117,6 +3146,31 @@ export function createGameServer(options = {}) {
         const removed = (localUnlocked - freshUnlockedBefore) - need;
         a.server.characterSlotsUnlocked = freshUnlockedBefore + removed;
         slotKeysConsumedInFresh = 0;
+      }
+      // Ajuste manual de slots (dashboard) na instancia que perdeu o CAS:
+      // a auditoria e a prova. Une as duas trilhas e, se o ajuste local e
+      // o mais novo e nenhuma Chave foi usada na fresca depois dele, o
+      // total definido pelo admin vale sem consumir Chave nenhuma. Sem
+      // auditoria nova, vale a regra antiga acima (Chave consumida).
+      {
+        const freshAudit = slotAdminAuditOf(a);
+        const localAudit = normalizeSlotAdminAudit(la.server?.slotAdminAudit);
+        const freshIds = new Set(freshAudit.map(e => e.id));
+        const localOnly = localAudit.filter(e => !freshIds.has(e.id));
+        if (localOnly.length) {
+          const merged = normalizeSlotAdminAudit([...freshAudit, ...localOnly]);
+          a.server.slotAdminAudit = merged;
+          const latestLocal = localOnly[localOnly.length - 1];
+          const latestFresh = freshAudit[freshAudit.length - 1] || null;
+          const freshKeyUseAfter = Object.values(isObj(a.server.slotUseRequests) ? a.server.slotUseRequests : {})
+            .some(rec => Number.isFinite(rec?.at) && rec.at > latestLocal.at);
+          if ((!latestFresh || latestLocal.at > latestFresh.at) && !freshKeyUseAfter) {
+            const existingNormal = normalCharacterCount(p.characters);
+            a.server.characterSlotsUnlocked = Math.max(existingNormal,
+              Math.min(MAX_NORMAL_CHARACTER_SLOTS, latestLocal.after));
+            slotKeysConsumedInFresh = 0;
+          }
+        }
       }
       // Idempotencia do uso autoritativo tambem mescla, sem repetir.
       if (isObj(la.server?.slotUseRequests)) {
@@ -6164,7 +6218,7 @@ export function createGameServer(options = {}) {
     c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0; c.lastMoveAt = now;
     c.buffUntil = 0; c.xpBuffUntil = 0; c.elixirUntil = 0; c.shieldUntil = 0; c.tankUntil = 0; c.egideUntil = 0; c.louvorUntil = 0;
     rememberBuffState(c); // respawn limpa tambem o estado salvo, sem fantasma
-    c.dead = false; c.ghostUntil = 0; c.lastCombatAt = 0;
+    c.dead = false; c.ghostUntil = 0; c.lastCombatAt = 0; c.recentHits = []; c.deathLogKey = null;
     c.player.x = CITY_RESPAWN.x; c.player.y = CITY_RESPAWN.y;
     c.player.maxHp = d.maxHp; c.player.maxMana = d.maxMana;
     c.player.hp = d.maxHp; c.player.mana = d.maxMana;
@@ -6186,6 +6240,35 @@ export function createGameServer(options = {}) {
     }
     return true;
   }
+  const DEATH_LOG_LIMIT = 10;
+  const round1 = v => Math.round((Number(v) || 0) * 10) / 10;
+  function deathLogKey(c, char) { return [c.accountKey, c.slotIndex, char?.createdAt || '', char?.name || ''].join('|'); }
+  function recordDeathHit(c, char, hit) {
+    const key = deathLogKey(c, char);
+    if (c.deathLogKey !== key) { c.deathLogKey = key; c.recentHits = []; }
+    if (!Array.isArray(c.recentHits)) c.recentHits = [];
+    c.recentHits.push(hit);
+    if (c.recentHits.length > DEATH_LOG_LIMIT) c.recentHits = c.recentHits.slice(-DEATH_LOG_LIMIT);
+  }
+  function deathLogFor(c, char) {
+    if (c.deathLogKey !== deathLogKey(c, char) || !Array.isArray(c.recentHits)) return [];
+    return c.recentHits.slice(-DEATH_LOG_LIMIT).map(h => ({ ...h }));
+  }
+  function sanitizeDeathLog(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(-DEATH_LOG_LIMIT).filter(isObj).map(h => ({
+      at: clean(h.at, 40) || null,
+      source: clean(h.source, 80) || 'desconhecido',
+      sourceLevel: Number.isFinite(+h.sourceLevel) ? int(h.sourceLevel, 1, 999, 1) : null,
+      category: clean(h.category, 24) || null,
+      damage: round1(Math.max(0, Number(h.damage) || 0)),
+      hpBefore: round1(Number(h.hpBefore) || 0),
+      hpAfter: round1(Number(h.hpAfter) || 0),
+      maxHp: round1(Math.max(1, Number(h.maxHp) || 1)),
+      defense: round1(Math.max(0, Number(h.defense) || 0)),
+      effectiveDefense: round1(Math.max(0, Number(h.effectiveDefense) || 0)),
+    }));
+  }
   function finalizeDeath(c, cause) {
     // Flag desligada: nenhuma morte normal apaga personagem nem entra no
     // memorial, venha ela do dano do mob ou do playerDead legado.
@@ -6204,10 +6287,11 @@ export function createGameServer(options = {}) {
     // respostas publicas de memorial (campos explicitos la).
     const deathGuild = guildOfAccount(c.accountKey);
     const guildSnapshot = deathGuild ? { id: deathGuild.id, name: deathGuild.name, role: deathGuild.members[c.accountKey]?.role || 'member', leader: deathGuild.leaderAccountKey === c.accountKey } : null;
-    const entry = { id: newId('memorial'), accountKey: c.accountKey, accountId: account.id, name: char.name, classId: char.classId, level: char.level, cause: clean(cause, 80) || 'monstro', seconds: snapshot.playSeconds, at: new Date(now).toISOString(), reservedUntil: now + 2 * 60 * 60 * 1000, createdAt: char.createdAt, slotIndex: c.slotIndex, snapshot, guildSnapshot };
+    const deathLog = deathLogFor(c, char);
+    const entry = { id: newId('memorial'), accountKey: c.accountKey, accountId: account.id, name: char.name, classId: char.classId, level: char.level, cause: clean(cause, 80) || 'monstro', seconds: snapshot.playSeconds, at: new Date(now).toISOString(), reservedUntil: now + 2 * 60 * 60 * 1000, createdAt: char.createdAt, slotIndex: c.slotIndex, snapshot, guildSnapshot, deathLog };
     store.memorial.push(entry);
     if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
-    const { snapshot: _privateSnapshot, guildSnapshot: _privateGuild, ...tombstone } = entry;
+    const { snapshot: _privateSnapshot, guildSnapshot: _privateGuild, deathLog: _privateDeathLog, ...tombstone } = entry;
     store.tombstones.push({ ...tombstone, reason: 'death' });
     if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
     account.server.deaths = (account.server.deaths || 0) + 1;
@@ -6227,7 +6311,8 @@ export function createGameServer(options = {}) {
     bumpRevision(c.accountKey, 'death');
     recomputeLedger();
     saveSoon(true);
-    send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
+    send(c, { type: 'death', name: deadName, cause: entry.cause, deathLog, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil, deathLog }, revision: account.revision });
+    c.recentHits = []; c.deathLogKey = null;
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
     broadcastMap(c.mapId, { type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
     if (c.cleanupDone || c.socket?.destroyed) clients.delete(c.id); // ghost morto nao vaza em clients
@@ -6240,7 +6325,8 @@ export function createGameServer(options = {}) {
     const d = derived(char, store.world?.unlockedMap || 1);
     let amount = rawAmount;
     if (sourceLevel !== null) amount *= monsterCombatModifiers(opts.category, sourceLevel, char.level).damageTaken;
-    amount *= 100 / (100 + d.defense * (Date.now() < (c.egideUntil || 0) ? EGIDE_DEF_MULT : 1) * 2.2); // Egide Solar +10% defesa
+    const effectiveDefense = d.defense * (Date.now() < (c.egideUntil || 0) ? EGIDE_DEF_MULT : 1);
+    amount *= 100 / (100 + effectiveDefense * 2.2); // Egide Solar +10% defesa
     const now = Date.now();
     if (now < (c.tankUntil || 0) && char.classId === 'warrior') amount *= 0.62;
     if (now < (c.shieldUntil || 0)) amount *= 0.75;
@@ -6262,7 +6348,16 @@ export function createGameServer(options = {}) {
       }
       return false;
     }
+    const hpBefore = c.player.hp;
     c.player.hp -= amount;
+    // Registro autoritativo dos ultimos hits (Marcelo, 2026-12-17): fonte,
+    // dano final ja mitigado, HP antes/depois, defesa e horario. Fica na
+    // conexao/personagem e so entra no memorial na morte; duelo nao entra.
+    recordDeathHit(c, char, { at: new Date(now).toISOString(), source: clean(source, 80) || 'desconhecido',
+      sourceLevel: sourceLevel === null ? null : int(sourceLevel, 1, 999, 1),
+      category: clean(opts.category, 24) || (opts.boss ? 'boss' : null),
+      damage: round1(amount), hpBefore: round1(hpBefore), hpAfter: round1(c.player.hp),
+      maxHp: round1(c.player.maxHp || d.maxHp), defense: round1(d.defense), effectiveDefense: round1(effectiveDefense) });
     send(c, { type: 'vitals', hp: Math.max(0, Math.round(c.player.hp)), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, damage: Math.round(amount), source, permadeathEnabled: PERMADEATH_ENABLED });
     if (c.player.hp <= 0) { finalizeDeath(c, source); return true; }
     broadcastState(c, true);
@@ -8191,11 +8286,12 @@ export function createGameServer(options = {}) {
             r: Math.round(hitRange), hitRange: Math.round(hitRange),
             durationMs, chargeMs: durationMs, cooldownMs }, 2600);
         }
-      } else if (dist > (m.ranged ? m.range * 0.8 : m.range * 0.85)) {
+      } else if (target.player && dist > (m.ranged ? m.range * 0.8 : m.range * 0.85)) {
         const step = m.speed * (now < (m.slowUntil || 0) ? 0.45 : 1) * dt; // slow de skill igual ao solo
         moveMonsterEntity(m, (target.player.x - m.x) / dist * step, (target.player.y - m.y) / dist * step);
       }
-      m.faceAngle = m.pendingAttack ? m.pendingAttack.faceAngle
+      // Golpe instantaneo pode matar e zerar target.player neste tick.
+      if (target.player) m.faceAngle = m.pendingAttack ? m.pendingAttack.faceAngle
         : Math.atan2(target.player.y - m.y, target.player.x - m.x);
       // Chase/retorno a 5Hz por relogio (tick variavel nao muda a taxa) +
       // transicao de estado na hora, payload delta enxuto.
@@ -8673,9 +8769,15 @@ export function createGameServer(options = {}) {
   }
   function accountAdminPublic(accountKey, account, onlineLogins = null) {
     const glorys = gloryBalanceOf(account), glorysHeld = gloryHeldOf(account);
+    const chars = account.profile?.characters || [];
     return { login: account.login, characters: charactersOfAccount(account),
       emailMasked: maskEmail(account.private?.email), cpfMasked: maskCpf(storedCpfOf(account)),
       glorys, glorysHeld, glorysTotal: glorys + glorysHeld,
+      characterSlotsUnlocked: characterSlotsUnlockedOf(account),
+      characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS,
+      normalCharacters: normalCharacterCount(chars),
+      reviveExtraCharacters: chars.filter(c => c && c.reviveExtra).length,
+      slotAdminAudit: slotAdminAuditOf(account).slice(-10).map(e => ({ ...e })),
       online: onlineLogins ? onlineLogins.has(account.login) : false,
       createdAt: account.createdAt || null };
   }
@@ -9384,6 +9486,11 @@ export function createGameServer(options = {}) {
             const result = await withMutation(() => saveStore({ forceBackup: true }));
             return json(200, { ok: true, storeRevision: result.storeRevision, backupWritten: result.backupWritten, lastBackupAt });
           }
+          if (req.method === 'GET' && url.pathname === '/api/admin/memorial') {
+            // Dashboard (autenticado): memorial com ultimos hits. A rota
+            // publica /api/memorial continua sem deathLog por privacidade.
+            return json(200, { ok: true, memorial: store.memorial.slice(-200).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at, deathLog: sanitizeDeathLog(m.deathLog) })) });
+          }
           if (req.method === 'GET' && url.pathname === '/api/admin/dashboard') {
             const { summary, baselineCreated } = dashboardSummary();
             if (baselineCreated) saveSoon(true);
@@ -9452,6 +9559,76 @@ export function createGameServer(options = {}) {
             }
             const { accountKey: _hiddenAccountKey, ...publicResult } = result;
             return json(result.ok ? 200 : (result.status || 400), publicResult);
+          }
+          if (url.pathname === '/api/admin/accounts/character-slots' && (req.method === 'GET' || req.method === 'POST')) {
+            // Slots de personagem pelo dashboard (Marcelo 2026-12-17):
+            // busca por conta/personagem/email, mostra o total atual e
+            // define o total normal de 1 a 5. Servidor autoritativo:
+            // grava em account.server via commit (CAS), com auditoria.
+            // Reduzir abaixo dos personagens normais existentes recusa
+            // sem apagar ninguem; reviveExtra nao conta no limite.
+            let target = '', total = null, reason = '';
+            if (req.method === 'GET') {
+              target = clean(url.searchParams.get('account') || '', 254).trim();
+            } else {
+              const body = await readBody(16_384);
+              if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+              target = clean(body.account || body.login || body.email || body.character || '', 254).trim();
+              total = body.total ?? body.characterSlotsUnlocked ?? body.slots;
+              reason = clean(body.reason || '', 240);
+            }
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe conta, personagem ou email.' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira nome, personagem ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            if (req.method === 'GET') {
+              const account = store.accounts[accountKey];
+              return json(200, { ok: true, account: accountAdminPublic(accountKey, account),
+                characterSlotsUnlocked: characterSlotsUnlockedOf(account),
+                characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS });
+            }
+            if (!Number.isInteger(total) || total < BASE_CHARACTER_SLOTS || total > MAX_NORMAL_CHARACTER_SLOTS)
+              return json(400, { ok: false, code: 'invalid_slot_total', field: 'total',
+                reason: 'Total de slots inválido. Use um inteiro de 1 a 5.' });
+            const adminLoginUsed = adminCookieSession(req) ? adminLogin : 'admin-token';
+            const result = await commit(() => {
+              const account = store.accounts[accountKey];
+              if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+              const before = characterSlotsUnlockedOf(account);
+              const existingNormal = normalCharacterCount(account.profile?.characters);
+              if (total < existingNormal)
+                return { ok: false, status: 409, code: 'slots_below_existing_characters',
+                  reason: 'A conta já tem ' + existingNormal + ' personagem(ns) normal(is). O total não pode ficar abaixo disso e nenhum personagem foi apagado.',
+                  characterSlotsUnlocked: before, characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS,
+                  normalCharacters: existingNormal, account: accountAdminPublic(accountKey, account) };
+              if (total === before)
+                return { ok: true, changed: false, existing: true, accountKey,
+                  characterSlotsUnlocked: before, characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS,
+                  account: accountAdminPublic(accountKey, account) };
+              account.server.characterSlotsUnlocked = total;
+              const auditEntry = { id: newId('slots'), at: Date.now(),
+                action: 'admin-character-slots', before, after: total,
+                source: 'admin-dashboard', adminLogin: adminLoginUsed,
+                reason: reason || null };
+              account.server.slotAdminAudit = normalizeSlotAdminAudit(
+                [...slotAdminAuditOf(account), auditEntry]);
+              account.updatedAt = Date.now();
+              bumpRevision(accountKey, 'character-slots-admin', false); // avisa depois do commit salvar
+              return { ok: true, changed: true, existing: false, accountKey,
+                characterSlotsUnlocked: total, characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS,
+                audit: auditEntry, account: accountAdminPublic(accountKey, account) };
+            });
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              characterSlotsUnlocked: result.characterSlotsUnlocked,
+              characterSlotsMax: result.characterSlotsMax,
+              normalCharacters: result.normalCharacters, account: result.account });
+            if (result.changed) { notifyProfile(result.accountKey, 'character-slots-admin'); saveSoon(true); }
+            const { accountKey: _hiddenSlotsAccountKey, ...publicSlots } = result;
+            return json(200, publicSlots);
           }
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/temporary-password') {
             // Marcelo gera senha temporaria p/ passar a pessoa. Auth admin
