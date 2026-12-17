@@ -8377,21 +8377,45 @@ export function createGameServer(options = {}) {
     if (Date.now() - recoverableCache.at < 60000) return recoverableCache.entries;
     let backups = [];
     try { backups = await readBackupCandidates(); } catch { backups = []; }
-    const aliveKeys = new Set(), aliveNames = new Set();
+    const aliveKeys = new Set();
     for (const [key, a] of Object.entries(store.accounts))
-      for (const c of (a.profile?.characters || [])) if (c) { aliveKeys.add(key + ':' + c.createdAt); aliveNames.add(c.name.toLowerCase()); }
+      for (const c of (a.profile?.characters || [])) if (c) aliveKeys.add(key + ':' + c.createdAt);
     const memorialIds = new Set((store.memorial || []).map(m => m.id));
-    const memorialKeys = new Set((store.memorial || []).map(m => m.accountKey + ':' + m.createdAt));
+    // Memorial atual COM snapshot ja lista sozinho; sem snapshot, o
+    // recuperavel de backup entra no lugar (senao dashboard mostra mas
+    // revive recusa). Nome vivo em OUTRA conta nao esconde o morto.
+    const memorialKeys = new Set((store.memorial || []).filter(m => isObj(m.snapshot))
+      .map(m => m.accountKey + ':' + m.createdAt));
     const deletedKeys = new Set((store.tombstones || []).filter(t => t.reason === 'deleted').map(t => t.accountKey + ':' + t.createdAt));
+    // Tombstone de morte no store atual e prova de morte nao revivida
+    // (revive apaga o tombstone): vale mesmo se o snapshot do backup for
+    // de uma morte anterior ja revivida do mesmo personagem.
+    const deathTombstones = new Map();
+    for (const t of (store.tombstones || []))
+      if (t.reason === 'death' && t.accountKey && t.createdAt) deathTombstones.set(t.accountKey + ':' + t.createdAt, t);
     const revivedIds = new Set();
     for (const a of Object.values(store.accounts))
       for (const id of (Array.isArray(a.server?.revivedMemorialIds) ? a.server.revivedMemorialIds : [])) revivedIds.add(id);
+    const currentKeyFor = (key, accountId, login) => store.accounts[key] ? key
+      : Object.keys(store.accounts).find(k => (accountId && store.accounts[k].id === accountId) ||
+          (login && store.accounts[k].login?.toLowerCase() === String(login).toLowerCase())) || null;
     const byKey = new Map();
     const consider = (entry) => {
-      if (!entry || !entry.name || !store.accounts[entry.accountKey]) return;
-      const k = entry.accountKey + ':' + entry.createdAt;
-      if (aliveKeys.has(k) || aliveNames.has(entry.name.toLowerCase())) return;
-      if (memorialIds.has(entry.id) || memorialKeys.has(k) || deletedKeys.has(k) || revivedIds.has(entry.id)) return;
+      if (!entry || !entry.name) return;
+      const accountKey = currentKeyFor(entry.accountKey, entry.accountId, entry.login);
+      if (!accountKey) return;
+      entry = { ...entry, accountKey, accountId: store.accounts[accountKey].id };
+      const k = accountKey + ':' + entry.createdAt;
+      if (aliveKeys.has(k) || deletedKeys.has(k)) return;
+      const tomb = deathTombstones.get(k);
+      if (memorialIds.has(entry.id)) return;
+      if (memorialKeys.has(k)) return;
+      if (revivedIds.has(entry.id) && !tomb) return;
+      if (tomb) entry = { ...entry, id: tomb.id || entry.id, name: tomb.name || entry.name,
+        classId: tomb.classId || entry.classId, level: Math.max(entry.level || 1, tomb.level || 1),
+        cause: tomb.cause || entry.cause, at: tomb.at || entry.at,
+        seconds: tomb.seconds ?? entry.seconds, slotIndex: tomb.slotIndex ?? entry.slotIndex,
+        recoverable: true };
       const prev = byKey.get(k);
       const score = e => totalXpCurrent(e.snapshot || e) * 100000 + (e.snapshot?.kills || 0);
       if (!prev || score(entry) > score(prev)) byKey.set(k, entry);
@@ -8400,11 +8424,11 @@ export function createGameServer(options = {}) {
       const raw = backup.parsed.raw || {};
       for (const m of (Array.isArray(raw.memorial) ? raw.memorial : [])) {
         if (!isObj(m) || !isObj(m.snapshot)) continue;
-        consider({ ...clone(m), recoverable: true, cause: m.cause || 'morte (memorial recuperado de backup)' });
+        consider({ ...clone(m), login: raw.accounts?.[m.accountKey]?.login,
+          recoverable: true, cause: m.cause || 'morte (memorial recuperado de backup)' });
       }
       for (const [key, rawAccount] of Object.entries(raw.accounts || {})) {
-        const currentKey = store.accounts[key] ? key
-          : Object.keys(store.accounts).find(k => store.accounts[k].id === rawAccount?.id);
+        const currentKey = currentKeyFor(key, rawAccount?.id, rawAccount?.login);
         if (!currentKey) continue;
         (rawAccount?.profile?.characters || []).forEach((char, slot) => {
           if (!char || !char.name || !char.createdAt) return;
@@ -8418,6 +8442,11 @@ export function createGameServer(options = {}) {
         });
       }
     }
+    // Morte provada por tombstone sem memorial e sem snapshot em backup:
+    // lista mesmo assim (dashboard nao pode dizer "vazio"); revive exato
+    // continua recusando sem snapshot.
+    for (const tomb of deathTombstones.values())
+      consider({ ...clone(tomb), snapshot: null, guildSnapshot: null, deathLog: [], recoverable: true });
     const entries = [...byKey.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
     recoverableCache = { at: Date.now(), entries };
     return entries;
@@ -8936,9 +8965,13 @@ export function createGameServer(options = {}) {
   function findAccountEntry(targetRaw) {
     const target = clean(targetRaw || '', 120).toLowerCase();
     if (!target) return null;
+    // Personagem morto tambem encontra a conta (memorial/tombstone):
+    // buscar "Aventureiro" depois da morte nao pode dar conta nao encontrada.
+    const deadKeys = new Set([...(store.memorial || []), ...(store.tombstones || [])]
+      .filter(m => m.name?.toLowerCase() === target).map(m => m.accountKey));
     return Object.entries(store.accounts).find(([key, account]) =>
       key === target || account.login?.toLowerCase() === target || account.id === target ||
-      account.private?.email?.toLowerCase() === target ||
+      account.private?.email?.toLowerCase() === target || deadKeys.has(key) ||
       (account.profile?.characters || []).some(c => c && c.name.toLowerCase() === target)) || null;
   }
   // Busca do reset admin: conta, personagem ou email, sem caixa/acento.
@@ -8948,9 +8981,11 @@ export function createGameServer(options = {}) {
     const raw = clean(targetRaw || '', 254).trim();
     if (!raw) return [];
     const lower = raw.toLowerCase(), wanted = normalizeLoginName(raw);
+    const deadKeys = new Set([...(store.memorial || []), ...(store.tombstones || [])]
+      .filter(m => wanted.length >= 2 && normalizeLoginName(m.name) === wanted).map(m => m.accountKey));
     return Object.entries(store.accounts).filter(([key, account]) =>
       key === lower || account.login?.toLowerCase() === lower || account.id === raw ||
-      emailKeyOf(account) === lower ||
+      emailKeyOf(account) === lower || deadKeys.has(key) ||
       (wanted.length >= 2 && normalizeLoginName(account.private?.name) === wanted) ||
       (wanted.length >= 2 && (account.profile?.characters || []).some(c => c && normalizeLoginName(c.name) === wanted)));
   }
