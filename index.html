@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>War of the Holy Grail — Protótipo Fase 0</title>
-<link rel="icon" href="assets/ext-href.webp">
+<link rel="icon" href="assets/ext-href.webp?v=35fac47a378504b8">
 <style>
 :root{
   --bg:#0d0b08;--panel:#17120d;--panel-2:#211a13;--panel-3:#2a2117;--card:#241c14;--card-hover:#2e2418;
@@ -276,7 +276,7 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* ---------- Tela inicial: cena de jogo ---------- */
 .titleScreen{padding:0;overflow:auto;display:block;background:#0a0f1c}
-.titleScene{position:fixed;inset:0;background:url("assets/ext-art1.webp") center 38%/cover no-repeat;image-rendering:auto;transform:scale(1.02);animation:sceneDrift 26s ease-in-out infinite alternate}
+.titleScene{position:fixed;inset:0;background:url("assets/ext-art1.webp?v=65b3765db8ed62c5") center 38%/cover no-repeat;image-rendering:auto;transform:scale(1.02);animation:sceneDrift 26s ease-in-out infinite alternate}
 @keyframes sceneDrift{from{transform:scale(1.02) translateY(0)}to{transform:scale(1.07) translateY(-12px)}}
 .titleShade{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 30%,transparent 30%,rgba(4,6,14,.42) 78%,rgba(2,3,8,.88)),linear-gradient(180deg,rgba(4,6,14,.34),transparent 26%,transparent 52%,rgba(3,4,10,.82));pointer-events:none}
 .titleLayout{position:relative;z-index:2;width:min(1240px,97vw);margin:0 auto;padding:10px 12px 26px;display:flex;flex-direction:column;align-items:center}
@@ -1895,7 +1895,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #helpPanel .rewardTile .splashIcon{width:52px;height:52px}
 
 /* ABA_SKILLS_20261216: splash pintada das skills + painel de habilidades */
-.skillSplashIcon{display:block;width:100%;height:100%;min-width:100%;min-height:100%;background-image:url('/assets/skills-splash-atlas.webp?v=20261217-espadachim');background-size:400% 500%;background-repeat:no-repeat;border-radius:inherit}
+.skillSplashIcon{display:block;width:100%;height:100%;min-width:100%;min-height:100%;background-image:url('/assets/skills-splash-atlas.webp?v=6893b4d249235917');background-size:400% 500%;background-repeat:no-repeat;border-radius:inherit}
 .skillDetailArt .skillSplashIcon,.skillsClassTabs .tabArt .skillSplashIcon,.skillCard .skillArt .skillSplashIcon,.skill .skillArt .skillSplashIcon{position:relative;inset:auto}
 .skill .skillArt{inset:3px 3px 15px!important;border-radius:12px;overflow:hidden}
 .skillCard .skillArt{width:64px!important;height:64px!important;flex:0 0 64px;border:2px solid #a98243;border-radius:12px;overflow:hidden;background:#171008}
@@ -1960,7 +1960,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <button onclick="toggleRanking()" title="Ranking Guild Level Mobs" aria-label="Abrir ranking"><span data-ui-icon="trophy"></span></button>
     <button onclick="window.toggleSocialTab&&toggleSocialTab('friends')" title="Amigos" aria-label="Abrir amigos" style="font-size:20px">👥</button>
     <button onclick="window.toggleSocialTab&&toggleSocialTab('party')" title="PT (party até 10)" aria-label="Abrir PT" style="font-weight:900;font-size:13px;color:#ffd978">PT</button>
-    <button onclick="toggleSkillsPanel()" title="Habilidades (K)" aria-label="Abrir habilidades"><span class="skillSplashIcon" style="background-image:url('/assets/skills-splash-atlas.webp?v=20261217-espadachim');background-size:400% 500%;background-position:33.333% 0"></span></button>
+    <button onclick="toggleSkillsPanel()" title="Habilidades (K)" aria-label="Abrir habilidades"><span class="skillSplashIcon" style="background-image:url('/assets/skills-splash-atlas.webp?v=6893b4d249235917');background-size:400% 500%;background-position:33.333% 0"></span></button>
     <button onclick="togglePets()" title="Pets (P)" aria-label="Abrir pets"><span data-ui-icon="pets"></span></button>
     <button onclick="toggleSettings()" title="Configurações (O)" aria-label="Abrir configurações"><span data-ui-icon="settings"></span></button>
     <button onclick="toggleBigMap()" title="Mapa grande dos seis biomas (M)" aria-label="Abrir mapa grande"><span data-ui-icon="map"></span></button>
@@ -1998,7 +1998,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
   <div class="titleLayout">
     <header class="titleHead">
       <h1 class="srOnly">War of the Holy Grail</h1>
-      <img class="gameLogo" src="assets/ext-src.webp" alt="War of the Holy Grail">
+      <img class="gameLogo" src="assets/ext-src.webp?v=cba526cfe6263024" alt="War of the Holy Grail">
     </header>
     <section id="authPanel" class="authPanel" aria-label="Conta local"></section>
     <main class="characterSelect" id="characterSelect" aria-label="Escolha do personagem">
@@ -3558,8 +3558,8 @@ function npcPortraitSvg(iconType){
 
 // ===== Interface bem trabalhada: profundidade 3D embutida, sem imagem externa =====
 // ===== Overhaul visual: ícones e efeitos desenhados embutidos =====
-const UI_ICON_DATA='assets/ext-UI_ICON_DATA.webp';
-const UI_FX_DATA='assets/ext-UI_FX_DATA.webp';
+const UI_ICON_DATA='assets/ext-UI_ICON_DATA.webp?v=9563a22998d7ba61';
+const UI_FX_DATA='assets/ext-UI_FX_DATA.webp?v=cdac05a08e7292d8';
 const UI_ICON_CELLS={potionHp:[5,0],potionMp:[0,1],sword:[0,0],shield:[4,0],gem:[3,3],material:[3,3],chest:[2,1],smith:[3,1],guild:[4,1],market:[5,1],bow:[1,0],staff:[2,0],holy:[3,0],trophy:[2,2],map:[0,2],bag:[1,1],settings:[1,2],achievements:[2,2],bestiary:[3,2],pets:[4,2],attributes:[5,2],help:[0,3],sound:[1,3],close:[2,3],grail:[4,3],key:[5,3]};
 const UI_FX_ROWS={'impacto-fisico':0,flecha:128,fogo:256,gelo:384,raio:512,'luz-sagrada':640,cura:768,'guarda-quebrando':896,'contra-ataque':1024,'drop-raro':1152,'aura-nivel-maximo':1280};
 let UI_FX_IMG=null;const UI_FX_EVENTS=[];
@@ -3622,7 +3622,7 @@ initTopMenuIcons();
 function starsHtml(n){return `<span class="stars" aria-label="Dificuldade ${n} de 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5-n)}</span></span>`}
 function rewardChip(type,label,qty=''){return `<span class="rewardTile" title="${label}" role="img" aria-label="${label}${qty!==''?' '+qty:''}">${typeArtHtml(type)}${qty!==''&&qty!==null&&qty!==undefined?`<span class="iconQty">${qty}</span>`:''}</span>`}
 function biomeCardsHtml(){
- const tex={forest:'assets/ext-art16.webp',desert:'assets/ext-art17.webp',swamp:'assets/ext-art19.webp',snow:'assets/ext-art18.webp',darkforest:'assets/ext-art20.webp',bosslands:'assets/ext-art21.webp'}; // nomes publicados (ext-), iguais as texturas do jogo
+ const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'}; // nomes publicados (ext-), iguais as texturas do jogo
  return BIOMES.map((b,i)=>{
   const monsters=b.bossBiome?'Sem outros mobs: só o Mestre Kaito, numa arena 30% maior':b.types.map(t=>b.names[t]||MONSTER_TYPES[t].name).join(' • ');
   const drops=b.bossBiome?'Chefe do Mapa: volta 24h depois de cair. Baú individual só para quem contribuiu com dano ou cura efetiva em grupo com 5% ou mais e estiver vivo no domo. Roll do Chefe: poção 40%, equipamento 15,79%, com lendário e mítico possíveis.':'No mesmo nível: poção 6,67% (média 1/15, sem garantia), equipamento 1/475, gema e material raros. Na PT, cada membro no mesmo mapa rola o próprio drop.';
@@ -3855,25 +3855,28 @@ function tabsHtml(tabs,active,fnName,countText=''){
  return `<div class="tabs" role="tablist"><button class="arrowBtn" onclick="${fnName}('${tabs[(idx-1+tabs.length)%tabs.length].id}')" aria-label="Aba anterior">◀</button>${tabs.map(t=>`<button class="tabBtn" role="tab" aria-selected="${t.id===active}" onclick="${fnName}('${t.id}')">${t.label}</button>`).join('')}<button class="arrowBtn" onclick="${fnName}('${tabs[(idx+1)%tabs.length].id}')" aria-label="Próxima aba">▶</button>${countText?`<span class="tabCount">${countText}</span>`:''}</div>`;
 }
 
-const SPRITE_SHEETS={"warrior": "assets/ext-art5.webp", "archer": "assets/ext-art6.webp", "mage": "assets/ext-art7.webp", "priest": "assets/ext-art8.webp", "dualblade": "assets/sprite-dualblade.webp"};
+const ASSET_VERSIONS={'assets/sprite-warrior-leap-tween.webp':'e8aa81a93f6c1535','assets/sprite-archer-leap-tween.webp':'f9b1ef5ecf6e446c','assets/sprite-mage-leap-tween.webp':'581f510a8b130436','assets/sprite-priest-leap-tween.webp':'b7a50b80465f99a4','assets/sprite-dualblade-leap-tween.webp':'a4e3a1b814e938a2','assets/mob-goblin-leap-tween.webp':'4ad1350e69e83c82','assets/mob-wolf-leap-tween.webp':'d75c947fa85b412e','assets/mob-cultist-leap-tween.webp':'83bc39f53e7ce13d','assets/mob-spider-leap-tween.webp':'f53c46960c1690cb','assets/mob-brute-leap-tween.webp':'43433fe6c5eefbba','assets/mob-shaman-leap-tween.webp':'fd4a97deaf448d94','assets/mob-ogre-leap-tween.webp':'a50f09d3daf9f29d'};
+function assetUrl(src){const v=ASSET_VERSIONS[src];return v?src+'?v='+v:src}
+const SPRITE_SHEETS={"warrior": "assets/ext-art5.webp?v=c6e1e494b35928cb", "archer": "assets/ext-art6.webp?v=d47b696d71d5f76c", "mage": "assets/ext-art7.webp?v=a4b20b3d288f1628", "priest": "assets/ext-art8.webp?v=eaef34c284b25fa7", "dualblade": "assets/sprite-dualblade.webp?v=c52cc98094093eb4"};
 
 // frame 0 das 4 classes olha para frente, Arqueira incluida
 const SPRITE_FRAME=256,SPRITE_FRAMES=24,SPRITE_IMAGES={};
-for(const [id,src] of Object.entries(SPRITE_SHEETS)){const img=new Image();img.decoding='async';img.src=src;SPRITE_IMAGES[id]=img}
+for(const [id,src] of Object.entries(SPRITE_SHEETS)){const img=new Image();img.decoding='async';img._src=src;if(id!=='dualblade')img.src=src;SPRITE_IMAGES[id]=img} // Espadachim: sprite so carrega na conta do Marcelo ou ao encontrar um no mundo
+function ensureClassSprite(id){const img=SPRITE_IMAGES[id];if(img&&!img.src)img.src=img._src||SPRITE_SHEETS[id];return img}
 // Mobs originais em pixel art expressiva: 6 quadros por tipo (parado, andar 1, andar 2, ataque, dano, morte).
-const MOB_SPRITE_SHEETS={"goblin":"assets/ext-art9.webp","wolf":"assets/ext-art10.webp","cultist":"assets/ext-art11.webp","spider":"assets/ext-art12.webp","brute":"assets/ext-art13.webp","shaman":"assets/ext-art14.webp","ogre":"assets/ext-art15.webp"};
+const MOB_SPRITE_SHEETS={"goblin":"assets/ext-art9.webp?v=31fbefc7827d47bd","wolf":"assets/ext-art10.webp?v=11e9929b662fcdf8","cultist":"assets/ext-art11.webp?v=fb6c939bf4300663","spider":"assets/ext-art12.webp?v=15584c74412d18a7","brute":"assets/ext-art13.webp?v=a9c2ba3bef7f1f94","shaman":"assets/ext-art14.webp?v=06228acd17f6eea9","ogre":"assets/ext-art15.webp?v=5a933c252b53190f"};
 const MOB_SPRITE_IMAGES={};
 for(const [id,src] of Object.entries(MOB_SPRITE_SHEETS)){const img=new Image();img.decoding='async';img._mapSrc=src;MOB_SPRITE_IMAGES[id]=img} // mapa separado: sprite de mob so carrega no bioma dele
 
-// Atlas do Mestre Kaito externalizado (assets/boss-samurai-anim18.webp,
+// Atlas do Mestre Kaito externalizado (assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd,
 // 4608x4608 = 18 frames x 18 linhas de 256px): fora do HTML para nao inflar
 // o index; o servidor serve o arquivo estatico com MIME image/webp.
 // Fallback gracioso: se falhar, tenta 1 vez de novo e, persistindo,
 // drawBossSamurai retorna false e o jogo desenha a reserva desenhada em
 // codigo (nunca fica invisivel, nunca quebra o loop).
-const BOSS_SAMURAI_ATLAS='assets/boss-samurai-anim18.webp';
+const BOSS_SAMURAI_ATLAS='assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd';
 const BOSS_SAMURAI_IMAGE=new Image();let bossSamuraiAtlasRetried=false;
-BOSS_SAMURAI_IMAGE.onerror=()=>{if(!bossSamuraiAtlasRetried){bossSamuraiAtlasRetried=true;console.warn('[Kaito] atlas externo falhou, tentando de novo:',BOSS_SAMURAI_ATLAS);setTimeout(()=>{BOSS_SAMURAI_IMAGE.src=BOSS_SAMURAI_ATLAS+'?retry=1'},800)}else{console.warn('[Kaito] atlas externo indisponivel, usando reserva desenhada em codigo.')}};
+BOSS_SAMURAI_IMAGE.onerror=()=>{if(!bossSamuraiAtlasRetried){bossSamuraiAtlasRetried=true;console.warn('[Kaito] atlas externo falhou, tentando de novo:',BOSS_SAMURAI_ATLAS);setTimeout(()=>{BOSS_SAMURAI_IMAGE.src=BOSS_SAMURAI_ATLAS+'&retry=1'},800)}else{console.warn('[Kaito] atlas externo indisponivel, usando reserva desenhada em codigo.')}};
 /* Lazy: atlas Kaito (4MB) so carrega perto do Boss, nao no boot. */
 function ensureBossSamuraiAtlas(){if(!BOSS_SAMURAI_IMAGE.src)BOSS_SAMURAI_IMAGE.src=BOSS_SAMURAI_ATLAS}
 const MOB_BIOME_FILTER={forest:'',desert:'saturate(1.05)',swamp:'saturate(1.05)',snow:'saturate(1.02)',darkforest:'saturate(1.08)',bosslands:'saturate(1.1)'};
@@ -3891,6 +3894,7 @@ function ensureSpritePreviewStyles(){
  document.head.appendChild(style);
 }
 function classSpriteHtml(classId,variant='card'){
+ ensureClassSprite(classId);
  ensureSpritePreviewStyles();
  const c=CLASSES[classId];if(!c)return '';
  return `<div class="spritePreview sprite-${classId} ${variant}Sprite" role="img" aria-label="Sprite animado do ${c.name} correndo, com cabelo e cachecol balançando"></div>`;
@@ -3919,7 +3923,7 @@ function setLoadingProgress(done,total,status){
 }
 function loadingAssets(){
  const assets=[];
- for(const [id,img] of Object.entries(SPRITE_IMAGES||{}))assets.push({label:'personagem '+id,img});
+ for(const [id,img] of Object.entries(SPRITE_IMAGES||{})){if(id==='dualblade'&&!canUseDualblade())continue;ensureClassSprite(id);assets.push({label:'personagem '+id,img})}
  try{
   for(const [id,data] of Object.entries(ENV_TEXTURE_DATA||{})){if(!['cidade-pedra','caminho-terra','areia-margem','agua'].includes(id))continue;envImage('textures',id,data);assets.push({label:'chão '+id,img:ENV_IMAGES.textures[id]})}
   for(const [id,data] of Object.entries(ENV_ATLAS_DATA||{})){envImage('atlases',id,data);assets.push({label:'ambiente '+id,img:ENV_IMAGES.atlases[id]})}
@@ -3950,7 +3954,7 @@ function waitImageAsset(asset,timeoutMs=2800){
 // dispara o load sob demanda, entao adiar nao atrasa a arte). Atlas do
 // boss (4,1MB, metade dos bytes criticos) tambem vai p/ idle: so aparece
 // no bioma final e drawBossSamurai dispara o load sob demanda.
-const DEFERRED_PRELOAD=['assets/item-chave-novo-heroi.webp','assets/ext-ITEM_SPLASH_DATA.webp','assets/ext-UI_ICON_DATA.webp','assets/ext-hammer.webp','assets/ext-gem.webp','assets/ext-anvil.webp']; // boss espera no portal do bioma final, ambiente/NPC ja vao no boot
+const DEFERRED_PRELOAD=['assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9','assets/ext-ITEM_SPLASH_DATA.webp?v=5053ea5e1f354995','assets/ext-UI_ICON_DATA.webp?v=9563a22998d7ba61','assets/ext-hammer.webp?v=a7837713d50466ef','assets/ext-gem.webp?v=eac42c285d3743d4','assets/ext-anvil.webp?v=069722953fae078c']; // boss espera no portal do bioma final, ambiente/NPC ja vao no boot
 let deferredPreloadStarted=false;
 function scheduleDeferredPreload(){
  if(deferredPreloadStarted||typeof Image==='undefined')return;
@@ -4132,7 +4136,7 @@ const SKILL_SPLASH_ROW={warrior:0,archer:1,mage:2,priest:3,dualblade:4}; // ante
    inicial chama skillArtHtml na abertura e const declarado depois cai
    em TDZ, derrubando o resto do script e travando entrar/criar conta
    (Marcelo, 2026-12-17: nada no inicio funcionava). */
-const SKILL_SPLASH_DATA='/assets/skills-splash-atlas.webp?v=20261217-espadachim';
+const SKILL_SPLASH_DATA='/assets/skills-splash-atlas.webp?v=6893b4d249235917';
 const SKILL_SPLASH_IMAGE=typeof Image!=='undefined'?new Image():null;
 if(SKILL_SPLASH_IMAGE){SKILL_SPLASH_IMAGE.decoding='async';SKILL_SPLASH_IMAGE.src=SKILL_SPLASH_DATA}
 function skillSplashPos(classId,index){return (index*100/3)+'% '+((SKILL_SPLASH_ROW[classId]??0)*25)+'%'}
@@ -4165,9 +4169,9 @@ function buildClassChoices(){
     const save=entry.save;
     cards+=`<span class="slotCard occupied"><span class="slotArt">${classSpriteHtml(save.classId,'slot')}</span><b>${escapeHtml(save.name)}</b><span>${CLASSES[save.classId].name} Nv ${save.level}</span><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
    }else if(ordinal<unlocked){
-    cards+=`<span class="slotCard free"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp" alt=""></span><b>Slot livre</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Escolha classe e nome para criar</span></span>`;
+    cards+=`<span class="slotCard free"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>Slot livre</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Escolha classe e nome para criar</span></span>`;
    }else{
-    cards+=`<span class="slotCard locked" aria-label="Slot ${ordinal+1} bloqueado"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp" alt=""></span><b>🔒 Bloqueado</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Use uma Chave do Novo Herói para liberar</span></span>`;
+    cards+=`<span class="slotCard locked" aria-label="Slot ${ordinal+1} bloqueado"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>🔒 Bloqueado</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Use uma Chave do Novo Herói para liberar</span></span>`;
    }
   }
   for(const entry of reviveSlots){
@@ -5327,7 +5331,7 @@ function drawLabel(x,y,r,label,hp,maxHp,isPlayer=false,danger=0){
 }
 function drawShadow(x,y,r){ctx.save();ctx.fillStyle='rgba(20,12,6,.16)';ctx.beginPath();ctx.ellipse(x+5,y+r*.84,r*1.12,r*.38,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='rgba(20,12,6,.28)';ctx.beginPath();ctx.ellipse(x+1,y+r*.8,r*.82,r*.29,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='rgba(20,12,6,.34)';ctx.beginPath();ctx.ellipse(x,y+r*.78,r*.52,r*.19,0,0,Math.PI*2);ctx.fill();ctx.restore()}
 
-function spriteReady(id){const img=SPRITE_IMAGES[id];return !!(img&&img.complete&&img.naturalWidth>=SPRITE_FRAME*SPRITE_FRAMES)}
+function spriteReady(id){const img=ensureClassSprite(id);return !!(img&&img.complete&&img.naturalWidth>=SPRITE_FRAME*SPRITE_FRAMES)}
 // Ataque direcional em 8 setores: 4 direita, 11 baixo-direita, 9 baixo, 8 cima,
 // 10 cima-direita; esquerda e diagonais esquerdas espelham a pose correspondente.
 function attackSpritePose(angle){
@@ -5966,8 +5970,8 @@ function updateVegetation(dt){
  }
 }
 // ===== Overhaul visual: ambiente desenhado embutido (texturas + props + cidade) =====
-const ENV_TEXTURE_DATA={"floresta":"assets/ext-art16.webp","deserto":"assets/ext-art17.webp","neve":"assets/ext-art18.webp","pantano":"assets/ext-art19.webp","floresta-sombria":"assets/ext-art20.webp","brasas":"assets/ext-art21.webp","cidade-pedra":"assets/ext-art22.webp","caminho-terra":"assets/ext-art23.webp","areia-margem":"assets/ext-art24.webp","agua":"assets/ext-art25.webp"};
-const ENV_ATLAS_DATA={"props":"assets/ext-art26.webp","city":"assets/ext-art27.webp"};
+const ENV_TEXTURE_DATA={"floresta":"assets/ext-art16.webp?v=2a8d4cbcd5bcd946","deserto":"assets/ext-art17.webp?v=c8ba3cd8069097ee","neve":"assets/ext-art18.webp?v=0a4ce8ac65565ecf","pantano":"assets/ext-art19.webp?v=ec12a63f91bde5d6","floresta-sombria":"assets/ext-art20.webp?v=56005dd98eaad009","brasas":"assets/ext-art21.webp?v=e4438b0bcd0b51e6","cidade-pedra":"assets/ext-art22.webp?v=b5e745e7e6fad2b0","caminho-terra":"assets/ext-art23.webp?v=8f9d3384c859b4a2","areia-margem":"assets/ext-art24.webp?v=a9182ea51b9020e4","agua":"assets/ext-art25.webp?v=802b5c8d4a489d21"};
+const ENV_ATLAS_DATA={"props":"assets/ext-art26.webp?v=f870bd0cf3aa4dcf","city":"assets/ext-art27.webp?v=2edaf1e3a4d72bca"};
 const ENV_SPRITES={"arvore-1":{"a":"props","x":6,"y":6,"w":228,"h":256,"gh":170},"arvore-2":{"a":"props","x":240,"y":6,"w":169,"h":256,"gh":180},"pinheiro-nevado":{"a":"props","x":415,"y":6,"w":187,"h":256,"gh":185},"arvore-sombria":{"a":"props","x":608,"y":6,"w":225,"h":256,"gh":175},"arvore-pantano":{"a":"props","x":839,"y":6,"w":189,"h":256,"gh":185},"madeira-morta-estandarte":{"a":"props","x":1034,"y":6,"w":217,"h":256,"gh":170},"ruina":{"a":"props","x":1257,"y":6,"w":141,"h":240,"gh":130},"junco":{"a":"props","x":1404,"y":6,"w":156,"h":220,"gh":110},"cacto":{"a":"props","x":1566,"y":6,"w":195,"h":210,"gh":105},"cristal-gelo":{"a":"props","x":1767,"y":6,"w":161,"h":200,"gh":100},"cristal-roxo":{"a":"props","x":6,"y":268,"w":136,"h":200,"gh":100},"arbusto":{"a":"props","x":148,"y":268,"w":212,"h":190,"gh":95},"rocha-vulcanica":{"a":"props","x":366,"y":268,"w":220,"h":190,"gh":95},"tocha":{"a":"props","x":592,"y":268,"w":84,"h":190,"gh":95},"pedra":{"a":"props","x":682,"y":268,"w":206,"h":160,"gh":80},"cogumelos":{"a":"props","x":894,"y":268,"w":150,"h":160,"gh":75},"capim-flores":{"a":"props","x":1050,"y":268,"w":175,"h":150,"gh":70},"toco":{"a":"props","x":1231,"y":268,"w":191,"h":150,"gh":70},"ossos":{"a":"props","x":1428,"y":268,"w":184,"h":140,"gh":60},"vitoria-regia":{"a":"props","x":1618,"y":268,"w":162,"h":130,"gh":55},"pedras-pequenas":{"a":"props","x":1786,"y":268,"w":167,"h":110,"gh":50},"torre":{"a":"city","x":6,"y":6,"w":164,"h":400,"gh":300},"casa-3":{"a":"city","x":176,"y":6,"w":314,"h":350,"gh":255},"portao":{"a":"city","x":496,"y":6,"w":363,"h":330,"gh":235},"casa-1":{"a":"city","x":865,"y":6,"w":332,"h":320,"gh":230},"casa-2":{"a":"city","x":1203,"y":6,"w":301,"h":320,"gh":230},"banca":{"a":"city","x":1510,"y":6,"w":272,"h":280,"gh":175},"estandarte":{"a":"city","x":6,"y":412,"w":267,"h":280,"gh":155},"poco":{"a":"city","x":279,"y":412,"w":229,"h":260,"gh":155},"fonte":{"a":"city","x":514,"y":412,"w":294,"h":240,"gh":150},"lanterna":{"a":"city","x":814,"y":412,"w":130,"h":240,"gh":125},"placa":{"a":"city","x":950,"y":412,"w":170,"h":200,"gh":100},"barris-caixas":{"a":"city","x":1126,"y":412,"w":252,"h":190,"gh":85},"cerca":{"a":"city","x":1384,"y":412,"w":267,"h":150,"gh":70}};
 const ENV_TEXTURE_BY_GROUND={forest:'floresta',central:'floresta',desert:'deserto',swamp:'pantano',snow:'neve',darkforest:'floresta-sombria',bosslands:'brasas',city:'cidade-pedra',path:'caminho-terra',sand:'areia-margem',water:'agua'};
 const ENV_IMAGES={textures:{},atlases:{}};
@@ -6752,7 +6756,7 @@ function dropMarkerSvg(drop,cx,cy,r){
  return `<g><title>${escapeHtml(name||'Item no chão')}</title><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(r*1.35).toFixed(1)}" fill="none" stroke="${color}" stroke-width="2" opacity=".55"/><path d="M ${cx.toFixed(1)} ${(cy-r).toFixed(1)} Q ${(cx+waist).toFixed(1)} ${(cy-waist).toFixed(1)} ${(cx+r).toFixed(1)} ${cy.toFixed(1)} Q ${(cx+waist).toFixed(1)} ${(cy+waist).toFixed(1)} ${cx.toFixed(1)} ${(cy+r).toFixed(1)} Q ${(cx-waist).toFixed(1)} ${(cy+waist).toFixed(1)} ${(cx-r).toFixed(1)} ${cy.toFixed(1)} Q ${(cx-waist).toFixed(1)} ${(cy-waist).toFixed(1)} ${cx.toFixed(1)} ${(cy-r).toFixed(1)} Z" fill="${color}" stroke="#241605" stroke-width="2.4" stroke-linejoin="round"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${Math.max(2,r*.24).toFixed(1)}" fill="#fff7d6"/></g>`;
 }
 let UI_ICON_IMG=null;let ITEM_SPLASH_IMG=null;let CHARACTER_SLOT_SPLASH_IMG=null;
-const CHARACTER_SLOT_SPLASH='assets/item-chave-novo-heroi.webp';
+const CHARACTER_SLOT_SPLASH='assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9';
 function drawDropArt(d){
  const item=d.type==='item'?d.item:{kind:d.type==='potHp'?'potion_hp':'potion_mp'};
  if(item.kind==='character_slot'){
@@ -7221,10 +7225,10 @@ function itemIconType(i){
    Elmo/Capuz/Tiara, Armadura/Manto/Couraca, Luvas/Manoplas e
    Botas/Sandalias nao repetem mais. Manto do Ultimo Guardiao tem
    arte propria de manto. Raridade entra na borda, brilho e saturacao. */
-const ITEM_SPLASH_DATA='assets/ext-ITEM_SPLASH_DATA.webp';
+const ITEM_SPLASH_DATA='assets/ext-ITEM_SPLASH_DATA.webp?v=5053ea5e1f354995';
 /* Chave do Novo Heroi: splash pintada propria em asset separado, sem
    expandir o atlas de 40 celulas e sem SVG plano. */
-const CHARACTER_SLOT_SPLASH_DATA='assets/item-chave-novo-heroi.webp';
+const CHARACTER_SLOT_SPLASH_DATA='assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9';
 function characterSlotSplashHtml(){return `<span class="splashIcon" style="background-image:url(${CHARACTER_SLOT_SPLASH_DATA});background-size:cover;background-position:center"></span>`}
 const ITEM_SPLASH_CELLS={sword:[0,0],bow:[1,0],staff:[2,0],holy:[3,0],shield:[4,0],quiver:[5,0],orb:[6,0],relic:[7,0],helmet:[0,1],hood:[1,1],tiara:[2,1],armor:[3,1],mantle:[4,1],cuirass:[5,1],gloves:[6,1],gauntlets:[7,1],boots:[0,2],sandals:[1,2],amulet:[2,2],earring:[3,2],ring:[4,2],bracelet:[5,2],potionHp:[6,2],potionMp:[7,2],tear:[0,3],sun:[1,3],scroll:[2,3],chestExpand:[3,3],elixir:[4,3],food:[5,3],pliers:[6,3],crown:[7,3],guardianMantle:[0,4],gemRubi:[1,4],gemSafira:[2,4],gemEsmeralda:[3,4],gemTopazio:[4,4],gemAmetista:[5,4],gemOnix:[6,4],gemDiamante:[7,4]};
 function splashArtHtml(type,extraStyle=''){
@@ -7608,7 +7612,7 @@ function nearestNpc(p,maxDist=150){
 // Folha 4x1 de frames 256px: bau vivo, ferreiro, mestre das guildas, vendedor.
 // Nenhum NPC usa sprite, cabelo, roupa ou arma de classe jogavel.
 const NPC_SPRITE_IDS=['chest','smith','guild','vendor'];
-const NPC_SPRITE_DATA='assets/ext-NPC_SPRITE_DATA.webp';
+const NPC_SPRITE_DATA='assets/ext-NPC_SPRITE_DATA.webp?v=68cf218a657a1024';
 const NPC_SPRITE_IMAGE=(()=>{try{const img=new Image();img.src=NPC_SPRITE_DATA;return img}catch{return null}})();
 function npcSpriteReady(){return !!(NPC_SPRITE_IMAGE&&NPC_SPRITE_IMAGE.complete&&NPC_SPRITE_IMAGE.naturalWidth)}
 function drawNpcSprite(id,x,y,size=150,flip=false){
@@ -8525,7 +8529,7 @@ function setChestPage(page){uiState.chestPage=page;renderService('chest')}
 
 /* Ferreiro visual: bigorna e martelo na mesma pintura dos
    itens (contorno escuro, cor cheia, brilho). Sem escrita. */
-const SMITH_PAINTED={hammer:'assets/ext-hammer.webp',gem:'assets/ext-gem.webp',anvil:'assets/ext-anvil.webp'};
+const SMITH_PAINTED={hammer:'assets/ext-hammer.webp?v=a7837713d50466ef',gem:'assets/ext-gem.webp?v=eac42c285d3743d4',anvil:'assets/ext-anvil.webp?v=069722953fae078c'};
 function smithPaintedImg(kind){return `<img src="${SMITH_PAINTED[kind]}" alt="" aria-hidden="true" draggable="false">`}
 function smithAnvilSvg(){return smithPaintedImg('anvil')}
 function smithHammerSvg(){return smithPaintedImg('hammer')}
@@ -9012,7 +9016,7 @@ function toggleHelp(){
  <h3>Sockets, gemas e fortificação</h3>
  <div class="listCard"><div class="listText">Encaixe gemas pela mochila, sintetize 3 iguais no Ferreiro e remova com alicate. Fortifique com Lágrima da Deusa até +9 e Sol Divino de +10 a +15. Material e alicate vêm de drop ou de compra de outro jogador em Glorys.</div></div>
  <h3>Chefe do Mapa</h3>
- <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText">Cada bioma tem seu chefe, 10 níveis acima da faixa dele: no mapa de nível 1 a 10, o <b>Mestre Kaito é nível 20</b>. Matar o chefe libera o próximo mapa para o servidor inteiro.<br><br>Área marcada no chão é aviso: saia ou use dash. Boss muda de padrão ao longo da luta, sem marca de fase. No nível do chefe é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div></div></div>
+ <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText">Cada bioma tem seu chefe, 10 níveis acima da faixa dele: no mapa de nível 1 a 10, o <b>Mestre Kaito é nível 20</b>. Matar o chefe libera o próximo mapa para o servidor inteiro.<br><br>Área marcada no chão é aviso: saia ou use dash. Boss muda de padrão ao longo da luta, sem marca de fase. No nível do chefe é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div></div></div>
  </div></div>`;
  panel.scrollTop=0;
 }
@@ -9074,14 +9078,14 @@ function renderCharacterSwitch(){
   const entry=normalSlots[ordinal];
   if(entry)cards+=characterSwitchCard(entry.save,entry.i,ordinal,currentIndex);
   else if(ordinal<unlocked)cards+=`<article class="characterSwitchCard free" aria-label="Slot ${ordinal+1} livre">
-   <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp" alt=""></span>
+   <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span>
    <b class="characterSwitchName">Slot livre</b>
    <span class="characterSwitchMeta"><span>Sem personagem</span><span>Nível 1 ao criar</span></span>
    <span class="characterSwitchSlot">Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span>
    <button type="button" ${characterSwitchBusy?'disabled':''} onclick="showCharacterSwitchCreate()">Criar personagem</button>
   </article>`;
   else cards+=`<article class="characterSwitchCard locked" aria-label="Slot ${ordinal+1} bloqueado">
-   <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp" alt=""></span>
+   <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span>
    <b class="characterSwitchName">Bloqueado</b>
    <span class="characterSwitchMeta"><span>Chave do Novo Herói</span></span>
    <span class="characterSwitchSlot">Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span>
@@ -10054,7 +10058,7 @@ function bestiaryHtml(){
  const discovered=Object.keys(MONSTER_TYPES).filter(type=>(b[type]?.seen||0)>0).length;
  const rows=Object.entries(MONSTER_TYPES).map(([type,def])=>{const e=b[type]||{seen:0,kills:0,eliteKills:0,bossKills:0,highestLevel:0};
   const known=(e.seen||0)>0;
-  return `<article class="bestiaryCard${known?'':' locked'}"><div class="bestiaryHead"><div class="bestiaryPortrait">${known?(def.boss?`<span class="mobSpritePreview" style="background-image:url('assets/boss-samurai-anim18.webp');background-size:1800% 1800%;background-position:0 0" role="img" aria-label="${def.name}"></span>`:`<span class="mobSpritePreview mobSprite-${type}" role="img" aria-label="${def.name}"></span>`):'?'}</div><div><b>${known?def.name:'Monstro não visto'}</b><br><span class="small">${known?(MONSTER_BEHAVIORS[type]||'direto'):'Explore os biomas para revelar.'}</span></div></div><p class="small">${known?(BESTIARY_NOTES[type]||'Observe o telegraph e se mova.'):'Ainda sem registro. A primeira vista libera a ficha.'}</p><div class="bestiaryStats"><span>Vistos ${e.seen||0}</span><span>Abates ${e.kills||0}</span><span>Elites ${e.eliteKills||0}</span>${def.boss?`<span>Chefões ${e.bossKills||0}</span>`:''}<span>Maior nível ${e.highestLevel||0}</span>${def.boss?'<span>🐾 Boss não tem pet</span>':`<span>🐾 Pets comuns deste mob: ${Object.values(PET_DEFS).filter(pet=>pet.mobType===type&&normalizePetProgress(game.account).unlocked[pet.key]).length}/${Object.values(PET_DEFS).filter(pet=>pet.mobType===type).length} desbloqueados</span>`}</div></article>`}).join('');
+  return `<article class="bestiaryCard${known?'':' locked'}"><div class="bestiaryHead"><div class="bestiaryPortrait">${known?(def.boss?`<span class="mobSpritePreview" style="background-image:url('assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd');background-size:1800% 1800%;background-position:0 0" role="img" aria-label="${def.name}"></span>`:`<span class="mobSpritePreview mobSprite-${type}" role="img" aria-label="${def.name}"></span>`):'?'}</div><div><b>${known?def.name:'Monstro não visto'}</b><br><span class="small">${known?(MONSTER_BEHAVIORS[type]||'direto'):'Explore os biomas para revelar.'}</span></div></div><p class="small">${known?(BESTIARY_NOTES[type]||'Observe o telegraph e se mova.'):'Ainda sem registro. A primeira vista libera a ficha.'}</p><div class="bestiaryStats"><span>Vistos ${e.seen||0}</span><span>Abates ${e.kills||0}</span><span>Elites ${e.eliteKills||0}</span>${def.boss?`<span>Chefões ${e.bossKills||0}</span>`:''}<span>Maior nível ${e.highestLevel||0}</span>${def.boss?'<span>🐾 Boss não tem pet</span>':`<span>🐾 Pets comuns deste mob: ${Object.values(PET_DEFS).filter(pet=>pet.mobType===type&&normalizePetProgress(game.account).unlocked[pet.key]).length}/${Object.values(PET_DEFS).filter(pet=>pet.mobType===type).length} desbloqueados</span>`}</div></article>`}).join('');
  return `<h3>📖 Bestiário</h3><div class="small">Descobertos ${discovered}/${Object.keys(MONSTER_TYPES).length}. Cada monstro luta do seu jeito. Elite e chefe defendem de frente com guarda visível: flanqueie, use habilidade ou espere a abertura. Padrões mostram círculo, cone, linha ou onda antes de bater. Desviar abre contra-ataque de +25%. Ficar parado atirando é ser mirado.</div><div class="bestiaryGrid">${rows}</div>`;
 }
 let fpsSamples=0,autoQualityLevel=0,fpsSampleSum=0,autoQualityBadWindows=0,autoQualityGoodWindows=0,autoQualityLastChange=0,autoQualityWarmup=90;
@@ -10757,7 +10761,7 @@ global.LeapWorld = LeapWorld;
 if (typeof module !== 'undefined' && module.exports) module.exports = LeapWorld;
 })(typeof window !== 'undefined' ? window : globalThis);
 
-ENV_ATLAS_DATA.leapCity='assets/ext-leapCity.webp';ENV_ATLAS_DATA.leapWorld='assets/ext-leapWorld.webp';Object.assign(ENV_SPRITES,{"casa-musgo":{"a":"leapCity","x":8,"y":8,"w":448,"h":340,"gh":245},"casa-roxa":{"a":"leapCity","x":464,"y":8,"w":230,"h":340,"gh":245},"taverna":{"a":"leapCity","x":702,"y":8,"w":374,"h":340,"gh":245},"forja":{"a":"leapCity","x":1084,"y":8,"w":367,"h":340,"gh":245},"biblioteca":{"a":"leapCity","x":1459,"y":8,"w":403,"h":340,"gh":245},"padaria":{"a":"leapCity","x":8,"y":356,"w":403,"h":340,"gh":245},"torre-redonda":{"a":"leapCity","x":419,"y":356,"w":267,"h":340,"gh":265},"portao-arco":{"a":"leapCity","x":694,"y":356,"w":424,"h":300,"gh":215},"fonte-calice":{"a":"leapCity","x":1126,"y":356,"w":388,"h":300,"gh":190},"lanterna-curva":{"a":"leapCity","x":1522,"y":356,"w":199,"h":300,"gh":150},"poco-curvo":{"a":"leapCity","x":1729,"y":356,"w":279,"h":300,"gh":175},"carroca":{"a":"leapCity","x":8,"y":704,"w":292,"h":280,"gh":150},"carvalho":{"a":"leapWorld","x":8,"y":8,"w":363,"h":340,"gh":235},"betula":{"a":"leapWorld","x":379,"y":8,"w":204,"h":340,"gh":205},"salgueiro":{"a":"leapWorld","x":591,"y":8,"w":273,"h":340,"gh":215},"cerejeira":{"a":"leapWorld","x":872,"y":8,"w":337,"h":340,"gh":205},"pinheiro-neve":{"a":"leapWorld","x":1217,"y":8,"w":287,"h":340,"gh":205},"mangue":{"a":"leapWorld","x":1512,"y":8,"w":384,"h":340,"gh":220},"arvore-violeta":{"a":"leapWorld","x":8,"y":356,"w":324,"h":340,"gh":205},"palmeira":{"a":"leapWorld","x":340,"y":356,"w":273,"h":340,"gh":205},"cacto-flor":{"a":"leapWorld","x":621,"y":356,"w":231,"h":320,"gh":135},"cogumelos-teal":{"a":"leapWorld","x":860,"y":356,"w":351,"h":300,"gh":125},"arco-ruina":{"a":"leapWorld","x":1219,"y":356,"w":407,"h":300,"gh":190},"pilares":{"a":"leapWorld","x":1634,"y":356,"w":358,"h":300,"gh":150},"pedras-musgo":{"a":"leapWorld","x":8,"y":704,"w":464,"h":300,"gh":150},"estatua-guardiao":{"a":"leapWorld","x":480,"y":704,"w":183,"h":300,"gh":205},"totem-deserto":{"a":"leapWorld","x":671,"y":704,"w":146,"h":300,"gh":185},"cabeca-gelo":{"a":"leapWorld","x":825,"y":704,"w":320,"h":300,"gh":165},"rocha-lava":{"a":"leapWorld","x":1153,"y":704,"w":345,"h":300,"gh":155},"altar-obsidiana":{"a":"leapWorld","x":1506,"y":704,"w":331,"h":300,"gh":165},"cristal-gelo":{"a":"leapWorld","x":8,"y":1012,"w":335,"h":300,"gh":150},"cristal-ametista":{"a":"leapWorld","x":351,"y":1012,"w":241,"h":300,"gh":150},"toco-cogumelos":{"a":"leapWorld","x":600,"y":1012,"w":387,"h":300,"gh":150},"ossos":{"a":"leapWorld","x":995,"y":1012,"w":452,"h":300,"gh":150},"copa-verde":{"a":"leapWorld","x":1455,"y":1012,"w":306,"h":300,"gh":260},"copa-violeta":{"a":"leapWorld","x":8,"y":1320,"w":332,"h":300,"gh":260},"cortina-vinhas":{"a":"leapWorld","x":348,"y":1320,"w":274,"h":300,"gh":210},"nevoa":{"a":"leapWorld","x":630,"y":1320,"w":335,"h":300,"gh":200},"braseiro":{"a":"leapWorld","x":973,"y":1320,"w":307,"h":300,"gh":120},"tocha":{"a":"leapWorld","x":1288,"y":1320,"w":87,"h":300,"gh":120},"fogueira":{"a":"leapWorld","x":1383,"y":1320,"w":330,"h":300,"gh":115},"barco":{"a":"leapWorld","x":8,"y":1628,"w":428,"h":300,"gh":150},"doca":{"a":"leapWorld","x":444,"y":1628,"w":485,"h":300,"gh":170},"pedras-margem":{"a":"leapWorld","x":937,"y":1628,"w":399,"h":300,"gh":130},"lotus":{"a":"leapWorld","x":1344,"y":1628,"w":442,"h":300,"gh":110},"cachoeira":{"a":"leapWorld","x":8,"y":1936,"w":350,"h":300,"gh":185},"junco-lotus":{"a":"leapWorld","x":366,"y":1936,"w":256,"h":280,"gh":115},"arbusto-bagas":{"a":"leapWorld","x":630,"y":1936,"w":323,"h":260,"gh":105}});
+ENV_ATLAS_DATA.leapCity='assets/ext-leapCity.webp?v=c341edf992a64854';ENV_ATLAS_DATA.leapWorld='assets/ext-leapWorld.webp?v=acf82b548f4bd1a8';Object.assign(ENV_SPRITES,{"casa-musgo":{"a":"leapCity","x":8,"y":8,"w":448,"h":340,"gh":245},"casa-roxa":{"a":"leapCity","x":464,"y":8,"w":230,"h":340,"gh":245},"taverna":{"a":"leapCity","x":702,"y":8,"w":374,"h":340,"gh":245},"forja":{"a":"leapCity","x":1084,"y":8,"w":367,"h":340,"gh":245},"biblioteca":{"a":"leapCity","x":1459,"y":8,"w":403,"h":340,"gh":245},"padaria":{"a":"leapCity","x":8,"y":356,"w":403,"h":340,"gh":245},"torre-redonda":{"a":"leapCity","x":419,"y":356,"w":267,"h":340,"gh":265},"portao-arco":{"a":"leapCity","x":694,"y":356,"w":424,"h":300,"gh":215},"fonte-calice":{"a":"leapCity","x":1126,"y":356,"w":388,"h":300,"gh":190},"lanterna-curva":{"a":"leapCity","x":1522,"y":356,"w":199,"h":300,"gh":150},"poco-curvo":{"a":"leapCity","x":1729,"y":356,"w":279,"h":300,"gh":175},"carroca":{"a":"leapCity","x":8,"y":704,"w":292,"h":280,"gh":150},"carvalho":{"a":"leapWorld","x":8,"y":8,"w":363,"h":340,"gh":235},"betula":{"a":"leapWorld","x":379,"y":8,"w":204,"h":340,"gh":205},"salgueiro":{"a":"leapWorld","x":591,"y":8,"w":273,"h":340,"gh":215},"cerejeira":{"a":"leapWorld","x":872,"y":8,"w":337,"h":340,"gh":205},"pinheiro-neve":{"a":"leapWorld","x":1217,"y":8,"w":287,"h":340,"gh":205},"mangue":{"a":"leapWorld","x":1512,"y":8,"w":384,"h":340,"gh":220},"arvore-violeta":{"a":"leapWorld","x":8,"y":356,"w":324,"h":340,"gh":205},"palmeira":{"a":"leapWorld","x":340,"y":356,"w":273,"h":340,"gh":205},"cacto-flor":{"a":"leapWorld","x":621,"y":356,"w":231,"h":320,"gh":135},"cogumelos-teal":{"a":"leapWorld","x":860,"y":356,"w":351,"h":300,"gh":125},"arco-ruina":{"a":"leapWorld","x":1219,"y":356,"w":407,"h":300,"gh":190},"pilares":{"a":"leapWorld","x":1634,"y":356,"w":358,"h":300,"gh":150},"pedras-musgo":{"a":"leapWorld","x":8,"y":704,"w":464,"h":300,"gh":150},"estatua-guardiao":{"a":"leapWorld","x":480,"y":704,"w":183,"h":300,"gh":205},"totem-deserto":{"a":"leapWorld","x":671,"y":704,"w":146,"h":300,"gh":185},"cabeca-gelo":{"a":"leapWorld","x":825,"y":704,"w":320,"h":300,"gh":165},"rocha-lava":{"a":"leapWorld","x":1153,"y":704,"w":345,"h":300,"gh":155},"altar-obsidiana":{"a":"leapWorld","x":1506,"y":704,"w":331,"h":300,"gh":165},"cristal-gelo":{"a":"leapWorld","x":8,"y":1012,"w":335,"h":300,"gh":150},"cristal-ametista":{"a":"leapWorld","x":351,"y":1012,"w":241,"h":300,"gh":150},"toco-cogumelos":{"a":"leapWorld","x":600,"y":1012,"w":387,"h":300,"gh":150},"ossos":{"a":"leapWorld","x":995,"y":1012,"w":452,"h":300,"gh":150},"copa-verde":{"a":"leapWorld","x":1455,"y":1012,"w":306,"h":300,"gh":260},"copa-violeta":{"a":"leapWorld","x":8,"y":1320,"w":332,"h":300,"gh":260},"cortina-vinhas":{"a":"leapWorld","x":348,"y":1320,"w":274,"h":300,"gh":210},"nevoa":{"a":"leapWorld","x":630,"y":1320,"w":335,"h":300,"gh":200},"braseiro":{"a":"leapWorld","x":973,"y":1320,"w":307,"h":300,"gh":120},"tocha":{"a":"leapWorld","x":1288,"y":1320,"w":87,"h":300,"gh":120},"fogueira":{"a":"leapWorld","x":1383,"y":1320,"w":330,"h":300,"gh":115},"barco":{"a":"leapWorld","x":8,"y":1628,"w":428,"h":300,"gh":150},"doca":{"a":"leapWorld","x":444,"y":1628,"w":485,"h":300,"gh":170},"pedras-margem":{"a":"leapWorld","x":937,"y":1628,"w":399,"h":300,"gh":130},"lotus":{"a":"leapWorld","x":1344,"y":1628,"w":442,"h":300,"gh":110},"cachoeira":{"a":"leapWorld","x":8,"y":1936,"w":350,"h":300,"gh":185},"junco-lotus":{"a":"leapWorld","x":366,"y":1936,"w":256,"h":280,"gh":115},"arbusto-bagas":{"a":"leapWorld","x":630,"y":1936,"w":323,"h":260,"gh":105}});
 
 // ===== SALTO VISUAL: escala maior, subquadros suaves, luz macia e bordas orgânicas =====
 const VISUAL_LEAP={
@@ -10779,8 +10783,8 @@ try{
     // Lazy: 3,5MB de tween de todas as classes/mobs disputavam banda e
     // decode com o primeiro frame. src so no primeiro uso de cada um;
     // ate carregar, a pose autoral do sprite base desenha (sem buraco).
-    for(const id of ['warrior','archer','mage','priest','dualblade']){const img=new Image();img.decoding='async';img._tweenSrc='assets/sprite-'+id+'-leap-tween.webp';VISUAL_LEAP_TWEEN.classes[id]=img}
-    for(const id of ['goblin','wolf','cultist','spider','brute','shaman','ogre']){const img=new Image();img.decoding='async';img._tweenSrc='assets/mob-'+id+'-leap-tween.webp';VISUAL_LEAP_TWEEN.mobs[id]=img}
+    for(const id of ['warrior','archer','mage','priest','dualblade']){const img=new Image();img.decoding='async';img._tweenSrc=assetUrl('assets/sprite-'+id+'-leap-tween.webp');VISUAL_LEAP_TWEEN.classes[id]=img}
+    for(const id of ['goblin','wolf','cultist','spider','brute','shaman','ogre']){const img=new Image();img.decoding='async';img._tweenSrc=assetUrl('assets/mob-'+id+'-leap-tween.webp');VISUAL_LEAP_TWEEN.mobs[id]=img}
   }
 }catch{}
 function visualLeapDrawTween(img,frame,x,y,size,flip,alpha,anchor){
@@ -11073,7 +11077,7 @@ function anim24Resolve(kind,action,angle,phase){
  return{kind,action,position,angle:anim24Angle(position),heading,headingT,phase:phaseQ,phaseStep,steps,timeline,corners};
 }
 function anim24SourceImage(kind,id){
- return kind==='class'?SPRITE_IMAGES[id]:MOB_SPRITE_IMAGES[id];
+ return kind==='class'?ensureClassSprite(id):MOB_SPRITE_IMAGES[id];
 }
 function anim24Field(kind,id,frame,flip,pose=''){
  if(['hurt','death','tumble','skill','dash','windup','recovery'].includes(pose)){
@@ -11273,6 +11277,6 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,ATTACK_SPEED_VERSION,ATTACK_SPEED_DEX_FOR_5X,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-espadachim-exclusivo"></script>
+<script src="multiplayer-client.js?v=20261217-cache-assets-30d"></script>
 </body>
 </html>

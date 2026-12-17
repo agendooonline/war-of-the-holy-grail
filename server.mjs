@@ -2303,7 +2303,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-espadachim-exclusivo');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-cache-assets-30d');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -10161,6 +10161,22 @@ export function createGameServer(options = {}) {
     }
     return entry;
   }
+  // ETag estavel por conteudo: deploy troca mtime de tudo, mas arquivo
+  // igual continua com o mesmo ETag e a revalidacao vira 304 sem corpo.
+  const staticEtagCache = new Map();
+  function staticEtag(full, stat) {
+    const key = full + ':' + stat.size + ':' + Math.floor(stat.mtimeMs);
+    let entry = staticEtagCache.get(key);
+    if (!entry) {
+      entry = fs.promises.readFile(full)
+        .then(buf => crypto.createHash('sha256').update(buf).digest('hex').slice(0, 32));
+      entry.catch(() => staticEtagCache.delete(key));
+      for (const k of staticEtagCache.keys()) if (k.startsWith(full + ':')) staticEtagCache.delete(k);
+      if (staticEtagCache.size >= 64) staticEtagCache.clear();
+      staticEtagCache.set(key, entry);
+    }
+    return entry;
+  }
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const json = (status, payload, headers = {}) => {
@@ -11512,26 +11528,29 @@ export function createGameServer(options = {}) {
     let stat = null;
     try { stat = fs.statSync(full); } catch { stat = null; }
     if (!(full === ROOT || full.startsWith(ROOT + path.sep)) || full === dataResolved || full.startsWith(dataResolved + '.backup-') || full.startsWith(dataResolved + '.tmp-') || baseName.startsWith('.') || baseName.startsWith('server-data.json') || baseName === 'wohg-backup.json' || !['.html','.js','.css','.webp','.png','.jpg','.jpeg','.gif','.svg','.ico','.woff2','.mp3','.ogg','.wav'].includes(path.extname(full).toLowerCase()) || !stat || stat.isDirectory()) { res.writeHead(404); return res.end('Não encontrado'); }
-    // Atlas/arte externa em assets/ pode ficar em cache curto; HTML e codigo
-    // seguem no-cache (revalida sempre, mas com ETag a revalidacao vira 304
-    // sem corpo em vez de baixar 9,3MB de novo).
-    // Index nunca fica em cache: HTML velho apontava p/ cliente velho e
-    // o login quebrava depois do deploy. Codigo segue no-cache+ETag e o
-    // handshake de build no status cobre aba ja aberta.
+    // Assets versionados por hash de conteudo (?v=...) ficam 30 dias
+    // immutable: reload normal nao baixa arte de novo e deploy sem mudar
+    // o arquivo mantem a mesma URL. Asset sem versao tambem fica 30 dias,
+    // sem immutable, e revalida com ETag de conteudo (304 sem corpo).
+    // Index nunca fica em cache: reload normal traz HTML novo depois do
+    // deploy, sem precisar Ctrl+F5. Codigo segue no-cache+ETag de conteudo
+    // e o handshake de build cobre aba ja aberta.
     const isIndex = url.pathname === '/' || url.pathname === '/index.html';
+    const assetVersion = url.searchParams.get('v') || '';
     const cacheControl = isIndex ? 'no-store'
-      : url.pathname.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache';
+      : url.pathname.startsWith('/assets/')
+        ? 'public, max-age=2592000' + (/^[a-f0-9]{8,64}$/i.test(assetVersion) ? ', immutable' : '')
+        : 'no-cache';
     const ext = path.extname(full);
     const acceptsGzip = COMPRESSIBLE_EXT.has(ext) && stat.size > 1024
       && /(?:^|,)\s*gzip\s*(?:;|,|$)/i.test(String(req.headers['accept-encoding'] || ''))
       && !/gzip\s*;\s*q=0/i.test(String(req.headers['accept-encoding'] || ''));
-    const etagBase = '"' + stat.size.toString(16) + '-' + Math.floor(stat.mtimeMs).toString(16);
-    const etag = etagBase + (acceptsGzip ? '-gz"' : '"');
+    const contentHash = await staticEtag(full, stat).catch(() => stat.size.toString(16));
+    const etag = '"' + contentHash + (acceptsGzip ? '-gz' : '') + '"';
     const headers = {
       'content-type': MIME[ext] || 'application/octet-stream',
       'cache-control': cacheControl,
       etag,
-      'last-modified': stat.mtime.toUTCString(),
     };
     if (COMPRESSIBLE_EXT.has(ext)) headers.vary = 'Accept-Encoding';
     const ifNoneMatch = String(req.headers['if-none-match'] || '');
