@@ -317,7 +317,17 @@ const CLASSES = {
   // Marcelo 2026-12-16: Sacerdote melee. Dano vem de Forca (eff 1,45, base 24);
   // Fe nao da dano, so cura e mana. Devocao escala buff de dano e XP, sem dano basico.
   priest: { name: 'Sacerdote', range: 178, rate: 0.66, damage: 24, main: 'forca', eff: 1.45, projectile: 0, projectileR: 0 },
+  // Marcelo 2026-12-17: classe exclusiva da conta dele. Melee rapido de
+  // duas espadas, Destreza principal com eficiencia menor que a Arqueira
+  // para nao somar dano, velocidade, critico e movimento sem teto.
+  dualblade: { name: 'Espadachim', range: 178, rate: 0.50, damage: 19, main: 'destreza', eff: 1.18, projectile: 0, projectileR: 0 },
 };
+const EXCLUSIVE_DUALBLADE_CLASS = 'dualblade';
+const EXCLUSIVE_DUALBLADE_CHARACTER_NAME = 'Espadachim';
+const PUBLIC_CLASS_IDS = ['warrior', 'archer', 'mage', 'priest'];
+const exclusiveDualbladeLogin = () => String(process.env.WOHG_EXCLUSIVE_DUALBLADE_LOGIN || 'freitas.dollar').trim().toLowerCase();
+const accountCanUseDualblade = account => !!account && String(account.login || '').trim().toLowerCase() === exclusiveDualbladeLogin();
+const classAllowedForAccount = (account, classId) => classId !== EXCLUSIVE_DUALBLADE_CLASS || accountCanUseDualblade(account);
 // Combate: mesmos números do cliente (index.html). Básico ranged é projétil
 // manual nos dois lados; melee usa o mesmo cone de 1.15 rad.
 const MELEE_CONE = 1.15, PROJECTILE_RANGE_BONUS = 140, PROJECTILE_SPAWN_OFFSET = 24, TELEGRAPH_MIN_MS = 750;
@@ -344,6 +354,7 @@ const SKILLS = {
   archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700, projectile: { speed: 980, r: 8, life: 1.2, pierce: true } }, { name: 'Chuva de Flechas', mana: 34, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arrows' } }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700, fan: 5, projectile: { speed: 820, r: 7, life: 1.1 } }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700, slow: 3.5, projectile: { speed: 900, r: 9, life: 1.1 } }],
   mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120, projectile: { speed: 650, r: 14, life: 1.4 } }, { name: 'Fúria Arcana', mana: 38, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arcane' } }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 560, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220, slow: 3 }],
   priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.34 }, { name: 'Louvor Divino', mana: 30, cd: 60, mult: 0, range: 0, louvor: true }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150, delayMs: 450, xpBuff: true }],
+  dualblade: [{ name: 'Corte Cruzado', mana: 12, cd: 5, mult: 1.55, range: 165, cone: 1.5 }, { name: 'Dança das Lâminas', mana: 30, cd: 16, mult: 1.25, range: 195, radius: 195, slow: 2 }, { name: 'Investida Gêmea', mana: 18, cd: 8, mult: 1.5, range: 185, radius: 115, charge: 230, slow: 2 }, { name: 'Juramento do Cálice', mana: 42, cd: 24, mult: 2.1, range: 260, radius: 260, slow: 2.5 }],
 };
 // Marcelo 2026-12-16: skill nova de cada classe (Egide/Chuva/Furia/Louvor)
 // e nivel 10 e fica na tecla 2: barra em ordem 1/10/20/40.
@@ -1302,9 +1313,9 @@ function rollRarity(source, rng) {
 }
 function makeItem(level, source, playerClass, rng) {
   const slot = SLOTS[Math.floor(rng() * SLOTS.length)], rarity = rollRarity(source, rng), mult = RARITIES[rarity];
-  const classIds = Object.keys(CLASSES);
+  const classIds = PUBLIC_CLASS_IDS; // item exclusivo so nasce para quem joga de Espadachim
   const classReq = (slot === 'weapon' || slot === 'offhand') ? (playerClass && rng() < 0.5 ? playerClass : classIds[Math.floor(rng() * classIds.length)]) : null;
-  const names = { weapon: { warrior: 'Espada', archer: 'Arco', mage: 'Cajado', priest: 'Maça Sagrada' }, offhand: { warrior: 'Escudo', archer: 'Aljava', mage: 'Orbe', priest: 'Relicário' }, helmet: ['Elmo', 'Capuz', 'Tiara'], armor: ['Armadura', 'Manto', 'Couraça'], gloves: ['Luvas', 'Manoplas'], boots: ['Botas', 'Sandálias'], amulet: ['Amuleto'], earring: ['Brinco'], ring: ['Anel'], bracelet: ['Braçadeira'] };
+  const names = { weapon: { warrior: 'Espada', archer: 'Arco', mage: 'Cajado', priest: 'Maça Sagrada', dualblade: 'Espada Gêmea' }, offhand: { warrior: 'Escudo', archer: 'Aljava', mage: 'Orbe', priest: 'Relicário', dualblade: 'Segunda Espada' }, helmet: ['Elmo', 'Capuz', 'Tiara'], armor: ['Armadura', 'Manto', 'Couraça'], gloves: ['Luvas', 'Manoplas'], boots: ['Botas', 'Sandálias'], amulet: ['Amuleto'], earring: ['Brinco'], ring: ['Anel'], bracelet: ['Braçadeira'] };
   const suffix = { common: 'do Aprendiz', uncommon: 'da Floresta', rare: 'do Herói', epic: 'do Campeão', legendary: 'da Lenda', mythic: 'do Mito' };
   const baseName = classReq ? names[slot][classReq] : names[slot][Math.floor(rng() * names[slot].length)];
   const perfect = ['rare', 'epic', 'legendary', 'mythic'].includes(rarity) && rng() < 0.02, pm = perfect ? 1.18 : 1;
@@ -1684,7 +1695,7 @@ function accountPrivatePublic(account) {
   const priv = isObj(account?.private) ? account.private : {};
   const cpf = storedCpfOf(account);
   const missingFields = accountMissingFields(account);
-  return { name: priv.name || null, email: priv.email || null, hasCpf: !!cpf, cpfMasked: maskCpf(cpf),
+  return { name: priv.name || null, email: priv.email || null, exclusiveDualblade: accountCanUseDualblade(account), hasCpf: !!cpf, cpfMasked: maskCpf(cpf),
     adultDeclared: !!normalizeEligibility(account?.eligibility),
     mustChangePassword: account?.mustChangePassword === true,
     profileComplete: missingFields.length === 0, missingFields };
@@ -2292,7 +2303,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-apagar-personagem');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-espadachim-exclusivo');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2688,6 +2699,7 @@ export function createGameServer(options = {}) {
     acc.glorysHeld = glorysHeld; // reserva de retirada, espelho de account.server.glorysHeld
     acc.characterSlotsUnlocked = characterSlotsUnlocked; // espelho; fonte: account.server.characterSlotsUnlocked
     acc.characterSlotsMax = MAX_NORMAL_CHARACTER_SLOTS;
+    acc.exclusiveDualblade = accountCanUseDualblade(account);
     acc.legacyMigrationPending = legacyMigrationEligible(account) && account.server.legacyMigrationPending === true && !profileHasData(p);
     p.account = acc;
   }
@@ -4724,6 +4736,11 @@ export function createGameServer(options = {}) {
           continue;
         }
         const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.potHp === 0 && inc.potMp === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
+        if (!classAllowedForAccount(account, inc.classId)) {
+          incoming.characters[slot] = null;
+          corr('criacao recusada: Espadachim e classe exclusiva da conta do Marcelo');
+          continue;
+        }
         const tomb = store.tombstones.find(t => tombstoneMatchesCharacter(t, accountKey, inc, slot));
         if (tomb) { incoming.characters[slot] = null; corr(`personagem morto/excluido nao ressuscita (slot ${slot})`); continue; }
         if (nameReservedByOther(inc.name, accountKey)) { incoming.characters[slot] = null; corr(`nome ${inc.name} reservado por 2h apos morte de outro jogador`); continue; }
@@ -7013,7 +7030,7 @@ export function createGameServer(options = {}) {
     // posicao autoritativa continua sendo a base e o teto e 460px.
     const origin = pet ? { x: c.player.petX ?? c.player.x, y: c.player.petY ?? c.player.y } : predictedOrigin(c, msg); // pet bate da posicao dele, nao da prevista forjavel
     if (pet && inCity(c.player)) return send(c, { type: 'error', message: 'Cidade segura.' });
-    if (!pet && skillIndex < 0 && char.classId !== 'warrior' && char.classId !== 'priest' && !playerTargetId) {
+    if (!pet && skillIndex < 0 && char.classId !== 'warrior' && char.classId !== 'priest' && char.classId !== 'dualblade' && !playerTargetId) {
       // Mira manual de verdade: o servidor simula o mesmo projétil do solo
       // (velocidade, raio, alcance range+140, nasce 24px à frente). Pode
       // errar alvo andando, acertar outro mob no caminho e não é hitscan.
@@ -7036,8 +7053,8 @@ export function createGameServer(options = {}) {
       // ataque basico sem alvo marcado: servidor escolhe o monstro vivo mais
       // perto dentro do alcance e do cone de mira (mira manual pode errar)
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
-      const maxRange = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + ((char.classId === 'warrior' || char.classId === 'priest') && skillIndex < 0 ? 25 : 190);
-      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : ((char.classId === 'warrior' || char.classId === 'priest') ? MELEE_CONE : 0.65);
+      const maxRange = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + ((char.classId === 'warrior' || char.classId === 'priest' || char.classId === 'dualblade') && skillIndex < 0 ? 25 : 190);
+      const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : ((char.classId === 'warrior' || char.classId === 'priest' || char.classId === 'dualblade') ? MELEE_CONE : 0.65);
       let bestDist = Infinity;
       for (const o of monsters.values()) {
         if (now < o.deadUntil) continue;
@@ -7051,16 +7068,16 @@ export function createGameServer(options = {}) {
       if (!m) return; // golpe no ar: sem erro, sem dano
     }
     if (!m) return send(c, { type: 'error', message: 'Monstro não encontrado.' });
-    const meleeBasic = !pet && skillIndex < 0 && (char.classId === 'warrior' || char.classId === 'priest'); // basico melee: Guerreiro e Sacerdote, mesmo arco/cone/distancia
+    const meleeBasic = !pet && skillIndex < 0 && (char.classId === 'warrior' || char.classId === 'priest' || char.classId === 'dualblade'); // basico melee: Guerreiro e Sacerdote, mesmo arco/cone/distancia
     if (Date.now() < m.deadUntil && !meleeBasic) { send(c, { type: 'monsterDead', netId: m.netId, killerId: m.killerId, alreadyDead: true, xp: m.xp, x: Math.round(m.x), y: Math.round(m.y) }); return; }
     if (Date.now() >= m.deadUntil) {
       const gate = domeGate(c, m);
       if (gate) return send(c, { type: 'error', message: gate });
       if (inDome(c.player) && !m.boss) return send(c, { type: 'error', message: 'Dentro do domo, lute com o chefe do mapa.' });
       const dist = Math.hypot(m.x - origin.x, m.y - origin.y);
-      const range = pet ? 460 : (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + m.radius + ((char.classId === 'warrior' || char.classId === 'priest') && skillIndex < 0 ? 25 : 140);
+      const range = pet ? 460 : (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + m.radius + ((char.classId === 'warrior' || char.classId === 'priest' || char.classId === 'dualblade') && skillIndex < 0 ? 25 : 140);
       if (!pet && Number.isFinite(+msg.aimAngle) && dist > 50) {
-        const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : ((char.classId === 'warrior' || char.classId === 'priest') ? MELEE_CONE : 0.65);
+        const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : ((char.classId === 'warrior' || char.classId === 'priest' || char.classId === 'dualblade') ? MELEE_CONE : 0.65);
         if (angleDiff(+msg.aimAngle, Math.atan2(m.y - origin.y, m.x - origin.x)) > cone && !meleeBasic) return send(c, { type: 'error', message: 'Mira fora do alvo: ataque pode errar.' });
       }
       if (dist > range && !meleeBasic) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
@@ -7516,6 +7533,10 @@ export function createGameServer(options = {}) {
       }
     }
     const char = account.profile.characters[slot];
+    if (!classAllowedForAccount(account, char.classId)) {
+      send(c, { type: 'characterRequired', code: 'exclusive_class_forbidden', message: 'Espadachim é classe exclusiva da conta do Marcelo.', characters: [] });
+      return;
+    }
     // sessao duplicada do mesmo personagem: substitui, herdando fantasma em combate
     let inherited = null;
     for (const other of [...clients.values()]) {
@@ -9318,6 +9339,7 @@ export function createGameServer(options = {}) {
       glorys, glorysHeld, glorysTotal: glorys + glorysHeld,
       characterSlotsUnlocked: characterSlotsUnlockedOf(account),
       characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS,
+      exclusiveDualblade: accountCanUseDualblade(account),
       normalCharacters: normalCharacterCount(chars),
       reviveExtraCharacters: chars.filter(c => c && c.reviveExtra).length,
       slotAdminAudit: slotAdminAuditOf(account).slice(-10).map(e => ({ ...e })),
@@ -9532,6 +9554,105 @@ export function createGameServer(options = {}) {
     }
     return result;
   }
+
+  // Criar o Espadachim exclusivo do Marcelo pelo dashboard, depois de
+  // publicar a classe. So a conta autorizada, so no slot normal livre ja
+  // desbloqueado, nome fixo Espadachim, idempotente e com auditoria.
+  // Nao apaga nem move personagem, nao libera slot e nao credita nada.
+  async function createExclusiveDualbladeAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const confirmation = clean(body.confirmation || body.confirm || '', 24).trim();
+    if (normalizeLoginName(confirmation) !== normalizeLoginName(EXCLUSIVE_DUALBLADE_CHARACTER_NAME))
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: confirme criando o personagem Espadachim.' };
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      if (!accountCanUseDualblade(account))
+        return { ok: false, status: 403, code: 'exclusive_class_forbidden',
+          reason: 'Espadachim é classe exclusiva da conta do Marcelo. Nada foi criado.',
+          account: accountAdminPublic(accountKey, account) };
+      const chars = account.profile?.characters || [];
+      const existingSlot = chars.findIndex(c => c && c.classId === EXCLUSIVE_DUALBLADE_CLASS &&
+        normalizeLoginName(c.name) === normalizeLoginName(EXCLUSIVE_DUALBLADE_CHARACTER_NAME));
+      if (existingSlot >= 0) {
+        const existing = chars[existingSlot];
+        return { ok: true, changed: false, existing: true, accountKey,
+          character: { name: existing.name, classId: existing.classId, level: existing.level,
+            slotIndex: existingSlot, createdAt: existing.createdAt || null },
+          account: accountAdminPublic(accountKey, account), __noSave: true };
+      }
+      const nameTaken = Object.entries(store.accounts).some(([, other]) =>
+        (other.profile?.characters || []).some(c => c &&
+          normalizeLoginName(c.name) === normalizeLoginName(EXCLUSIVE_DUALBLADE_CHARACTER_NAME)));
+      if (nameTaken)
+        return { ok: false, status: 409, code: 'character_name_taken',
+          reason: 'Já existe personagem vivo chamado Espadachim. Nada foi criado.',
+          account: accountAdminPublic(accountKey, account) };
+      if (nameReservedByOther(EXCLUSIVE_DUALBLADE_CHARACTER_NAME, accountKey))
+        return { ok: false, status: 409, code: 'character_name_reserved',
+          reason: 'Nome Espadachim reservado por morte recente. Nada foi criado.',
+          account: accountAdminPublic(accountKey, account) };
+      const unlocked = characterSlotsUnlockedOf(account);
+      const normalCount = normalCharacterCount(chars);
+      if (normalCount >= unlocked)
+        return { ok: false, status: 409, code: 'no_free_character_slot',
+          reason: 'Conta sem slot normal livre desbloqueado. Nada foi criado e nenhum personagem foi apagado.',
+          characterSlotsUnlocked: unlocked, normalCharacters: normalCount,
+          account: accountAdminPublic(accountKey, account) };
+      let slot = chars.findIndex((c, i) => !c && i < MAX_NORMAL_CHARACTER_SLOTS);
+      if (slot < 0) slot = chars.length < MAX_CHARACTER_SLOTS ? chars.length : -1;
+      if (slot < 0)
+        return { ok: false, status: 409, code: 'no_free_character_slot',
+          reason: 'Conta sem índice livre para personagem. Nada foi criado.',
+          account: accountAdminPublic(accountKey, account) };
+      const now = Date.now();
+      const character = normalizeCharacter({
+        name: EXCLUSIVE_DUALBLADE_CHARACTER_NAME,
+        classId: EXCLUSIVE_DUALBLADE_CLASS,
+        level: 1, xp: 0, xpCurveVersion: XP_CURVE_VERSION,
+        attackSpeedVersion: ATTACK_SPEED_VERSION,
+        attrs: Object.fromEntries(ATTRS.map(k => [k, 5])),
+        x: CITY_CENTER.x, y: CITY_CENTER.y + 360,
+        hp: 1, mana: 1, potHp: 0, potMp: 0,
+        inventory: [], equipment: {}, createdAt: now, kills: 0,
+        playSeconds: 0, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 },
+        tutorial: { step: 0, done: false, skipped: false },
+        slotIndex: slot, friendCode: null, friends: [],
+        worldScale170: true, cityScale2: true, reviveExtra: false,
+        facing: Math.PI / 2, aimAngle: Math.PI / 2, moveAngle: Math.PI / 2,
+        bestiary: {},
+      }, slot);
+      if (!character)
+        return { ok: false, status: 500, code: 'character_create_failed',
+          reason: 'Não consegui montar o personagem Espadachim. Nada foi criado.',
+          account: accountAdminPublic(accountKey, account) };
+      const d = derived(character, store.world?.unlockedMap || 1);
+      character.hp = d.maxHp; character.mana = d.maxMana; character.points = 5;
+      account.profile.characters[slot] = character;
+      if (!isObj(account.server)) account.server = {};
+      const audit = Array.isArray(account.server.exclusiveCharacterAudit)
+        ? account.server.exclusiveCharacterAudit : [];
+      audit.push({ id: newId('exclusive-char'), at: now,
+        action: 'admin-create-exclusive-dualblade', source: 'admin-dashboard',
+        adminLogin: adminLoginUsed,
+        character: { name: character.name, classId: character.classId,
+          level: character.level, slotIndex: slot, createdAt: character.createdAt } });
+      account.server.exclusiveCharacterAudit = audit.slice(-20);
+      account.updatedAt = now;
+      bumpRevision(accountKey, 'exclusive-dualblade-created-admin', false);
+      return { ok: true, changed: true, existing: false, accountKey,
+        character: { name: character.name, classId: character.classId,
+          level: character.level, slotIndex: slot, createdAt: character.createdAt },
+        account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      ensureFriendCodes();
+      notifyProfile(result.accountKey, 'exclusive-dualblade-created-admin');
+      saveSoon(true);
+    }
+    return result;
+  }
+
   function dashboardSummary() {
     const baselineCreated = ensureGlorysLedger(store);
     const online = onlineAdminList();
@@ -10366,6 +10487,31 @@ export function createGameServer(options = {}) {
             const { accountKey: _hiddenDeleteAccountKey, ...publicDelete } = result;
             return json(200, publicDelete);
           }
+
+          if (req.method === 'POST' && url.pathname === '/api/admin/accounts/create-exclusive-dualblade') {
+            // Espadachim exclusivo: auth admin + header CSRF ja exigidos.
+            // Conta resolvida sem ambiguidade e conferida de novo dentro
+            // da transacao; nome/classe sao fixos no servidor.
+            const body = await readBody(16_384);
+            if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+            const target = clean(body.account || body.login || body.email || '', 254).trim();
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe a conta do Marcelo (login ou email exato).' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira login ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            const result = await createExclusiveDualbladeAdmin(accountKey, body,
+              adminCookieSession(req) ? adminLogin : 'admin-token');
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              characterSlotsUnlocked: result.characterSlotsUnlocked,
+              normalCharacters: result.normalCharacters, account: result.account });
+            const { accountKey: _hiddenExclusiveAccountKey, ...publicExclusive } = result;
+            return json(200, publicExclusive);
+          }
+
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/temporary-password') {
             // Marcelo gera senha temporaria p/ passar a pessoa. Auth admin
             // + header CSRF ja foram exigidos acima. A senha crua volta

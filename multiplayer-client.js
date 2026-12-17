@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-apagar-personagem';
+  const BUILD_ID = '20261217-espadachim-exclusivo';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -615,7 +615,7 @@
   function mirrorServerSession(user) {
     const store = loadAuthStore();
     const missingFields = Array.isArray(user.missingFields) ? user.missingFields.filter(f => f === 'cpf' || f === 'birthDate') : [];
-    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, adultDeclared: !!user.adultDeclared, mustChangePassword: user.mustChangePassword === true, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
+    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, adultDeclared: !!user.adultDeclared, mustChangePassword: user.mustChangePassword === true, exclusiveDualblade: user.exclusiveDualblade === true, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
     store.sessionUserId = user.id;
     saveAuthStore(store);
   }
@@ -1738,7 +1738,7 @@
     const listing = clone(raw);
     listing.id = rawId;
     listing.ownerName = String(raw.ownerName || raw.sellerName || 'Player');
-    listing.sellerClassId = ['warrior', 'archer', 'mage', 'priest'].includes(raw.sellerClassId) ? raw.sellerClassId
+    listing.sellerClassId = ['warrior', 'archer', 'mage', 'priest', 'dualblade'].includes(raw.sellerClassId) ? raw.sellerClassId
       : ['warrior', 'archer', 'mage', 'priest'].includes(raw.ownerClassId) ? raw.ownerClassId : null;
     listing.ownerClassId = listing.sellerClassId;
     listing.ownerId = raw.ownerId || raw.accountId || raw.sellerAccountId || null;

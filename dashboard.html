@@ -118,6 +118,14 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="error" id="slotsError" role="alert"></p>
 </section>
 
+<section class="panel"><h2>Criar Espadachim exclusivo</h2>
+<p class="small">Cria o personagem <b>Espadachim</b>, classe exclusiva de duas espadas, nível 1, só na conta autorizada do Marcelo e só em slot normal livre já desbloqueado. Não apaga ninguém, não libera slot e clicar de novo não duplica.</p>
+<label for="dualbladeAccount">Conta autorizada</label><input id="dualbladeAccount" autocomplete="off" value="freitas.dollar">
+<button id="dualbladeCreateBtn" type="button">Criar Espadachim no slot livre</button>
+<p class="small" id="dualbladeHint" role="status"></p>
+<p class="error" id="dualbladeError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Apagar personagem (permanente)</h2>
 <p class="small">Busque a conta e apague <b>um</b> personagem de vez: ele não volta por merge do navegador, memorial local nem backup, e o snapshot do memorial dele sai junto. Baú, anúncios, Glorys, slots e os outros personagens ficam. Exige dois cliques no mesmo personagem.</p>
 <label for="deleteCharAccount">Conta, personagem ou email</label><input id="deleteCharAccount" autocomplete="off" placeholder="Ex.: Kazuto Kirigaya">
@@ -270,7 +278,7 @@ function table(head, rows) {
     rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
 }
 const chars = list => (list || []).map(c => esc(c.name) + ' Nv' + esc(c.level)).join(', ') || '-';
-const CLASS_NAMES = { warrior: 'Guerreiro', archer: 'Arqueira', mage: 'Mago', priest: 'Sacerdote' };
+const CLASS_NAMES = { warrior: 'Guerreiro', archer: 'Arqueira', mage: 'Mago', priest: 'Sacerdote', dualblade: 'Espadachim' };
 
 // Campos extras de summary.overview, se o servidor mandar: mostra tudo
 // que vier, menos qualquer chave com cara de segredo.
@@ -697,6 +705,40 @@ $('slotsSetBtn').onclick = async () => {
   } finally {
     $('slotsSetBtn').disabled = false;
     if (!slotsArmed) $('slotsSetBtn').textContent = 'Definir total de slots';
+  }
+};
+
+
+// Espadachim exclusivo: dois cliques, servidor confere conta/slot/nome.
+let dualbladeArmed = false, dualbladeArmTimer = null;
+$('dualbladeCreateBtn').onclick = async () => {
+  const account = $('dualbladeAccount').value.trim();
+  $('dualbladeError').textContent = '';
+  if (!account) { $('dualbladeError').textContent = 'Informe a conta autorizada.'; return; }
+  if (!dualbladeArmed) {
+    dualbladeArmed = true;
+    $('dualbladeCreateBtn').textContent = 'Confirmar criar Espadachim';
+    $('dualbladeHint').textContent = 'Clique de novo para criar Espadachim nível 1 em slot normal livre já desbloqueado da conta ' + account + '. Se já existir, nada duplica. Expira em 30 segundos.';
+    clearTimeout(dualbladeArmTimer);
+    dualbladeArmTimer = setTimeout(() => { dualbladeArmed = false; $('dualbladeCreateBtn').textContent = 'Criar Espadachim no slot livre'; }, 30000);
+    return;
+  }
+  dualbladeArmed = false; clearTimeout(dualbladeArmTimer);
+  $('dualbladeCreateBtn').disabled = true; $('dualbladeCreateBtn').textContent = 'Criando Espadachim…';
+  try {
+    const d = await api('/api/admin/accounts/create-exclusive-dualblade', { method: 'POST',
+      body: JSON.stringify({ account, confirmation: 'Espadachim' }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('dualbladeHint').textContent = d.existing
+      ? 'Espadachim já existia no slot ' + ((d.character.slotIndex ?? 0) + 1) + ', nível ' + d.character.level + '. Nada foi duplicado.'
+      : 'Espadachim criado no slot ' + ((d.character.slotIndex ?? 0) + 1) + ', nível ' + d.character.level + ', na conta ' + d.account.login + '.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else $('dualbladeError').textContent = err.message;
+  } finally {
+    $('dualbladeCreateBtn').disabled = false;
+    $('dualbladeCreateBtn').textContent = 'Criar Espadachim no slot livre';
   }
 };
 
