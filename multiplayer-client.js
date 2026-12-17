@@ -322,6 +322,20 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
+  const BUILD_ID = '20261217-auth-15frentes';
+  let buildReloading = false;
+  function checkBuildHandshake(data) {
+    // Aba/cliente velho com servidor novo: recarrega uma vez por build
+    // (index e no-store, entao o reload traz HTML+cliente atuais).
+    if (!data || !data.buildId || data.buildId === BUILD_ID || buildReloading) return false;
+    try {
+      if (sessionStorage.getItem('wohg-build-reload') === data.buildId) return false;
+      sessionStorage.setItem('wohg-build-reload', data.buildId);
+    } catch {}
+    buildReloading = true;
+    try { location.reload(); } catch {}
+    return true;
+  }
   let probePromise = null, probeRetryAt = 0;
   async function probeServer(maxMs = 30000) {
     if (serverMode === true) return true;
@@ -334,6 +348,7 @@
     }
     probePromise = (async () => {
       const startedAt = Date.now();
+      const startGeneration = authGeneration;
       const wakeDelay = setTimeout(showWakeLoading, 2500);
       try {
         while (Date.now() - startedAt < maxMs) {
@@ -343,6 +358,7 @@
             const res = await fetch('/api/auth/status', { method: 'GET', signal: controller ? controller.signal : undefined });
             if (timeout) clearTimeout(timeout);
             let data = {}; try { data = await res.json(); } catch {}
+            if (checkBuildHandshake(data)) return false;
             if (data.serverAccounts === true) { // 503 durante deploy tambem e servidor: login nao cai no espelho local
               serverStorage = data.storage || null;
               if (data.protocol >= 2) { serverProtocol = data.protocol; capabilities.add('authoritative'); }
@@ -350,12 +366,22 @@
               serverMode = true;
               return true;
             }
-            if (res.status === 404) { serverMode = false; probeRetryAt = Date.now() + 30000; return false; }
+            if (res.status === 404) {
+              // Login direto pode ter entrado enquanto o probe inicial
+              // esperava: probe velho nunca derruba sessao ja provada.
+              if (startGeneration === authGeneration && !serverToken) {
+                serverMode = false; probeRetryAt = Date.now() + 30000;
+              }
+              return serverMode === true;
+            }
           } catch { /* servidor acordando ou rede oscilando: tenta de novo */ }
+          if (serverMode === true) return true;
           await new Promise(r => setTimeout(r, 750));
         }
-        serverMode = false; probeRetryAt = Date.now() + 5000; // deploy/rede: proxima tentativa reprova, nao fica preso offline
-        return false;
+        if (startGeneration === authGeneration && !serverToken) {
+          serverMode = false; probeRetryAt = Date.now() + 5000; // deploy/rede: proxima tentativa reprova, nao fica preso offline
+        }
+        return serverMode === true;
       } finally {
         clearTimeout(wakeDelay);
         hideWakeLoading();
@@ -394,12 +420,46 @@
     if (!market || !Array.isArray(market.listings)) return market;
     return { ...market, listings: market.listings.filter(l => l && !l.serverListing && l.status !== 'open' && l.status !== 'closed-legacy') };
   }
+  // Sanitiza espelho local antes de merge/envio: chave perigosa, numero
+  // nao-finito e item com id fora do padrao nao voltam p/ o servidor
+  // (id inseguro era corrigido la e o merge ressuscitava a copia local,
+  // gerando corrections em loop a cada sync).
+  function sanitizeLocalProfile(value, depth = 0) {
+    if (depth > 12) return null;
+    if (Array.isArray(value)) return value.slice(0, 500).map(v => sanitizeLocalProfile(v, depth + 1));
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        out[k] = sanitizeLocalProfile(v, depth + 1);
+      }
+      if (typeof out.id === 'string' && out.kind !== undefined &&
+          !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/.test(out.id)) out.__unsafeItemId = true;
+      return out;
+    }
+    if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+    if (typeof value === 'string') return value.slice(0, 2000);
+    return value;
+  }
+  function stripUnsafeItems(profile) {
+    if (!profile || typeof profile !== 'object') return profile;
+    const cleanList = list => Array.isArray(list)
+      ? list.filter(i => i && !i.__unsafeItemId) : list;
+    for (const c of profile.characters || []) {
+      if (!c) continue;
+      c.inventory = cleanList(c.inventory);
+      if (c.equipment) for (const [slot, item] of Object.entries(c.equipment))
+        if (item?.__unsafeItemId) delete c.equipment[slot];
+    }
+    if (profile.chest) profile.chest.items = cleanList(profile.chest.items);
+    return profile;
+  }
   function snapshotProfile(userId) {
     const suffix = userId ? ':' + userId : '';
     const characters = parseStored(CHARACTERS_KEY + suffix);
     const account = parseStored(ACCOUNT_KEY + suffix);
     const chars = Array.isArray(characters) ? characters.slice(0, 13) : [null, null, null];
-    return {
+    return stripUnsafeItems(sanitizeLocalProfile({
       characters: chars,
       chest: parseStored(CHEST_KEY + suffix), market: stripServerListings(parseStored(MARKET_KEY + suffix)),
       guild: parseStored(GUILD_KEY + suffix), account,
@@ -407,7 +467,7 @@
       __deletedSlots: [...pendingDeletedSlots], __deletedCharacters: [...pendingDeletedCharacters],
       __lootAcks: lootAcks(userId),
       __legacyCharacterMigration: pendingLegacyCharacterMigration,
-    };
+    }));
   }
   // Memorial local do navegador: se a conta logou sem personagem e o
   // servidor perdeu a morte (backup sem o personagem), envia as entradas
@@ -422,7 +482,8 @@
       const fresh = entries.filter(m => !localMemorialSent.has((m.name || '') + '|' + (m.at || '')));
       if (!fresh.length) return;
       fresh.forEach(m => localMemorialSent.add((m.name || '') + '|' + (m.at || '')));
-      await api('/api/memorial/local-recovery', { method: 'POST', body: JSON.stringify({ entries: fresh }) });
+      const { data } = await api('/api/memorial/local-recovery', { method: 'POST', body: JSON.stringify({ entries: fresh }) });
+      if (Number.isInteger(data?.revision)) serverRevision = data.revision;
     } catch {}
   }
   function profileHasData(profile) {
@@ -430,8 +491,18 @@
       (profile.market && profile.market.listings && profile.market.listings.some(l => l && !l.simulated)) || profile.guild ||
       (profile.memorial && profile.memorial.length)));
   }
+  // Sync pos-login so quando o aparelho tem progresso p/ mesclar.
+  // Memorial local vai pela rota propria; PUT vazio so enfileirava um
+  // commit do store inteiro atras do login e travava criar/trocar senha.
+  function localProgressToSync(profile) {
+    return !!(profile && ((profile.characters || []).some(Boolean) ||
+      (profile.chest && profile.chest.items && profile.chest.items.length) || profile.guild ||
+      (profile.account && (Object.keys(profile.account.achievements || {}).length ||
+        Object.keys(profile.account.pets?.unlocked || {}).length))));
+  }
   function applyServerProfile(profile) {
     const user = currentAuthUser(); if (!user || !profile) return;
+    profile = stripUnsafeItems(sanitizeLocalProfile(clone(profile)));
     const set = (base, value) => {
       const key = base + ':' + user.id;
       try { if (value === null || value === undefined) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch {}
@@ -464,6 +535,7 @@
   // nao salvo, e progresso local velho nunca apaga o do servidor.
   function mergeProfilesMonotonic(local, server) {
     if (!server) return local; if (!local) return server;
+    local = stripUnsafeItems(sanitizeLocalProfile(clone(local)));
     const xpCoeff = c => (c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 50 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 50 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(50 * Math.pow(l, 1.35)); return t; }; // XP facil (50 em ~1h): compara curvas na mesma escala
     const out = clone(server);
     // Contagem nova (250 Destreza = 5x mapa 1): pontos livres recalculados
@@ -645,11 +717,16 @@
     out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])];
     return out;
   }
-  function applyAuthoritativeProfile(profile) {
+  function applyAuthoritativeProfile(profile, { authoritative = false } = {}) {
     if (!profile) return;
     const user = currentAuthUser(); if (!user) return;
-    if (game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
-    const merged = mergeProfilesMonotonic(snapshotProfile(user.id), profile);
+    if (!authoritative && game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
+    // Com corrections o servidor ja reconciliou: adota direto, sem merge
+    // do espelho local (merge trazia de volta o que foi corrigido e o
+    // proximo sync gerava as mesmas corrections em loop).
+    const merged = authoritative
+      ? stripUnsafeItems(sanitizeLocalProfile(clone(profile)))
+      : mergeProfilesMonotonic(snapshotProfile(user.id), profile);
     applyServerProfile(merged);
     if (game && game.player) {
       const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
@@ -677,7 +754,7 @@
   // Nunca consome local antes do servidor confirmar. Retry da mesma
   // tentativa reusa o mesmo requestId.
   globalThis.__MP_USE_CHARACTER_SLOT__ = function (item, index) {
-    if (!serverToken || serverMode === false) return false;
+    if (!serverToken) return false;
     if (slotUseInFlight) { toastSafe('Uso da chave aguardando confirmação do servidor.'); return true; }
     if (!pendingSlotUse || pendingSlotUse.itemId !== item.id)
       pendingSlotUse = { itemId: item.id, requestId: requestId('slot-use') };
@@ -714,7 +791,7 @@
     if (activeDuel) return { ok: false, reason: 'Termine o duelo antes de trocar de personagem.' };
     if (pendingOps.size || slotUseInFlight || elixirUseInFlight || itemActionInFlight)
       return { ok: false, reason: 'Aguarde a confirmação do servidor antes de trocar de personagem.' };
-    if (!serverToken || serverMode === false) return { ok: true, offline: true };
+    if (!serverToken) return { ok: true, offline: true };
     if (syncInFlight) await syncInFlight.catch(() => false);
     const saved = await syncProfileNow();
     if (!saved) return { ok: false, reason: 'Não consegui salvar a conta no servidor. Troca cancelada para não perder progresso.' };
@@ -738,7 +815,7 @@
   async function syncProfileOnce(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
     if (accountIncomplete()) return false; // sessao restrita: sem sync antes de completar
     if (sessionReplacedFlag && !explicitSnapshot) return false;
-    if (!token || !(await probeServer())) return false;
+    if (!token) return false; // token ja prova servidor: probe velho nao bloqueia sync
     const user = explicitUserId ? { id: explicitUserId } : currentAuthUser(); if (!user) return false;
     syncStatus = 'Salvando conta no servidor...'; renderPanel();
     try {
@@ -751,7 +828,7 @@
         if (data.profile && Array.isArray(data.corrections) && data.corrections.length) {
           // Servidor autoritativo corrigiu o espelho local: adota a versão dele
           // para não ressuscitar item/nível removido no próximo salvamento.
-          applyAuthoritativeProfile(data.profile);
+          applyAuthoritativeProfile(data.profile, { authoritative: true });
         }
         syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
       }
@@ -764,7 +841,8 @@
         const retry = await api('/api/profile', { method: 'PUT', keepalive, body: JSON.stringify({ profile: merged, baseRevision: serverRevision }) }, token);
         if (retry.status === 200 && retry.data.ok) {
           serverRevision = retry.data.revision; lastSyncAt = Date.now(); pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
-          if (retry.data.profile) applyAuthoritativeProfile(retry.data.profile);
+          if (retry.data.profile) applyAuthoritativeProfile(retry.data.profile,
+            { authoritative: Array.isArray(retry.data.corrections) && retry.data.corrections.length > 0 });
           syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
         }
         if (retry.data && retry.data.profile) { serverRevision = retry.data.revision; applyAuthoritativeProfile(retry.data.profile); }
@@ -832,7 +910,9 @@
         ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, password, confirmPassword, remember }
         : { login, password, remember };
       const authPath = mode === 'create' ? '/api/auth/register' : '/api/auth/login';
-      result = await api(authPath, { method: 'POST', timeoutMs: 12000, body: JSON.stringify(payload) }, null);
+      // Cadastro espera fila de commit+CAS: teto maior que o do login
+      // p/ a fila nao estourar o cliente com a conta ja criada atras.
+      result = await api(authPath, { method: 'POST', timeoutMs: mode === 'create' ? 20000 : 12000, body: JSON.stringify(payload) }, null);
       if (result.status === 404) {
         serverMode = false; probeRetryAt = Date.now() + 30000;
         if (mode !== 'create' && !hasServerMirror)
@@ -880,7 +960,7 @@
         console.error('[auth] merge pos-login falhou; usando perfil do servidor:', err);
         try { applyServerProfile(result.data.profile); } catch {}
       }
-      queueProfileSync(true);
+      if (localProgressToSync(migration)) queueProfileSync(true);
       submitLocalMemorialRecovery(migration.memorial, result.data.profile);
     }
     syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor';
@@ -904,16 +984,17 @@
           const d = validateAdultDeclaration(details.adultDeclaration); if (!d.ok) return d;
         }
       }
-      if (!(await probeServer()) || !serverToken) {
+      if (!serverToken && !(await probeServer(3000))) {
         // Offline nao marca CPF nem maioridade como confirmados.
         if (present(details.cpf) || present(details.birthDate))
           return { ok: false, field: present(details.cpf) ? 'cpf' : 'birthDate', reason: 'Sem conexão para confirmar o cadastro. Conecte e tente de novo.' };
         return originalSaveAccountDetails(details);
       }
+      if (!serverToken) return originalSaveAccountDetails(details);
       try {
         let passwordChanged = false;
         if (present(details.newPassword) || present(details.confirmPassword)) {
-          const changed = await api('/api/auth/change-password', { method: 'POST',
+          const changed = await api('/api/auth/change-password', { method: 'POST', timeoutMs: 12000,
             body: JSON.stringify({ currentPassword: details.currentPassword || '',
               password: details.newPassword || '', confirmPassword: details.confirmPassword || '' }) }, serverToken);
           if (!changed.data.ok) return { ok: false, field: changed.data.field || null,
@@ -926,7 +1007,7 @@
         }
         const { newPassword: _newPassword, confirmPassword: _confirmPassword, ...restDetails } = details;
         const payload = { ...restDetails, cpf: present(details.cpf) ? String(details.cpf).replace(/\D/g, '') : details.cpf };
-        const result = await api('/api/auth/account-details', { method: 'POST', body: JSON.stringify(payload) }, serverToken);
+        const result = await api('/api/auth/account-details', { method: 'POST', timeoutMs: 12000, body: JSON.stringify(payload) }, serverToken);
         if (!result.data.ok) return { ok: false, field: result.data.field || null, code: result.data.code || null, reason: result.data.reason || 'Não deu para salvar.' };
         mirrorServerSession(result.data.user);
         if (Number.isInteger(result.data.revision)) serverRevision = result.data.revision;
@@ -941,7 +1022,7 @@
             finally { pendingLegacyCharacterMigration = false; }
           } else if (profile) {
             applyServerProfile(mergeProfilesMonotonic(migration, profile));
-            queueProfileSync(true);
+            if (localProgressToSync(migration)) queueProfileSync(true);
             submitLocalMemorialRecovery(migration.memorial, profile);
           }
           syncStatus = 'Conta salva no servidor';
@@ -980,13 +1061,13 @@
   if (typeof deleteOwnAccount === 'function') {
     const originalDeleteOwnAccount = deleteOwnAccount;
     deleteOwnAccount = async function (currentPassword, confirmation) {
-      if (!(await probeServer()) || !serverToken)
+      if (!serverToken)
         return { ok: false, reason: 'Sem conexão para excluir a conta no servidor. Conecte e tente de novo.' };
       const token = serverToken;
       const userBefore = currentAuthUser();
       deletingOwnAccount = true;
       try {
-        const result = await api('/api/auth/delete-account', { method: 'POST',
+        const result = await api('/api/auth/delete-account', { method: 'POST', timeoutMs: 12000,
           body: JSON.stringify({ currentPassword: currentPassword || '', confirmation: confirmation || '' }) }, token);
         if (!result.data.ok) return { ok: false, field: result.data.field || null,
           code: result.data.code || null, reason: result.data.reason || 'Não deu para excluir a conta.' };
@@ -1074,7 +1155,9 @@
     }
   };
   (async () => {
+    const bootGeneration = authGeneration, bootToken = serverToken;
     if (!(await probeServer())) return;
+    if (bootGeneration !== authGeneration || bootToken !== serverToken) return; // login/logout manual ja cuidou da tela
     if (!game) buildClassChoices();
     if (!serverToken) {
       // Espelho de conta do servidor sem token nao e login: pede entrada.

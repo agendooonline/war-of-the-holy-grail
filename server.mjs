@@ -2257,6 +2257,55 @@ export function createGameServer(options = {}) {
   // Passou disso, a sessao vale em memoria e a gravacao segue atras.
   const sessionPersistTimeoutMs = Number.isFinite(options.sessionPersistTimeoutMs)
     ? Math.max(0, options.sessionPersistTimeoutMs) : 500;
+  // Tetos das rotas de auth (auditoria 15 frentes, 2026-12-17): nenhuma
+  // espera externa (boot/ready, email, persistencia de sessao, corpo)
+  // pode segurar a resposta ate estourar o timeout do cliente.
+  const authReadyTimeoutMs = Number.isFinite(options.authReadyTimeoutMs)
+    ? Math.max(0, options.authReadyTimeoutMs) : 5000;
+  const authPersistTimeoutMs = Number.isFinite(options.authPersistTimeoutMs)
+    ? Math.max(0, options.authPersistTimeoutMs) : 1500;
+  const passwordResetEmailTimeoutMs = Number.isFinite(options.passwordResetEmailTimeoutMs)
+    ? Math.max(0, options.passwordResetEmailTimeoutMs) : 5000;
+  const readBodyTimeoutMs = Number.isFinite(options.readBodyTimeoutMs)
+    ? Math.max(0, options.readBodyTimeoutMs) : 10000;
+  // Handshake de build: cliente velho em cache detecta servidor novo no
+  // status e recarrega uma vez; index sai no-store (ver estatico).
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-auth-15frentes');
+  // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
+  // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
+  // nunca fila infinita segurando login/cadastro/troca/exclusao.
+  const scryptConcurrency = Math.max(1, Math.min(16, Math.round(num(options.scryptConcurrency, 4))));
+  const scryptQueueLimit = Math.max(0, Math.min(512, Math.round(num(options.scryptQueueLimit, 64))));
+  const scryptQueueTimeoutMs = Number.isFinite(options.scryptQueueTimeoutMs)
+    ? Math.max(0, options.scryptQueueTimeoutMs) : 8000;
+  let scryptActive = 0; const scryptQueue = [];
+  function runScrypt(task) {
+    return new Promise((resolve, reject) => {
+      const entry = { task, resolve, reject, timer: null };
+      const start = () => {
+        scryptActive++;
+        Promise.resolve().then(task).then(resolve, reject).finally(() => {
+          scryptActive--;
+          const next = scryptQueue.shift();
+          if (next) { clearTimeout(next.timer); next.start(); }
+        });
+      };
+      entry.start = start;
+      if (scryptActive < scryptConcurrency) return start();
+      if (scryptQueue.length >= scryptQueueLimit) {
+        const err = new Error('auth ocupado'); err.code = 'AUTH_BUSY'; return reject(err);
+      }
+      if (scryptQueueTimeoutMs > 0) entry.timer = setTimeout(() => {
+        const i = scryptQueue.indexOf(entry);
+        if (i >= 0) { scryptQueue.splice(i, 1);
+          const err = new Error('auth ocupado'); err.code = 'AUTH_BUSY'; reject(err); }
+      }, scryptQueueTimeoutMs);
+      if (entry.timer?.unref) entry.timer.unref();
+      scryptQueue.push(entry);
+    });
+  }
+  const gatedHashPassword = (password, salt) => runScrypt(() => hashServerPasswordAsync(password, salt));
+  const gatedPasswordMatches = (password, account) => runScrypt(() => passwordMatchesAsync(password, account));
   // Headers de proxy so sao confiaveis atras de proxy conhecido: sem
   // WOHG_TRUST_PROXY=1 o IP e o remoteAddress do socket e cf-connecting-ip/
   // X-Forwarded-For sao ignorados (cliente direto nao forja IP p/ fugir
@@ -2314,22 +2363,34 @@ export function createGameServer(options = {}) {
   const passwordResetEmailConfigured = !!passwordResetMailer || (!!resendApiKey && !!emailFrom) || !!passwordResetWebhookUrl;
   const passwordResetTtlMs = Number.isFinite(options.passwordResetTtlMs) && options.passwordResetTtlMs > 0
     ? options.passwordResetTtlMs : 30 * 60 * 1000;
-  async function sendPasswordResetEmail({ to, name, resetUrl, expiresAt }) {
+  async function sendPasswordResetEmail(args) {
+    // Teto no provedor de email: webhook/Resend pendurado nao segura a
+    // rota de recuperacao (cliente tambem tem timeout proprio).
+    const send = (async () => {
+    const { to, name, resetUrl, expiresAt } = args;
     if (passwordResetMailer) return passwordResetMailer({ to, name, resetUrl, expiresAt });
     const subject = 'Recuperação de senha - War of the Holy Grail';
     const text = 'Olá' + (name ? ', ' + name : '') + '.\n\nRecebemos um pedido para trocar a senha da sua conta no War of the Holy Grail.\n\nAbra este link em até 30 minutos para criar uma senha nova:\n' + resetUrl + '\n\nSe não foi você, ignore este email. Sua senha atual continua valendo.';
     if (passwordResetWebhookUrl) {
       const res = await fetchImpl(passwordResetWebhookUrl, { method: 'POST',
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout && passwordResetEmailTimeoutMs > 0 ? AbortSignal.timeout(passwordResetEmailTimeoutMs) : undefined,
         headers: { 'content-type': 'application/json', ...(passwordResetWebhookSecret ? { authorization: 'Bearer ' + passwordResetWebhookSecret } : {}) },
         body: JSON.stringify({ to, name, subject, text, resetUrl, expiresAt }) });
       if (!res.ok) throw new Error('password-reset-webhook-' + res.status);
       return true;
     }
     const res = await fetchImpl('https://api.resend.com/emails', { method: 'POST',
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout && passwordResetEmailTimeoutMs > 0 ? AbortSignal.timeout(passwordResetEmailTimeoutMs) : undefined,
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + resendApiKey },
       body: JSON.stringify({ from: emailFrom, to: [to], subject, text }) });
     if (!res.ok) throw new Error('password-reset-resend-' + res.status);
     return true;
+    })();
+    if (!(passwordResetEmailTimeoutMs > 0)) return send;
+    return Promise.race([send, new Promise((_, reject) => {
+      const t = setTimeout(() => { const e = new Error('password-reset-email-timeout'); e.code = 'EMAIL_TIMEOUT'; reject(e); }, passwordResetEmailTimeoutMs);
+      if (t.unref) t.unref();
+    })]);
   }
   const mercadoPagoNotificationUrl = String(mpOptions.notificationUrl ||
     process.env.MERCADO_PAGO_NOTIFICATION_URL || '').trim();
@@ -3452,11 +3513,29 @@ export function createGameServer(options = {}) {
   }
   // Fila de mutacao: checar + alterar + gravar + desfazer sem corrida dentro
   // desta instancia (registro, perfil, guild, mercado, admin import/backup).
-  let mutationQueue = Promise.resolve();
-  function withMutation(fn) {
-    const run = async () => { await ready; return fn(); };
-    mutationQueue = mutationQueue.then(run, run);
-    return mutationQueue;
+  // Fila serial com prioridade p/ auth: cadastro/recuperacao/troca nao
+  // ficam atras de uma rajada de saves de perfil ja enfileirados (a
+  // mutacao em andamento nunca e interrompida). Sem isso, CAS lento +
+  // fila estourava o timeout do cliente no cadastro.
+  let mutationRunning = false;
+  const mutationQueues = { high: [], normal: [] };
+  function withMutation(fn, { priority = 'normal' } = {}) {
+    return new Promise((resolve, reject) => {
+      mutationQueues[priority === 'high' ? 'high' : 'normal'].push({ fn, resolve, reject });
+      pumpMutations();
+    });
+  }
+  async function pumpMutations() {
+    if (mutationRunning) return;
+    mutationRunning = true;
+    try {
+      for (;;) {
+        const job = mutationQueues.high.shift() || mutationQueues.normal.shift();
+        if (!job) break;
+        try { await ready; job.resolve(await job.fn()); }
+        catch (err) { job.reject(err); }
+      }
+    } finally { mutationRunning = false; }
   }
   // O que a transacao de mercado entregou: fora do merge pos-falha/CAS.
   function marketMergeExclusion(result, accountKey) {
@@ -3494,6 +3573,7 @@ export function createGameServer(options = {}) {
       let result;
       try { result = mutator(); } catch (err) { store = snapshot; throw err; }
       if (result && result.ok === false) { store = snapshot; return result; }
+      if (result && result.__noSave) { delete result.__noSave; return result; } // idempotente sem mudanca: nao serializa/CAS o store inteiro
       const mergeExclusion = opts.marketTransaction ? marketMergeExclusion(result, opts.accountKey) : null;
       try { await saveStore({ mergeExclusion }); } catch (err) {
         if (err && err.code === 'STORE_CONFLICT') {
@@ -3504,7 +3584,7 @@ export function createGameServer(options = {}) {
         return { ok: false, reason: 'Não consegui salvar no banco de contas. Tente de novo.', status: 503 };
       }
       return result;
-    });
+    }, { priority: opts.priority });
   }
 
   async function readBackupCandidates({ allowRawFallback = false } = {}) {
@@ -3860,6 +3940,30 @@ export function createGameServer(options = {}) {
   }
   const persistSessionsQuiet = () => persistSessions().catch(err =>
     console.error('Falha ao salvar sessoes lembradas:', err && err.message ? err.message : err));
+  // Teto p/ logout/troca/exclusao/reset: revogacao em memoria ja vale;
+  // banco de sessoes lento nao segura a resposta. Erro rapido propaga
+  // (logout responde 503 e restaura); timeout libera e a gravacao segue
+  // em segundo plano com repeticao em caso de falha tardia.
+  async function persistSessionsCapped(ms = authPersistTimeoutMs) {
+    const persist = persistSessions();
+    let settled = false;
+    const tracked = persist.then(() => { settled = true; return true; }, err => {
+      settled = true;
+      const retryTimer = setTimeout(() => persistSessionsQuiet(), 2000);
+      if (retryTimer.unref) retryTimer.unref();
+      throw err;
+    });
+    if (!(ms > 0)) return tracked;
+    const winner = await Promise.race([tracked.then(() => 'done', err => ({ err })),
+      sleep(ms).then(() => 'timeout')]);
+    if (winner === 'timeout') {
+      console.error('Persistencia de sessao lenta; resposta liberada, gravacao segue em segundo plano.');
+      tracked.catch(() => {}); // falha tardia ja agenda repeticao acima
+      return false;
+    }
+    if (winner && winner.err) throw winner.err;
+    return true;
+  }
   // Clone substituido: flag gateia handle/tick/projetil/persist mesmo se
   // comando ja estava na fila; aviso sai e o socket e destruido logo
   // depois da escrita (nao fica meio-aberto recebendo comando).
@@ -4155,13 +4259,15 @@ export function createGameServer(options = {}) {
     const given = String(req.headers['x-admin-token'] || req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     return crypto.timingSafeEqual(sha256buf(given), sha256buf(adminToken));
   }
-  function verifyAdminPassword(password) {
+  async function verifyAdminPassword(password) {
     if (!adminLoginConfigured || typeof password !== 'string' || !password || password.length > 256) return false;
     if (/^scrypt:[0-9a-f]+:[0-9a-f]+$/i.test(adminPasswordHash)) {
       const [, saltHex, hashHex] = adminPasswordHash.split(':');
       try {
         const expected = Buffer.from(hashHex, 'hex');
-        const derived = crypto.scryptSync(password, Buffer.from(saltHex, 'hex'), expected.length);
+        const derived = await runScrypt(() => new Promise((resolve, reject) =>
+          crypto.scrypt(password, Buffer.from(saltHex, 'hex'), expected.length,
+            (err, key) => err ? reject(err) : resolve(key))));
         return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
       } catch { return false; }
     }
@@ -4189,7 +4295,7 @@ export function createGameServer(options = {}) {
   function authPayload(accountKey, token) {
     const account = store.accounts[accountKey];
     const priv = accountPrivatePublic(account);
-    return { ok: true, token, sessionExpiresAt: sessionFromToken(token)?.expiresAt || null, rememberDays: Math.round(sessionTtlMs / 86400000), user: { id: account.id, login: account.login, ...priv }, profileComplete: priv.profileComplete, missingFields: priv.missingFields, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES };
+    return { ok: true, buildId: BUILD_ID, token, sessionExpiresAt: sessionFromToken(token)?.expiresAt || null, rememberDays: Math.round(sessionTtlMs / 86400000), user: { id: account.id, login: account.login, ...priv }, profileComplete: priv.profileComplete, missingFields: priv.missingFields, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES };
   }
 
 
@@ -8560,6 +8666,7 @@ export function createGameServer(options = {}) {
       if (!account) return { ok: false, status: 404, reason: 'Conta não encontrada.' };
       const alive = (account.profile?.characters || []).filter(Boolean);
       const accepted = [], rejected = [];
+      let changed = false;
       for (const raw of rawEntries) {
         const entry = validateLocalMemorialEntry(accountKey, account, raw, now);
         if (!entry) { rejected.push(clean(raw?.name, 24) || '?'); continue; }
@@ -8575,27 +8682,32 @@ export function createGameServer(options = {}) {
             existing.snapshot = entry.snapshot; existing.source = 'local-browser';
             existing.recoverable = true; existing.submittedAt = entry.submittedAt;
             existing.strippedItems = entry.strippedItems;
+            changed = true;
           }
           accepted.push({ name: existing.name, level: existing.level, at: existing.at, existing: true, hasSnapshot: isObj(existing.snapshot) });
           continue;
         }
         store.memorial.push(entry);
         if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
+        changed = true;
         accepted.push({ name: entry.name, level: entry.level, at: entry.at, existing: false, hasSnapshot: isObj(entry.snapshot) });
       }
-      if (accepted.length) {
+      if (changed) {
         if (!isObj(account.server)) account.server = {};
         const audit = Array.isArray(account.server.localMemorialAudit) ? account.server.localMemorialAudit : [];
         audit.push({ at: new Date(now).toISOString(), source: 'local-browser',
           entries: accepted.map(a => ({ name: a.name, level: a.level, at: a.at, hasSnapshot: a.hasSnapshot })) });
         account.server.localMemorialAudit = audit.slice(-20);
+        account.revision = (account.revision || 0) + 1;
+        account.updatedAt = now;
         syncSummaries(accountKey);
       }
-      return { ok: true, accepted, rejected };
+      return { ok: true, accepted, rejected, revision: account.revision || 0,
+        ...(changed ? {} : { __noSave: true }) };
     });
     if (result.ok && result.accepted?.some(a => !a.existing)) {
       recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
-      bumpRevision(accountKey, 'local-memorial-recovery'); saveSoon(true);
+      notifyProfile(accountKey, 'local-memorial-recovery'); // revisao ja gravada no commit, sem segundo save inteiro
     }
     return result;
   }
@@ -9766,23 +9878,43 @@ export function createGameServer(options = {}) {
   }
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    const json = (status, payload, headers = {}) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers }); res.end(JSON.stringify(payload)); };
+    const json = (status, payload, headers = {}) => {
+      if (res.destroyed || res.writableEnded) return;
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+      res.end(JSON.stringify(payload));
+    };
     const readBody = (maxBytes = 3_000_000) => new Promise((resolve, reject) => {
-      const chunks = []; let size = 0, tooLarge = false;
-      req.on('data', chunk => {
+      const chunks = []; let size = 0, tooLarge = false, settled = false;
+      const timer = readBodyTimeoutMs > 0 ? setTimeout(() => finish(new Error('body-timeout')), readBodyTimeoutMs) : null;
+      if (timer?.unref) timer.unref();
+      const finish = (err, value) => {
+        if (settled) return; settled = true;
+        if (timer) clearTimeout(timer);
+        req.removeListener('data', onData); req.removeListener('end', onEnd);
+        req.removeListener('error', onError); req.removeListener('close', onClose);
+        req.removeListener('aborted', onClose);
+        if (err) reject(err); else resolve(value);
+      };
+      const onData = chunk => {
         size += chunk.length;
         if (size > maxBytes) { tooLarge = true; chunks.length = 0; if (size > maxBytes + 1_000_000) req.destroy(); }
         else if (!tooLarge) chunks.push(chunk);
-      });
+      };
       // Drena ate o fim p/ conseguir responder 413 (destroy matava a resposta).
-      req.on('end', () => {
-        if (tooLarge) return reject(new Error('too-large'));
-        try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch { reject(new Error('bad-json')); }
-      });
-      req.on('error', reject);
+      const onEnd = () => {
+        if (tooLarge) return finish(new Error('too-large'));
+        try { finish(null, chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); }
+        catch { finish(new Error('bad-json')); }
+      };
+      const onError = err => finish(err);
+      // Cliente fechou/abortou no meio (ou destroy por corpo gigante):
+      // sem isto a promise nunca resolvia e a rota ficava pendurada.
+      const onClose = () => finish(new Error(tooLarge ? 'too-large' : 'request-closed'));
+      req.on('data', onData); req.on('end', onEnd);
+      req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -9814,7 +9946,14 @@ export function createGameServer(options = {}) {
           if (hasBody && mediaType !== 'application/json')
             return json(415, { ok: false, code: 'unsupported_media_type', reason: 'Envie o pedido em JSON.' });
         }
-        await ready;
+        // Teto no ready: boot com banco externo pendurado responde 503
+        // tratado em vez de segurar toda rota /api ate o cliente desistir.
+        if (!readyState && authReadyTimeoutMs > 0)
+          await Promise.race([ready, sleep(authReadyTimeoutMs)]);
+        else await ready;
+        if (!readyState)
+          return json(503, { ok: false, code: 'server_starting', serverAccounts: true, buildId: BUILD_ID,
+            reason: 'Servidor ainda está acordando. Tente de novo em instantes.' }, { 'retry-after': '2' });
         // Sessao restrita: token valido de conta incompleta so alcanca
         // me, account-details e logout (alem das rotas publicas de
         // entrada/status e do admin, que usa token proprio). O gate le
@@ -9833,7 +9972,7 @@ export function createGameServer(options = {}) {
             if (gate) return json(403, { ok: false, code: 'account_completion_required', missingFields: gate.missingFields, reason: 'Complete seu cadastro para jogar.' });
           }
         }
-        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, protocol: 2, capabilities: CAPABILITIES, passwordResetConfigured: passwordResetEmailConfigured, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
+        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, buildId: BUILD_ID, protocol: 2, capabilities: CAPABILITIES, passwordResetConfigured: passwordResetEmailConfigured, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
         if (url.pathname.startsWith('/api/admin/')) {
           if (req.method === 'POST' && url.pathname === '/api/admin/login') {
             if (!adminLoginConfigured) return json(503, { ok: false, code: 'admin_login_not_configured',
@@ -9843,8 +9982,9 @@ export function createGameServer(options = {}) {
             const body = await readBody(100_000);
             const loginOk = typeof body.login === 'string' &&
               crypto.timingSafeEqual(sha256buf(body.login.trim().toLowerCase()), sha256buf(adminLogin.toLowerCase()));
-            if (!loginOk || !verifyAdminPassword(body.password))
+            if (!loginOk || !(await verifyAdminPassword(body.password)))
               return json(401, { ok: false, code: 'invalid_admin_credentials', reason: 'Login ou senha incorretos.' });
+            authRate.delete('admin-login:' + clientIpFromRequest(req)); // sucesso limpa o balde do IP
             const sessionToken = crypto.randomBytes(32).toString('base64url');
             const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
             adminSessions.set(sha256buf(sessionToken).toString('hex'), expiresAt);
@@ -10262,7 +10402,7 @@ export function createGameServer(options = {}) {
               fresh.passwordReset = { tokenHash, createdAt: now, expiresAt };
               fresh.updatedAt = now;
               return { ok: true };
-            });
+            }, { priority: 'high' });
             if (!saved.ok) return json(503, { ok: false, reason: 'Não consegui gerar o link agora. Tente de novo em instantes.' });
             let base = publicBaseUrl;
             if (!base) {
@@ -10286,7 +10426,7 @@ export function createGameServer(options = {}) {
                 const fresh = store.accounts[accountKey];
                 if (fresh?.passwordReset?.tokenHash === tokenHash) delete fresh.passwordReset;
                 return { ok: true };
-              }).catch(() => {});
+              }, { priority: 'high' }).catch(() => {});
               return json(502, { ok: false, code: 'password_reset_email_failed', reason: 'Não consegui enviar o email agora. Tente de novo em instantes.' });
             }
             return json(200, generic);
@@ -10303,27 +10443,34 @@ export function createGameServer(options = {}) {
           if (!/^[A-Za-z0-9_-]{32,128}$/.test(token)) return invalidToken();
           const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
           const now = Date.now();
+          const preEntry = Object.entries(store.accounts).find(([, a]) =>
+            a.passwordReset?.tokenHash === tokenHash && a.passwordReset.expiresAt > now);
+          if (!preEntry) return invalidToken();
+          const salt = crypto.randomBytes(16).toString('hex');
+          let newHash;
+          try { newHash = await gatedHashPassword(body.password, salt); }
+          catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
           const result = await commit(() => {
             const entry = Object.entries(store.accounts).find(([, a]) =>
               a.passwordReset?.tokenHash === tokenHash && a.passwordReset.expiresAt > now);
             if (!entry) return { ok: false, status: 400, code: 'invalid_reset_token' };
             const [accountKey, account] = entry;
-            const salt = crypto.randomBytes(16).toString('hex');
             account.salt = salt;
-            account.hash = hashServerPassword(body.password, salt);
+            account.hash = newHash;
             account.algo = 'scrypt';
             delete account.passwordReset;
             delete account.mustChangePassword;
             appendPasswordAudit(account, { at: new Date(now).toISOString(), action: 'password-changed', source: 'email-reset', adminLogin: null });
             account.updatedAt = now;
             return { ok: true, accountKey };
-          });
+          }, { priority: 'high' });
           if (!result.ok) return result.code === 'invalid_reset_token' ? invalidToken()
             : json(503, { ok: false, reason: 'Não consegui trocar a senha agora. Tente de novo em instantes.' });
           // Senha trocada derruba todas as sessoes antigas da conta.
+          authRate.delete('reset:' + rateIp); // sucesso limpa o balde do IP
           revokeConflictingSessions({ accountKey: result.accountKey, notify: false });
           for (const c of [...clients.values()]) if (c.accountKey === result.accountKey) supersedeClient(c, 'session-ended');
-          try { await persistSessions(); } catch { /* proximo login revoga de novo */ }
+          try { await persistSessionsCapped(); } catch { /* proximo login revoga de novo */ }
           return json(200, { ok: true, reason: 'Senha trocada. Entre com seu nome ou email e a senha nova.' });
         }
         if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
@@ -10334,9 +10481,10 @@ export function createGameServer(options = {}) {
           // Sem rede identificavel nao agrupa todo mundo no mesmo balde.
           const rateIp = clientIp === 'unknown' ? 'unknown:' + (req.socket?.remotePort || crypto.randomBytes(4).toString('hex')) : clientIp;
           if (url.pathname.endsWith('/register')) {
-            // Rate limit de cadastro por IP: 20 tentativas / 15 min.
-            const retry = authRateHit('register:' + rateIp, 20, 15 * 60 * 1000);
-            if (retry) return json(429, { ok: false, reason: 'Cadastros demais neste aparelho/rede. Espere alguns minutos e tente de novo.' }, { 'retry-after': String(retry) });
+            // Rate limit de cadastro por IP conta so pedido VALIDO (forma
+            // completa): erro de digitacao/CPF nao queima o balde de quem
+            // esta tentando criar a conta. A reserva entra depois da
+            // validacao e antes do scrypt/commit (ver abaixo).
             // Cadastro: Nome, Email, CPF obrigatorio, nascimento de
             // maior de 18, declaracao, Senha e Confirmacao, nesta ordem
             // fixa (a do formulario). Recusa nao cria conta, nao abre
@@ -10369,9 +10517,13 @@ export function createGameServer(options = {}) {
               login = emailV.email.split('@')[0].replace(/[^a-z0-9_.-]/g, '.').replace(/^[.-]+|[.-]+$/g, '').slice(0, 24) || 'jogador';
               if (login.length < 3) login = (login + 'jogador').slice(0, 24);
             }
+            const retry = authRateHit('register:' + rateIp, 20, 15 * 60 * 1000);
+            if (retry) return json(429, { ok: false, reason: 'Cadastros demais neste aparelho/rede. Espere alguns minutos e tente de novo.' }, { 'retry-after': String(retry) });
             const salt = crypto.randomBytes(16).toString('hex');
-            // Senha nunca em texto puro: scrypt com salt (mecanismo existente).
-            const passwordHash = await hashServerPasswordAsync(body.password, salt);
+            // Senha nunca em texto puro: scrypt com salt, no semaforo.
+            let passwordHash;
+            try { passwordHash = await gatedHashPassword(body.password, salt); }
+            catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
             const account = { id: 'srv-' + crypto.randomBytes(8).toString('hex'), login, salt, hash: passwordHash, algo: 'scrypt', createdAt: Date.now(), profile: emptyProfile(), private: { name: nameV.name, email: emailV.email, cpf: cpfV.cpf }, eligibility: makeEligibility('register'), revision: 0, updatedAt: Date.now(), server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS, legacyMigrationDone: true } }; // cadastro novo sem migracao pendente; nascimento nao e gravado
             let accountKey = login.toLowerCase();
             const result = await commit(() => {
@@ -10387,7 +10539,7 @@ export function createGameServer(options = {}) {
                 account.login = accountKey;
               }
               store.accounts[accountKey] = account; syncSummaries(accountKey); return { ok: true };
-            });
+            }, { priority: 'high' });
             if (!result.ok) {
               if (result.conflict && Object.values(store.accounts).some(a => emailKeyOf(a) === emailV.email))
                 return json(409, { ok: false, field: 'email', code: 'email_taken', reason: 'Esse email já tem conta. Entre com sua senha.' });
@@ -10409,7 +10561,10 @@ export function createGameServer(options = {}) {
           const password = typeof body.password === 'string' ? body.password : null;
           const failKey = 'login-fail:' + rateIp + ':' + identifier.toLowerCase().slice(0, 254);
           const ipFailKey = 'login-fail-ip:' + rateIp;
-          const retry = authRateRetry(failKey, 10) || authRateRetry(ipFailKey, 30);
+          // Reserva de rate ANTES do scrypt: rajada paralela conta na
+          // hora (nao so depois que cada senha falha). Sucesso limpa os
+          // dois baldes (identificador e IP); falha mantem a reserva.
+          const retry = authRateHit(failKey, 10, 5 * 60 * 1000) || authRateHit(ipFailKey, 30, 15 * 60 * 1000);
           if (retry) return json(429, { ok: false, reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
           // Prioridade: email/login exato, personagem, nome da conta.
           // Dentro da prioridade confere todos; a primeira prioridade com
@@ -10418,23 +10573,28 @@ export function createGameServer(options = {}) {
           const loginStartedAt = Date.now();
           const candidateTiers = loginCandidateTiers(store.accounts, identifier, store.memorial, store.tombstones);
           let matchedKeys = [];
-          if (password === null || !candidateTiers.length) await hashServerPasswordAsync(password || '', '0'.repeat(32)); // mesmo custo do login errado
-          else for (const tier of candidateTiers) {
-            const matches = await Promise.all(tier.map(async key =>
-              await passwordMatchesAsync(password, store.accounts[key]) ? key : null));
-            matchedKeys = matches.filter(Boolean);
-            if (matchedKeys.length) break;
+          try {
+            if (password === null || !candidateTiers.length) await gatedHashPassword(password || '', '0'.repeat(32)); // mesmo custo do login errado
+            else for (const tier of candidateTiers) {
+              const matches = await Promise.all(tier.map(async key =>
+                await gatedPasswordMatches(password, store.accounts[key]) ? key : null));
+              matchedKeys = matches.filter(Boolean);
+              if (matchedKeys.length) break;
+            }
+          } catch (err) {
+            if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' });
+            throw err;
           }
           const passwordMs = Date.now() - loginStartedAt;
           const accountKey = matchedKeys.length === 1 ? matchedKeys[0] : null;
           const account = accountKey ? store.accounts[accountKey] : null;
           if (!account) {
-            authRateHit(failKey, 10, 5 * 60 * 1000);
-            authRateHit(ipFailKey, 30, 15 * 60 * 1000);
+            // Reserva pre-scrypt ja contou a falha nos dois baldes.
             return json(401, { ok: false, field: 'password', reason: 'Login ou senha incorretos.' },
               { 'server-timing': 'login;dur=' + passwordMs + ', password;dur=' + passwordMs + ', candidates;desc="' + candidateTiers.flat().length + '"' });
           }
           authRate.delete(failKey);
+          authRate.delete(ipFailKey); // sucesso limpa tambem o balde do IP (casa/NAT nao herda falha alheia)
           // Login nunca rearma migracao legacy: so conta pre-corte ainda
           // vazia e sem migracao encerrada mantem a chance original.
           normalizeLegacyMigrationState(account);
@@ -10475,7 +10635,7 @@ export function createGameServer(options = {}) {
         const account = store.accounts[accountKey];
         if (req.method === 'GET' && url.pathname === '/api/auth/me') {
           const priv = accountPrivatePublic(account);
-          return json(200, { ok: true, sessionExpiresAt: sessionFromToken(bearer())?.expiresAt || null, rememberDays: Math.round(sessionTtlMs / 86400000), user: { id: account.id, login: account.login, ...priv }, profileComplete: priv.profileComplete, missingFields: priv.missingFields, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES });
+          return json(200, { ok: true, buildId: BUILD_ID, sessionExpiresAt: sessionFromToken(bearer())?.expiresAt || null, rememberDays: Math.round(sessionTtlMs / 86400000), user: { id: account.id, login: account.login, ...priv }, profileComplete: priv.profileComplete, missingFields: priv.missingFields, profile: publicProfile(accountKey), revision: account.revision || 0, protocol: 2, capabilities: CAPABILITIES });
         }
         if (req.method === 'POST' && url.pathname === '/api/auth/account-details') {
           // Completar cadastro (conta existente incompleta) e dados da
@@ -10512,7 +10672,11 @@ export function createGameServer(options = {}) {
           const emailChange = !!updates.email && emailKeyOf(account) !== updates.email;
           const sess = sessions.get(sessionHash);
           const freshSession = !!sess && Number.isFinite(sess.createdAt) && Date.now() - sess.createdAt <= 10 * 60 * 1000;
-          const passwordOk = typeof body.currentPassword === 'string' && passwordMatches(body.currentPassword, account);
+          let passwordOk = false;
+          if (typeof body.currentPassword === 'string' && body.currentPassword) {
+            try { passwordOk = await gatedPasswordMatches(body.currentPassword, account); }
+            catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
+          }
           // Troca de CPF: sempre senha atual. Primeiro CPF ou troca de
           // email: senha atual ou sessao fresca.
           if (cpfChange && !passwordOk)
@@ -10557,7 +10721,7 @@ export function createGameServer(options = {}) {
               fresh.eligibility = eligibilityCandidate;
             fresh.updatedAt = Date.now();
             return { ok: true };
-          });
+          }, { priority: 'high' });
           if (!result.ok) {
             if (result.sessionGone) return sessionGoneJson();
             return fail(result.conflict ? 503 : (result.status || 503),
@@ -10580,25 +10744,37 @@ export function createGameServer(options = {}) {
           if (retry) return json(429, { ok: false, code: 'rate_limited', reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
           const fail = (status, payload) => { authRateHit(failKey, 10, 5 * 60 * 1000); return json(status, { ok: false, ...payload }); };
           if (!isObj(body)) return fail(400, { reason: 'Pedido inválido.' });
-          if (typeof body.currentPassword !== 'string' || !passwordMatches(body.currentPassword, account))
+          const verifiedSalt = account.salt, verifiedHash = account.hash;
+          let currentOk = false, unchanged = false;
+          try {
+            currentOk = typeof body.currentPassword === 'string' &&
+              await gatedPasswordMatches(body.currentPassword, account);
+            if (currentOk && typeof body.password === 'string')
+              unchanged = await gatedPasswordMatches(body.password, account);
+          } catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
+          if (!currentOk)
             return fail(403, { field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual (a temporária, se foi o suporte que gerou).' });
           const pwV = validateNewPassword(body.password);
           if (!pwV.ok) return fail(400, { field: pwV.field, code: pwV.code, reason: pwV.reason });
           if (typeof body.confirmPassword !== 'string' || body.password !== body.confirmPassword)
             return fail(400, { field: 'confirmPassword', code: 'password_mismatch', reason: 'As senhas não conferem.' });
-          if (passwordMatches(body.password, account))
+          if (unchanged)
             return fail(400, { field: 'password', code: 'password_unchanged', reason: 'A senha nova precisa ser diferente da atual.' });
+          const salt = crypto.randomBytes(16).toString('hex');
+          let newHash;
+          try { newHash = await gatedHashPassword(body.password, salt); }
+          catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
           const result = await commit(() => {
             if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
             const fresh = store.accounts[accountKey];
             if (!fresh) return { ok: false, status: 401, reason: 'Sessão expirada. Entre de novo.' };
-            // Recheca a senha atual dentro da fila: reset admin no meio
-            // do pedido nao deixa a temporaria antiga trocar a conta.
-            if (!passwordMatches(body.currentPassword, fresh))
+            // Senha verificada fora da fila (scrypt assincrono): dentro,
+            // exige o mesmo salt/hash verificado. Reset admin no meio do
+            // pedido muda o hash e a temporaria antiga nao troca a conta.
+            if (fresh.salt !== verifiedSalt || fresh.hash !== verifiedHash)
               return { ok: false, status: 403, field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual (a temporária, se foi o suporte que gerou).' };
-            const salt = crypto.randomBytes(16).toString('hex');
             fresh.salt = salt;
-            fresh.hash = hashServerPassword(body.password, salt);
+            fresh.hash = newHash;
             fresh.algo = 'scrypt';
             delete fresh.mustChangePassword;
             delete fresh.passwordReset;
@@ -10606,7 +10782,7 @@ export function createGameServer(options = {}) {
               source: account.mustChangePassword === true ? 'temporary-password' : 'account-details', adminLogin: null });
             fresh.updatedAt = Date.now();
             return { ok: true };
-          });
+          }, { priority: 'high' });
           if (!result.ok) {
             if (result.sessionGone) return sessionGoneJson();
             return fail(result.conflict ? 503 : (result.status || 503),
@@ -10616,7 +10792,7 @@ export function createGameServer(options = {}) {
           revokeConflictingSessions({ accountKey, keepHash: sessionHash, notify: false });
           for (const c of [...clients.values()])
             if (c.accountKey === accountKey && c.sessionHash !== sessionHash) supersedeClient(c, 'session-ended');
-          try { await persistSessions(); } catch { /* proxima troca/login revoga de novo */ }
+          try { await persistSessionsCapped(); } catch { /* proxima troca/login revoga de novo */ }
           const updated = store.accounts[accountKey] || account;
           const priv = accountPrivatePublic(updated);
           return json(200, { ok: true, user: { id: updated.id, login: updated.login, ...priv },
@@ -10628,7 +10804,7 @@ export function createGameServer(options = {}) {
           if (sessionGone()) return sessionGoneJson();
           const before = snapshotSessions();
           revokeSession(sessionHash, 'session-ended', null, { notify: false });
-          try { await persistSessions(); }
+          try { await persistSessionsCapped(); }
           catch {
             if (!sessions.has(sessionHash) && ![...sessions.values()].some(s => s.accountKey === accountKey)) restoreSessions(before);
             return json(503, { ok: false, reason: 'Não consegui encerrar a sessão agora. Tente de novo em instantes.' });
@@ -10649,7 +10825,12 @@ export function createGameServer(options = {}) {
           if (retry) return json(429, { ok: false, code: 'rate_limited', reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
           const fail = (status, payload) => { authRateHit(failKey, 5, 15 * 60 * 1000); return json(status, { ok: false, ...payload }); };
           if (!isObj(body)) return fail(400, { reason: 'Pedido inválido.' });
-          if (typeof body.currentPassword !== 'string' || !passwordMatches(body.currentPassword, account))
+          const verifiedSalt = account.salt, verifiedHash = account.hash;
+          let currentOk = false;
+          try { currentOk = typeof body.currentPassword === 'string' &&
+            await gatedPasswordMatches(body.currentPassword, account); }
+          catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
+          if (!currentOk)
             return fail(403, { field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual para excluir a conta.' });
           if (String(body.confirmation || '').trim().toUpperCase() !== 'EXCLUIR MINHA CONTA')
             return fail(400, { field: 'confirmation', code: 'confirmation_required', reason: 'Digite EXCLUIR MINHA CONTA para confirmar.' });
@@ -10658,10 +10839,10 @@ export function createGameServer(options = {}) {
             if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
             const fresh = store.accounts[accountKey];
             if (!fresh) return { ok: false, status: 401, reason: 'Sessão expirada. Entre de novo.' };
-            if (!passwordMatches(body.currentPassword, fresh))
+            if (fresh.salt !== verifiedSalt || fresh.hash !== verifiedHash)
               return { ok: false, status: 403, field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual para excluir a conta.' };
             return deleteOwnAccount(accountKey);
-          });
+          }, { priority: 'high' });
           if (!result.ok) {
             if (result.sessionGone) return sessionGoneJson();
             return fail(result.conflict ? 409 : (result.status || 503),
@@ -10683,7 +10864,7 @@ export function createGameServer(options = {}) {
             if (charNames.has(chatHistory[i]?.name) || chatHistory[i]?.accountKey === accountKey) chatHistory.splice(i, 1);
           bossState.domeEnteredAt.delete(accountKey);
           if (bossMonster) { bossMonster.contribAccount?.delete(accountKey); bossMonster.participants?.delete(accountKey); }
-          try { await persistSessions(); } catch { /* conta apagada ja invalida o token */ }
+          try { await persistSessionsCapped(); } catch { /* conta apagada ja invalida o token */ }
           broadcast({ type: 'marketState', listings: marketListingsPublic(), onlineCount: onlineCount() });
           for (const c of clients.values()) if (c.player && !c.superseded) { sendFriends(c); }
           return json(200, { ok: true, deleted: true,
@@ -10983,6 +11164,8 @@ export function createGameServer(options = {}) {
         return json(404, { ok: false, reason: 'Rota não encontrada.' });
       } catch (err) {
         if (err && err.message === 'too-large') return json(413, { ok: false, reason: 'Pedido grande demais.' });
+        if (err && err.message === 'body-timeout') return json(408, { ok: false, code: 'body_timeout', reason: 'Pedido demorou demais. Tente de novo.' });
+        if (err && err.message === 'request-closed') return json(400, { ok: false, code: 'request_closed', reason: 'Conexão fechada no meio do pedido.' });
         if (err && (err.code === 'SESSIONS_UNAVAILABLE' || err.code === 'SESSIONS_CONFLICT'))
           return json(503, { ok: false, reason: 'Servidor indisponível no momento. Tente de novo em instantes.' });
         return json(400, { ok: false, reason: 'Pedido inválido.' });
@@ -10998,7 +11181,12 @@ export function createGameServer(options = {}) {
     // Atlas/arte externa em assets/ pode ficar em cache curto; HTML e codigo
     // seguem no-cache (revalida sempre, mas com ETag a revalidacao vira 304
     // sem corpo em vez de baixar 9,3MB de novo).
-    const cacheControl = url.pathname.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache';
+    // Index nunca fica em cache: HTML velho apontava p/ cliente velho e
+    // o login quebrava depois do deploy. Codigo segue no-cache+ETag e o
+    // handshake de build no status cobre aba ja aberta.
+    const isIndex = url.pathname === '/' || url.pathname === '/index.html';
+    const cacheControl = isIndex ? 'no-store'
+      : url.pathname.startsWith('/assets/') ? 'public, max-age=86400' : 'no-cache';
     const ext = path.extname(full);
     const acceptsGzip = COMPRESSIBLE_EXT.has(ext) && stat.size > 1024
       && /(?:^|,)\s*gzip\s*(?:;|,|$)/i.test(String(req.headers['accept-encoding'] || ''))
@@ -11013,7 +11201,7 @@ export function createGameServer(options = {}) {
     };
     if (COMPRESSIBLE_EXT.has(ext)) headers.vary = 'Accept-Encoding';
     const ifNoneMatch = String(req.headers['if-none-match'] || '');
-    if (ifNoneMatch && ifNoneMatch.split(',').some(tag => { const t = tag.trim().replace(/^W\//, ''); return t === '*' || t === etag; })) {
+    if (!isIndex && ifNoneMatch && ifNoneMatch.split(',').some(tag => { const t = tag.trim().replace(/^W\//, ''); return t === '*' || t === etag; })) {
       res.writeHead(304, headers);
       return res.end();
     }

@@ -2581,7 +2581,11 @@ async function submitPasswordRecovery(event){
  try{
   const resetting=authMode==='reset';
   const payload=resetting?{token:passwordResetToken,password:authFormValues.password,confirmPassword:authFormValues.confirmPassword}:{identifier:authFormValues.login};
-  const res=await fetch(resetting?'/api/auth/reset-password':'/api/auth/forgot-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const controller=typeof AbortController!=='undefined'?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),12000):null;
+  let res;
+  try{res=await fetch(resetting?'/api/auth/reset-password':'/api/auth/forgot-password',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal:controller?controller.signal:undefined})}
+  finally{if(timer)clearTimeout(timer)}
   const data=await res.json().catch(()=>({}));
   authFormValues.password='';authFormValues.confirmPassword='';
   if(!res.ok||!data.ok){authMessage=data.reason||'Não deu certo agora. Tente de novo.';renderAuth();return}
@@ -2611,7 +2615,7 @@ async function submitAuth(event){
   clearSensitiveFormValues();
   if(!result.ok){authMessage=result.reason;authErrorField=result.field||(creating?'email':'password');renderAuth();focusAuthError(authErrorField);return}
   authMessage='';authErrorField=null;authFormValues.password='';authFormValues.confirmPassword='';
-  try{buildClassChoices()}catch(err){console.error('[auth] login ok, tela de personagens falhou:',err);renderAuth()}
+  try{buildClassChoices()}catch(err){console.error('[auth] login ok, tela de personagens falhou:',err);authMessage='Sua conta entrou, mas a tela de personagens falhou. Recarregue a página para continuar.';renderAuth();return}
   toast(result.user&&result.user.profileComplete===false?'Complete seu cadastro para jogar.':result.migrated?'Conta criada. Seu salvamento antigo foi migrado para ela.':'Bem-vindo, '+(result.user.name||result.user.login)+'.');
  }catch(err){console.error('[auth] submit falhou:',err);clearSensitiveFormValues();authMessage='Servidor demorou para responder. Confira a conexão e tente entrar de novo.';authErrorField=null;renderAuth()}
  finally{authSubmitting=false}
@@ -4111,6 +4115,21 @@ let characterCreateMode=false;
 function showCharacterCreate(){characterCreateMode=true;buildClassChoices();const el=$('charName');if(el)el.focus()}
 function showCharacterList(){characterCreateMode=false;buildClassChoices();const b=$('showCreateBtn');if(b&&!b.classList.contains('hidden'))b.focus()}
 const SKILL_SPLASH_ROW={warrior:0,archer:1,mage:2,priest:3}; // antes do buildClassChoices() do boot
+/* Splash pintada das 16 skills (Marcelo 2026-12-16: splash antiga
+   ridicula, SVG plano). Atlas 4x4 no mesmo padrao das splash de itens
+   aprovadas: pintura rica, fundo verde-preto fumacento, brilho dourado.
+   Linhas: Guerreiro, Arqueira, Mago, Sacerdote. Colunas: teclas 1 a 4.
+   Este bloco precisa ficar ANTES do buildClassChoices() do boot: a tela
+   inicial chama skillArtHtml na abertura e const declarado depois cai
+   em TDZ, derrubando o resto do script e travando entrar/criar conta
+   (Marcelo, 2026-12-17: nada no inicio funcionava). */
+const SKILL_SPLASH_DATA='/assets/skills-splash-atlas.webp?v=20261217-2';
+const SKILL_SPLASH_IMAGE=typeof Image!=='undefined'?new Image():null;
+if(SKILL_SPLASH_IMAGE){SKILL_SPLASH_IMAGE.decoding='async';SKILL_SPLASH_IMAGE.src=SKILL_SPLASH_DATA}
+function skillSplashPos(classId,index){return (index*100/3)+'% '+((SKILL_SPLASH_ROW[classId]??0)*100/3)+'%'}
+function skillArtHtml(classId,index){
+ return `<span class="skillArt" aria-hidden="true"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 400%;background-position:${skillSplashPos(classId,index)}"></span></span>`;
+}
 function buildClassChoices(){
  renderAuth();
  const selected=CLASSES[selectedClass];
@@ -4234,18 +4253,6 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
 function skillIconType(classId,index){
  return {warrior:['sword','sun','dash','shield'],archer:['bow','bow','bow','ice'],mage:['fire','lightning','lightning','ice'],priest:['holy','holy','sun','holy']}[classId]?.[index]||'sword';
-}
-
-/* Splash pintada das 16 skills (Marcelo 2026-12-16: splash antiga
-   ridicula, SVG plano). Atlas 4x4 no mesmo padrao das splash de itens
-   aprovadas: pintura rica, fundo verde-preto fumacento, brilho dourado.
-   Linhas: Guerreiro, Arqueira, Mago, Sacerdote. Colunas: teclas 1 a 4. */
-const SKILL_SPLASH_DATA='/assets/skills-splash-atlas.webp?v=20261217-2';
-const SKILL_SPLASH_IMAGE=typeof Image!=='undefined'?new Image():null;
-if(SKILL_SPLASH_IMAGE){SKILL_SPLASH_IMAGE.decoding='async';SKILL_SPLASH_IMAGE.src=SKILL_SPLASH_DATA}
-function skillSplashPos(classId,index){return (index*100/3)+'% '+((SKILL_SPLASH_ROW[classId]??0)*100/3)+'%'}
-function skillArtHtml(classId,index){
- return `<span class="skillArt" aria-hidden="true"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 400%;background-position:${skillSplashPos(classId,index)}"></span></span>`;
 }
 
 // Recast mais fraco nao rebaixa: mantem o maior ate expirar. Igual ou
@@ -11243,6 +11250,6 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,attackSpeedMultiplier,ATTACK_SPEED_VERSION,ATTACK_SPEED_DEX_FOR_5X,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-login-direto"></script>
+<script src="multiplayer-client.js?v=20261217-auth-15frentes"></script>
 </body>
 </html>
