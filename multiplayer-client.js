@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-auth-15frentes';
+  const BUILD_ID = '20261217-apagar-personagem';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -406,6 +406,97 @@
     list.push(id);
     try { localStorage.setItem(LOOT_ACK_KEY + ':' + user.id, JSON.stringify(list.slice(-LOOT_ACK_LIMIT))); } catch {}
   }
+
+  // Exclusao explicita de personagem (Marcelo, 2026-12-17: Kazuto
+  // Kirigaya voltava apos apagar). A marca vivia so na memoria da
+  // pagina e so com slot+createdAt: recarregar/sair antes do sync, ou
+  // createdAt ausente no espelho local, perdia a exclusao e o merge
+  // restaurava o personagem do servidor. Agora a marca guarda a
+  // identidade (slot+nome+classe+createdAt), fica persistida no
+  // aparelho por conta ate o servidor confirmar, e lapide de exclusao
+  // vinda no perfil (deletedCharacters) barra espelho velho de outro
+  // aparelho/aba. Recriar o mesmo nome depois (createdAt novo) entra.
+  const pendingDeletedSlots = new Set();
+  const pendingDeletedCharacters = [];
+  const PENDING_DELETED_KEY = 'wohg-pending-deleted-characters-v1';
+  const DELETED_TOMBSTONE_KEY = 'wohg-deleted-characters-v1';
+  const normalizeCharName = value => String(value || '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const characterIdentityMatches = (a, b) => !!a && !!b &&
+    normalizeCharName(a.name) === normalizeCharName(b.name) &&
+    (!a.classId || !b.classId || a.classId === b.classId) &&
+    !(Number.isFinite(a.createdAt) && a.createdAt > 0 &&
+      Number.isFinite(b.createdAt) && b.createdAt > 0 && a.createdAt !== b.createdAt);
+  const deletedEntryMatches = (entry, char, slot) => !!entry && !!char &&
+    (entry.slot === slot || entry.slotIndex === slot ||
+      (Number.isFinite(entry.createdAt) && entry.createdAt > 0 && entry.createdAt === char.createdAt)) &&
+    characterIdentityMatches(entry, char);
+  function sanitizeDeletedEntries(list) {
+    const out = [], seen = new Set();
+    for (const e of Array.isArray(list) ? list : []) {
+      if (!e || typeof e.name !== 'string' || !e.name.trim()) continue;
+      const entry = { slot: Number.isInteger(e.slot) ? e.slot
+          : (Number.isInteger(e.slotIndex) ? e.slotIndex : null),
+        slotIndex: Number.isInteger(e.slotIndex) ? e.slotIndex
+          : (Number.isInteger(e.slot) ? e.slot : null),
+        name: String(e.name).slice(0, 24),
+        classId: typeof e.classId === 'string' ? e.classId.slice(0, 24) : null,
+        createdAt: Number.isFinite(e.createdAt) && e.createdAt > 0 ? e.createdAt : null,
+        at: Number.isFinite(e.at) ? e.at : null };
+      const key = [entry.slot, normalizeCharName(entry.name), entry.classId, entry.createdAt].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key); out.push(entry);
+    }
+    return out.slice(-100);
+  }
+  function storedDeletedEntries(key, userId) {
+    if (!userId) return [];
+    return sanitizeDeletedEntries(parseStored(key + ':' + userId));
+  }
+  function persistDeletedEntries(key, userId, list) {
+    if (!userId) return;
+    try {
+      const clean = sanitizeDeletedEntries(list);
+      if (clean.length) localStorage.setItem(key + ':' + userId, JSON.stringify(clean));
+      else localStorage.removeItem(key + ':' + userId);
+    } catch {}
+  }
+  function pendingDeletedFor(userId) {
+    return sanitizeDeletedEntries([
+      ...storedDeletedEntries(PENDING_DELETED_KEY, userId),
+      ...pendingDeletedCharacters]);
+  }
+  function rememberPendingDeletion(entry) {
+    const user = currentAuthUser();
+    const clean = sanitizeDeletedEntries([entry])[0];
+    if (!clean) return;
+    if (!pendingDeletedCharacters.some(e => deletedEntryMatches(e, clean, clean.slot) &&
+        e.createdAt === clean.createdAt))
+      pendingDeletedCharacters.push(clean);
+    if (Number.isInteger(clean.slot)) pendingDeletedSlots.add(clean.slot);
+    if (user) persistDeletedEntries(PENDING_DELETED_KEY, user.id, pendingDeletedFor(user.id));
+  }
+  // So limpa a marca quando o servidor confirma: lapide no perfil ou
+  // personagem ausente do slot. Se voltou vivo no perfil, a marca
+  // fica e o proximo sync tenta de novo (nao ressuscita na tela).
+  function clearAckedPendingDeletions(userId, profile) {
+    if (!profile) return [];
+    const pending = pendingDeletedFor(userId);
+    if (!pending.length) return [];
+    const tombstones = sanitizeDeletedEntries(profile.deletedCharacters);
+    const unacked = pending.filter(entry => {
+      if (tombstones.some(t => deletedEntryMatches(t, entry, entry.slot) ||
+          characterIdentityMatches(t, entry))) return false;
+      const alive = (profile.characters || []).some((c, slot) => deletedEntryMatches(entry, c, slot));
+      return alive;
+    });
+    pendingDeletedCharacters.length = 0;
+    pendingDeletedCharacters.push(...unacked);
+    pendingDeletedSlots.clear();
+    for (const e of unacked) if (Number.isInteger(e.slot)) pendingDeletedSlots.add(e.slot);
+    persistDeletedEntries(PENDING_DELETED_KEY, userId, unacked);
+    return unacked;
+  }
   function refreshInventoryPanels() {
     try {
       const inv = document.getElementById('inventoryPanel');
@@ -464,7 +555,8 @@
       chest: parseStored(CHEST_KEY + suffix), market: stripServerListings(parseStored(MARKET_KEY + suffix)),
       guild: parseStored(GUILD_KEY + suffix), account,
       memorial: parseStored(MEMORIAL_KEY + suffix) || [],
-      __deletedSlots: [...pendingDeletedSlots], __deletedCharacters: [...pendingDeletedCharacters],
+      __deletedSlots: pendingDeletedFor(userId).map(e => e.slot).filter(Number.isInteger),
+      __deletedCharacters: pendingDeletedFor(userId),
       __lootAcks: lootAcks(userId),
       __legacyCharacterMigration: pendingLegacyCharacterMigration,
     }));
@@ -487,7 +579,8 @@
     } catch {}
   }
   function profileHasData(profile) {
-    return !!(profile && ((profile.characters || []).some(Boolean) || (profile.chest && profile.chest.items && profile.chest.items.length) ||
+    return !!(profile && ((profile.__deletedCharacters || []).length ||
+      (profile.characters || []).some(Boolean) || (profile.chest && profile.chest.items && profile.chest.items.length) ||
       (profile.market && profile.market.listings && profile.market.listings.some(l => l && !l.simulated)) || profile.guild ||
       (profile.memorial && profile.memorial.length)));
   }
@@ -511,6 +604,10 @@
     set(CHEST_KEY, profile.chest || null); set(MARKET_KEY, stripServerListings(profile.market) || null);
     set(GUILD_KEY, profile.guild || null); set(ACCOUNT_KEY, profile.account || null);
     set(MEMORIAL_KEY, Array.isArray(profile.memorial) ? profile.memorial : []);
+    if (Array.isArray(profile.deletedCharacters)) {
+      persistDeletedEntries(DELETED_TOMBSTONE_KEY, user.id, profile.deletedCharacters);
+      clearAckedPendingDeletions(user.id, profile);
+    }
     try { localStorage.removeItem(SAVE_KEY + ':' + user.id); } catch {}
   }
   // Espelho local guarda so flags e mascara: nunca CPF completo nem
@@ -553,9 +650,16 @@
       : Math.max(serverUnlocked, normalCount(server.characters));
     let acceptedLocalNormal = 0;
     const slotCount = Math.min(13, Math.max(3, (local.characters || []).length, (server.characters || []).length, allowedNormal));
+    const deletedEntries = sanitizeDeletedEntries([
+      ...pendingDeletedFor(currentAuthUser()?.id),
+      ...storedDeletedEntries(DELETED_TOMBSTONE_KEY, currentAuthUser()?.id),
+      ...(Array.isArray(server.deletedCharacters) ? server.deletedCharacters : []),
+      ...(Array.isArray(local.deletedCharacters) ? local.deletedCharacters : [])]);
+    out.deletedCharacters = sanitizeDeletedEntries(server.deletedCharacters);
     out.characters = Array.from({ length: slotCount }, (_, slot) => {
       const lc = (local.characters || [])[slot], sc = (server.characters || [])[slot];
-      if (pendingDeletedSlots.has(slot)) return null;
+      if (deletedEntries.some(e => deletedEntryMatches(e, lc, slot) ||
+          deletedEntryMatches(e, sc, slot))) return null;
       if (!sc) {
         const dead = (server.memorial || []).some(m => m && lc && m.createdAt && m.createdAt === lc.createdAt);
         if (!lc || dead) return null;
@@ -713,7 +817,8 @@
       out.account.characterSlotsMax = 5;
     }
     out.__legacyCharacterMigration = pendingLegacyCharacterMigration;
-    out.__deletedSlots = [...pendingDeletedSlots]; out.__deletedCharacters = [...pendingDeletedCharacters];
+    out.__deletedCharacters = pendingDeletedFor(currentAuthUser()?.id);
+    out.__deletedSlots = out.__deletedCharacters.map(e => e.slot).filter(Number.isInteger);
     out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])];
     return out;
   }
@@ -824,12 +929,15 @@
         body: JSON.stringify({ profile: explicitSnapshot || snapshotProfile(user.id), baseRevision: serverRevision }),
       }, token);
       if (status === 200 && data.ok) {
-        serverRevision = data.revision; lastSyncAt = Date.now(); pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
+        serverRevision = data.revision; lastSyncAt = Date.now();
+        const unackedDeletions = clearAckedPendingDeletions(user.id, data.profile);
         if (data.profile && Array.isArray(data.corrections) && data.corrections.length) {
           // Servidor autoritativo corrigiu o espelho local: adota a versão dele
           // para não ressuscitar item/nível removido no próximo salvamento.
-          applyAuthoritativeProfile(data.profile, { authoritative: true });
+          // Exclusao nao confirmada entra pelo merge (marca barra o slot).
+          applyAuthoritativeProfile(data.profile, { authoritative: !unackedDeletions.length });
         }
+        if (unackedDeletions.length) queueProfileSync();
         syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
       }
       if (status === 409 && data.profile) {
@@ -840,9 +948,12 @@
         syncStatus = 'Conta mesclada com o servidor, salvando de novo...'; renderPanel();
         const retry = await api('/api/profile', { method: 'PUT', keepalive, body: JSON.stringify({ profile: merged, baseRevision: serverRevision }) }, token);
         if (retry.status === 200 && retry.data.ok) {
-          serverRevision = retry.data.revision; lastSyncAt = Date.now(); pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
+          serverRevision = retry.data.revision; lastSyncAt = Date.now();
+          const unackedDeletions = clearAckedPendingDeletions(user.id, retry.data.profile);
           if (retry.data.profile) applyAuthoritativeProfile(retry.data.profile,
-            { authoritative: Array.isArray(retry.data.corrections) && retry.data.corrections.length > 0 });
+            { authoritative: !unackedDeletions.length &&
+              Array.isArray(retry.data.corrections) && retry.data.corrections.length > 0 });
+          if (unackedDeletions.length) queueProfileSync();
           syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
         }
         if (retry.data && retry.data.profile) { serverRevision = retry.data.revision; applyAuthoritativeProfile(retry.data.profile); }
@@ -1031,7 +1142,7 @@
       } catch { return { ok: false, reason: 'Servidor não respondeu. Tente de novo.' }; }
     };
   }
-  logoutLocalAccount = function () { pendingDeletedSlots.clear(); pendingDeletedCharacters.length = 0;
+  logoutLocalAccount = function () {
     const token = serverToken;
     const userBefore = currentAuthUser();
     const wasIncomplete = accountIncomplete();
@@ -1088,6 +1199,7 @@
           if (store.legacyClaimedBy === userBefore.id) store.legacyClaimedBy = null;
           saveAuthStore(store);
           for (const base of [SAVE_KEY, MEMORIAL_KEY, CHARACTERS_KEY, ACCOUNT_KEY,
+            PENDING_DELETED_KEY, DELETED_TOMBSTONE_KEY,
             'rpg-fase0-chest-v1', 'rpg-fase0-market-v1', 'rpg-fase0-guild-v1'])
             try { localStorage.removeItem(base + ':' + userBefore.id); } catch {}
         }
@@ -1097,16 +1209,19 @@
       finally { deletingOwnAccount = false; }
     };
   }
-  // Exclusao explicita de personagem: servidor so apaga slot marcado aqui.
-  const pendingDeletedSlots = new Set();
-  const pendingDeletedCharacters = [];
+  // Exclusao explicita de personagem: servidor so apaga slot marcado
+  // aqui, com identidade completa e marca persistida ate confirmar.
   if (typeof deleteCharacterSlot === 'function') {
     const originalDeleteCharacterSlot = deleteCharacterSlot;
     deleteCharacterSlot = function (index) {
       const before = (typeof loadCharacters === 'function' ? loadCharacters() : [])[index];
-      pendingDeletedSlots.add(index);
-      if (before) pendingDeletedCharacters.push({ slot: index, createdAt: before.createdAt });
-      return originalDeleteCharacterSlot(index);
+      if (before) rememberPendingDeletion({ slot: index, slotIndex: index,
+        name: before.name, classId: before.classId,
+        createdAt: Number.isFinite(before.createdAt) ? before.createdAt : null,
+        at: Date.now() });
+      const result = originalDeleteCharacterSlot(index);
+      queueProfileSync(true); // exclusao nao espera a janela do sync comum
+      return result;
     };
   }
   const originalSaveCharacters = saveCharacters;

@@ -1729,6 +1729,28 @@ const emailKeyOf = account => typeof account?.private?.email === 'string' ? acco
 // de falha continua valendo por identificador e por IP).
 const normalizeLoginName = value => String(value || '').normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+// Identidade de personagem p/ exclusao/tombstone (Marcelo, 2026-12-17:
+// Kazuto Kirigaya voltava apos apagar). createdAt e a identidade forte,
+// mas personagem antigo pode nao ter createdAt no espelho local e o
+// servidor atribuia um novo ao normalizar: exigir igualdade exata fazia
+// a exclusao explicita ser recusada e o merge restaurar o personagem.
+// Nome+classe conferem a identidade quando um dos lados nao tem
+// createdAt; com os dois presentes, createdAt diferente e outro
+// personagem (recriar o mesmo nome depois nao e bloqueado).
+const characterIdentityMatches = (a, b) => !!a && !!b &&
+  normalizeLoginName(a.name) === normalizeLoginName(b.name) &&
+  (!a.classId || !b.classId || a.classId === b.classId) &&
+  !(Number.isFinite(a.createdAt) && a.createdAt > 0 &&
+    Number.isFinite(b.createdAt) && b.createdAt > 0 && a.createdAt !== b.createdAt);
+const tombstoneMatchesCharacter = (t, accountKey, char, slot = null) => !!t && !!char &&
+  t.accountKey === accountKey && characterIdentityMatches(t, char) &&
+  (Number.isFinite(t.createdAt) && t.createdAt > 0 && Number.isFinite(char.createdAt) && char.createdAt > 0
+    ? t.createdAt === char.createdAt
+    : slot === null || !Number.isInteger(t.slotIndex) || t.slotIndex === slot);
+const explicitDeletionMatches = (entry, old, slot) => !!entry && !!old &&
+  entry.slot === slot &&
+  ((Number.isFinite(entry.createdAt) && entry.createdAt > 0 && entry.createdAt === old.createdAt) ||
+    characterIdentityMatches(entry, old));
 const LOGIN_CANDIDATE_LIMIT = 8;
 function loginCandidateTiers(accounts, identifier, memorial = [], tombstones = []) {
   const raw = String(identifier || '').trim();
@@ -2270,7 +2292,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-auth-15frentes');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-apagar-personagem');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2646,6 +2668,15 @@ export function createGameServer(options = {}) {
       p.market = { seeded: true, listings: cachedPublicListings(), glorys, glorysHeld, feePercent: MARKET_FEE_PERCENT };
     if (!light || !Array.isArray(p.memorial))
       p.memorial = cachedMemorialSummary(accountKey);
+    // Lapides de exclusao da propria conta vao no perfil: aparelho com
+    // espelho velho (outro navegador, aba antiga) nao ressuscita no
+    // merge personagem apagado pelo jogador ou pelo dashboard.
+    p.deletedCharacters = (store.tombstones || [])
+      .filter(t => t.reason === 'deleted' && t.accountKey === accountKey)
+      .slice(-100)
+      .map(t => ({ name: t.name, classId: t.classId, level: t.level,
+        createdAt: t.createdAt || null, slotIndex: Number.isInteger(t.slotIndex) ? t.slotIndex : null,
+        at: t.at || null }));
     const acc = normalizeAccountProfile(p.account, account);
     acc.deaths = account.server.deaths || 0;
     acc.pets = clone(account.server.pets || emptyPets());
@@ -3361,7 +3392,7 @@ export function createGameServer(options = {}) {
         const lc = lp.characters?.[slot], c = p.characters?.[slot];
         if (lc && !c) {
           if (lc.reviveExtra) continue; // extra so nasce no revive admin, merge nao cria
-          if (store.tombstones.some(t => t.accountKey === key && t.createdAt && t.createdAt === lc.createdAt)) continue; // morto/excluido nao ressuscita
+          if (store.tombstones.some(t => tombstoneMatchesCharacter(t, key, lc, slot))) continue; // morto/excluido nao ressuscita
           const mergedChar = clone(lc); mergedChar.xp = migrateXpToCurrent(mergedChar.level || 1, mergedChar.xp, mergedChar.xpCurveVersion); mergedChar.xpCurveVersion = XP_CURVE_VERSION;
           // Item em escrow/excluido nao entra junto com o personagem.
           mergedChar.inventory = (mergedChar.inventory || []).filter(i => provenItemIds.has(i.id) && !excludedIds.has(i.id) && !escrowById.has(i.id) && !freshItemIds.has(i.id));
@@ -3967,10 +3998,10 @@ export function createGameServer(options = {}) {
   // Clone substituido: flag gateia handle/tick/projetil/persist mesmo se
   // comando ja estava na fila; aviso sai e o socket e destruido logo
   // depois da escrita (nao fica meio-aberto recebendo comando).
-  function supersedeClient(c, reason, { notify = true, remove = true, suppressLeft = false } = {}) {
+  function supersedeClient(c, reason, { notify = true, remove = true, suppressLeft = false, persist = true } = {}) {
     if (!c || c.superseded) return false;
     const wasGhost = !!c.ghostUntil;
-    if (c.player && !wasGhost) persistLiveChar(c); // grava antes da flag
+    if (c.player && !wasGhost && persist) persistLiveChar(c); // grava antes da flag
     c.superseded = true;
     c.supersededReason = sessionReasonCode(reason);
     try { clearPendingBasic(c); } catch { /* timers ja limpos */ }
@@ -4548,7 +4579,7 @@ export function createGameServer(options = {}) {
     const explicitDeletedEarly = slot => {
       const old = stored.characters[slot]; if (!old) return false;
       const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
-      return explicitList ? explicitList.some(d => d && d.slot === slot && d.createdAt === old.createdAt)
+      return explicitList ? explicitList.some(d => explicitDeletionMatches(d, old, slot))
         : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
     };
     // Consumo fantasma nao financia transformacao: stack de personagem
@@ -4639,7 +4670,7 @@ export function createGameServer(options = {}) {
     const explicitDeleted = slot => {
       const old = stored.characters[slot]; if (!old) return false;
       const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
-      return explicitList ? explicitList.some(d => d && d.slot === slot && d.createdAt === old.createdAt)
+      return explicitList ? explicitList.some(d => explicitDeletionMatches(d, old, slot))
         : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
     };
     let normalCharactersKept = stored.characters.filter((c, slot) => c && !c.reviveExtra && !explicitDeleted(slot)).length;
@@ -4672,7 +4703,7 @@ export function createGameServer(options = {}) {
       const old = stored.characters[slot], inc = incoming.characters[slot];
       if (old && !inc) {
         const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
-        const explicit = explicitList ? explicitList.some(d => d && d.slot === slot && d.createdAt === old.createdAt)
+        const explicit = explicitList ? explicitList.some(d => explicitDeletionMatches(d, old, slot))
           : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
         if (!explicit) {
           // Snapshot velho/incompleto NUNCA apaga personagem: so exclusao
@@ -4693,7 +4724,7 @@ export function createGameServer(options = {}) {
           continue;
         }
         const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.potHp === 0 && inc.potMp === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
-        const tomb = store.tombstones.find(t => t.createdAt && t.createdAt === inc.createdAt && t.accountKey === accountKey);
+        const tomb = store.tombstones.find(t => tombstoneMatchesCharacter(t, accountKey, inc, slot));
         if (tomb) { incoming.characters[slot] = null; corr(`personagem morto/excluido nao ressuscita (slot ${slot})`); continue; }
         if (nameReservedByOther(inc.name, accountKey)) { incoming.characters[slot] = null; corr(`nome ${inc.name} reservado por 2h apos morte de outro jogador`); continue; }
         // Nome vivo e unico no servidor: ranking/guild/revive so mostram o
@@ -8672,8 +8703,8 @@ export function createGameServer(options = {}) {
         if (!entry) { rejected.push(clean(raw?.name, 24) || '?'); continue; }
         if (alive.some(c => c.name.toLowerCase() === entry.name.toLowerCase() &&
             (!entry.createdAt || c.createdAt === entry.createdAt))) { rejected.push(entry.name); continue; }
-        if ((store.tombstones || []).some(t => t.reason === 'deleted' && t.accountKey === accountKey &&
-            entry.createdAt && t.createdAt === entry.createdAt)) { rejected.push(entry.name); continue; }
+        if ((store.tombstones || []).some(t => t.reason === 'deleted' &&
+            tombstoneMatchesCharacter(t, accountKey, entry, entry.slotIndex))) { rejected.push(entry.name); continue; }
         const existing = (store.memorial || []).find(m => m.id === entry.id ||
           (m.accountKey === accountKey && m.name?.toLowerCase() === entry.name.toLowerCase() && m.at === entry.at));
         if (existing) {
@@ -8737,7 +8768,7 @@ export function createGameServer(options = {}) {
     // revive recusa). Nome vivo em OUTRA conta nao esconde o morto.
     const memorialKeys = new Set((store.memorial || []).filter(m => isObj(m.snapshot))
       .map(m => m.accountKey + ':' + m.createdAt));
-    const deletedKeys = new Set((store.tombstones || []).filter(t => t.reason === 'deleted').map(t => t.accountKey + ':' + t.createdAt));
+    const deletedTombstones = (store.tombstones || []).filter(t => t.reason === 'deleted');
     // Tombstone de morte no store atual e prova de morte nao revivida
     // (revive apaga o tombstone): vale mesmo se o snapshot do backup for
     // de uma morte anterior ja revivida do mesmo personagem.
@@ -8757,13 +8788,13 @@ export function createGameServer(options = {}) {
       if (!accountKey) return;
       entry = { ...entry, accountKey, accountId: store.accounts[accountKey].id };
       const k = accountKey + ':' + entry.createdAt;
-      if (aliveKeys.has(k) || deletedKeys.has(k)) return;
+      if (aliveKeys.has(k) || deletedTombstones.some(t => tombstoneMatchesCharacter(t, accountKey, entry, entry.slotIndex))) return;
       const tomb = deathTombstones.get(k);
       // Conta atual SEM nenhum personagem vivo + personagem vivo no backup
       // lista como recuperavel mesmo sem tombstone/memorial (morte perdida
       // inteira) e mesmo com marca de revive de morte anterior: quem decide
       // reviver e o admin no dashboard. Excluido pelo jogador com tombstone
-      // reason deleted continua fora (deletedKeys acima).
+      // reason deleted continua fora (deletedTombstones acima).
       const emptyAccountBackup = entry.fromBackupAlive === true && emptyAccounts.has(accountKey);
       if (memorialIds.has(entry.id) && !emptyAccountBackup) return;
       if (memorialKeys.has(k) && !emptyAccountBackup) return;
@@ -9265,8 +9296,10 @@ export function createGameServer(options = {}) {
     if (at < 1) return null;
     return text[0] + '***@' + text.slice(at + 1);
   };
-  const charactersOfAccount = account => (account.profile?.characters || []).filter(Boolean)
-    .map(c => ({ name: c.name, classId: c.classId, level: c.level }));
+  const charactersOfAccount = account => (account.profile?.characters || [])
+    .map((c, slotIndex) => c ? { name: c.name, classId: c.classId, level: c.level,
+      slotIndex, createdAt: c.createdAt || null, reviveExtra: !!c.reviveExtra } : null)
+    .filter(Boolean);
   function onlineAdminList() {
     return [...clients.values()]
       .filter(c => c.player && !c.ghostUntil && !c.superseded)
@@ -9367,6 +9400,137 @@ export function createGameServer(options = {}) {
     const audit = Array.isArray(account.private.passwordAudit) ? account.private.passwordAudit : [];
     audit.push(entry);
     account.private.passwordAudit = audit.slice(-20);
+  }
+
+  // Apagar personagem pelo dashboard (Marcelo, 2026-12-17: Kazuto
+  // Kirigaya voltava apos apagar). Remove SO o personagem confirmado
+  // da conta resolvida, grava tombstone reason deleted (merge local,
+  // CAS, memorial local e backup recuperavel respeitam), limpa o
+  // memorial/snapshot da mesma identidade p/ nao reviver depois e
+  // registra auditoria na conta. Bau, anuncios, Glorys, slots e os
+  // outros personagens ficam intactos. Confirmacao = nome exato.
+  async function deleteCharacterAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const characterName = clean(body.characterName || body.name || body.character || '', 24).trim();
+    const confirmation = clean(body.confirmation || body.confirm || '', 24).trim();
+    if (characterName.length < 2)
+      return { ok: false, status: 400, code: 'character_name_required', reason: 'Informe o nome do personagem.' };
+    if (normalizeLoginName(confirmation) !== normalizeLoginName(characterName))
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: digite/clique confirmando o nome exato do personagem.' };
+    const wantedSlot = Number.isInteger(body.slotIndex) ? body.slotIndex : null;
+    const wantedCreatedAt = Number.isFinite(body.createdAt) && body.createdAt > 0 ? body.createdAt : null;
+    const reason = clean(body.reason || '', 240) || null;
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      const chars = account.profile?.characters || [];
+      const matches = chars.map((char, slotIndex) => ({ char, slotIndex }))
+        .filter(({ char, slotIndex }) => char &&
+          normalizeLoginName(char.name) === normalizeLoginName(characterName) &&
+          (wantedSlot === null || slotIndex === wantedSlot) &&
+          (wantedCreatedAt === null || char.createdAt === wantedCreatedAt));
+      if (!matches.length) {
+        const already = (store.tombstones || []).some(t => t.reason === 'deleted' &&
+          t.accountKey === accountKey && normalizeLoginName(t.name) === normalizeLoginName(characterName) &&
+          (wantedSlot === null || !Number.isInteger(t.slotIndex) || t.slotIndex === wantedSlot));
+        if (already) return { ok: true, changed: false, existing: true, alreadyDeleted: true,
+          accountKey, deleted: { name: characterName, slotIndex: wantedSlot },
+          account: accountAdminPublic(accountKey, account), __noSave: true };
+        return { ok: false, status: 404, code: 'character_not_found',
+          reason: 'Personagem não encontrado nesta conta. Nada foi apagado.',
+          account: accountAdminPublic(accountKey, account) };
+      }
+      if (matches.length > 1)
+        return { ok: false, status: 409, code: 'character_ambiguous',
+          reason: 'Mais de um personagem com esse nome nesta conta. Confira o slot antes de apagar.',
+          account: accountAdminPublic(accountKey, account) };
+      const { char: old, slotIndex: slot } = matches[0];
+      const identity = { name: old.name, classId: old.classId, level: old.level,
+        createdAt: old.createdAt || null, slotIndex: slot, reviveExtra: !!old.reviveExtra };
+      account.profile.characters[slot] = null;
+      // Tombstone permanente da identidade: e ele que barra merge
+      // local velho, CAS de instancia antiga, memorial local e
+      // recuperavel de backup. Recriar o mesmo nome depois (createdAt
+      // novo) nao e bloqueado.
+      if (!(store.tombstones || []).some(t => t.reason === 'deleted' &&
+          tombstoneMatchesCharacter(t, accountKey, old, slot))) {
+        store.tombstones.push({ id: newId('tombstone'), accountKey, accountId: account.id,
+          name: old.name, classId: old.classId, level: old.level,
+          cause: 'excluido pelo dashboard', seconds: old.playSeconds || 0,
+          at: new Date().toISOString(), reservedUntil: Date.now() + 2 * 60 * 60 * 1000,
+          createdAt: old.createdAt || null, slotIndex: slot, reason: 'deleted',
+          source: 'admin-dashboard' });
+        if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
+      }
+      // Memorial/snapshot da mesma identidade sai junto: apagar de
+      // verdade nao deixa revive possivel depois. Morte de outro
+      // personagem (createdAt diferente) fica.
+      const memorialBefore = (store.memorial || []).length;
+      store.memorial = (store.memorial || []).filter(m => !(m.accountKey === accountKey &&
+        characterIdentityMatches(m, old)));
+      const memorialPurged = memorialBefore - store.memorial.length;
+      if (Array.isArray(account.profile.memorial))
+        account.profile.memorial = account.profile.memorial.filter(m => !characterIdentityMatches(m, old));
+      // Guardas de loot do personagem apagado nao ressuscitam item.
+      if (Array.isArray(account.server?.lootGuards))
+        account.server.lootGuards = account.server.lootGuards.filter(g => !(g &&
+          g.slotIndex === slot && (!g.charCreatedAt || !old.createdAt || g.charCreatedAt === old.createdAt)));
+      if (isObj(account.server?.buffsBySlot)) delete account.server.buffsBySlot[slot];
+      // Referencias de amigo apontam p/ conta+slot: sem limpar, o
+      // proximo personagem do slot herdaria a amizade do apagado.
+      for (const other of Object.values(store.accounts))
+        for (const c of other.profile?.characters || [])
+          if (c && Array.isArray(c.friends))
+            c.friends = c.friends.filter(f => !(f.accountKey === accountKey && f.slotIndex === slot));
+      // Guild e da conta: membro passa a mostrar outro personagem da
+      // conta; sem nenhum personagem, sai da guild (lider transfere).
+      const guild = guildOfAccount(accountKey);
+      if (guild?.members?.[accountKey] &&
+          normalizeLoginName(guild.members[accountKey].charName) === normalizeLoginName(old.name)) {
+        const remaining = (account.profile.characters || []).find(Boolean);
+        if (remaining) {
+          guild.members[accountKey].charName = remaining.name;
+          guild.members[accountKey].classId = remaining.classId;
+          guild.members[accountKey].level = remaining.level;
+        } else {
+          const wasLeader = guild.leaderAccountKey === accountKey;
+          delete guild.members[accountKey];
+          const rest = Object.keys(guild.members);
+          if (!rest.length) delete store.guilds[guild.id];
+          else if (wasLeader) {
+            guild.leaderAccountKey = rest[0];
+            if (guild.members[rest[0]]) guild.members[rest[0]].role = 'leader';
+          }
+        }
+      }
+      if (!isObj(account.server)) account.server = {};
+      const audit = Array.isArray(account.server.characterDeleteAudit)
+        ? account.server.characterDeleteAudit : [];
+      audit.push({ id: newId('chardelete'), at: Date.now(),
+        action: 'admin-delete-character', source: 'admin-dashboard',
+        adminLogin: adminLoginUsed, character: identity, memorialPurged, reason });
+      account.server.characterDeleteAudit = audit.slice(-20);
+      account.updatedAt = Date.now();
+      bumpRevision(accountKey, 'character-deleted-admin', false); // avisa depois do commit salvar
+      return { ok: true, changed: true, existing: false, accountKey,
+        deleted: identity, memorialPurged,
+        account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
+      // Quem estava jogando com o personagem apagado sai sem gravar
+      // de volta; os outros clientes da conta recebem o perfil novo.
+      for (const c of [...clients.values()]) {
+        if (c.accountKey !== result.accountKey || !c.player || c.superseded) continue;
+        if (c.slotIndex === result.deleted.slotIndex &&
+            normalizeLoginName(c.player.name) === normalizeLoginName(result.deleted.name))
+          supersedeClient(c, 'session-ended', { persist: false });
+      }
+      notifyProfile(result.accountKey, 'character-deleted-admin');
+      for (const c of clients.values()) if (c.player && !c.superseded) sendFriends(c);
+      saveSoon(true);
+    }
+    return result;
   }
   function dashboardSummary() {
     const baselineCreated = ensureGlorysLedger(store);
@@ -10177,6 +10341,30 @@ export function createGameServer(options = {}) {
             if (result.changed) { notifyProfile(result.accountKey, 'character-slots-admin'); saveSoon(true); }
             const { accountKey: _hiddenSlotsAccountKey, ...publicSlots } = result;
             return json(200, publicSlots);
+          }
+
+          if (req.method === 'POST' && url.pathname === '/api/admin/accounts/delete-character') {
+            // Apagar UM personagem pelo dashboard, permanente: conta
+            // resolvida sem ambiguidade, nome + confirmacao exatos,
+            // slot/createdAt conferidos quando enviados. Auth admin +
+            // header CSRF ja foram exigidos acima.
+            const body = await readBody(16_384);
+            if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+            const target = clean(body.account || body.login || body.email || '', 254).trim();
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe a conta (login ou email exato).' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira login ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            const result = await deleteCharacterAdmin(accountKey, body,
+              adminCookieSession(req) ? adminLogin : 'admin-token');
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              account: result.account });
+            const { accountKey: _hiddenDeleteAccountKey, ...publicDelete } = result;
+            return json(200, publicDelete);
           }
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/temporary-password') {
             // Marcelo gera senha temporaria p/ passar a pessoa. Auth admin

@@ -118,6 +118,19 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="error" id="slotsError" role="alert"></p>
 </section>
 
+<section class="panel"><h2>Apagar personagem (permanente)</h2>
+<p class="small">Busque a conta e apague <b>um</b> personagem de vez: ele não volta por merge do navegador, memorial local nem backup, e o snapshot do memorial dele sai junto. Baú, anúncios, Glorys, slots e os outros personagens ficam. Exige dois cliques no mesmo personagem.</p>
+<label for="deleteCharAccount">Conta, personagem ou email</label><input id="deleteCharAccount" autocomplete="off" placeholder="Ex.: Kazuto Kirigaya">
+<button id="deleteCharSearchBtn" type="button">Buscar conta</button>
+<div id="deleteCharResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="deleteCharAccountLabel"></b></p>
+<label for="deleteCharReason">Motivo (opcional, fica na auditoria)</label><input id="deleteCharReason" autocomplete="off" placeholder="Ex.: personagem voltava apos apagar">
+<div id="deleteCharList" style="margin-top:12px"></div>
+</div>
+<p class="small" id="deleteCharHint" role="status"></p>
+<p class="error" id="deleteCharError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Senha temporária da conta</h2>
 <label for="tempPasswordAccount">Conta, personagem ou email</label><input id="tempPasswordAccount" autocomplete="off" placeholder="Nome, personagem, login ou email">
 <button id="tempPasswordBtn" type="button">Gerar senha temporária</button>
@@ -686,6 +699,114 @@ $('slotsSetBtn').onclick = async () => {
     if (!slotsArmed) $('slotsSetBtn').textContent = 'Definir total de slots';
   }
 };
+
+// Apagar personagem permanente: busca reaproveita a rota de slots
+// (conta resolvida sem ambiguidade, personagens com slot/identidade)
+// e a exclusao exige dois cliques no mesmo personagem em 30s.
+let deleteCharTarget = null; // { term, login }
+let deleteCharArmed = null; // { login, name, slotIndex, createdAt, expiresAt }
+let deleteCharArmTimer = null;
+function disarmDeleteChar() {
+  deleteCharArmed = null;
+  if (deleteCharArmTimer) { clearTimeout(deleteCharArmTimer); deleteCharArmTimer = null; }
+}
+function renderDeleteCharAccount(account) {
+  deleteCharTarget = { term: $('deleteCharAccount').value.trim(), login: account.login };
+  $('deleteCharResult').hidden = false;
+  $('deleteCharAccountLabel').textContent = account.login +
+    (account.emailMasked ? ' (' + account.emailMasked + ')' : '');
+  const chars = account.characters || [];
+  $('deleteCharList').innerHTML = chars.length ? chars.map(c =>
+    '<p style="margin:0 0 8px"><b>' + esc(c.name) + '</b> ' +
+    '<span class="small">' + esc(c.classId) + ' nível ' + esc(c.level) +
+    ' - slot ' + esc((c.slotIndex ?? 0) + 1) + (c.reviveExtra ? ' (extra de revive)' : '') + '</span> ' +
+    '<button type="button" class="danger" data-delete-char="' + esc(c.name) + '"' +
+    ' data-delete-slot="' + esc(c.slotIndex ?? '') + '"' +
+    ' data-delete-created="' + esc(c.createdAt ?? '') + '">Apagar ' + esc(c.name) + ' para sempre</button></p>'
+  ).join('') : '<p class="small">Nenhum personagem vivo nesta conta.</p>';
+  document.querySelectorAll('[data-delete-char]').forEach(el =>
+    el.onclick = () => deleteCharacterAdmin(el));
+}
+async function searchDeleteCharAccount(termOverride) {
+  const term = (termOverride || $('deleteCharAccount').value).trim();
+  $('deleteCharError').textContent = ''; $('deleteCharHint').textContent = '';
+  disarmDeleteChar();
+  if (!term) { $('deleteCharError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('deleteCharAccount').value = term;
+  $('deleteCharSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/character-slots?account=' + encodeURIComponent(term));
+    renderDeleteCharAccount(d.account);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.code === 'account_ambiguous' && Array.isArray(err.data.candidates)) {
+      deleteCharTarget = null;
+      $('deleteCharResult').hidden = false;
+      $('deleteCharAccountLabel').textContent = 'Escolha a conta exata:';
+      $('deleteCharList').innerHTML = err.data.candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-delete-login="' + esc(c.login) + '">' +
+        esc(c.login) + (c.emailMasked ? ' (' + esc(c.emailMasked) + ')' : '') +
+        ' - ' + esc((c.characters || []).map(x => x.name).join(', ') || 'sem personagem') +
+        '</button></p>').join('');
+      document.querySelectorAll('[data-delete-login]').forEach(el =>
+        el.onclick = () => searchDeleteCharAccount(el.dataset.deleteLogin));
+    } else $('deleteCharError').textContent = err.message;
+  } finally { $('deleteCharSearchBtn').disabled = false; }
+}
+async function deleteCharacterAdmin(el) {
+  $('deleteCharError').textContent = '';
+  if (!deleteCharTarget) { $('deleteCharError').textContent = 'Busque a conta primeiro.'; return; }
+  const name = el.dataset.deleteChar;
+  const slotIndex = el.dataset.deleteSlot === '' ? null : Number(el.dataset.deleteSlot);
+  const createdAt = el.dataset.deleteCreated === '' ? null : Number(el.dataset.deleteCreated);
+  const armed = deleteCharArmed && deleteCharArmed.login === deleteCharTarget.login &&
+    deleteCharArmed.name === name && deleteCharArmed.slotIndex === slotIndex &&
+    deleteCharArmed.createdAt === createdAt && deleteCharArmed.expiresAt > Date.now();
+  if (!armed) {
+    disarmDeleteChar();
+    deleteCharArmed = { login: deleteCharTarget.login, name, slotIndex, createdAt,
+      expiresAt: Date.now() + 30000 };
+    deleteCharArmTimer = setTimeout(() => { disarmDeleteChar();
+      if (deleteCharTarget) searchDeleteCharAccount(deleteCharTarget.login); }, 30000);
+    document.querySelectorAll('[data-delete-char]').forEach(other => {
+      other.removeAttribute('aria-pressed');
+      other.textContent = 'Apagar ' + other.dataset.deleteChar + ' para sempre';
+    });
+    el.setAttribute('aria-pressed', 'true');
+    el.textContent = 'Confirmar apagar ' + name + ' para sempre';
+    $('deleteCharHint').textContent = 'Clique de novo em "Confirmar apagar ' + name +
+      ' para sempre" para apagar só esse personagem da conta ' + deleteCharTarget.login +
+      '. Não tem volta. Expira em 30 segundos.';
+    return;
+  }
+  const login = deleteCharTarget.login;
+  disarmDeleteChar();
+  el.disabled = true;
+  el.textContent = 'Apagando ' + name + '…';
+  try {
+    const d = await api('/api/admin/accounts/delete-character', { method: 'POST',
+      body: JSON.stringify({ account: login, characterName: name, confirmation: name,
+        slotIndex, createdAt, reason: $('deleteCharReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('deleteCharAccount').value = login;
+    renderDeleteCharAccount(d.account);
+    $('deleteCharHint').textContent = d.changed
+      ? 'Pronto: ' + name + ' foi apagado para sempre da conta ' + login + '. Os outros personagens ficaram.'
+      : name + ' já estava apagado na conta ' + login + '. Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('deleteCharError').textContent = err.message;
+      if (err.data?.account) { $('deleteCharAccount').value = login; renderDeleteCharAccount(err.data.account); }
+      else { el.disabled = false; el.textContent = 'Apagar ' + name + ' para sempre'; }
+    }
+  }
+}
+$('deleteCharSearchBtn').onclick = () => searchDeleteCharAccount();
+$('deleteCharAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchDeleteCharAccount(); }
+});
 
 $('creditBtn').onclick = async () => {
   const account = $('creditAccount').value.trim();
