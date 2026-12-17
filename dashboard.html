@@ -71,6 +71,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 </section>
 
 <div class="stats">
+<div class="stat"><div class="label">Permadeath</div><div class="value" id="statPermadeath">-</div><div class="small" id="statPermadeathHint">alpha teste pessoal</div></div>
 <div class="stat"><div class="label">Online agora</div><div class="value" id="statOnline">-</div></div>
 <div class="stat"><div class="label">Contas</div><div class="value" id="statAccounts">-</div></div>
 <div class="stat"><div class="label">Personagens</div><div class="value" id="statCharacters">-</div></div>
@@ -89,7 +90,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <section class="panel"><h2>Reconciliação de Glorys</h2><div id="recon">Carregando…</div></section>
 
 <section class="panel"><h2>Reviver personagem (memorial)</h2>
-<p class="small">Restaura exatamente o snapshot da morte na conta original, sem duplicar itens nem Glorys. Entrada vinda do memorial local do navegador do dono vem marcada: confira antes de reviver. Sem snapshot, só recria no nível do memorial, sem itens.</p>
+<p class="small"><b>Permadeath desativado por enquanto</b> neste alpha teste pessoal: morte normal respawna na Cidade Central sem apagar personagem e sem criar entrada nova no memorial. Este painel fica só para mortes antigas. Restaura exatamente o snapshot da morte na conta original, sem duplicar itens nem Glorys. Entrada vinda do memorial local do navegador do dono vem marcada: confira antes de reviver. Sem snapshot, só recria no nível do memorial, sem itens.</p>
 <div id="memorialList">Carregando…</div>
 <p class="small" id="reviveHint" role="status"></p>
 <p class="error" id="reviveError" role="alert"></p>
@@ -332,6 +333,9 @@ function render(d) {
   const today = todaySP();
   const purchasedToday = purchasedByDay.find(x => x.day === today);
   const feesToday = feeDays.find(x => x.day === today);
+  const permadeathEnabled = d.permadeathEnabled ?? overview.permadeathEnabled;
+  $('statPermadeath').textContent = permadeathEnabled === false ? 'Desativado' : permadeathEnabled === true ? 'Ligado' : '-';
+  $('statPermadeathHint').textContent = permadeathEnabled === false ? 'morte respawna sem apagar personagem' : 'alpha teste pessoal';
   $('statOnline').textContent = fmt(onlineCount);
   $('statAccounts').textContent = fmt(accountsCount);
   $('statCharacters').textContent = fmt(charactersCount);

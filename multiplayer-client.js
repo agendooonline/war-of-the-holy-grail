@@ -23,11 +23,11 @@
 (function () {
   'use strict';
   if (!/^https?:$/.test(location.protocol)) return;
-  // Permadeath DESATIVADO temporariamente (Marcelo, 2026-12-16), igual ao
-  // servidor e ao index.html: morte normal vira respawn na cidade, nunca
-  // apaga personagem. O servidor confirma a flag no welcome/vitals/respawn;
-  // religar e voltar p/ true nos tres arquivos.
-  const PERMADEATH_ENABLED = true;
+  // Permadeath DESATIVADO por enquanto (Marcelo, 2026-12-17, alpha teste
+  // pessoal), igual ao servidor e ao index.html: morte normal vira respawn
+  // na Cidade Central, nunca apaga personagem. O servidor confirma a flag
+  // no welcome/vitals/respawn; religar depois e voltar p/ true nos tres.
+  const PERMADEATH_ENABLED = false;
   let serverPermadeathEnabled = PERMADEATH_ENABLED;
 
   const remotes = new Map();
@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-guerreiro-passiva-espadachim-ataque';
+  const BUILD_ID = '20261217-permadeath-desativado-alpha';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build

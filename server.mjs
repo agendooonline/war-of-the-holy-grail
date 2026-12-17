@@ -18,10 +18,10 @@
 //   profileSaved, chat, info, error, authError.
 // Regras duras: Glorys so circula entre jogadores pelo Vendedor (saldo da
 // conta comeca 0, sem credito inicial; taxa 3% do vendedor some); monstro
-// so da XP/drop raro; permadeath LIGADO
-// (PERMADEATH_ENABLED=true, ordem do Marcelo 2026-12-16 apos force wipe):
-// morrer para mob apaga so o personagem; bau/anuncios/guild/pets/memorial
-// ficam na conta. Duelo nunca teve permadeath. 6 biomas (sexto
+// so da XP/drop raro; permadeath DESATIVADO por enquanto
+// (PERMADEATH_ENABLED=false, ordem do Marcelo 2026-12-17, alpha teste pessoal):
+// morrer para mob respawna na Cidade Central sem apagar personagem/itens/XP.
+// Duelo nunca teve permadeath. 6 biomas (sexto
 // e o do Boss); velocidade base 340 (Destreza ate 408); dash cd 15s; parede de nivel; pets so de mob
 // comum (50.000 abates, +1% XP cada); 12 sockets; mochila 40; bau 20+.
 //
@@ -76,12 +76,13 @@ const WORLD_SCALE = 1.7;
 const CITY_SCALE = 2;
 const WORLD = { w: 25500, h: 25500, city: { x: 11550, y: 11550, w: 2400, h: 2400 } };
 const CITY_CENTER = { x: 12750, y: 12750 };
-// Permadeath LIGADO (Marcelo, 2026-12-16, junto do force wipe). Morte
-// normal (mob/boss) apaga o personagem em finalizeDeath e registra
-// memorial/tombstone; bau, anuncios, guild, pets e Glorys ficam na conta.
-// Clientes index.html e multiplayer-client.js usam a mesma flag true.
+// Permadeath DESATIVADO por enquanto (Marcelo, 2026-12-17, alpha teste
+// pessoal). Morte normal (mob/boss) respawna na Cidade Central com HP/mana
+// cheios, sem apagar personagem/itens/XP e sem registrar memorial/tombstone.
+// Clientes index.html e multiplayer-client.js usam a mesma flag false.
+// O caminho de finalizeDeath/memorial fica preservado para religar depois.
 // Duelo e revive admin nao dependem desta flag.
-const PERMADEATH_ENABLED = true;
+const PERMADEATH_ENABLED = false;
 const CITY_RESPAWN = { x: CITY_CENTER.x, y: CITY_CENTER.y + 360 };
 const CENTRAL_ISLAND = { x: 12750, y: 12750, r: 2635 };
 const BIOME_ISLAND_RADIUS = 3655, BIOME_CENTER_DISTANCE = 7990;
@@ -2307,7 +2308,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-guerreiro-passiva-espadachim-ataque');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-permadeath-desativado-alpha');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -9683,6 +9684,7 @@ export function createGameServer(options = {}) {
     const feeMovements = store.glorysLedger.movements.filter(m => m.type === 'market_fee');
     const summary = {
       ok: true,
+      permadeathEnabled: PERMADEATH_ENABLED,
       onlineCount: onlineCount(), online,
       onlinePeakToday: { count: onlinePeak.count, at: onlinePeak.at ? new Date(onlinePeak.at).toISOString() : null },
       accountsCount: Object.keys(store.accounts).length,
@@ -9708,6 +9710,7 @@ export function createGameServer(options = {}) {
           deaths: (store.memorial || []).length,
           drops: chars.reduce((n, c) => n + (c.stats?.drops || 0), 0),
           kills: chars.reduce((n, c) => n + (c.kills || 0), 0),
+          permadeathEnabled: PERMADEATH_ENABLED,
           unlockedMap: store.world?.unlockedMap || 1,
           circulation: reconciliation.circulation,
           salesCount: sales.length,
