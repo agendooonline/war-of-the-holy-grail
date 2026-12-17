@@ -2241,6 +2241,11 @@ export function createGameServer(options = {}) {
   const retryAttempts = Math.max(1, Math.min(5, Math.round(num(options.retryAttempts, 3))));
   const retryDelayMs = Math.max(0, num(options.retryDelayMs, 250));
   const sessionTtlMs = Number.isFinite(options.sessionTtlMs) ? options.sessionTtlMs : 30 * 24 * 60 * 60 * 1000;
+  // Login nunca fica refem da persistencia da sessao (Marcelo,
+  // 2026-12-17: senha certa em "Entrando..." infinito p/ todo mundo).
+  // Passou disso, a sessao vale em memoria e a gravacao segue atras.
+  const sessionPersistTimeoutMs = Number.isFinite(options.sessionPersistTimeoutMs)
+    ? Math.max(50, options.sessionPersistTimeoutMs) : 6000;
   // Headers de proxy so sao confiaveis atras de proxy conhecido: sem
   // WOHG_TRUST_PROXY=1 o IP e o remoteAddress do socket e cf-connecting-ip/
   // X-Forwarded-For sao ignorados (cliente direto nao forja IP p/ fugir
@@ -2924,15 +2929,15 @@ export function createGameServer(options = {}) {
   // Sem segredo no codigo: URL/token vem de variavel de ambiente no host.
   // Falha transitoria (rede, 429, 5xx) retenta ate retryAttempts com espera
   // crescente; erro permanente (4xx) falha na hora.
-  async function externalCommand(command) {
+  async function externalCommand(command, { timeoutMs = 8000, attempts = retryAttempts } = {}) {
     let lastErr;
-    for (let attempt = 1; attempt <= retryAttempts; attempt++) {
+    for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
         const res = await fetchImpl(externalUrl, {
           method: 'POST',
           headers: { authorization: 'Bearer ' + externalToken, 'content-type': 'application/json' },
           body: JSON.stringify(command),
-          signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined,
+          signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined,
         });
         if (!res.ok) {
           const err = new Error('banco externo respondeu ' + res.status);
@@ -2945,7 +2950,7 @@ export function createGameServer(options = {}) {
       } catch (err) {
         lastErr = err;
         const retryable = !err.status || err.status === 429 || err.status >= 500;
-        if (!retryable || attempt === retryAttempts) throw err;
+        if (!retryable || attempt === attempts) throw err;
         await sleep(retryDelayMs * attempt);
       }
     }
@@ -3734,7 +3739,7 @@ export function createGameServer(options = {}) {
   // tick dela depois que ela gravar/ler sessoes; sem pub/sub nao ha
   // derrubada instantanea entre instancias. Producao = 1 instancia.
   async function persistSessionsOnce() {
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const text = serializeSessions();
       if (storageMode === 'external') {
         let result;
@@ -3746,7 +3751,7 @@ export function createGameServer(options = {}) {
             "redis.call('SET', KEYS[1], ARGV[2])",
             "return {1, ''}",
           ].join('\n');
-          result = await externalCommand(['EVAL', script, '1', externalSessionsKey, lastPersistedSessionsText || '', text]);
+          result = await externalCommand(['EVAL', script, '1', externalSessionsKey, lastPersistedSessionsText || '', text], { timeoutMs: 4000, attempts: 2 });
         } else {
           const script = [
             "local current = redis.call('GET', KEYS[1])",
@@ -3757,7 +3762,7 @@ export function createGameServer(options = {}) {
           ].join('\n');
           try {
             result = await externalCommand(['EVAL', script, '1', externalSessionsKey,
-              lastPersistedSessionsText ? crypto.createHash('sha1').update(lastPersistedSessionsText).digest('hex') : '', text]);
+              lastPersistedSessionsText ? crypto.createHash('sha1').update(lastPersistedSessionsText).digest('hex') : '', text], { timeoutMs: 4000, attempts: 2 });
           } catch (err) {
             if (err && err.status) throw err;
             sessionsCasLegacy = true;
@@ -3788,11 +3793,31 @@ export function createGameServer(options = {}) {
     err.code = 'SESSIONS_CONFLICT';
     throw err;
   }
-  let sessionsQueue = Promise.resolve();
+  // Fila coalescida: quem pede enquanto uma gravacao esta na fila entra
+  // nela (a serializacao acontece ao rodar e ja inclui a sessao nova);
+  // quem pede durante a gravacao espera so a proxima. Antes cada clique
+  // enfileirava um EVAL atras do anterior e um banco lento travava o
+  // login de todo mundo em fila (Marcelo, 2026-12-17).
+  let sessionsPersistRunning = false, sessionsPersistDirty = false;
+  let sessionsPersistWaiters = [];
   function persistSessions() {
-    const run = () => persistSessionsOnce();
-    sessionsQueue = sessionsQueue.then(run, run);
-    return sessionsQueue;
+    return new Promise((resolve, reject) => {
+      sessionsPersistWaiters.push({ resolve, reject });
+      sessionsPersistDirty = true;
+      pumpSessionsPersist();
+    });
+  }
+  async function pumpSessionsPersist() {
+    if (sessionsPersistRunning) return;
+    sessionsPersistRunning = true;
+    try {
+      while (sessionsPersistDirty) {
+        sessionsPersistDirty = false;
+        const waiters = sessionsPersistWaiters; sessionsPersistWaiters = [];
+        try { await persistSessionsOnce(); for (const w of waiters) w.resolve(); }
+        catch (err) { for (const w of waiters) w.reject(err); }
+      }
+    } finally { sessionsPersistRunning = false; }
   }
   const persistSessionsQuiet = () => persistSessions().catch(err =>
     console.error('Falha ao salvar sessoes lembradas:', err && err.message ? err.message : err));
@@ -3991,13 +4016,25 @@ export function createGameServer(options = {}) {
     const token = crypto.randomBytes(32).toString('hex');
     const hash = tokenHash(token);
     sessions.set(hash, { accountKey, createdAt: now, expiresAt: now + (remember === false ? 12 * 60 * 60 * 1000 : sessionTtlMs), lastSeenAt: now }); // sem lembrar: token vale 12h, nao 30 dias
+    const persist = persistSessions();
+    let persistTimedOut = false;
     try {
-      await persistSessions();
+      await Promise.race([persist,
+        sleep(sessionPersistTimeoutMs).then(() => { persistTimedOut = true; })]);
     } catch (err) {
       // So desfaz se ninguem mais novo tomou o lugar no meio (login
       // concorrente que venceu nao pode ser apagado pelo rollback).
       if (sessions.has(hash)) restoreSessions(before);
       throw err;
+    }
+    if (persistTimedOut) {
+      // Banco de sessoes lento/travado nao tranca o login: a sessao ja
+      // vale em memoria nesta instancia e a gravacao segue em segundo
+      // plano na fila coalescida. Se ela falhar depois, so registra;
+      // o proximo login/uso regrava o registro inteiro.
+      persist.catch(err => console.error('Persistencia de sessao atrasada falhou:',
+        err && err.message ? err.message : err));
+      console.error('Persistencia de sessao lenta; login liberado com sessao em memoria.');
     }
     if (!sessions.has(hash)) { // merge de outra instancia manteve outra sessao
       const err = new Error('sessao substituida');

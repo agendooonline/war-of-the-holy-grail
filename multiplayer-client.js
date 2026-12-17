@@ -285,12 +285,27 @@
     if (!send(msg)) { toastSafe('Sem conexão com o servidor agora. ' + (label || 'Nada foi alterado.')); return false; }
     return true;
   }
+  // Toda chamada tem timeout: sem ele, uma resposta que nunca chega
+  // prendia a tela em "Entrando..." p/ sempre (Marcelo, 2026-12-17).
   async function api(path, options = {}, token = serverToken) {
-    const headers = { 'content-type': 'application/json', ...(options.headers || {}) };
+    const { timeoutMs = 20000, ...rest } = options;
+    const headers = { 'content-type': 'application/json', ...(rest.headers || {}) };
     if (token) headers.authorization = 'Bearer ' + token;
-    const res = await fetch(path, { ...options, headers });
-    let data = {}; try { data = await res.json(); } catch {}
-    return { status: res.status, data };
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(path, { ...rest, headers,
+        signal: rest.signal || (controller ? controller.signal : undefined) });
+      let data = {}; try { data = await res.json(); } catch {}
+      return { status: res.status, data };
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        const timeout = new Error('Servidor demorou para responder. Tente de novo.');
+        timeout.code = 'api_timeout';
+        throw timeout;
+      }
+      throw err;
+    } finally { if (timer) clearTimeout(timer); }
   }
 
   let wakeTimer = null, wakeStartedAt = 0;
@@ -316,10 +331,10 @@
       const startedAt = Date.now();
       const wakeDelay = setTimeout(showWakeLoading, 2500);
       try {
-        while (Date.now() - startedAt < 80000) {
+        while (Date.now() - startedAt < 30000) {
           try {
             const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timeout = controller ? setTimeout(() => controller.abort(), 20000) : null;
+            const timeout = controller ? setTimeout(() => controller.abort(), 8000) : null;
             const res = await fetch('/api/auth/status', { method: 'GET', signal: controller ? controller.signal : undefined });
             if (timeout) clearTimeout(timeout);
             let data = {}; try { data = await res.json(); } catch {}

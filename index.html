@@ -2463,7 +2463,8 @@ async function submitAccountDetails(event){
   authErrorField=result.ok?null:(result.field||null);
   if(result.ok&&wasIncomplete&&typeof buildClassChoices==='function')buildClassChoices();else renderAuth();
   if(result.ok)toast(authMessage);else focusAuthError(authErrorField);
- }finally{detailsSubmitting=false}
+ }catch{clearSensitiveFormValues();authMessage='Servidor demorou para responder. Tente de novo.';renderAuth()}
+ finally{detailsSubmitting=false}
 }
 function logoutLocalAccount(){const store=loadAuthStore();store.sessionUserId=null;saveAuthStore(store);return{ok:true}}
 // Excluir a propria conta neste aparelho (servidor sobrescreve no
@@ -2612,7 +2613,8 @@ async function submitAuth(event){
   authMessage='';authErrorField=null;authFormValues.password='';authFormValues.confirmPassword='';
   buildClassChoices();
   toast(result.user&&result.user.profileComplete===false?'Complete seu cadastro para jogar.':result.migrated?'Conta criada. Seu salvamento antigo foi migrado para ela.':'Bem-vindo, '+(result.user.name||result.user.login)+'.');
- }finally{authSubmitting=false}
+ }catch{clearSensitiveFormValues();authMessage='Servidor demorou para responder. Confira a conexão e tente entrar de novo.';authErrorField=null;renderAuth()}
+ finally{authSubmitting=false}
 }
 function deleteAccountFormHtml(){
  return `<form id="deleteAccountForm" novalidate style="margin-top:18px;border:1px solid rgba(255,90,90,.65);border-radius:12px;padding:14px;background:linear-gradient(165deg,rgba(43,29,16,.97),rgba(16,11,7,.97));text-align:left">
