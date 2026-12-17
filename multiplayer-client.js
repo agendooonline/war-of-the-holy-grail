@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-sem-tarja-passiva';
+  const BUILD_ID = '20261217-bau-pack50-materiais';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -749,6 +749,65 @@
   let pendingCompletionMigration = null;
   // Merge monotonico: perfil do servidor nunca apaga progresso local ainda
   // nao salvo, e progresso local velho nunca apaga o do servidor.
+  // Guardar/retirar do bau e intencao local de LUGAR: se servidor e
+  // local tem exatamente os mesmos itens e totais de stack, so mudou
+  // mochila<->bau/equipado. Perfil atrasado nao desfaz a transferencia.
+  // Se total/id difere (venda, envio PT, consumo, drop novo), servidor
+  // manda e nada ressuscita nem some por esta regra.
+  function adoptLocalItemPlacement(out, local, reference) {
+    if (!out || !local || !reference) return false;
+    const keyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
+      + (item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
+    const rowsOf = profile => {
+      const rows = [];
+      (profile.characters || []).forEach((c, slot) => {
+        if (!c) return;
+        (c.inventory || []).forEach(item => item && rows.push({ item, slot, where: 'inventory' }));
+        Object.entries(c.equipment || {}).forEach(([equipSlot, item]) => item && rows.push({ item, slot, where: 'equipment', equipSlot }));
+      });
+      (profile.chest?.items || []).forEach(item => item && rows.push({ item, slot: null, where: 'chest' }));
+      return rows;
+    };
+    const localRows = rowsOf(local), refRows = rowsOf(reference);
+    const uniqueIds = rows => rows.filter(r => !r.item.stackable).map(r => r.item.id).sort().join(',');
+    if (uniqueIds(localRows) !== uniqueIds(refRows)) return false;
+    const totals = rows => { const t = {}; for (const r of rows) if (r.item.stackable) t[keyOf(r.item)] = (t[keyOf(r.item)] || 0) + (r.item.count || 1); return t; };
+    const lt = totals(localRows), rt = totals(refRows);
+    const keys = new Set([...Object.keys(lt), ...Object.keys(rt)]);
+    for (const k of keys) if ((lt[k] || 0) !== (rt[k] || 0)) return false;
+    // Personagem local precisa ser o mesmo do perfil de saida no slot.
+    for (const [slot, lc] of (local.characters || []).entries()) {
+      if (!lc) continue;
+      const oc = (out.characters || [])[slot];
+      if (!oc || oc.name !== lc.name || (oc.createdAt ?? null) !== (lc.createdAt ?? null)) return false;
+    }
+    const refUnique = new Map(refRows.filter(r => !r.item.stackable).map(r => [r.item.id, r.item]));
+    const refStack = new Map();
+    for (const r of refRows) if (r.item.stackable && !refStack.has(keyOf(r.item))) refStack.set(keyOf(r.item), r.item);
+    for (const c of out.characters || []) if (c) { c.inventory = []; c.equipment = {}; }
+    if (!out.chest) out.chest = { items: [], capacity: 20 };
+    out.chest.items = [];
+    for (const row of localRows) {
+      let item;
+      if (row.item.stackable) {
+        const template = refStack.get(keyOf(row.item));
+        if (!template) return false;
+        item = { ...clone(template), id: row.item.id, count: row.item.count || 1, locked: !!row.item.locked };
+        if (row.item.ptDrop) item.ptDrop = clone(row.item.ptDrop); else delete item.ptDrop;
+      } else {
+        const template = refUnique.get(row.item.id);
+        if (!template) return false;
+        item = { ...clone(template), locked: !!row.item.locked };
+      }
+      if (row.where === 'chest') out.chest.items.push(item);
+      else if (row.where === 'equipment' && item.kind === 'equipment' && item.slot === row.equipSlot
+        && out.characters[row.slot] && !out.characters[row.slot].equipment[row.equipSlot])
+        out.characters[row.slot].equipment[row.equipSlot] = item;
+      else if (row.slot !== null && out.characters[row.slot]) out.characters[row.slot].inventory.push(item);
+      else out.chest.items.push(item);
+    }
+    return true;
+  }
   function mergeProfilesMonotonic(local, server, scopeOrOwner = null) {
     if (!server) return local; if (!local) return server;
     // Dono do merge e o da resposta/snapshot, nao quem estiver logado
@@ -910,13 +969,14 @@
         lists.push(out.chest.items);
         for (const list of lists) for (const ex of list) {
           if (!missing) break;
-          if (ex.stackable && keyOf(ex) === key && (ex.count || 1) < 100) {
-            const add = Math.min(100 - (ex.count || 1), missing);
+          const cap = ['material_tear','material_sun'].includes(item.kind) ? 50 : 100;
+          if (ex.stackable && keyOf(ex) === key && (ex.count || 1) < cap) {
+            const add = Math.min(cap - (ex.count || 1), missing);
             ex.count = (ex.count || 1) + add; missing -= add; mergedStackQty[key] += add;
           }
         }
         while (missing > 0) {
-          const chunk = Math.min(100, missing);
+          const chunk = Math.min(['material_tear','material_sun'].includes(item.kind) ? 50 : 100, missing);
           const copy = { ...clone(item), count: chunk };
           if (row.slot !== null && out.characters[row.slot] && out.characters[row.slot].inventory.length < 40) out.characters[row.slot].inventory.push(copy);
           else out.chest.items.push(copy);
@@ -960,6 +1020,7 @@
         : Math.max(serverUnlocked, normalCount(server.characters));
       out.account.characterSlotsMax = 5;
     }
+    adoptLocalItemPlacement(out, local, server); // bau: lugar local vence perfil atrasado, total igual
     out.__legacyCharacterMigration = pendingLegacyCharacterMigration;
     // Pending do dono (persistido + snapshot explicito) viaja no merge
     // e no retry do 409; nunca o pending de quem esta logado agora.
@@ -978,6 +1039,15 @@
     // corrections adotadas direto nao podem devolver os pontos. So gasto
     // puro dentro do orcamento do nivel do servidor e preservado; acima
     // do orcamento ou diminuindo atributo, o servidor continua mandando.
+    const desiredPlacement = isCurrent ? snapshotProfile(scope.ownerId) : null;
+    if (desiredPlacement && game?.player) {
+      const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
+      if (desiredPlacement.characters[slot]) {
+        desiredPlacement.characters[slot] = { ...desiredPlacement.characters[slot],
+          inventory: clone(game.player.inventory || []), equipment: clone(game.player.equipment || {}) };
+      }
+      desiredPlacement.chest = { items: clone(game.chest || []), capacity: game.chestCapacity || 20 };
+    }
     const unsavedAttrSpend = isCurrent && game?.player ? {
       slot: Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0,
       name: game.player.name, createdAt: game.player.createdAt ?? null,
@@ -1014,6 +1084,7 @@
       saved.attrs = mine; saved.points = budget - sum(mine);
       return true;
     })();
+    const preservedChestMove = desiredPlacement ? adoptLocalItemPlacement(merged, desiredPlacement, profile) : false;
     applyServerProfile(merged, { ackDeletions: authoritative === true, ackProfile: profile, scope });
     if (isCurrent && game && game.player) {
       const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
@@ -1032,7 +1103,8 @@
       if (merged.guild !== undefined) game.guild = merged.guild;
       if (merged.market) game.market = merged.market;
       if (merged.account) game.account = merged.account;
-      if (typeof saveGame === 'function') saveGame(true); // gasto preservado entra no espelho e enfileira sync
+      if (typeof saveGame === 'function') saveGame(true); // gasto/bau preservado entra no espelho e enfileira sync
+      if (preservedChestMove && typeof saveChest === 'function') saveChest();
       if (typeof updateHud === 'function') updateHud();
       refreshInventoryPanels();
     }
@@ -1654,7 +1726,8 @@
     // Stack dividido mochila+bau, igual ao servidor: nao cabe inteiro em
     // nenhum dos dois mas cabe somando, entrega em vez de perder.
     if (game && copy.stackable && typeof addStackToList === 'function' && typeof stackKey === 'function') {
-      const roomIn = (list, cap) => list.filter(i => stackKey(i) === stackKey(copy)).reduce((n, i) => n + Math.max(0, 100 - (i.count || 1)), 0) + Math.max(0, cap - list.length) * 100;
+      const packCap = typeof stackCapOf === 'function' ? stackCapOf(copy) : 100;
+      const roomIn = (list, cap) => list.filter(i => stackKey(i) === stackKey(copy) && !!i.locked === !!copy.locked).reduce((n, i) => n + Math.max(0, packCap - (i.count || 1)), 0) + Math.max(0, cap - list.length) * packCap;
       const invRoom = roomIn(game.player.inventory, 40), chestRoom = roomIn(chest.items, chest.capacity), qty = copy.count || 1;
       if (invRoom > 0 && chestRoom > 0 && invRoom + chestRoom >= qty) {
         addStackToList(game.player.inventory, { ...copy, count: invRoom }, 40);

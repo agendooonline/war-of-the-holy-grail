@@ -1274,6 +1274,7 @@ const ptDropOf = item => {
   if (!isObj(raw) || typeof raw.partyId !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(raw.partyId)) return null;
   return { partyId: raw.partyId, droppedAt: Number.isFinite(raw.droppedAt) ? Math.floor(raw.droppedAt) : 0 };
 };
+const stackCapOf = item => ['material_tear', 'material_sun'].includes(typeof item === 'string' ? item : item?.kind) ? 50 : 100; // Marcelo 2026-12-17: Lagrima/Sol em pack de 50
 const stackKeyOf = item => {
   const base = item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
   const pt = ptDropOf(item);
@@ -1343,6 +1344,34 @@ function normalizeItem(raw) {
     }
   }
   return item;
+}
+// Pack de material (50) e demais stacks (100): funde pilhas pequenas do
+// mesmo tipo/marca/trava e divide pilha acima do teto, sem perder unidade.
+// Id do excedente e deterministico p/ reload nao trocar identidade.
+function normalizeStackList(items) {
+  const groups = new Map(), order = [];
+  for (const item of items || []) {
+    if (!item?.stackable) { order.push({ item }); continue; }
+    const key = stackKeyOf(item) + '|' + (item.locked ? 'locked' : 'open');
+    if (!groups.has(key)) { const g = { template: item, total: 0 }; groups.set(key, g); order.push({ group: g }); }
+    groups.get(key).total += Math.max(1, Math.floor(item.count || 1));
+  }
+  const usedIds = new Set(order.filter(e => e.item).map(e => e.item.id));
+  const out = [];
+  for (const entry of order) {
+    if (entry.item) { out.push(entry.item); continue; }
+    const { template, total } = entry.group, cap = stackCapOf(template);
+    let remaining = total, chunkIndex = 0;
+    while (remaining > 0) {
+      const chunk = Math.min(cap, remaining);
+      let id = chunkIndex === 0 ? template.id : `${template.id}:pack${chunkIndex + 1}`;
+      while (usedIds.has(id)) id += ':pack';
+      usedIds.add(id);
+      out.push({ ...clone(template), id, count: chunk });
+      remaining -= chunk; chunkIndex++;
+    }
+  }
+  return out;
 }
 const itemCore = item => item.kind === 'equipment'
   ? { kind: item.kind, slot: item.slot, classReq: item.classReq, rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, extraStats: clone(item.extraStats || []), socketCap: (item.sockets || []).length }
@@ -1561,7 +1590,7 @@ function normalizeCharacter(raw, slotIndex) {
   const migratedXp = migrateXpToCurrent(level, raw.xp, raw.xpCurveVersion);
   const attrs = {};
   for (const k of ATTRS) attrs[k] = int(raw.attrs?.[k], 5, 100000, 5);
-  const inventory = (Array.isArray(raw.inventory) ? raw.inventory : []).slice(0, 1000).map(normalizeItem).filter(Boolean); // corte de 40 nunca apaga item: excedente vai ao bau no reconcile
+  const inventory = normalizeStackList((Array.isArray(raw.inventory) ? raw.inventory : []).slice(0, 1000).map(normalizeItem).filter(Boolean)); // corte de 40 nunca apaga item: excedente vai ao bau no reconcile
   const equipment = {};
   if (isObj(raw.equipment)) for (const slot of SLOTS) {
     const item = normalizeItem(raw.equipment[slot]);
@@ -1601,10 +1630,10 @@ function normalizeCharacter(raw, slotIndex) {
   return char;
 }
 function normalizeChest(raw) {
-  if (Array.isArray(raw)) return { items: raw.slice(0, 500).map(normalizeItem).filter(Boolean), capacity: CHEST_BASE_CAP };
+  if (Array.isArray(raw)) return { items: normalizeStackList(raw.slice(0, 500).map(normalizeItem).filter(Boolean)), capacity: CHEST_BASE_CAP };
   if (isObj(raw)) {
     const capacity = int(raw.capacity, CHEST_BASE_CAP, 10000, CHEST_BASE_CAP);
-    return { items: (Array.isArray(raw.items) ? raw.items : []).slice(0, 10000).map(normalizeItem).filter(Boolean), capacity }; // overflow nunca corta item
+    return { items: normalizeStackList((Array.isArray(raw.items) ? raw.items : []).slice(0, 10000).map(normalizeItem).filter(Boolean)), capacity }; // overflow nunca corta item
   }
   return { items: [], capacity: CHEST_BASE_CAP };
 }
@@ -2387,7 +2416,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-sem-tarja-passiva');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-bau-pack50-materiais');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2961,14 +2990,14 @@ export function createGameServer(options = {}) {
         // Item antigo armazenado canoniza nome, descricao e raridade na carga.
         for (const c of account.profile.characters || []) {
           if (!c) continue;
-          if (Array.isArray(c.inventory)) c.inventory = c.inventory.map(normalizeItem).filter(Boolean);
+          if (Array.isArray(c.inventory)) c.inventory = normalizeStackList(c.inventory.map(normalizeItem).filter(Boolean));
           if (isObj(c.equipment)) for (const slot of Object.keys(c.equipment)) {
             const normalized = c.equipment[slot] ? normalizeItem(c.equipment[slot]) : null;
             if (normalized) c.equipment[slot] = normalized; else delete c.equipment[slot];
           }
         }
         if (isObj(account.profile.chest) && Array.isArray(account.profile.chest.items))
-          account.profile.chest.items = account.profile.chest.items.map(normalizeItem).filter(Boolean);
+          account.profile.chest.items = normalizeStackList(account.profile.chest.items.map(normalizeItem).filter(Boolean));
         gloryBalanceOf(account); // conta antiga sem campo: saldo 0, sem credito
         // Indice 3 sem marca de revive e personagem normal existente:
         // preservar sempre, nunca anular na carga.
@@ -3113,7 +3142,7 @@ export function createGameServer(options = {}) {
       const sellerChar = profile.characters.find(Boolean);
       let remainingQuantity = listingQuantity, firstChunk = true;
       while (remainingQuantity > 0) {
-        const chunk = Math.min(100, remainingQuantity);
+        const chunk = Math.min(stackCapOf(item), remainingQuantity);
         const chunkItem = firstChunk ? item : { ...clone(item), id: newId('item') };
         chunkItem.count = chunk;
         if (item.stackable && (ownerHasItem || Object.values(s.market.listings).some(l => l.item?.id === chunkItem.id))) {
@@ -3551,9 +3580,9 @@ export function createGameServer(options = {}) {
           if (missing <= 0) continue;
           for (const ex of p.chest.items) {
             if (!missing) break;
-            if (ex.stackable && stackKeyOf(ex) === k && (ex.count || 1) < 100) { const add = Math.min(100 - (ex.count || 1), missing); ex.count = (ex.count || 1) + add; missing -= add; freshStacks[k] = (freshStacks[k] || 0) + add; }
+            if (ex.stackable && stackKeyOf(ex) === k && (ex.count || 1) < stackCapOf(ex)) { const add = Math.min(stackCapOf(ex) - (ex.count || 1), missing); ex.count = (ex.count || 1) + add; missing -= add; freshStacks[k] = (freshStacks[k] || 0) + add; }
           }
-          while (missing > 0) { const chunk = Math.min(100, missing); p.chest.items.push({ ...clone(item), id: newId('item'), count: chunk }); missing -= chunk; freshStacks[k] = (freshStacks[k] || 0) + chunk; }
+          while (missing > 0) { const chunk = Math.min(stackCapOf(item), missing); p.chest.items.push({ ...clone(item), id: newId('item'), count: chunk }); missing -= chunk; freshStacks[k] = (freshStacks[k] || 0) + chunk; }
         }
       }
       // Guardas de loot das duas instancias se unem (sem evictar as novas).
@@ -4581,16 +4610,16 @@ export function createGameServer(options = {}) {
     // clone desanexava o personagem vivo (stats do pickup no bau sumiam).
     const roomOf = (list, cap) => {
       if (!copy.stackable) return list.length < cap ? 1 : 0;
-      let room = Math.max(0, cap - list.length) * 100;
-      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy)) room += Math.max(0, 100 - (ex.count || 1));
+      let room = Math.max(0, cap - list.length) * stackCapOf(copy);
+      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy)) room += Math.max(0, stackCapOf(copy) - (ex.count || 1));
       return room;
     };
     const applyAmount = (list, amount, keepId) => {
       // Chamador ja provou que cabe (roomOf); aqui so muta.
       if (!copy.stackable) { list.push(copy); return; }
       let remaining = amount, firstChunk = keepId;
-      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < 100) { const add = Math.min(100 - (ex.count || 1), remaining); ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) return; }
-      while (remaining > 0) { const chunk = Math.min(100, remaining); list.push({ ...clone(copy), id: firstChunk ? copy.id : newId('item'), count: chunk }); firstChunk = false; remaining -= chunk; }
+      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < stackCapOf(copy)) { const add = Math.min(stackCapOf(copy) - (ex.count || 1), remaining); ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) return; }
+      while (remaining > 0) { const chunk = Math.min(stackCapOf(copy), remaining); list.push({ ...clone(copy), id: firstChunk ? copy.id : newId('item'), count: chunk }); firstChunk = false; remaining -= chunk; }
     };
     const char = (preferredSlot !== null && profile.characters[preferredSlot]) || null;
     const invRoom = char ? roomOf(char.inventory, INVENTORY_CAP) : 0;
@@ -5180,15 +5209,15 @@ export function createGameServer(options = {}) {
               for (const list of lists) {
                 for (const ex of list) {
                   if (!missing) break;
-                  if (ex.stackable && stackKeyOf(ex) === guard.stackKey && (ex.count || 1) < 100) {
-                    const add = Math.min(100 - (ex.count || 1), missing);
+                  if (ex.stackable && stackKeyOf(ex) === guard.stackKey && (ex.count || 1) < stackCapOf(ex)) {
+                    const add = Math.min(stackCapOf(ex) - (ex.count || 1), missing);
                     ex.count = (ex.count || 1) + add; missing -= add;
                   }
                 }
               }
               let firstGuardChunk = true;
               while (missing > 0) {
-                const chunk = Math.min(100, missing);
+                const chunk = Math.min(stackCapOf(template), missing);
                 const idTaken = collectItems(incoming).some(({ item }) => item.id === template.id);
                 const restored = { ...clone(template), id: firstGuardChunk && !idTaken ? template.id : newId('item'), count: chunk };
                 firstGuardChunk = false;
@@ -5559,7 +5588,7 @@ export function createGameServer(options = {}) {
     }
     let remaining = quantity, firstChunk = true, lastCopy = null;
     while (remaining > 0) {
-      const chunk = Math.min(100, remaining);
+      const chunk = Math.min(stackCapOf(item), remaining);
       const copy = clone(item); copy.count = chunk;
       if (!firstChunk) copy.id = newId('item');
       account.profile.chest.items.push(copy); // overflow do bau: nunca perde item em devolucao
@@ -5953,8 +5982,8 @@ export function createGameServer(options = {}) {
   function partyItemRoom(char, item, quantity) {
     if (!char) return false;
     if (!item.stackable) return char.inventory.length < INVENTORY_CAP;
-    let room = Math.max(0, INVENTORY_CAP - char.inventory.length) * 100;
-    for (const ex of char.inventory) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(item)) room += Math.max(0, 100 - (ex.count || 1));
+    let room = Math.max(0, INVENTORY_CAP - char.inventory.length) * stackCapOf(item);
+    for (const ex of char.inventory) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(item)) room += Math.max(0, stackCapOf(item) - (ex.count || 1));
     return room >= quantity;
   }
   function validatePartyItemSend(sender, target, itemId) {
@@ -6067,13 +6096,13 @@ export function createGameServer(options = {}) {
       let remaining = quantity, firstChunk = true;
       for (const ex of v.targetChar.inventory) {
         if (!remaining) break;
-        if (ex.stackable && stackKeyOf(ex) === stackKeyOf(delivered) && (ex.count || 1) < 100) {
-          const add = Math.min(100 - (ex.count || 1), remaining);
+        if (ex.stackable && stackKeyOf(ex) === stackKeyOf(delivered) && (ex.count || 1) < stackCapOf(delivered)) {
+          const add = Math.min(stackCapOf(delivered) - (ex.count || 1), remaining);
           ex.count = (ex.count || 1) + add; remaining -= add;
         }
       }
       while (remaining > 0) {
-        const chunk = Math.min(100, remaining);
+        const chunk = Math.min(stackCapOf(delivered), remaining);
         v.targetChar.inventory.push({ ...clone(delivered), id: firstChunk ? delivered.id : newId('item'), count: chunk });
         firstChunk = false; remaining -= chunk;
       }
@@ -10456,7 +10485,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
