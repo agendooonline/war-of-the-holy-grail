@@ -2883,8 +2883,9 @@ function drawPet(pet,owner=null){
 // Balanceamento hardcore: 1 nível acima não é "um pouco mais forte". É uma parede.
 // diff = nível do monstro - nível do jogador.
 function levelDiffModifiers(diff){
- if(diff<=-4)return{damageDealt:1.35,hitChance:1,damageTaken:.5,xp:.03,drop:.25,label:'muito abaixo'};
- if(diff===-3)return{damageDealt:1.25,hitChance:1,damageTaken:.58,xp:.12,drop:.4,label:'bem abaixo'};
+ // Marcelo 2026-12-17: debuff de 80% de XP, mob 3+ niveis abaixo rende 20%.
+ if(diff<=-4)return{damageDealt:1.35,hitChance:1,damageTaken:.5,xp:.20,drop:.25,label:'muito abaixo'};
+ if(diff===-3)return{damageDealt:1.25,hitChance:1,damageTaken:.58,xp:.20,drop:.4,label:'bem abaixo'};
  if(diff===-2)return{damageDealt:1.15,hitChance:1,damageTaken:.68,xp:.35,drop:.55,label:'abaixo'};
  if(diff===-1)return{damageDealt:1.05,hitChance:1,damageTaken:.82,xp:.65,drop:.75,label:'1 abaixo'};
  if(diff===0)return{damageDealt:1,hitChance:.96,damageTaken:1,xp:1,drop:1,label:'mesmo nível'};
@@ -8932,7 +8933,7 @@ function toggleHelp(){
  <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
  <div class="biomeGrid" style="grid-template-columns:1fr">${biomeCardsHtml()}</div>
  <h3>Regra de nível</h3>
- <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução.<br><br><b>Elite, mini-boss e boss de bioma batem instantâneo</b>, sem carregamento, com cooldown de <b>1,75 segundo</b>. Mob comum e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.</div></div>
+ <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução. Mob <b>3 ou mais níveis abaixo</b> do seu personagem tem <b>debuff de 80% de XP</b>: rende só <b>20% do XP</b>. Na PT a conta é por personagem, cada membro pelo próprio nível.<br><br><b>Elite, mini-boss e boss de bioma batem instantâneo</b>, sem carregamento, com cooldown de <b>1,75 segundo</b>. Mob comum e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.</div></div>
  <h3>Atributos</h3>
  <div class="listCard"><div class="listText">5 pontos por nível. <b>250 de Destreza = 5x de velocidade de ataque</b> no mapa 1, teto que sobe +5x a cada mapa novo liberado. Destreza também acelera o movimento até +20%.</div></div>
  ${splashCard('elixir','Elixir de Dano','Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.')}

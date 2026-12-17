@@ -478,8 +478,11 @@ function monsterStats(type, level, categoryOrElite = false) {
   return { hp, damage, xp, defense };
 }
 function levelDiffModifiers(diff) {
-  if (diff <= -4) return { damageDealt: 1.35, hitChance: 1, damageTaken: 0.5, xp: 0.03, drop: 0.25 };
-  if (diff === -3) return { damageDealt: 1.25, hitChance: 1, damageTaken: 0.58, xp: 0.12, drop: 0.4 };
+  // Marcelo 2026-12-17: debuff de 80% de XP para mob 3 ou mais niveis
+  // abaixo do personagem (mob nivel <= personagem - 3 rende 20% do XP),
+  // calculado por personagem, inclusive para cada membro da PT.
+  if (diff <= -4) return { damageDealt: 1.35, hitChance: 1, damageTaken: 0.5, xp: 0.20, drop: 0.25 };
+  if (diff === -3) return { damageDealt: 1.25, hitChance: 1, damageTaken: 0.58, xp: 0.20, drop: 0.4 };
   if (diff === -2) return { damageDealt: 1.15, hitChance: 1, damageTaken: 0.68, xp: 0.35, drop: 0.55 };
   if (diff === -1) return { damageDealt: 1.05, hitChance: 1, damageTaken: 0.82, xp: 0.65, drop: 0.75 };
   if (diff === 0) return { damageDealt: 1, hitChance: 0.96, damageTaken: 1, xp: 1, drop: 1 };
