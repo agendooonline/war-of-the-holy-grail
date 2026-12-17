@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-bau-pack50-materiais';
+  const BUILD_ID = '20261217-material-fusao-pack50';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -613,6 +613,56 @@
     if (typeof value === 'string') return value.slice(0, 2000);
     return value;
   }
+  const isMaterialKind = item => ['material_tear', 'material_sun'].includes(item?.kind);
+  function normalizeProfileStacks(profile) {
+    if (!profile) return profile;
+    const normalizeList = list => {
+      if (!Array.isArray(list)) return list;
+      const prepared = list.filter(Boolean).map(item => {
+        const copy = clone(item);
+        if (isMaterialKind(copy)) {
+          const tear = copy.kind === 'material_tear';
+          copy.name = tear ? '💧 Lágrima da Deusa' : '☀️ Sol Divino';
+          copy.rarity = tear ? 'epic' : 'legendary';
+          copy.level = 1; copy.stackable = true;
+          copy.count = Math.max(1, Math.min(100, Math.floor(copy.count || 1)));
+          delete copy.fortify; delete copy.sockets; delete copy.extraStats;
+          delete copy.perfect; delete copy.slot; delete copy.classReq;
+        }
+        return copy;
+      });
+      if (typeof normalizeStackList === 'function') return normalizeStackList(prepared);
+      // Fallback sem index: funde so material, preserva o resto e o total.
+      const out = [], groups = new Map();
+      for (const item of prepared) {
+        if (!isMaterialKind(item)) { out.push(item); continue; }
+        if (!groups.has(item.kind)) {
+          const g = { template: item, total: 0, locked: false, partyId: undefined, ptDrop: null };
+          groups.set(item.kind, g); out.push(g);
+        }
+        const g = groups.get(item.kind);
+        g.total += item.count || 1; g.locked = g.locked || !!item.locked;
+        const partyId = item.ptDrop?.partyId || null;
+        if (g.partyId === undefined) { g.partyId = partyId; g.ptDrop = item.ptDrop || null; }
+        else if (g.partyId !== partyId) { g.partyId = null; g.ptDrop = null; }
+        if (!partyId && g.template.ptDrop?.partyId) g.template = item;
+      }
+      return out.flatMap(entry => {
+        if (!entry.template || entry.total === undefined) return [entry];
+        const chunks = []; let remaining = entry.total, i = 0;
+        while (remaining > 0) {
+          const count = Math.min(50, remaining);
+          const item = { ...clone(entry.template), id: i === 0 ? entry.template.id : entry.template.id + ':pack' + (i + 1), count, locked: entry.locked };
+          if (entry.ptDrop) item.ptDrop = clone(entry.ptDrop); else delete item.ptDrop;
+          chunks.push(item); remaining -= count; i++;
+        }
+        return chunks;
+      });
+    };
+    for (const c of profile.characters || []) if (c) c.inventory = normalizeList(c.inventory || []);
+    if (profile.chest) profile.chest.items = normalizeList(profile.chest.items || []);
+    return profile;
+  }
   function stripUnsafeItems(profile) {
     if (!profile || typeof profile !== 'object') return profile;
     const cleanList = list => Array.isArray(list)
@@ -757,7 +807,7 @@
   function adoptLocalItemPlacement(out, local, reference) {
     if (!out || !local || !reference) return false;
     const keyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
-      + (item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
+      + (!isMaterialKind(item) && item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
     const rowsOf = profile => {
       const rows = [];
       (profile.characters || []).forEach((c, slot) => {
@@ -806,6 +856,7 @@
       else if (row.slot !== null && out.characters[row.slot]) out.characters[row.slot].inventory.push(item);
       else out.chest.items.push(item);
     }
+    normalizeProfileStacks(out); // lugar local vence, mas pack partido nao ressuscita
     return true;
   }
   function mergeProfilesMonotonic(local, server, scopeOrOwner = null) {
@@ -909,7 +960,7 @@
     // nunca uniao de ids que duplica gema/material ao trocar de pilha.
     // Stack dropado na PT nao funde com stack comum nem de outra sessao.
     const keyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
-      + (item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
+      + (!isMaterialKind(item) && item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
     const collect = profile => {
       const rows = [];
       (profile.characters || []).forEach((c, slot) => {
@@ -1020,6 +1071,7 @@
         : Math.max(serverUnlocked, normalCount(server.characters));
       out.account.characterSlotsMax = 5;
     }
+    normalizeProfileStacks(out);
     adoptLocalItemPlacement(out, local, server); // bau: lugar local vence perfil atrasado, total igual
     out.__legacyCharacterMigration = pendingLegacyCharacterMigration;
     // Pending do dono (persistido + snapshot explicito) viaja no merge
@@ -1084,7 +1136,9 @@
       saved.attrs = mine; saved.points = budget - sum(mine);
       return true;
     })();
+    normalizeProfileStacks(merged);
     const preservedChestMove = desiredPlacement ? adoptLocalItemPlacement(merged, desiredPlacement, profile) : false;
+    normalizeProfileStacks(merged);
     applyServerProfile(merged, { ackDeletions: authoritative === true, ackProfile: profile, scope });
     if (isCurrent && game && game.player) {
       const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
@@ -1727,7 +1781,7 @@
     // nenhum dos dois mas cabe somando, entrega em vez de perder.
     if (game && copy.stackable && typeof addStackToList === 'function' && typeof stackKey === 'function') {
       const packCap = typeof stackCapOf === 'function' ? stackCapOf(copy) : 100;
-      const roomIn = (list, cap) => list.filter(i => stackKey(i) === stackKey(copy) && !!i.locked === !!copy.locked).reduce((n, i) => n + Math.max(0, packCap - (i.count || 1)), 0) + Math.max(0, cap - list.length) * packCap;
+      const roomIn = (list, cap) => list.filter(i => typeof stackMergeCompatible === 'function' ? stackMergeCompatible(i, copy) : stackKey(i) === stackKey(copy) && !!i.locked === !!copy.locked).reduce((n, i) => n + Math.max(0, packCap - (i.count || 1)), 0) + Math.max(0, cap - list.length) * packCap;
       const invRoom = roomIn(game.player.inventory, 40), chestRoom = roomIn(chest.items, chest.capacity), qty = copy.count || 1;
       if (invRoom > 0 && chestRoom > 0 && invRoom + chestRoom >= qty) {
         addStackToList(game.player.inventory, { ...copy, count: invRoom }, 40);

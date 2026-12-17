@@ -1274,9 +1274,15 @@ const ptDropOf = item => {
   if (!isObj(raw) || typeof raw.partyId !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(raw.partyId)) return null;
   return { partyId: raw.partyId, droppedAt: Number.isFinite(raw.droppedAt) ? Math.floor(raw.droppedAt) : 0 };
 };
-const stackCapOf = item => ['material_tear', 'material_sun'].includes(typeof item === 'string' ? item : item?.kind) ? 50 : 100; // Marcelo 2026-12-17: Lagrima/Sol em pack de 50
+const MATERIAL_KINDS = new Set(['material_tear', 'material_sun']);
+const isMaterialKind = item => MATERIAL_KINDS.has(typeof item === 'string' ? item : item?.kind);
+const stackCapOf = item => isMaterialKind(item) ? 50 : 100; // Marcelo 2026-12-17: Lagrima/Sol em pack de 50
 const stackKeyOf = item => {
   const base = item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
+  // Material funde por kind: nome/raridade/nivel/trava/marca PT nao
+  // separam pack. A marca so sobrevive se todas as unidades fundidas
+  // forem da mesma PT (normalizeStackList); misturou com comum, sai.
+  if (isMaterialKind(item)) return base;
   const pt = ptDropOf(item);
   return pt ? base + '@pt:' + pt.partyId : base;
 };
@@ -1337,6 +1343,7 @@ function normalizeItem(raw) {
     item.count = item.stackable ? int(raw.count, 1, 100, 1) : 1;
     const def = SPECIAL_ITEM_DEFS[item.kind];
     if (def) { item.name = def.name; item.desc = def.desc; item.rarity = def.rarity; }
+    if (isMaterialKind(item)) item.level = 1; // qualidade/nivel de drop nao separa material
     if (item.kind === 'visual_boss') {
       item.rarity = 'mythic';
       if (/Manto/.test(item.name)) { item.name = 'Manto do Último Guardião'; item.desc = 'Item visual exclusivo do Mestre Kaito. Vendável entre jogadores.'; }
@@ -1350,28 +1357,59 @@ function normalizeItem(raw) {
 // Id do excedente e deterministico p/ reload nao trocar identidade.
 function normalizeStackList(items) {
   const groups = new Map(), order = [];
-  for (const item of items || []) {
-    if (!item?.stackable) { order.push({ item }); continue; }
-    const key = stackKeyOf(item) + '|' + (item.locked ? 'locked' : 'open');
-    if (!groups.has(key)) { const g = { template: item, total: 0 }; groups.set(key, g); order.push({ group: g }); }
-    groups.get(key).total += Math.max(1, Math.floor(item.count || 1));
+  for (const rawItem of items || []) {
+    if (!rawItem) continue;
+    const item = isMaterialKind(rawItem) ? normalizeItem(rawItem) : rawItem;
+    if (!item) continue;
+    if (!item.stackable) { order.push({ item }); continue; }
+    const material = isMaterialKind(item);
+    const key = material ? item.kind : stackKeyOf(item) + '|' + (item.locked ? 'locked' : 'open');
+    if (!groups.has(key)) {
+      const g = { template: item, total: 0, material, locked: false, ptPartyId: undefined, ptDrop: null };
+      groups.set(key, g); order.push({ group: g });
+    }
+    const g = groups.get(key);
+    g.total += Math.max(1, Math.floor(item.count || 1));
+    if (material) {
+      g.locked = g.locked || !!item.locked; // trava de qualquer unidade protege o pack
+      const pt = ptDropOf(item);
+      const partyId = pt ? pt.partyId : null;
+      if (g.ptPartyId === undefined) { g.ptPartyId = partyId; g.ptDrop = pt; }
+      else if (g.ptPartyId !== partyId) { g.ptPartyId = null; g.ptDrop = null; } // mistura nao concede envio PT ao comum
+      // Id sem marca vence como template: registro nao ressuscita marca
+      // sobre total que inclui unidade comum/de outra PT.
+      if (!pt && ptDropOf(g.template)) g.template = item;
+    }
   }
   const usedIds = new Set(order.filter(e => e.item).map(e => e.item.id));
   const out = [];
   for (const entry of order) {
     if (entry.item) { out.push(entry.item); continue; }
-    const { template, total } = entry.group, cap = stackCapOf(template);
+    const g = entry.group, { template, total } = g, cap = stackCapOf(template);
     let remaining = total, chunkIndex = 0;
     while (remaining > 0) {
       const chunk = Math.min(cap, remaining);
       let id = chunkIndex === 0 ? template.id : `${template.id}:pack${chunkIndex + 1}`;
       while (usedIds.has(id)) id += ':pack';
       usedIds.add(id);
-      out.push({ ...clone(template), id, count: chunk });
+      const item = { ...clone(template), id, count: chunk };
+      if (g.material) {
+        item.locked = g.locked;
+        if (g.ptDrop) item.ptDrop = clone(g.ptDrop); else delete item.ptDrop;
+      }
+      out.push(item);
       remaining -= chunk; chunkIndex++;
     }
   }
   return out;
+}
+function normalizeProfileStacks(profile) {
+  if (!profile) return profile;
+  for (const c of profile.characters || []) if (c && Array.isArray(c.inventory))
+    c.inventory = normalizeStackList(c.inventory.map(normalizeItem).filter(Boolean));
+  if (profile.chest && Array.isArray(profile.chest.items))
+    profile.chest.items = normalizeStackList(profile.chest.items.map(normalizeItem).filter(Boolean));
+  return profile;
 }
 const itemCore = item => item.kind === 'equipment'
   ? { kind: item.kind, slot: item.slot, classReq: item.classReq, rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, extraStats: clone(item.extraStats || []), socketCap: (item.sockets || []).length }
@@ -2416,7 +2454,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-bau-pack50-materiais');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-material-fusao-pack50');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2824,7 +2862,7 @@ export function createGameServer(options = {}) {
     acc.legacyMigrationPending = legacyMigrationEligible(account) && account.server.legacyMigrationPending === true && !profileHasData(p);
     p.account = acc;
   }
-  const publicProfile = accountKey => { syncSummaries(accountKey); return clone(store.accounts[accountKey].profile); };
+  const publicProfile = accountKey => { normalizeProfileStacks(store.accounts[accountKey].profile); syncSummaries(accountKey); return clone(store.accounts[accountKey].profile); };
 
   // ----- adocao do banco lido: normaliza sem apagar o que existia ---------
   // merged/systems-v2 ja tem estado global (guilds/market/memorial/itens):
@@ -4618,8 +4656,17 @@ export function createGameServer(options = {}) {
       // Chamador ja provou que cabe (roomOf); aqui so muta.
       if (!copy.stackable) { list.push(copy); return; }
       let remaining = amount, firstChunk = keepId;
-      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < stackCapOf(copy)) { const add = Math.min(stackCapOf(copy) - (ex.count || 1), remaining); ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) return; }
+      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < stackCapOf(copy)) {
+        const add = Math.min(stackCapOf(copy) - (ex.count || 1), remaining);
+        if (isMaterialKind(copy)) {
+          ex.locked = !!ex.locked || !!copy.locked;
+          if ((ptDropOf(ex)?.partyId || null) !== (ptDropOf(copy)?.partyId || null)) delete ex.ptDrop;
+        }
+        ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) break;
+      }
       while (remaining > 0) { const chunk = Math.min(stackCapOf(copy), remaining); list.push({ ...clone(copy), id: firstChunk ? copy.id : newId('item'), count: chunk }); firstChunk = false; remaining -= chunk; }
+      const normalized = normalizeStackList(list.map(normalizeItem).filter(Boolean));
+      list.splice(0, list.length, ...normalized);
     };
     const char = (preferredSlot !== null && profile.characters[preferredSlot]) || null;
     const invRoom = char ? roomOf(char.inventory, INVENTORY_CAP) : 0;
@@ -5128,7 +5175,9 @@ export function createGameServer(options = {}) {
       // novo de split so herda se a chave de stack marcada ja tem
       // total no ledger (o teto abaixo barra quantidade inventada).
       const regPtDrop = store.items[item.id]?.owner === accountKey ? ptDropOf(store.items[item.id]) : null;
-      if (regPtDrop) item.ptDrop = clone(regPtDrop);
+      // Material fundido misto chega sem marca de proposito: registro
+      // antigo nao pode remarcar o pack inteiro (ganharia envio PT).
+      if (regPtDrop && (!isMaterialKind(item) || ptDropOf(item)?.partyId === regPtDrop.partyId)) item.ptDrop = clone(regPtDrop);
       else if (store.items[item.id]) delete item.ptDrop;
       const key = stackKeyOf(item);
       const regCore = store.items[item.id]?.core;
@@ -5329,6 +5378,7 @@ export function createGameServer(options = {}) {
     incoming.characters.forEach((inc, slot) => { const old = stored.characters[slot];
       if (inc && old && inc.name === old.name && inc.classId === old.classId && inc.createdAt === old.createdAt) {
         inc.friendCode = old.friendCode || inc.friendCode; inc.friends = clone(old.friends || []); } });
+    normalizeProfileStacks(incoming); // restauracao/guard nao deixa pack partido na mesma lista
     account.profile = { characters: incoming.characters, chest: incoming.chest, market: stored.market, guild: stored.guild, account: { ...(stored.account || {}), achievements: mergedAchievements }, memorial: stored.memorial };
     // HP/mana maximos online acompanham atributo/equipamento novo na
     // hora, com clamp do atual. Sem isso reset/equip deixava max velho.
@@ -6098,6 +6148,10 @@ export function createGameServer(options = {}) {
         if (!remaining) break;
         if (ex.stackable && stackKeyOf(ex) === stackKeyOf(delivered) && (ex.count || 1) < stackCapOf(delivered)) {
           const add = Math.min(stackCapOf(delivered) - (ex.count || 1), remaining);
+          if (isMaterialKind(delivered)) {
+            ex.locked = !!ex.locked || !!delivered.locked;
+            if ((ptDropOf(ex)?.partyId || null) !== (ptDropOf(delivered)?.partyId || null)) delete ex.ptDrop;
+          }
           ex.count = (ex.count || 1) + add; remaining -= add;
         }
       }
@@ -6107,6 +6161,7 @@ export function createGameServer(options = {}) {
         firstChunk = false; remaining -= chunk;
       }
     } else v.targetChar.inventory.push(delivered);
+    v.targetChar.inventory = normalizeStackList(v.targetChar.inventory.map(normalizeItem).filter(Boolean));
     registerItem(target.accountKey, delivered, 'party-item-send', { transfer: true, ptDrop: v.mark });
     // Guardas: snapshot velho do remetente nao ressuscita o enviado;
     // o do destinatario nao apaga o recebido.

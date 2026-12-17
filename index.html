@@ -4659,7 +4659,7 @@ function pickupDrop(targetDrop=null){
    if(addToInventory(p,best.item))stored='mochila';
    else if(addStackToList(game.chest,best.item,game.chestCapacity)){stored='bau';saveChest()}
    else if(best.item.stackable){
-     const roomIn=list=>list.filter(i=>stackKey(i)===stackKey(best.item)&&!!i.locked===!!best.item.locked).reduce((n,i)=>n+Math.max(0,stackCapOf(best.item)-(i.count||1)),0)+Math.max(0,(list===game.chest?game.chestCapacity:40)-list.length)*stackCapOf(best.item);
+     const roomIn=list=>list.filter(i=>stackMergeCompatible(i,best.item)).reduce((n,i)=>n+Math.max(0,stackCapOf(best.item)-(i.count||1)),0)+Math.max(0,(list===game.chest?game.chestCapacity:40)-list.length)*stackCapOf(best.item);
      const invRoom=roomIn(p.inventory),chestRoom=roomIn(game.chest),qty=best.item.count||1;
      if(invRoom>0&&chestRoom>0&&invRoom+chestRoom>=qty){
        addStackToList(p.inventory,{...best.item,count:invRoom},40);
@@ -7474,8 +7474,16 @@ function filterItemRows(rows,search='',filter='all'){
   return true;
  });
 }
+function normalizeOpenItemLists(includeChest=false){
+ if(!game)return;
+ const before=JSON.stringify([game.player.inventory,includeChest?game.chest:null]);
+ game.player.inventory=normalizeStackList(game.player.inventory.map(item=>normalizeItem(item)).filter(Boolean));
+ if(includeChest)game.chest=normalizeStackList(game.chest.map(item=>normalizeItem(item)).filter(Boolean));
+ if(JSON.stringify([game.player.inventory,includeChest?game.chest:null])!==before){saveGame(true);if(includeChest)saveChest()}
+}
 function renderInventory(keepSearchFocus){
  if(!game)return;
+ normalizeOpenItemLists(false);
  hideItemTooltip(true);
  const p=game.player,visibleRows=visibleBagRows(p),filtered=filterItemRows(visibleRows,uiState.invSearch,uiState.invFilter);
  const showEmpties=uiState.invFilter==='all'&&!uiState.invSearch.trim();
@@ -7925,7 +7933,7 @@ function canAddToInventory(player,item){
  if(!item.stackable)return player.inventory.length<40;
  let remaining=item.count||1,freeSlots=40-player.inventory.length;
  for(const existing of player.inventory){
-   if(stackKey(existing)===stackKey(item)&&!!existing.locked===!!item.locked)remaining-=Math.max(0,stackCapOf(item)-(existing.count||1));
+   if(stackMergeCompatible(existing,item))remaining-=Math.max(0,stackCapOf(item)-(existing.count||1));
  }
  return remaining<=freeSlots*stackCapOf(item);
 }
@@ -8737,6 +8745,7 @@ function renderService(id){
  }
 
  if(id==='chest'){
+  normalizeOpenItemLists(true);
   const chestRows=uniqueItemRows(game.chest),bagRows=visibleBagRows(p);
   const pageSize=20,pages=Math.max(1,Math.ceil(Math.max(game.chestCapacity,chestRows.length)/pageSize)); // overflow do bau tambem tem pagina: item alem da capacidade nunca fica invisivel
   uiState.chestPage=clamp(uiState.chestPage||1,1,pages);
@@ -9364,6 +9373,13 @@ function normalizeItem(item){
    item.sockets=item.sockets.slice(0,cap).map(g=>g&&GEM_DEFS[g.gem]?{gem:g.gem,gemLevel:clamp(g.gemLevel||1,1,10)}:null);
    item.extraStats=normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot);
  }
+ if(item.kind==='material_tear'||item.kind==='material_sun'){
+   const tear=item.kind==='material_tear';
+   item.name=tear?'💧 Lágrima da Deusa':'☀️ Sol Divino';
+   item.desc=tear?'Material de fortificação +1 a +9. Use no Ferreiro Bruno. Falha perde a Lágrima.':'Material raro de fortificação +10 a +15. Use no Ferreiro Bruno. Falha perde o Sol e pode voltar para +9.';
+   item.rarity=tear?'epic':'legendary';item.level=1;item.stackable=true;
+   delete item.fortify;delete item.sockets;delete item.extraStats;delete item.perfect;delete item.slot;delete item.classReq;
+ }
  if(item.stackable)item.count=clamp(item.count||1,1,100);
  if(item.kind==='character_slot'){item.name='🗝️ Chave do Novo Herói';item.desc='Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
  return item;
@@ -9400,43 +9416,69 @@ function makeGemItem(gem,gemLevel){
  return{id:Date.now()+'-'+Math.random().toString(16).slice(2),kind:'gem',gem,gemLevel:clamp(gemLevel||1,1,10),level:1,rarity:gemLevel>=5?'legendary':gemLevel>=3?'epic':'rare',count:1,stackable:true,locked:false,
  name:`💎 Gema de ${gem} Nv ${clamp(gemLevel||1,1,10)}`,desc:`${def.icon} ${def.label} em socket. Bônus dobra por nível. 3 iguais sintetizam a próxima.`};
 }
-function stackCapOf(item){return['material_tear','material_sun'].includes(typeof item==='string'?item:item?.kind)?50:100} // Marcelo 2026-12-17: Lagrima/Sol pack de 50
+function isMaterialKind(item){return['material_tear','material_sun'].includes(typeof item==='string'?item:item?.kind)}
+function stackCapOf(item){return isMaterialKind(item)?50:100} // Marcelo 2026-12-17: Lagrima/Sol pack de 50
 function normalizeStackList(items){
  const groups=new Map(),order=[];
- for(const item of items||[]){
-  if(!item||!item.stackable){if(item)order.push({item});continue}
-  const key=stackKey(item)+'|'+(item.locked?'locked':'open');
-  if(!groups.has(key)){const group={template:item,total:0};groups.set(key,group);order.push({group})}
-  groups.get(key).total+=Math.max(1,Math.floor(item.count||1));
+ for(const rawItem of items||[]){
+  if(!rawItem)continue;
+  const item=isMaterialKind(rawItem)?normalizeItem({...rawItem}):rawItem;
+  if(!item.stackable){order.push({item});continue}
+  const material=isMaterialKind(item);
+  const key=material?item.kind:stackKey(item)+'|'+(item.locked?'locked':'open');
+  if(!groups.has(key)){const group={template:item,total:0,material,locked:false,ptPartyId:undefined,ptDrop:null};groups.set(key,group);order.push({group})}
+  const group=groups.get(key);group.total+=Math.max(1,Math.floor(item.count||1));
+  if(material){
+   group.locked=group.locked||!!item.locked;
+   const partyId=item.ptDrop?.partyId||null;
+   if(group.ptPartyId===undefined){group.ptPartyId=partyId;group.ptDrop=item.ptDrop?{...item.ptDrop}:null}
+   else if(group.ptPartyId!==partyId){group.ptPartyId=null;group.ptDrop=null}
+   if(!partyId&&group.template.ptDrop?.partyId)group.template=item;
+  }
  }
  const usedIds=new Set(order.filter(e=>e.item).map(e=>e.item.id)),out=[];
  for(const entry of order){
   if(entry.item){out.push(entry.item);continue}
-  const{template,total}=entry.group,cap=stackCapOf(template);let remaining=total,chunkIndex=0;
+  const group=entry.group,{template,total}=group,cap=stackCapOf(template);let remaining=total,chunkIndex=0;
   while(remaining>0){
    const chunk=Math.min(cap,remaining);let id=chunkIndex===0?template.id:template.id+':pack'+(chunkIndex+1);
    while(usedIds.has(id))id+=':pack';
-   usedIds.add(id);out.push({...template,id,count:chunk});remaining-=chunk;chunkIndex++;
+   usedIds.add(id);
+   const item={...template,id,count:chunk};
+   if(group.material){item.locked=group.locked;if(group.ptDrop)item.ptDrop={...group.ptDrop};else delete item.ptDrop}
+   out.push(item);remaining-=chunk;chunkIndex++;
   }
  }
  return out;
 }
-function stackKey(item){const base=item.kind==='gem'?`gem:${item.gem}:${item.gemLevel}`:`${item.kind}:${item.name}`;return item.ptDrop?.partyId?base+'@pt:'+item.ptDrop.partyId:base}
+function stackKey(item){
+ if(isMaterialKind(item))return item.kind; // nome/trava/marca PT nao separam material
+ const base=item.kind==='gem'?`gem:${item.gem}:${item.gemLevel}`:String(item.kind);
+ return item.ptDrop?.partyId?base+'@pt:'+item.ptDrop.partyId:base;
+}
+function stackMergeCompatible(existing,item){
+ return stackKey(existing)===stackKey(item)&&(isMaterialKind(item)||!!existing.locked===!!item.locked);
+}
+function mergeMaterialInto(existing,item){
+ if(!isMaterialKind(item))return;
+ existing.locked=!!existing.locked||!!item.locked;
+ if((existing.ptDrop?.partyId||null)!==(item.ptDrop?.partyId||null))delete existing.ptDrop;
+}
 function addStackToList(list,item,capacity){
  normalizeItem(item);
  if(item.stackable){
    let remaining=item.count||1;
-   // Atomico: calcula espaco antes de mexer. Falha nao deixa metade na
-   // mochila e metade duplicada no bau. Primeiro chunk preserva o id do drop.
    const cap=stackCapOf(item);
-   const roomInStacks=list.filter(existing=>stackKey(existing)===stackKey(item)&&!!existing.locked===!!item.locked)
+   const roomInStacks=list.filter(existing=>stackMergeCompatible(existing,item))
      .reduce((n,existing)=>n+Math.max(0,cap-(existing.count||1)),0);
    const newSlotsNeeded=Math.ceil(Math.max(0,remaining-roomInStacks)/cap);
    if(list.length+newSlotsNeeded>capacity)return false;
    for(const existing of list){
-     if(stackKey(existing)===stackKey(item)&&!!existing.locked===!!item.locked&&(existing.count||1)<cap){
-       const add=Math.min(cap-(existing.count||1),remaining);existing.count=(existing.count||1)+add;remaining-=add;
-       if(!remaining)return true;
+     if(stackMergeCompatible(existing,item)&&(existing.count||1)<cap){
+       const add=Math.min(cap-(existing.count||1),remaining);
+       mergeMaterialInto(existing,item);
+       existing.count=(existing.count||1)+add;remaining-=add;
+       if(!remaining)break;
      }
    }
    let firstChunk=true;
@@ -9445,6 +9487,8 @@ function addStackToList(list,item,capacity){
      list.push({...item,id:firstChunk?item.id:Date.now()+'-'+Math.random().toString(16).slice(2),count:chunk});
      firstChunk=false;remaining-=chunk;
    }
+   const normalized=normalizeStackList(list);
+   list.splice(0,list.length,...normalized);
    return true;
  }
  if(list.length>=capacity)return false;list.push(item);return true;
@@ -11382,10 +11426,10 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 
 
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
- SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,stackKey,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
+ SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-bau-pack50-materiais"></script>
+<script src="multiplayer-client.js?v=20261217-material-fusao-pack50"></script>
 </body>
 </html>
