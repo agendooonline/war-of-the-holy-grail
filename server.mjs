@@ -1718,7 +1718,8 @@ function normalizePrivateDetails(raw) {
   return (out.name || out.email || out.cpf) ? out : null;
 }
 const emailKeyOf = account => typeof account?.private?.email === 'string' ? account.private.email.trim().toLowerCase() : null;
-// Login aceita email, login interno, nome de personagem vivo ou nome da
+// Login aceita email, login interno, nome de personagem vivo ou morto
+// (memorial/tombstone, para permadeath nao trancar a conta) ou nome da
 // conta (Marcelo 2026-12-16). Nome de personagem e unico entre vivos;
 // nome da conta NAO e unico, entao pode gerar varios candidatos: quem
 // decide e a senha (scrypt igual), e se a mesma senha casar com mais de
@@ -1728,7 +1729,7 @@ const emailKeyOf = account => typeof account?.private?.email === 'string' ? acco
 const normalizeLoginName = value => String(value || '').normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
 const LOGIN_CANDIDATE_LIMIT = 8;
-function loginCandidateKeys(accounts, identifier) {
+function loginCandidateKeys(accounts, identifier, memorial = [], tombstones = []) {
   const raw = String(identifier || '').trim();
   if (!raw || raw.length > 254) return [];
   const keys = [], seen = new Set();
@@ -1746,6 +1747,18 @@ function loginCandidateKeys(accounts, identifier) {
   if (wanted.length >= 2) {
     for (const [key, account] of Object.entries(accounts))
       if ((account?.profile?.characters || []).some(c => c && normalizeLoginName(c.name) === wanted)) push(key);
+    // Personagem morto some dos slots: sem isto, quem entrava pelo nome
+    // dele fica trancado fora da propria conta apos o permadeath.
+    for (const [key, account] of Object.entries(accounts))
+      if ((account?.profile?.memorial || []).some(m => m && normalizeLoginName(m.name) === wanted)) push(key);
+    for (const entry of [...(Array.isArray(memorial) ? memorial : []), ...(Array.isArray(tombstones) ? tombstones : [])]) {
+      if (!entry || normalizeLoginName(entry.name) !== wanted) continue;
+      if (entry.accountKey && accounts[entry.accountKey]) push(entry.accountKey);
+      else if (entry.accountId) {
+        const found = Object.entries(accounts).find(([, account]) => account?.id === entry.accountId);
+        if (found) push(found[0]);
+      }
+    }
     for (const [key, account] of Object.entries(accounts))
       if (normalizeLoginName(account?.private?.name) === wanted) push(key);
   }
@@ -10319,7 +10332,7 @@ export function createGameServer(options = {}) {
           // a senha em TODOS (sem parar no primeiro) e so entra se casar
           // com exatamente uma conta. Zero ou ambiguidade = mesmo erro
           // generico, sem revelar se o nome existe.
-          const candidateKeys = loginCandidateKeys(store.accounts, identifier);
+          const candidateKeys = loginCandidateKeys(store.accounts, identifier, store.memorial, store.tombstones);
           const matchedKeys = [];
           if (password === null || !candidateKeys.length) hashServerPassword(password || '', '0'.repeat(32)); // mesmo custo do login errado
           else for (const key of candidateKeys)
