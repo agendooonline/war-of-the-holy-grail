@@ -470,7 +470,10 @@ async function loadMemorial() {
       '<button type="button"' + (armed ? ' class="danger" aria-pressed="true"' : '') +
       ' data-revive-name="' + esc(m.name) + '" data-revive-at="' + esc(m.at) + '">' +
       (armed ? 'Confirmar revive de ' + esc(m.name) : 'Reviver ' + esc(m.name)) + '</button></p>' + hitsHtml;
-    }).join('') : '<p class="small">Memorial vazio.</p>';
+    }).join('') : '<p class="small">Memorial vazio.' +
+      (d.diagnostics ? ' Backups lidos: ' + esc(d.diagnostics.backupsRead) +
+        ' (formato antigo: ' + esc(d.diagnostics.backupsRawFallback) + '), contas sem personagem: ' +
+        esc(d.diagnostics.emptyAccounts) + '.' : '') + '</p>';
     document.querySelectorAll('[data-revive-name]').forEach(el => el.onclick = () => reviveCharacter(el));
   } catch (err) { $('memorialList').textContent = err.message; }
 }

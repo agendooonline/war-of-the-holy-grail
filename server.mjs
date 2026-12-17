@@ -3441,16 +3441,32 @@ export function createGameServer(options = {}) {
     });
   }
 
-  async function readBackupCandidates() {
+  async function readBackupCandidates({ allowRawFallback = false } = {}) {
     const candidates = [];
     for (let slot = 1; slot <= BACKUP_SLOTS; slot++) {
+      let text = null;
       try {
-        const text = storageMode === 'external'
+        text = storageMode === 'external'
           ? await externalGet(backupKey(slot))
           : (fs.existsSync(localBackupFile(slot)) ? fs.readFileSync(localBackupFile(slot), 'utf8') : null);
         if (!text) continue;
         candidates.push({ slot, text: String(text), parsed: parseStoreText(String(text)) });
-      } catch { /* backup corrompido e ignorado; os outros slots ainda servem */ }
+      } catch {
+        // Backup antigo pode falhar no checksum/validacao depois de mudanca
+        // de formato no mesmo dia (Marcelo, 2026-12-17: memorial vazio com
+        // personagem no backup). Para LISTAR recuperavel no dashboard e
+        // procurar snapshot de revive, o JSON cru ainda serve; para
+        // restaurar o banco principal, nao: la o checksum continua exigido.
+        if (!allowRawFallback || !text) continue;
+        try {
+          const raw = JSON.parse(String(text));
+          if (!isObj(raw) || !isObj(raw.accounts)) continue;
+          candidates.push({ slot, text: String(text), rawFallback: true,
+            parsed: { kind: 'raw-fallback', raw,
+              storeRevision: Number.isInteger(raw.storeRevision) ? raw.storeRevision : 0,
+              lastBackupAt: Number.isFinite(raw.lastBackupAt) ? raw.lastBackupAt : 0, migrated: true } });
+        } catch { /* nem JSON e: ignora este slot */ }
+      }
     }
     return candidates.sort((a, b) =>
       (b.parsed.storeRevision - a.parsed.storeRevision) ||
@@ -8372,14 +8388,25 @@ export function createGameServer(options = {}) {
   // ou morte antiga): procura nos backups rotativos o memorial ou o
   // personagem vivo de conta que ainda existe e nao esta vivo agora.
   // Excluido pelo jogador (tombstone reason deleted) nunca volta.
-  let recoverableCache = { at: 0, entries: [] };
+  let recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
   async function recoverableMemorialEntries() {
-    if (Date.now() - recoverableCache.at < 60000) return recoverableCache.entries;
+    // Cache curto, mas invalidado na hora quando o store muda (morte,
+    // revive, slots): lista vazia de antes da morte nao pode congelar o
+    // dashboard por 60s.
+    const signature = [storeRevision, (store.memorial || []).length,
+      (store.tombstones || []).length, lastBackupAt || 0,
+      Object.values(store.accounts).reduce((n, a) => n + (a.profile?.characters || []).filter(Boolean).length, 0)].join(':');
+    if (Date.now() - recoverableCache.at < 60000 && recoverableCache.signature === signature)
+      return recoverableCache.entries;
     let backups = [];
-    try { backups = await readBackupCandidates(); } catch { backups = []; }
+    try { backups = await readBackupCandidates({ allowRawFallback: true }); } catch { backups = []; }
     const aliveKeys = new Set();
-    for (const [key, a] of Object.entries(store.accounts))
-      for (const c of (a.profile?.characters || [])) if (c) aliveKeys.add(key + ':' + c.createdAt);
+    const emptyAccounts = new Set();
+    for (const [key, a] of Object.entries(store.accounts)) {
+      const chars = (a.profile?.characters || []).filter(Boolean);
+      if (!chars.length) emptyAccounts.add(key);
+      for (const c of chars) aliveKeys.add(key + ':' + c.createdAt);
+    }
     const memorialIds = new Set((store.memorial || []).map(m => m.id));
     // Memorial atual COM snapshot ja lista sozinho; sem snapshot, o
     // recuperavel de backup entra no lugar (senao dashboard mostra mas
@@ -8408,9 +8435,15 @@ export function createGameServer(options = {}) {
       const k = accountKey + ':' + entry.createdAt;
       if (aliveKeys.has(k) || deletedKeys.has(k)) return;
       const tomb = deathTombstones.get(k);
-      if (memorialIds.has(entry.id)) return;
-      if (memorialKeys.has(k)) return;
-      if (revivedIds.has(entry.id) && !tomb) return;
+      // Conta atual SEM nenhum personagem vivo + personagem vivo no backup
+      // lista como recuperavel mesmo sem tombstone/memorial (morte perdida
+      // inteira) e mesmo com marca de revive de morte anterior: quem decide
+      // reviver e o admin no dashboard. Excluido pelo jogador com tombstone
+      // reason deleted continua fora (deletedKeys acima).
+      const emptyAccountBackup = entry.fromBackupAlive === true && emptyAccounts.has(accountKey);
+      if (memorialIds.has(entry.id) && !emptyAccountBackup) return;
+      if (memorialKeys.has(k) && !emptyAccountBackup) return;
+      if (revivedIds.has(entry.id) && !tomb && !emptyAccountBackup) return;
       if (tomb) entry = { ...entry, id: tomb.id || entry.id, name: tomb.name || entry.name,
         classId: tomb.classId || entry.classId, level: Math.max(entry.level || 1, tomb.level || 1),
         cause: tomb.cause || entry.cause, at: tomb.at || entry.at,
@@ -8431,14 +8464,17 @@ export function createGameServer(options = {}) {
         const currentKey = currentKeyFor(key, rawAccount?.id, rawAccount?.login);
         if (!currentKey) continue;
         (rawAccount?.profile?.characters || []).forEach((char, slot) => {
-          if (!char || !char.name || !char.createdAt) return;
-          consider({ id: 'recoverable:' + currentKey + ':' + char.createdAt, accountKey: currentKey,
+          if (!char || !char.name) return;
+          // Personagem antigo sem createdAt nao some da listagem: identidade
+          // cai para a criacao da conta/backup e o snapshot ganha o campo.
+          const createdAt = char.createdAt || rawAccount.createdAt || raw.updatedAt || backup.parsed.lastBackupAt || 1;
+          consider({ id: 'recoverable:' + currentKey + ':' + createdAt, accountKey: currentKey,
             accountId: store.accounts[currentKey].id, name: char.name, classId: char.classId,
             level: char.level || 1, cause: 'morte sem memorial (recuperável de backup)',
             seconds: char.playSeconds || 0,
             at: new Date(raw.updatedAt || backup.parsed.lastBackupAt || Date.now()).toISOString(),
-            reservedUntil: 0, createdAt: char.createdAt, slotIndex: slot,
-            snapshot: clone(char), guildSnapshot: null, deathLog: [], recoverable: true });
+            reservedUntil: 0, createdAt, slotIndex: slot, fromBackupAlive: true,
+            snapshot: { ...clone(char), createdAt }, guildSnapshot: null, deathLog: [], recoverable: true });
         });
       }
     }
@@ -8448,7 +8484,12 @@ export function createGameServer(options = {}) {
     for (const tomb of deathTombstones.values())
       consider({ ...clone(tomb), snapshot: null, guildSnapshot: null, deathLog: [], recoverable: true });
     const entries = [...byKey.values()].sort((a, b) => String(a.at).localeCompare(String(b.at)));
-    recoverableCache = { at: Date.now(), entries };
+    recoverableCache = { at: Date.now(), entries, signature,
+      diagnostics: { backupsRead: backups.length,
+        backupsRawFallback: backups.filter(b => b.rawFallback).length,
+        recoverable: entries.length, emptyAccounts: emptyAccounts.size,
+        memorial: (store.memorial || []).length, tombstones: (store.tombstones || []).length,
+        lastBackupAt: lastBackupAt || null } };
     return entries;
   }
   async function reviveCharacterAdmin(body = {}) {
@@ -8493,7 +8534,7 @@ export function createGameServer(options = {}) {
     const candidates = [];
     if (isObj(entry.snapshot)) candidates.push({ source: 'memorial-snapshot', char: entry.snapshot, backupSlot: null, storeRevision: null });
     let backups = [];
-    try { backups = await readBackupCandidates(); } catch { backups = []; }
+    try { backups = await readBackupCandidates({ allowRawFallback: true }); } catch { backups = []; }
     for (const backup of backups) {
       const rawAccounts = backup.parsed.raw.accounts || {};
       const rawAccount = rawAccounts[entry.accountKey] || Object.values(rawAccounts).find(a => a?.id === entry.accountId);
@@ -8589,7 +8630,7 @@ export function createGameServer(options = {}) {
       return { ok: true, revived: true, alreadyAlive: false, partial: !exact, source: best?.source || 'memorial-partial', backupSlot: best?.backupSlot || null, backupStoreRevision: best?.storeRevision || null, skippedItems, guildPreserved: !!guild, guildRestored, guildName: guild?.name || null, partyRestored: false, slotIndex: slot, reviveExtra: !!char.reviveExtra, extraSlot: !!char.reviveExtra,
         character: { name: char.name, classId: char.classId, level: char.level, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0, inventoryItems: char.inventory.length, equippedItems: Object.keys(char.equipment).length, potHp: char.potHp, potMp: char.potMp } };
     });
-    if (result.ok && result.revived) { recoverableCache = { at: 0, entries: [] }; bumpRevision(entry.accountKey, 'admin-revive'); saveSoon(true); }
+    if (result.ok && result.revived) { recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null }; bumpRevision(entry.accountKey, 'admin-revive'); saveSoon(true); }
     return result;
   }
 
@@ -9643,7 +9684,8 @@ export function createGameServer(options = {}) {
             // entrada do memorial se perdeu. Rota publica sem deathLog.
             const recoverable = await recoverableMemorialEntries();
             const all = [...store.memorial.slice(-200), ...recoverable];
-            return json(200, { ok: true, memorial: all.map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at, recoverable: !!m.recoverable, deathLog: sanitizeDeathLog(m.deathLog) })) });
+            return json(200, { ok: true, diagnostics: recoverableCache.diagnostics,
+              memorial: all.map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at, recoverable: !!m.recoverable, deathLog: sanitizeDeathLog(m.deathLog) })) });
           }
           if (req.method === 'GET' && url.pathname === '/api/admin/dashboard') {
             const { summary, baselineCreated } = dashboardSummary();
