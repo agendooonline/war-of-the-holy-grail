@@ -7213,10 +7213,12 @@ export function createGameServer(options = {}) {
       c.shieldUntil = now + 4200; // escudo so no Sacerdote que conjurou, nao na party curada
       // Cura nao mira morto nem ghost (desconectado em combate): igual ao
       // buff. Sem isso curava cadaver/fantasma e contava suporte efetivo.
-      // Marcelo 2026-12-17: o curar do Sacerdote pega todo mundo da PT,
-      // sem raio de distancia e mesmo separados de mapa/domo. Morto e
-      // ghost continuam fora; solo cura so a si.
-      const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && o.player.hp > 0) : [c];
+      // Marcelo 2026-12-17: o curar do Sacerdote pega todo mundo da PT
+      // no mesmo mapa, sem raio de distancia dentro dele, igual ao buff
+      // de XP. Outro mapa ou outro lado do domo nao cura. Morto e ghost
+      // continuam fora; solo cura so a si.
+      const casterMap = mapIdAt(c.player.x, c.player.y);
+      const targets = partyOf(c) ? [...partyOf(c).members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && o.player.hp > 0 && mapIdAt(o.player.x, o.player.y) === casterMap && inDome(o.player) === inDome(c.player)) : [c];
       if (!targets.includes(c) && !c.dead && !c.ghostUntil && c.player.hp > 0) targets.push(c);
       let healedTotal = 0;
       const healedByTarget = new Map();
