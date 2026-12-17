@@ -446,9 +446,10 @@ const SPECIAL_HP_MULT = 1.35;
 const SPECIAL_EXTRA_HP_MULT = 2; // Marcelo 2026-12-17: +100% sobre o HP atual
 const SPECIAL_DAMAGE_MULT = 1.25;
 // Marcelo 2026-12-17: so o boss de bioma ganha HP +500% sobre o atual ja
-// dobrado (6x o HP que ele tinha) e defesa +50%. Elite, mini e Kaito nao.
+// dobrado (6x o HP que ele tinha) e defesa +50%, depois +10% sobre o total
+// dessa defesa (1,5 x 1,1 = 1,65). Elite, mini e Kaito nao.
 const BIOME_BOSS_HP_MULT = 6;
-const BIOME_BOSS_DEFENSE_MULT = 1.5;
+const BIOME_BOSS_DEFENSE_MULT = 1.65;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;

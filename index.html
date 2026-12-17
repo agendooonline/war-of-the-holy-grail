@@ -2967,7 +2967,7 @@ const SPAWN_LEVEL_WEIGHTS=[39,20,16,9,8,7,6,4,3,2];
 // 60% atributo principal + equipamento normal parcial), não de número solto:
 // conforme atributo e item sobem, HP do mob sobe junto e o custo em hits se
 // mantém. Elite/mini/boss com HP +35% e depois +100% sobre o atual em
-// 2026-12-17: elite ~114 hits básicos na média, mini ~194. Boss de bioma depois HP +500% (6x) e defesa +50%: luta de PT. Igual ao servidor.
+// 2026-12-17: elite ~114 hits básicos na média, mini ~194. Boss de bioma depois HP +500% (6x), defesa +50% e +10% sobre o total: luta de PT. Igual ao servidor.
 // Marcelo 2026-12-15 (depois do teste com skills): +15% de HP em TODOS os
 // mobs, porque as pessoas vão usar skill. Dano do mob cai 5% para a luta
 // 15% mais longa não virar morte certa (custo total ainda sobe ~9%).
@@ -3004,7 +3004,7 @@ const categoryLevelFor=(biome,baseLevel,category)=>category==='boss'?biome.maxLe
 // monsterStats. Comum e Chefe do Mapa seguem a parede. XP/drop intactos.
 const SPECIAL_CATEGORIES=new Set(['elite','mini','boss']);
 const SPECIAL_HP_MULT=1.35,SPECIAL_EXTRA_HP_MULT=2,SPECIAL_DAMAGE_MULT=1.25; // +100% sobre o HP atual
-const BIOME_BOSS_HP_MULT=6,BIOME_BOSS_DEFENSE_MULT=1.5; // Marcelo 2026-12-17: boss de bioma HP +500% sobre o atual ja dobrado (6x) e defesa +50%; elite/mini/Kaito nao
+const BIOME_BOSS_HP_MULT=6,BIOME_BOSS_DEFENSE_MULT=1.65; // Marcelo 2026-12-17: boss de bioma HP +500% sobre o atual ja dobrado (6x), defesa +50% e depois +10% sobre o total (1,65x); elite/mini/Kaito nao
 function monsterCombatModifiers(monsterOrCategory,monsterLevel,playerLevel){
  const category=typeof monsterOrCategory==='string'?monsterOrCategory:monsterOrCategory?.category;
  const diff=monsterLevel-playerLevel;
@@ -8932,7 +8932,7 @@ function toggleHelp(){
  <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
  <div class="biomeGrid" style="grid-template-columns:1fr">${biomeCardsHtml()}</div>
  <h3>Regra de nível</h3>
- <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50%</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução.<br><br><b>Elite, mini-boss e boss de bioma batem instantâneo</b>, sem carregamento, com cooldown de <b>1,75 segundo</b>. Mob comum e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.</div></div>
+ <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução.<br><br><b>Elite, mini-boss e boss de bioma batem instantâneo</b>, sem carregamento, com cooldown de <b>1,75 segundo</b>. Mob comum e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.</div></div>
  <h3>Atributos</h3>
  <div class="listCard"><div class="listText">5 pontos por nível. <b>250 de Destreza = 5x de velocidade de ataque</b> no mapa 1, teto que sobe +5x a cada mapa novo liberado. Destreza também acelera o movimento até +20%.</div></div>
  ${splashCard('elixir','Elixir de Dano','Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.')}
