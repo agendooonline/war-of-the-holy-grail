@@ -3141,7 +3141,7 @@ function resize(){canvas.width=innerWidth;canvas.height=innerHeight} addEventLis
 const MAX_LEVEL=50;
 const MAP_LEVEL_CAP_STEP=50; // cada mapa fecha em múltiplo de 50: 50, 100, 150...
 const XP_DIFFICULTY=5,XP_CURVE_VERSION=21;function xpForLevel(level){return Math.round(500*Math.pow(level,1.35))} // Marcelo 2026-12-16: XP temporario x5 p/ testar mapas (vigente era x20, nao x25); migracao proporcional mantem level e fracao da barra
-function skillUnlockLevel(index,accelerated){return accelerated?[1,3,6,10][index]:[1,20,40,50][index]} // 4a skill: nivel 50 (Marcelo nao deu nivel)
+function skillUnlockLevel(index,accelerated){return accelerated?[1,3,6,10][index]:[1,20,40,10][index]} // Marcelo 2026-12-16: skills novas nivel 10
 const RARITIES={
  common:{name:'Comum',mult:1},uncommon:{name:'Incomum',mult:1.3},rare:{name:'Raro',mult:1.75},
  epic:{name:'Épico',mult:2.3},legendary:{name:'Lendário',mult:3.1},mythic:{name:'Mítico',mult:4.2}
@@ -4017,7 +4017,7 @@ function buildClassChoices(){
  const selected=CLASSES[selectedClass];
  if($('classChoices'))$('classChoices').innerHTML=Object.entries(CLASSES).map(([id,c])=>`<button class="classBtn ${id===selectedClass?'selected':''}" data-class="${id}" role="option" aria-selected="${id===selectedClass}" aria-label="Escolher ${c.name}"><span class="classSpriteWrap">${classSpriteHtml(id,'card')}</span><b>${c.name}</b><small class="classRole">${{warrior:'Tanque que aguenta',archer:'Dano total a distância',mage:'Dano total em área',priest:'Melee, cura e bênção'}[id]}</small></button>`).join('');
  document.querySelectorAll('.classBtn').forEach(b=>b.onclick=()=>{selectedClass=b.dataset.class;buildClassChoices()});
- if($('heroSkillPreview'))$('heroSkillPreview').innerHTML=`<div class="skillCard classDescCard"><div><b>${CLASSES[selectedClass].name}</b><br><span class="small">${CLASSES[selectedClass].desc}</span></div></div>`+SKILLS[selectedClass].map((sk,i)=>`<div class="skillCard">${pixelIcon(skillIconType(selectedClass,i))}<div><b>${sk.name}</b><br><span class="small">Nível ${[1,20,40][i]}. ${sk.desc}</span></div></div>`).join('');
+ if($('heroSkillPreview'))$('heroSkillPreview').innerHTML=`<div class="skillCard classDescCard"><div><b>${CLASSES[selectedClass].name}</b><br><span class="small">${CLASSES[selectedClass].desc}</span></div></div>`+SKILLS[selectedClass].map((sk,i)=>`<div class="skillCard">${pixelIcon(skillIconType(selectedClass,i))}<div><b>${sk.name}</b><br><span class="small">Nível ${skillUnlockLevel(i,false)}. ${sk.desc}</span></div></div>`).join('');
  const slots=currentAuthUser()?loadCharacters():[null,null,null];
  const unlocked=currentAuthUser()?characterSlotsUnlocked(loadAccount(),slots):BASE_CHARACTER_SLOTS;
  const freeSlots=currentAuthUser()?freeCharacterSlots(loadAccount(),slots):0;

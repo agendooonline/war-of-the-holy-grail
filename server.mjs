@@ -339,8 +339,8 @@ const SKILLS = {
   priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.34 }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150, delayMs: 450, xpBuff: true }, { name: 'Louvor Divino', mana: 30, cd: 60, mult: 0, range: 0, louvor: true }],
 };
 // Marcelo 2026-12-16: 4a skill de cada classe (Egide/Chuva/Furia/Louvor).
-// Sem nivel dado por ele: teto da progressao atual, nivel 50 (acelerado 10).
-const skillUnlock = (i, accelerated) => accelerated ? [1, 3, 6, 10][i] : [1, 20, 40, 50][i];
+// Marcelo 2026-12-16: skills novas sao todas do nivel 10.
+const skillUnlock = (i, accelerated) => accelerated ? [1, 3, 6, 10][i] : [1, 20, 40, 10][i];
 const EGIDE_MS = 5 * 60 * 1000, EGIDE_DEF_MULT = 1.10, EGIDE_HP_MULT = 1.15;
 const LOUVOR_MS = 10 * 60 * 1000, LOUVOR_XP_MULT = 1.10;
 // Marcelo 2026-12-16: mob persegue o dobro da area de antes (leash do
