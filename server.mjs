@@ -100,11 +100,11 @@ const WARRIOR_PASSIVE_ATTACK_SPEED_MULT = 1.25; // Marcelo 2026-12-17: 3a skill 
 const warriorPassiveActive = (classId, level, accelerated) => classId === 'warrior' && (level || 1) >= (accelerated ? 3 : 20);
 const ATTACK_SPEED_CAP_PER_MAP = 3;
 function attackSpeedCapForMap(map, warriorPassive = false) { return ATTACK_SPEED_CAP_PER_MAP * Math.max(1, Math.floor(map || 1)) * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1); }
-// Formula da Destreza intacta: 1 + (dex - 5) * (4/245). O teto novo de
-// 3x no mapa 1 e atingido com 128 de Destreza total (127,5 exato);
-// Destreza acima disso segue contando p/ os tetos dos mapas seguintes.
-const ATTACK_SPEED_VERSION = 2, ATTACK_SPEED_DEX_FOR_CAP_MAP1 = 128;
-function attackSpeedMultiplier(dex, map = 1, warriorPassive = false) { const raw = 1 + Math.max(0, (dex || 5) - 5) * (4 / 245); return Math.min(raw * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1), attackSpeedCapForMap(map, warriorPassive)); } // passiva multiplica todas as fontes e o teto: mapa1 3x -> 3,75x
+// Formula da Destreza: 1 + (dex - 5) * (2/195). O teto de 3x no
+// mapa 1 e atingido com 200 de Destreza total; Destreza acima disso
+// segue contando p/ os tetos cumulativos dos mapas seguintes.
+const ATTACK_SPEED_VERSION = 3, ATTACK_SPEED_DEX_FOR_CAP_MAP1 = 200;
+function attackSpeedMultiplier(dex, map = 1, warriorPassive = false) { const raw = 1 + Math.max(0, (dex || 5) - 5) * (2 / 195); return Math.min(raw * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1), attackSpeedCapForMap(map, warriorPassive)); } // passiva multiplica todas as fontes e o teto: mapa1 3x -> 3,75x
 // Mesmo modelo de movimento do cliente (index.html): aceleracao, freio, boost
 // de curva/reversao e integracao trapezoidal. Servidor autoritativo andando
 // instantaneo fazia a correcao puxar o jogador na partida e na parada.
@@ -2372,7 +2372,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-drop-mais-facil-200');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-velocidade-ataque-200dex');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
