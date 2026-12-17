@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-material-fusao-pack50';
+  const BUILD_ID = '20261217-item-pt-negociavel-elegiveis';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -614,6 +614,13 @@
     return value;
   }
   const isMaterialKind = item => ['material_tear', 'material_sun'].includes(item?.kind);
+  const ptDropSignature = item => {
+    const pt = item?.ptDrop; if (!pt?.partyId) return null;
+    const elig = (Array.isArray(pt.eligible) ? pt.eligible : []).map(e => e.accountId + ':' + e.slotIndex).sort().join(',');
+    return pt.partyId + '|' + elig;
+  };
+  const stackKeyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
+    + (ptDropSignature(item) ? '@pt:' + ptDropSignature(item) : '');
   function normalizeProfileStacks(profile) {
     if (!profile) return profile;
     const normalizeList = list => {
@@ -636,16 +643,14 @@
       const out = [], groups = new Map();
       for (const item of prepared) {
         if (!isMaterialKind(item)) { out.push(item); continue; }
-        if (!groups.has(item.kind)) {
-          const g = { template: item, total: 0, locked: false, partyId: undefined, ptDrop: null };
-          groups.set(item.kind, g); out.push(g);
+        const key = stackKeyOf(item); // elegibilidade separa pack de material
+        if (!groups.has(key)) {
+          const g = { template: item, total: 0, locked: false, ptDrop: item.ptDrop ? clone(item.ptDrop) : null };
+          groups.set(key, g); out.push(g);
         }
-        const g = groups.get(item.kind);
+        const g = groups.get(key);
         g.total += item.count || 1; g.locked = g.locked || !!item.locked;
-        const partyId = item.ptDrop?.partyId || null;
-        if (g.partyId === undefined) { g.partyId = partyId; g.ptDrop = item.ptDrop || null; }
-        else if (g.partyId !== partyId) { g.partyId = null; g.ptDrop = null; }
-        if (!partyId && g.template.ptDrop?.partyId) g.template = item;
+        if (item.ptDrop && g.ptDrop && item.ptDrop.droppedAt && (!g.ptDrop.droppedAt || item.ptDrop.droppedAt < g.ptDrop.droppedAt)) g.ptDrop = clone(item.ptDrop);
       }
       return out.flatMap(entry => {
         if (!entry.template || entry.total === undefined) return [entry];
@@ -806,8 +811,7 @@
   // manda e nada ressuscita nem some por esta regra.
   function adoptLocalItemPlacement(out, local, reference) {
     if (!out || !local || !reference) return false;
-    const keyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
-      + (!isMaterialKind(item) && item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
+    const keyOf = stackKeyOf;
     const rowsOf = profile => {
       const rows = [];
       (profile.characters || []).forEach((c, slot) => {
@@ -959,8 +963,7 @@
     // mesmo tempo. Stack soma por tipo com teto no maior total conhecido,
     // nunca uniao de ids que duplica gema/material ao trocar de pilha.
     // Stack dropado na PT nao funde com stack comum nem de outra sessao.
-    const keyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
-      + (!isMaterialKind(item) && item.ptDrop?.partyId ? '@pt:' + item.ptDrop.partyId : '');
+    const keyOf = stackKeyOf;
     const collect = profile => {
       const rows = [];
       (profile.characters || []).forEach((c, slot) => {
@@ -2454,7 +2457,7 @@
       html='<div class="mpRow"><h3>PT '+(party?members.length+'/10':'0/10')+'</h3>'+close+'</div>';
       if (party) {
         for (const m of members) html+='<div class="mpCard"><div class="mpRow"><span>'+(m.id===party.leaderId?'👑 ':'')+'<b>'+esc(m.name)+'</b> • Nv '+esc(m.level??'?')+'</span><span>'+hpText(m)+'</span></div>'+hpBar(m.hp,m.maxHp)+'</div>';
-        html+='<div class="mpSmall">Limite da PT: 10 personagens. Item que dropou durante esta PT pode ser enviado para outro membro: clique direito nele na mochila e escolha Enviar para PT.</div><button id="mpLeaveParty">Sair da PT</button>';
+        html+='<div class="mpSmall">Limite da PT: 10 personagens. Item dropado em PT é vendável normalmente. Transferência só enquanto estiver na PT e só para quem já estava nela quando o item dropou: clique direito nele na mochila.</div><button id="mpLeaveParty">Sair da PT</button>';
       } else html+='<div class="mpCard">Você não está em uma PT. Convide um amigo online ou um jogador abaixo. Limite: 10 personagens.</div>';
       const onlineFriends=(friendsState.friends||[]).filter(f=>f.online&&!f.sameParty);
       if (onlineFriends.length) { html+='<h3 style="font-size:14px;margin-top:10px">Amigos online</h3>';
@@ -2760,27 +2763,29 @@
     });
     setTimeout(() => box.remove(), 30000);
   }
-  // Envio de item dropado na PT: escolhe membro, confirma, servidor
-  // valida a marca da sessao e o destinatario aceita/recusa. Nao e troca.
+  // Transferencia de item dropado na PT: so aliado atual que ja estava
+  // na PT no drop. Venda no Vendedor segue normal p/ qualquer item.
   function partyItemSend(item) {
-    if (!item?.ptDrop?.partyId) return toastSafe('Só item que dropou durante esta PT pode ser enviado.');
-    if (!party || party.id !== item.ptDrop.partyId) return toastSafe('Esse item dropou em outra PT. Só dá para enviar durante a PT em que ele caiu.');
-    if (item.locked) return toastSafe('Item travado. Destrave para enviar.');
-    const members = (party.members || []).filter(m => m.id !== myId);
-    if (!members.length) return toastSafe('Ninguém mais na PT para receber.');
+    if (!item?.ptDrop?.partyId) return toastSafe('Só item que dropou durante esta PT pode ser transferido.');
+    if (!party || party.id !== item.ptDrop.partyId) return toastSafe('Esse item dropou em outra PT. Transferência só durante aquela PT; vender segue normal.');
+    if (item.locked) return toastSafe('Item travado. Destrave para transferir.');
+    const eligible = item.ptDrop.eligible || [];
+    const members = (party.members || []).filter(m => m.id !== myId
+      && eligible.some(e => e.accountId === m.accountId && e.slotIndex === m.slotIndex));
+    if (!members.length) return toastSafe('Ninguém que estava na PT quando esse item dropou está nela agora.');
     const qty = item.stackable ? (item.count || 1) : 1;
     const label = esc(item.name) + (qty > 1 ? ' x' + qty : '');
-    showPrompt('<b>Enviar para a PT</b><br>' + label + '<br><span class="mpSmall">Dropou durante esta PT. Não é troca: o item vai para quem você escolher, se a pessoa aceitar.</span>',
+    showPrompt('<b>Transferir p/ aliado da PT</b><br>' + label + '<br><span class="mpSmall">Só quem já estava na PT quando o item dropou. Não é troca: vai para quem você escolher, se a pessoa aceitar.</span>',
       [...members.map(m => ({ label: m.name, run: () => showPrompt(
-        '<b>Confirmar envio</b><br>' + label + ' para <b>' + esc(m.name) + '</b>?<br><span class="mpSmall">A pessoa confirma e precisa de espaço na mochila.</span>',
-        [{ label: 'Enviar', run: () => sendGuarded({ type: 'partyItemSend', requestId: requestId('ptitem'), itemId: item.id, targetId: m.id }) },
+        '<b>Confirmar transferência</b><br>' + label + ' para <b>' + esc(m.name) + '</b>?<br><span class="mpSmall">A pessoa confirma e precisa de espaço na mochila.</span>',
+        [{ label: 'Transferir', run: () => sendGuarded({ type: 'partyItemSend', requestId: requestId('ptitem'), itemId: item.id, targetId: m.id }) },
          { label: 'Cancelar' }]) })),
        { label: 'Cancelar' }]);
   }
   window.partyItemSend = partyItemSend;
   function showPartyItemOffer(msg) {
     const qty = msg.quantity || 1;
-    showPrompt('<b>Item da PT</b><br><b>' + esc(msg.fromName) + '</b> quer te enviar ' + esc(msg.itemLabel) + (qty > 1 ? ' x' + qty : '') + '.<br><span class="mpSmall">Dropou durante esta PT. Precisa de espaço na mochila.</span>',
+    showPrompt('<b>Item da PT</b><br><b>' + esc(msg.fromName) + '</b> quer te enviar ' + esc(msg.itemLabel) + (qty > 1 ? ' x' + qty : '') + '.<br><span class="mpSmall">Você estava na PT quando esse item dropou. Precisa de espaço na mochila.</span>',
       [{ label: 'Aceitar', run: () => sendGuarded({ type: 'partyItemRespond', offerId: msg.offerId, accept: true }) },
        { label: 'Recusar', run: () => sendGuarded({ type: 'partyItemRespond', offerId: msg.offerId, accept: false }) }]);
   }
@@ -3422,10 +3427,7 @@
     else if (msg.type === 'partyItemResult') {
       if (msg.status === 'sent' && msg.removedItemId) {
         const localItem = (game?.player?.inventory || []).find(i => i.id === msg.removedItemId);
-        const key = localItem?.stackable
-          ? (localItem.kind === 'gem' ? `gem:${localItem.gem}:${localItem.gemLevel}` : String(localItem.kind))
-            + (localItem.ptDrop?.partyId ? '@pt:' + localItem.ptDrop.partyId : '')
-          : null;
+        const key = localItem?.stackable ? stackKeyOf(localItem) : null;
         sentPartyItems.set(msg.removedItemId, { at: Date.now(), key, quantity: msg.removedQuantity || msg.quantity || 1 });
       }
       if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && msg.revision != null) serverRevision = msg.revision; }

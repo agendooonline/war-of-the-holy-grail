@@ -3763,10 +3763,12 @@ function itemTooltipHtml(item,extra='',ctx={}){
   html+=`<div class="tipSec"><h4>Atributos Inerentes</h4>${desc?`<div class="tipRow tipDesc"><span class="tipMark">▸</span><span>${escapeHtml(desc)}</span></div>`:''}${slotRows}${item.kind==='gem'?`<div class="tipRow"><span class="tipMark">▸</span><span>${GEM_DEFS[item.gem]?.label||''} ao encaixar</span><span class="tipVal">+${Math.round((gemBonus({gem:item.gem,gemLevel:item.gemLevel})[GEM_DEFS[item.gem]?.stat==='all'?'damage':GEM_DEFS[item.gem]?.stat]||0)*10)/10}</span></div><div class="tipRow"><span class="tipMark">▸</span><span>3 iguais sintetizam a próxima</span><span class="tipVal">Nv ${Math.min(10,(item.gemLevel||1)+1)}</span></div>`:''}</div>`;
  }
  if(extra)html+=`<div class="tipSec"><h4>Venda</h4><div class="tipRow"><span class="tipMark">▸</span><span>${extra}</span></div></div>`;
- const ptPartyId=(()=>{try{return window.__MP_TEST__?.party?.id||null}catch{return null}})();
- const ptDropLine=item.ptDrop?.partyId?(item.ptDrop.partyId===ptPartyId
-  ?'<div class="tipRow"><span class="tipMark">▸</span><span>Dropou durante esta PT</span><span class="tipVal good">enviável p/ PT</span></div>'
-  :'<div class="tipRow"><span class="tipMark">▸</span><span>Dropou em outra PT</span><span class="tipVal">não enviável</span></div>'):'';
+ const ptNow=(()=>{try{return window.__MP_TEST__?.party||null}catch{return null}})();
+ const ptEligibleNames=(item.ptDrop?.eligible||[]).map(e=>e.name).filter(Boolean);
+ const ptCanTransfer=item.ptDrop?.partyId&&ptNow?.id===item.ptDrop.partyId&&(ptNow.members||[]).some(m=>m.id!==window.__MP_TEST__?.myId&&(item.ptDrop.eligible||[]).some(e=>e.accountId===m.accountId&&e.slotIndex===m.slotIndex));
+ const ptDropLine=item.ptDrop?.partyId?(ptCanTransfer
+  ?`<div class="tipRow"><span class="tipMark">▸</span><span>Dropou com a PT</span><span class="tipVal good">transferível p/ quem estava</span></div>${ptEligibleNames.length?`<div class="tipRow"><span class="tipMark">▸</span><span>Estavam no drop</span><span class="tipVal">${escapeHtml(ptEligibleNames.join(', '))}</span></div>`:''}`
+  :'<div class="tipRow"><span class="tipMark">▸</span><span>Dropou com a PT</span><span class="tipVal">transferência só naquela PT, p/ quem estava</span></div>'):'';
  html+=`<div class="tipSec">${ptDropLine}<div class="tipRow"><span class="tipTrade">Vendável entre jogadores</span><span class="tipVal">em Glorys</span></div>${item.locked?'<div class="tipRow"><span class="tipMark">▸</span><span>Travado: destrave para anunciar</span></div>':''}${item.classReq?`<div class="tipRow"><span class="${game&&item.classReq===game.player.classId?'tipReqOk':'tipReq'}">${game&&item.classReq===game.player.classId?'✓':'✕'} Requer ${CLASSES[item.classReq].name}</span><span class="tipVal">sem nível mínimo</span></div>`:isEquip?'<div class="tipRow"><span class="tipMark">▸</span><span>Sem restrição de classe</span><span class="tipVal">sem nível mínimo</span></div>':''}</div>`;
  if(ctx.actions&&ctx.actions.length)html+=`<div class="tipActions">${ctx.actions.map(a=>`<button ${a.disabled?'disabled':''} onclick="${a.onclick}">${a.label}</button>`).join('')}</div>`;
  const hints=ctx.hints&&ctx.hints.length?ctx.hints:['<kbd>Clique direito</kbd> ações'];
@@ -7415,8 +7417,9 @@ function bagTileActions(item,index,context){
   if(item.kind==='gem'&&item.gemLevel<10)acts.push({label:'Sintetizar 3 → Nv '+(item.gemLevel+1),disabled:(item.count||1)<3,onclick:`hideItemTooltip(true);doSynthesize(${index})`});
  }
  if(context==='bag'&&item.ptDrop?.partyId){
-  const ptId=(()=>{try{return window.__MP_TEST__?.party?.id||null}catch{return null}})();
-  if(ptId===item.ptDrop.partyId)acts.push({label:'Enviar para PT',disabled:!!item.locked,onclick:`hideItemTooltip(true);window.partyItemSend&&window.partyItemSend(game.player.inventory[${index}])`});
+  const ptNow=(()=>{try{return window.__MP_TEST__?.party||null}catch{return null}})();
+  const hasEligible=ptNow?.id===item.ptDrop.partyId&&(ptNow.members||[]).some(m=>m.id!==window.__MP_TEST__?.myId&&(item.ptDrop.eligible||[]).some(e=>e.accountId===m.accountId&&e.slotIndex===m.slotIndex));
+  if(hasEligible)acts.push({label:'Transferir p/ aliado da PT',disabled:!!item.locked,onclick:`hideItemTooltip(true);window.partyItemSend&&window.partyItemSend(game.player.inventory[${index}])`});
  }
  acts.push({label:item.locked?'Destravar':'Travar',onclick:`hideItemTooltip(true);${context==='chest'?`toggleChestLock(${index})`:`toggleLockById('${onclickArg(item.id)}')`}`});
  return acts;
@@ -9095,7 +9098,7 @@ function toggleHelp(){
  <h3>Morte e personagens</h3>
  <div class="listCard"><div class="listText"><b>Permadeath desativado por enquanto</b> neste alpha teste pessoal. Morreu, você volta para a Cidade Central com HP e mana cheios: personagem, nível, XP, itens e equipamentos ficam intactos, sem entrar no memorial. Baú, anúncios, guilda e Glorys da conta também ficam.<br><br>Conta nova começa com <b>1 slot</b> de personagem. A Chave do Novo Herói libera +1 slot permanente, até o limite de <b>5 slots</b>. Ela dropa raríssimo e pode ser vendida no Vendedor.<br><br><b>Trocar de personagem:</b> no menu lateral da direita, toque no retrato com ⇄. O painel mostra ícone, nome, classe e nível de cada personagem, marca o atual, mostra slot livre e bloqueado e permite criar no slot livre. Em combate recente, o personagem que saiu fica vulnerável por 10 segundos: trocar não é fuga.</div></div>
  <h3>Party, amigos e drops</h3>
- <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>XP de PT:</b> vale no <b>mapa inteiro</b>, mesmo com a PT separada. Mas tem que estar batendo: ficou <b>10 segundos sem bater</b> em monstro desse mapa, para de receber XP da PT. Bateu de novo, volta a receber na hora. Quem não faz nada não ganha.<br><br><b>Cura do Sacerdote:</b> pega <b>todo mundo da PT no mesmo mapa</b>, mesmo separados dentro dele. Outro mapa não cura, igual ao buff de XP.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. <b>Cada jogador pode receber até 3 itens do mesmo mob</b>, em rolagens independentes, cada tipo na própria taxa. No mesmo nível, poção 20% e equipamento cerca de 1/158. Os drops de cada um nascem reservados para o dono.<br><br><b>Enviar item da PT:</b> pegou um item que <b>dropou durante esta PT</b> e ele é de outro membro? Clique direito nele na mochila e escolha <b>Enviar para PT</b>. Não é troca nem venda: o item vai para quem você escolher, se a pessoa aceitar e tiver espaço na mochila. Item antigo, comprado ou de outra PT não pode ser enviado. Sair da PT encerra o envio.</div></div>
+ <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>XP de PT:</b> vale no <b>mapa inteiro</b>, mesmo com a PT separada. Mas tem que estar batendo: ficou <b>10 segundos sem bater</b> em monstro desse mapa, para de receber XP da PT. Bateu de novo, volta a receber na hora. Quem não faz nada não ganha.<br><br><b>Cura do Sacerdote:</b> pega <b>todo mundo da PT no mesmo mapa</b>, mesmo separados dentro dele. Outro mapa não cura, igual ao buff de XP.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. <b>Cada jogador pode receber até 3 itens do mesmo mob</b>, em rolagens independentes, cada tipo na própria taxa. No mesmo nível, poção 20% e equipamento cerca de 1/158. Os drops de cada um nascem reservados para o dono.<br><br><b>Item dropado em PT:</b> é <b>negociável e vendável normalmente</b> no Vendedor, pelo preço que você escolher. A única diferença é a transferência: enquanto estiver na PT, clique direito no item e escolha <b>Transferir p/ aliado da PT</b> para passar a quem <b>já estava na PT quando o item dropou</b>, se a pessoa aceitar e tiver espaço. Quem entrou depois não recebe. Item antigo, comprado ou de outra PT não transfere, e quem compra perde a transferência. Sair da PT encerra a transferência, nunca a venda.</div></div>
  </div><div class="helpCol">
  <h3>Mapa, pontes e portais</h3>
  <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
@@ -9417,6 +9420,7 @@ function makeGemItem(gem,gemLevel){
  name:`💎 Gema de ${gem} Nv ${clamp(gemLevel||1,1,10)}`,desc:`${def.icon} ${def.label} em socket. Bônus dobra por nível. 3 iguais sintetizam a próxima.`};
 }
 function isMaterialKind(item){return['material_tear','material_sun'].includes(typeof item==='string'?item:item?.kind)}
+function ptDropSignature(item){const pt=item?.ptDrop;if(!pt?.partyId)return null;const elig=(Array.isArray(pt.eligible)?pt.eligible:[]).map(e=>e.accountId+':'+e.slotIndex).sort().join(',');return pt.partyId+'|'+elig}
 function stackCapOf(item){return isMaterialKind(item)?50:100} // Marcelo 2026-12-17: Lagrima/Sol pack de 50
 function normalizeStackList(items){
  const groups=new Map(),order=[];
@@ -9425,15 +9429,12 @@ function normalizeStackList(items){
   const item=isMaterialKind(rawItem)?normalizeItem({...rawItem}):rawItem;
   if(!item.stackable){order.push({item});continue}
   const material=isMaterialKind(item);
-  const key=material?item.kind:stackKey(item)+'|'+(item.locked?'locked':'open');
-  if(!groups.has(key)){const group={template:item,total:0,material,locked:false,ptPartyId:undefined,ptDrop:null};groups.set(key,group);order.push({group})}
+  const key=material?stackKey(item):stackKey(item)+'|'+(item.locked?'locked':'open');
+  if(!groups.has(key)){const group={template:item,total:0,material,locked:false,ptDrop:item.ptDrop?JSON.parse(JSON.stringify(item.ptDrop)):null};groups.set(key,group);order.push({group})}
   const group=groups.get(key);group.total+=Math.max(1,Math.floor(item.count||1));
   if(material){
    group.locked=group.locked||!!item.locked;
-   const partyId=item.ptDrop?.partyId||null;
-   if(group.ptPartyId===undefined){group.ptPartyId=partyId;group.ptDrop=item.ptDrop?{...item.ptDrop}:null}
-   else if(group.ptPartyId!==partyId){group.ptPartyId=null;group.ptDrop=null}
-   if(!partyId&&group.template.ptDrop?.partyId)group.template=item;
+   if(item.ptDrop&&group.ptDrop&&item.ptDrop.droppedAt&&(!group.ptDrop.droppedAt||item.ptDrop.droppedAt<group.ptDrop.droppedAt))group.ptDrop=JSON.parse(JSON.stringify(item.ptDrop));
   }
  }
  const usedIds=new Set(order.filter(e=>e.item).map(e=>e.item.id)),out=[];
@@ -9445,24 +9446,23 @@ function normalizeStackList(items){
    while(usedIds.has(id))id+=':pack';
    usedIds.add(id);
    const item={...template,id,count:chunk};
-   if(group.material){item.locked=group.locked;if(group.ptDrop)item.ptDrop={...group.ptDrop};else delete item.ptDrop}
+   if(group.material){item.locked=group.locked;if(group.ptDrop)item.ptDrop=JSON.parse(JSON.stringify(group.ptDrop));else delete item.ptDrop}
    out.push(item);remaining-=chunk;chunkIndex++;
   }
  }
  return out;
 }
 function stackKey(item){
- if(isMaterialKind(item))return item.kind; // nome/trava/marca PT nao separam material
  const base=item.kind==='gem'?`gem:${item.gem}:${item.gemLevel}`:String(item.kind);
- return item.ptDrop?.partyId?base+'@pt:'+item.ptDrop.partyId:base;
+ const sig=ptDropSignature(item); // elegibilidade separa pack, inclusive material
+ return sig?base+'@pt:'+sig:base;
 }
 function stackMergeCompatible(existing,item){
  return stackKey(existing)===stackKey(item)&&(isMaterialKind(item)||!!existing.locked===!!item.locked);
 }
 function mergeMaterialInto(existing,item){
  if(!isMaterialKind(item))return;
- existing.locked=!!existing.locked||!!item.locked;
- if((existing.ptDrop?.partyId||null)!==(item.ptDrop?.partyId||null))delete existing.ptDrop;
+ existing.locked=!!existing.locked||!!item.locked; // mesma assinatura: elegibilidade intacta
 }
 function addStackToList(list,item,capacity){
  normalizeItem(item);
@@ -11430,6 +11430,6 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-material-fusao-pack50"></script>
+<script src="multiplayer-client.js?v=20261217-item-pt-negociavel-elegiveis"></script>
 </body>
 </html>

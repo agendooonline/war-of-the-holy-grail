@@ -1264,27 +1264,43 @@ const SPECIAL_ITEM_DEFS = {
   potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP de drop. Use para guardar no contador e beber com Q.', rarity: 'common' },
   potion_mp: { name: '🔵 Poção de Mana', desc: 'Poção de Mana de drop. Use para guardar no contador e beber com R.', rarity: 'common' },
 };
-// Envio de item de PT (Marcelo 2026-12-17): item que dropou durante a
-// PT nasce marcado com a sessao da party. Stack marcado nunca funde com
-// stack comum nem de outra sessao, senao item antigo/comprado ganhava a
-// marca (ou o marcado perdia) na fusao. A marca no item e so exibicao:
-// quem manda e o registro do servidor (store.items[].ptDrop).
+// Item de PT (Marcelo 2026-12-17): negociavel e vendavel normalmente.
+// A unica diferenca e poder transferir, enquanto estiver na PT, para
+// aliado que JA estava na PT quando o item dropou. A marca guarda a
+// sessao e os membros elegiveis do drop (conta opaca + slot do
+// personagem; login nunca entra). Quem entrou depois nao recebe.
+// Stack so funde com a mesma assinatura de elegibilidade: comum nao
+// ganha transferencia e unidade elegivel nao perde a dela na fusao.
+// A marca no item e exibicao; quem manda e o registro do servidor.
+const ptEligibleKey = e => e.accountId + ':' + e.slotIndex;
 const ptDropOf = item => {
   const raw = item?.ptDrop;
   if (!isObj(raw) || typeof raw.partyId !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(raw.partyId)) return null;
-  return { partyId: raw.partyId, droppedAt: Number.isFinite(raw.droppedAt) ? Math.floor(raw.droppedAt) : 0 };
+  const seen = new Set(), eligible = [];
+  for (const e of Array.isArray(raw.eligible) ? raw.eligible.slice(0, 10) : []) {
+    if (!isObj(e) || typeof e.accountId !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(e.accountId)) continue;
+    if (!Number.isInteger(e.slotIndex) || e.slotIndex < 0 || e.slotIndex > 12) continue;
+    const entry = { accountId: e.accountId, slotIndex: e.slotIndex, name: clean(e.name, 40) };
+    if (seen.has(ptEligibleKey(entry))) continue;
+    seen.add(ptEligibleKey(entry)); eligible.push(entry);
+  }
+  eligible.sort((a, b) => ptEligibleKey(a).localeCompare(ptEligibleKey(b)));
+  return { partyId: raw.partyId, droppedAt: Number.isFinite(raw.droppedAt) ? Math.floor(raw.droppedAt) : 0, eligible };
+};
+const ptDropSignature = item => {
+  const pt = ptDropOf(item);
+  return pt ? pt.partyId + '|' + pt.eligible.map(ptEligibleKey).join(',') : null;
 };
 const MATERIAL_KINDS = new Set(['material_tear', 'material_sun']);
 const isMaterialKind = item => MATERIAL_KINDS.has(typeof item === 'string' ? item : item?.kind);
 const stackCapOf = item => isMaterialKind(item) ? 50 : 100; // Marcelo 2026-12-17: Lagrima/Sol em pack de 50
 const stackKeyOf = item => {
   const base = item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
-  // Material funde por kind: nome/raridade/nivel/trava/marca PT nao
-  // separam pack. A marca so sobrevive se todas as unidades fundidas
-  // forem da mesma PT (normalizeStackList); misturou com comum, sai.
-  if (isMaterialKind(item)) return base;
-  const pt = ptDropOf(item);
-  return pt ? base + '@pt:' + pt.partyId : base;
+  // Nome/raridade/nivel nao separam material, mas elegibilidade de PT
+  // separa: pack comum, pack de uma PT e pack de outra composicao da
+  // mesma PT ficam em tiles distintos, sem conceder nem apagar envio.
+  const sig = ptDropSignature(item);
+  return sig ? base + '@pt:' + sig : base;
 };
 const canonicalStackKey = key => {
   if (typeof key !== 'string') return key;
@@ -1363,9 +1379,12 @@ function normalizeStackList(items) {
     if (!item) continue;
     if (!item.stackable) { order.push({ item }); continue; }
     const material = isMaterialKind(item);
-    const key = material ? item.kind : stackKeyOf(item) + '|' + (item.locked ? 'locked' : 'open');
+    // Material: trava nao separa (pack fica travado). Elegibilidade
+    // separa sempre, via stackKeyOf, inclusive entre drops da mesma PT
+    // com composicoes diferentes.
+    const key = material ? stackKeyOf(item) : stackKeyOf(item) + '|' + (item.locked ? 'locked' : 'open');
     if (!groups.has(key)) {
-      const g = { template: item, total: 0, material, locked: false, ptPartyId: undefined, ptDrop: null };
+      const g = { template: item, total: 0, material, locked: false, ptDrop: ptDropOf(item) };
       groups.set(key, g); order.push({ group: g });
     }
     const g = groups.get(key);
@@ -1373,12 +1392,7 @@ function normalizeStackList(items) {
     if (material) {
       g.locked = g.locked || !!item.locked; // trava de qualquer unidade protege o pack
       const pt = ptDropOf(item);
-      const partyId = pt ? pt.partyId : null;
-      if (g.ptPartyId === undefined) { g.ptPartyId = partyId; g.ptDrop = pt; }
-      else if (g.ptPartyId !== partyId) { g.ptPartyId = null; g.ptDrop = null; } // mistura nao concede envio PT ao comum
-      // Id sem marca vence como template: registro nao ressuscita marca
-      // sobre total que inclui unidade comum/de outra PT.
-      if (!pt && ptDropOf(g.template)) g.template = item;
+      if (pt && g.ptDrop && pt.droppedAt && (!g.ptDrop.droppedAt || pt.droppedAt < g.ptDrop.droppedAt)) g.ptDrop = pt;
     }
   }
   const usedIds = new Set(order.filter(e => e.item).map(e => e.item.id));
@@ -2454,7 +2468,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-material-fusao-pack50');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-item-pt-negociavel-elegiveis');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2756,6 +2770,9 @@ export function createGameServer(options = {}) {
   function listingPublic(l) {
     const priceGlorys = validGlorysPrice(l.priceGlorys) ? l.priceGlorys : null;
     const item = l.item ? (normalizeItem(clone(l.item)) || clone(l.item)) : normalizeItem({ id: 'listing-' + l.id, kind: l.sourceType === 'potMp' ? 'potion_mp' : 'potion_hp', name: l.sourceType === 'potMp' ? '🔵 Poção de Mana' : '🧪 Poção de HP', rarity: 'common', level: 1, count: l.quantity || 1 });
+    // Anuncio e venda normal: marca/elegiveis de PT nao vao p/ vitrine
+    // nem passam ao comprador (compra limpa a elegibilidade).
+    if (item) delete item.ptDrop;
     const sellerClassId = sellerClassOfListing(l);
     return { id: l.id, ownerName: l.sellerName, ownerId: l.sellerAccountId, sellerName: l.sellerName, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
   }
@@ -4658,10 +4675,7 @@ export function createGameServer(options = {}) {
       let remaining = amount, firstChunk = keepId;
       for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < stackCapOf(copy)) {
         const add = Math.min(stackCapOf(copy) - (ex.count || 1), remaining);
-        if (isMaterialKind(copy)) {
-          ex.locked = !!ex.locked || !!copy.locked;
-          if ((ptDropOf(ex)?.partyId || null) !== (ptDropOf(copy)?.partyId || null)) delete ex.ptDrop;
-        }
+        if (isMaterialKind(copy)) ex.locked = !!ex.locked || !!copy.locked; // mesma assinatura: marca intacta
         ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) break;
       }
       while (remaining > 0) { const chunk = Math.min(stackCapOf(copy), remaining); list.push({ ...clone(copy), id: firstChunk ? copy.id : newId('item'), count: chunk }); firstChunk = false; remaining -= chunk; }
@@ -5175,9 +5189,9 @@ export function createGameServer(options = {}) {
       // novo de split so herda se a chave de stack marcada ja tem
       // total no ledger (o teto abaixo barra quantidade inventada).
       const regPtDrop = store.items[item.id]?.owner === accountKey ? ptDropOf(store.items[item.id]) : null;
-      // Material fundido misto chega sem marca de proposito: registro
-      // antigo nao pode remarcar o pack inteiro (ganharia envio PT).
-      if (regPtDrop && (!isMaterialKind(item) || ptDropOf(item)?.partyId === regPtDrop.partyId)) item.ptDrop = clone(regPtDrop);
+      // Pack so herda a marca do registro com a MESMA assinatura de
+      // elegibilidade: snapshot fundido/misturado nao remarca o total.
+      if (regPtDrop && ptDropSignature(item) === ptDropSignature({ ptDrop: regPtDrop })) item.ptDrop = clone(regPtDrop);
       else if (store.items[item.id]) delete item.ptDrop;
       const key = stackKeyOf(item);
       const regCore = store.items[item.id]?.core;
@@ -6020,11 +6034,12 @@ export function createGameServer(options = {}) {
   }
   function storedChar(c) { return c.accountKey && c.slotIndex !== null ? store.accounts[c.accountKey]?.profile.characters[c.slotIndex] : null; }
 
-  // ---------- Envio de item dropado na PT (Marcelo 2026-12-17) ----------
-  // Nao e troca: quem pegou um item que dropou durante ESTA sessao de
-  // PT pode enviar para outro membro atual da mesma PT. Item antigo,
-  // comprado, de outra sessao ou solo nao entra: a marca valida e a do
-  // registro do servidor, nunca a que o navegador manda. O item fica
+  // ---------- Transferencia de item dropado na PT (Marcelo 2026-12-17) ----------
+  // Item de PT e negociavel/vendavel normalmente. A transferencia e a
+  // unica diferenca: remetente na PT agora e destinatario aliado atual
+  // da mesma PT que JA estava nela quando o item dropou. Quem entrou
+  // depois, item antigo/comprado/de outra sessao/solo nao entra: a
+  // marca valida e a do registro do servidor, nunca a do navegador. O item fica
   // com quem envia ate o destinatario confirmar; no aceite tudo e
   // revalidado e a transferencia e atomica (tira de um, entra no outro,
   // mesmo id; split de stack ganha id proprio com a mesma marca).
@@ -6054,7 +6069,10 @@ export function createGameServer(options = {}) {
     const reg = store.items[item.id];
     const mark = reg && reg.owner === sender.accountKey ? ptDropOf(reg) : null;
     if (!mark || mark.partyId !== party.id)
-      return { ok: false, reason: 'Só item que dropou durante esta PT pode ser enviado. Item antigo ou comprado não entra.' };
+      return { ok: false, reason: 'Só item que dropou durante esta PT pode ser transferido. Item antigo ou comprado não entra.' };
+    const targetAccountId = store.accounts[target.accountKey]?.id || null;
+    if (!mark.eligible.some(e => e.accountId === targetAccountId && e.slotIndex === target.slotIndex))
+      return { ok: false, reason: target.player.name + ' não estava na PT quando esse item dropou, então não pode receber a transferência.' };
     item.ptDrop = clone(mark); // exibicao alinhada ao registro
     const quantity = item.stackable ? (item.count || 1) : 1;
     if (!partyItemRoom(targetChar, item, quantity))
@@ -6148,10 +6166,7 @@ export function createGameServer(options = {}) {
         if (!remaining) break;
         if (ex.stackable && stackKeyOf(ex) === stackKeyOf(delivered) && (ex.count || 1) < stackCapOf(delivered)) {
           const add = Math.min(stackCapOf(delivered) - (ex.count || 1), remaining);
-          if (isMaterialKind(delivered)) {
-            ex.locked = !!ex.locked || !!delivered.locked;
-            if ((ptDropOf(ex)?.partyId || null) !== (ptDropOf(delivered)?.partyId || null)) delete ex.ptDrop;
-          }
+          if (isMaterialKind(delivered)) ex.locked = !!ex.locked || !!delivered.locked; // mesma assinatura: elegibilidade intacta
           ex.count = (ex.count || 1) + add; remaining -= add;
         }
       }
@@ -6951,7 +6966,18 @@ export function createGameServer(options = {}) {
     broadcastState(c, true);
     return false;
   }
-  function spawnDrop({ type, item = null, label, x, y, ownerAccountKey, reservedFor = null, bossChest = false, ttlMs = 120000, ptPartyId = null }) {
+  // Marca do drop: sessao + quem estava na PT naquele momento. Solo ou
+  // PT desfeita (1 pessoa) nao marca. Membro em outro mapa/morto segue
+  // elegivel: estava na PT; a transferencia exige os dois na PT atual.
+  function partyDropMark(party) {
+    if (!party || party.members.size < 2) return null;
+    const eligible = [...party.members].map(id => clients.get(id))
+      .filter(o => o?.player && o.accountKey && Number.isInteger(o.slotIndex))
+      .map(o => ({ accountId: store.accounts[o.accountKey]?.id || '', slotIndex: o.slotIndex, name: o.player.name }))
+      .filter(e => e.accountId);
+    return eligible.length >= 2 ? { partyId: party.id, droppedAt: Date.now(), eligible } : null;
+  }
+  function spawnDrop({ type, item = null, label, x, y, ownerAccountKey, reservedFor = null, bossChest = false, ttlMs = 120000, ptDrop = null }) {
     // Chave do Novo Heroi no chao e protegida do dono: reserva permanente
     // e sem expiracao. Drop raro de 1 em 20000 nao some por relogio nem
     // vai para outro jogador depois de 5 segundos.
@@ -6961,10 +6987,9 @@ export function createGameServer(options = {}) {
       protectedOwner: protectedKey,
       reservedUntil: protectedKey ? PROTECTED_DROP_EXPIRES_AT : Date.now() + (bossChest ? ttlMs : 5000),
       expiresAt: protectedKey ? PROTECTED_DROP_EXPIRES_AT : Date.now() + ttlMs, bossChest };
-    // Drop durante a PT nasce marcado com a sessao dela (envio entre
-    // membros). Solo nao marca; bau do Chefe em PT marca igual.
-    if (item) registerItem(ownerAccountKey, item, bossChest ? 'boss-chest' : 'drop',
-      { ptDrop: ptPartyId ? { partyId: ptPartyId, droppedAt: Date.now() } : null });
+    // Drop durante a PT nasce com sessao + elegiveis daquele momento.
+    // Solo nao marca; bau do Chefe marca pela PT de quem recebe.
+    if (item) registerItem(ownerAccountKey, item, bossChest ? 'boss-chest' : 'drop', { ptDrop });
     store.pendingDrops[drop.id] = drop;
     sendNearby(drop.x, drop.y, { type: 'dropSpawned', drop: dropPublic(drop) }, 2600);
     return drop;
@@ -7051,7 +7076,7 @@ export function createGameServer(options = {}) {
         const baseAngle = dropMembers.length > 1 ? (index / dropMembers.length) * Math.PI * 2 : rng() * Math.PI * 2;
         const angle = baseAngle + slot * 0.85;
         const radius = (dropMembers.length > 1 ? 34 : 14) + slot * 24;
-        drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey, ptPartyId: party?.id || null })));
+        drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey, ptDrop: partyDropMark(party) })));
       });
     });
     // Bau individual do Boss: grupo (party no momento da contribuicao ou
@@ -7078,7 +7103,7 @@ export function createGameServer(options = {}) {
         let chestDrop = null;
         for (let i = 0; i < 12 && !chestDrop; i++) { const r = rollDrop(m.level, 0, false, true, member.player.classId, rng); if (r?.type === 'item') chestDrop = r; }
         if (!chestDrop) { const item = makeItem(m.level, 'boss', member.player.classId, rng); chestDrop = { type: 'item', item, label: item.name }; }
-        const chest = spawnDrop({ ...chestDrop, x: member.player.x + (rng() - 0.5) * 60, y: member.player.y + (rng() - 0.5) * 60, ownerAccountKey: accountKey, reservedFor: accountKey, bossChest: true, ttlMs: 600000, ptPartyId: party?.id || null });
+        const chest = spawnDrop({ ...chestDrop, x: member.player.x + (rng() - 0.5) * 60, y: member.player.y + (rng() - 0.5) * 60, ownerAccountKey: accountKey, reservedFor: accountKey, bossChest: true, ttlMs: 600000, ptDrop: partyDropMark(partyOf(member)) });
         drops.push(dropPublic(chest));
         bossChestFor.push(member.id);
         const mine = contributionForClient(member, m);
