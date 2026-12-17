@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-destreza-escalavel-200';
+  const BUILD_ID = '20261217-destreza-200-teto-mapas';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -638,7 +638,7 @@
     // Contagem de pontos: pontos livres recalculados
     // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot
     // velho com points errado nao desfaz nem duplica ponto no merge.
-    const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(50, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 4; return out2; };
+    const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(50, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 5; return out2; };
     const normalCount = chars => (chars || []).filter(c => c && !c.reviveExtra).length;
     const serverUnlocked = Number.isInteger(server.account?.characterSlotsUnlocked) ? server.account.characterSlotsUnlocked : 1;
     const localUnlocked = Number.isInteger(local.account?.characterSlotsUnlocked) ? local.account.characterSlotsUnlocked : 1;
