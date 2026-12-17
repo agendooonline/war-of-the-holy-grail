@@ -388,6 +388,22 @@
       __legacyCharacterMigration: pendingLegacyCharacterMigration,
     };
   }
+  // Memorial local do navegador: se a conta logou sem personagem e o
+  // servidor perdeu a morte (backup sem o personagem), envia as entradas
+  // locais p/ virarem recuperavel no dashboard. Nao revive nada.
+  const localMemorialSent = new Set();
+  async function submitLocalMemorialRecovery(localMemorial, serverProfile) {
+    try {
+      if (!serverToken || !Array.isArray(localMemorial) || !localMemorial.length) return;
+      if ((serverProfile?.characters || []).some(Boolean)) return;
+      const user = currentAuthUser();
+      const entries = localMemorial.slice(-5).filter(m => m && (!m.ownerId || !user || m.ownerId === user.id));
+      const fresh = entries.filter(m => !localMemorialSent.has((m.name || '') + '|' + (m.at || '')));
+      if (!fresh.length) return;
+      fresh.forEach(m => localMemorialSent.add((m.name || '') + '|' + (m.at || '')));
+      await api('/api/memorial/local-recovery', { method: 'POST', body: JSON.stringify({ entries: fresh }) });
+    } catch {}
+  }
   function profileHasData(profile) {
     return !!(profile && ((profile.characters || []).some(Boolean) || (profile.chest && profile.chest.items && profile.chest.items.length) ||
       (profile.market && profile.market.listings && profile.market.listings.some(l => l && !l.simulated)) || profile.guild ||
@@ -808,6 +824,7 @@
     } else {
       applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile));
       queueProfileSync(true);
+      submitLocalMemorialRecovery(migration.memorial, result.data.profile);
     }
     syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor';
     return { ok: true, user: result.data.user, migrated, server: true };
@@ -868,6 +885,7 @@
           } else if (profile) {
             applyServerProfile(mergeProfilesMonotonic(migration, profile));
             queueProfileSync(true);
+            submitLocalMemorialRecovery(migration.memorial, profile);
           }
           syncStatus = 'Conta salva no servidor';
         }
@@ -1023,7 +1041,9 @@
           if (!game) buildClassChoices();
           syncStatus = 'Complete seu cadastro para jogar';
         } else {
-          if (!game) { applyServerProfile(mergeProfilesMonotonic(snapshotProfile(data.user?.id || currentAuthUser()?.id), data.profile)); buildClassChoices(); }
+          const localBefore = snapshotProfile(data.user?.id || currentAuthUser()?.id);
+          if (!game) { applyServerProfile(mergeProfilesMonotonic(localBefore, data.profile)); buildClassChoices(); }
+          submitLocalMemorialRecovery(localBefore.memorial, data.profile);
           syncStatus = 'Conta salva no servidor';
         }
       } else {

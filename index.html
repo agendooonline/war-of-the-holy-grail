@@ -4388,7 +4388,7 @@ function die(source,serverDeathLog){
  const p=game.player;deathFx={x:p.x,y:p.y,classId:p.classId,facing:p.facing||0,startedAt:Date.now(),particles:Array.from({length:42},(_,i)=>({a:i/42*Math.PI*2+Math.random()*.35,sp:55+Math.random()*190,r:2+Math.random()*5,life:.55+Math.random()*.5}))};const account=game.account||loadAccount();let memorial=loadMemorial();
  const now=Date.now();
  const deathLog=(Array.isArray(serverDeathLog)&&serverDeathLog.length?serverDeathLog:(game.recentHits||[])).slice(-10);
- memorial.push({name:p.name,classId:p.classId,level:p.level,cause:source,seconds:Math.round(p.playSeconds||((now-p.createdAt)/1000)),at:new Date(now).toISOString(),reservedUntil:now+2*60*60*1000,ownerId:account.ownerId,deathLog});
+ memorial.push({name:p.name,classId:p.classId,level:p.level,cause:source,seconds:Math.round(p.playSeconds||((now-p.createdAt)/1000)),at:new Date(now).toISOString(),reservedUntil:now+2*60*60*1000,ownerId:account.ownerId,createdAt:p.createdAt||null,slotIndex:(p.slotIndex!==null&&p.slotIndex!==undefined?p.slotIndex:null),snapshot:JSON.parse(JSON.stringify(p)),deathLog});
  localStorage.setItem(profileKey(MEMORIAL_KEY),JSON.stringify(memorial.slice(-100)));
  account.deaths=(account.deaths||0)+1;saveAccount(account);unlockAchievement('first_death',account);
  let deathSlot=(p.slotIndex!==null&&p.slotIndex!==undefined&&p.slotIndex>=0&&p.slotIndex<=3)?p.slotIndex:-1;

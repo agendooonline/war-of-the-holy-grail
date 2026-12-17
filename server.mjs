@@ -8388,6 +8388,123 @@ export function createGameServer(options = {}) {
   // ou morte antiga): procura nos backups rotativos o memorial ou o
   // personagem vivo de conta que ainda existe e nao esta vivo agora.
   // Excluido pelo jogador (tombstone reason deleted) nunca volta.
+
+  // Recuperacao pelo memorial local do navegador do dono (Marcelo,
+  // 2026-12-17): backups de producao sem o personagem e memorial do
+  // servidor perdido. Ao logar conta sem personagem, o cliente envia as
+  // entradas locais; aqui valida e cria entrada recuperavel p/ dashboard.
+  // NAO revive: quem decide e o admin, vendo a fonte marcada. Anti-forja:
+  // sessao do dono, ownerId confere, sem personagem vivo com a identidade,
+  // data plausivel, nivel/atributos dentro do orcamento, itens sem
+  // duplicar o que ja existe, tetos de pocao/kills/tempo e auditoria.
+  const LOCAL_MEMORIAL_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+  function validateLocalMemorialEntry(accountKey, account, raw, now) {
+    if (!isObj(raw)) return null;
+    const name = clean(raw.name, 24);
+    if (name.length < 2 || !CLASSES[raw.classId]) return null;
+    if (raw.ownerId && raw.ownerId !== account.id) return null;
+    const atMs = Date.parse(raw.at || '');
+    if (!Number.isFinite(atMs) || atMs > now + 5 * 60 * 1000 || atMs < now - LOCAL_MEMORIAL_MAX_AGE_MS) return null;
+    const level = int(raw.level, 1, MAX_LEVEL, 0);
+    if (!level) return null;
+    const createdAt = int(raw.snapshot?.createdAt ?? raw.createdAt, 0, now, 0) || null;
+    if (createdAt && createdAt > atMs) return null;
+    let snapshot = null, strippedItems = 0;
+    if (isObj(raw.snapshot)) {
+      const snap = raw.snapshot;
+      if (clean(snap.name, 24).toLowerCase() !== name.toLowerCase() || snap.classId !== raw.classId) return null;
+      if (int(snap.level, 1, MAX_LEVEL, 0) !== level) return null;
+      const attrSum = ATTRS.reduce((sum, k) => sum + int(snap.attrs?.[k], 5, 100000, 5), 0);
+      if (attrSum > attrBudget(level)) return null;
+      snapshot = normalizeCharacter({ ...snap, name, classId: raw.classId, level,
+        createdAt: createdAt || atMs, reviveExtra: false, friendCode: null, friends: [],
+        potHp: int(snap.potHp, 0, 999, 0), potMp: int(snap.potMp, 0, 999, 0),
+        kills: int(snap.kills, 0, 1000000, 0),
+        playSeconds: int(snap.playSeconds, 0, LOCAL_MEMORIAL_MAX_AGE_MS / 1000, 0),
+        inventory: (Array.isArray(snap.inventory) ? snap.inventory : []).slice(0, 40) },
+        int(raw.slotIndex, 0, MAX_CHARACTER_SLOTS - 1, 0));
+      if (!snapshot) return null;
+      snapshot.hp = Math.max(1, snapshot.hp);
+      // Item ja presente em qualquer perfil/escrow ou registrado p/ outra
+      // conta nao entra: snapshot local nao clona item.
+      const presentIds = new Set();
+      for (const a of Object.values(store.accounts))
+        for (const { item } of collectItems(a.profile || emptyProfile())) presentIds.add(item.id);
+      for (const { item } of escrowItems()) presentIds.add(item.id);
+      for (const item of [...snapshot.inventory, ...Object.values(snapshot.equipment)]) {
+        const reg = store.items[item.id];
+        if (reg && reg.owner !== accountKey) presentIds.add(item.id);
+      }
+      snapshot.inventory = snapshot.inventory.filter(item => {
+        const keep = !presentIds.has(item.id);
+        if (!keep) strippedItems++; else presentIds.add(item.id);
+        return keep;
+      });
+      for (const slot of Object.keys(snapshot.equipment)) {
+        const item = snapshot.equipment[slot];
+        if (presentIds.has(item.id)) { delete snapshot.equipment[slot]; strippedItems++; }
+        else presentIds.add(item.id);
+      }
+    }
+    const id = 'memorial-local-' + crypto.createHash('sha256')
+      .update([accountKey, name.toLowerCase(), raw.classId, createdAt || '', new Date(atMs).toISOString()].join('|'))
+      .digest('hex').slice(0, 24);
+    return { id, accountKey, accountId: account.id, name, classId: raw.classId, level,
+      cause: clean(raw.cause, 80) || 'morte', seconds: int(raw.seconds, 0, LOCAL_MEMORIAL_MAX_AGE_MS / 1000, 0),
+      at: new Date(atMs).toISOString(), reservedUntil: Math.max(now, atMs) + 2 * 60 * 60 * 1000,
+      createdAt, slotIndex: int(raw.slotIndex, 0, MAX_CHARACTER_SLOTS - 1, 0),
+      snapshot, guildSnapshot: null, deathLog: sanitizeDeathLog(raw.deathLog),
+      recoverable: true, source: 'local-browser', submittedAt: new Date(now).toISOString(), strippedItems };
+  }
+  async function submitLocalMemorial(accountKey, body) {
+    const rawEntries = Array.isArray(body?.entries) ? body.entries.slice(0, 5) : [];
+    if (!rawEntries.length) return { ok: false, status: 400, reason: 'Memorial local vazio.' };
+    const now = Date.now();
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, reason: 'Conta não encontrada.' };
+      const alive = (account.profile?.characters || []).filter(Boolean);
+      const accepted = [], rejected = [];
+      for (const raw of rawEntries) {
+        const entry = validateLocalMemorialEntry(accountKey, account, raw, now);
+        if (!entry) { rejected.push(clean(raw?.name, 24) || '?'); continue; }
+        if (alive.some(c => c.name.toLowerCase() === entry.name.toLowerCase() &&
+            (!entry.createdAt || c.createdAt === entry.createdAt))) { rejected.push(entry.name); continue; }
+        if ((store.tombstones || []).some(t => t.reason === 'deleted' && t.accountKey === accountKey &&
+            entry.createdAt && t.createdAt === entry.createdAt)) { rejected.push(entry.name); continue; }
+        const existing = (store.memorial || []).find(m => m.id === entry.id ||
+          (m.accountKey === accountKey && m.name?.toLowerCase() === entry.name.toLowerCase() && m.at === entry.at));
+        if (existing) {
+          // Idempotente; snapshot local completa entrada sem snapshot.
+          if (!isObj(existing.snapshot) && isObj(entry.snapshot)) {
+            existing.snapshot = entry.snapshot; existing.source = 'local-browser';
+            existing.recoverable = true; existing.submittedAt = entry.submittedAt;
+            existing.strippedItems = entry.strippedItems;
+          }
+          accepted.push({ name: existing.name, level: existing.level, at: existing.at, existing: true, hasSnapshot: isObj(existing.snapshot) });
+          continue;
+        }
+        store.memorial.push(entry);
+        if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
+        accepted.push({ name: entry.name, level: entry.level, at: entry.at, existing: false, hasSnapshot: isObj(entry.snapshot) });
+      }
+      if (accepted.length) {
+        if (!isObj(account.server)) account.server = {};
+        const audit = Array.isArray(account.server.localMemorialAudit) ? account.server.localMemorialAudit : [];
+        audit.push({ at: new Date(now).toISOString(), source: 'local-browser',
+          entries: accepted.map(a => ({ name: a.name, level: a.level, at: a.at, hasSnapshot: a.hasSnapshot })) });
+        account.server.localMemorialAudit = audit.slice(-20);
+        syncSummaries(accountKey);
+      }
+      return { ok: true, accepted, rejected };
+    });
+    if (result.ok && result.accepted?.some(a => !a.existing)) {
+      recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
+      bumpRevision(accountKey, 'local-memorial-recovery'); saveSoon(true);
+    }
+    return result;
+  }
+
   let recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
   async function recoverableMemorialEntries() {
     // Cache curto, mas invalidado na hora quando o store muda (morte,
@@ -9685,7 +9802,7 @@ export function createGameServer(options = {}) {
             const recoverable = await recoverableMemorialEntries();
             const all = [...store.memorial.slice(-200), ...recoverable];
             return json(200, { ok: true, diagnostics: recoverableCache.diagnostics,
-              memorial: all.map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at, recoverable: !!m.recoverable, deathLog: sanitizeDeathLog(m.deathLog) })) });
+              memorial: all.map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at, recoverable: !!m.recoverable, source: m.source || (m.recoverable ? 'backup' : 'server'), hasSnapshot: isObj(m.snapshot), deathLog: sanitizeDeathLog(m.deathLog) })) });
           }
           if (req.method === 'GET' && url.pathname === '/api/admin/dashboard') {
             const { summary, baselineCreated } = dashboardSummary();
@@ -10457,6 +10574,15 @@ export function createGameServer(options = {}) {
             reason: 'Conta excluída. Seu CPF, email e login estão liberados para criar outra conta.' });
         }
         if (req.method === 'GET' && url.pathname === '/api/profile') return json(200, { ok: true, profile: publicProfile(accountKey), revision: account.revision || 0 });
+        if (req.method === 'POST' && url.pathname === '/api/memorial/local-recovery') {
+          if (!rateAllowAccount(accountKey, 'http-local-memorial', 10, 60000)) return json(429, { ok: false, reason: 'Muitos envios. Espere um pouco.' });
+          const body = await readBody(512_000);
+          if (sessionGone()) return sessionGoneJson();
+          if (!isObj(body) || !Array.isArray(body.entries)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+          const result = await submitLocalMemorial(accountKey, body);
+          if (!result.ok) return json(result.status || 400, { ok: false, reason: result.reason });
+          return json(200, result);
+        }
         if (req.method === 'PUT' && url.pathname === '/api/profile') {
           if (!rateAllowAccount(accountKey, 'http-profile', 240, 60000)) return json(429, { ok: false, reason: 'Muitos salvamentos. Espere um pouco.' });
           const body = await readBody();
