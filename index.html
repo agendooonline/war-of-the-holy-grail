@@ -2060,9 +2060,9 @@ function setUnlockedMap(map){const next=Math.max(1,Math.floor(map||1));if(next==
 // Combate: mesmos números no servidor (server.mjs CLASSES/handleAttack).
 const ATTACK_BUFFER_MS=150,MELEE_CONE=1.15,AIM_STICKY_PX=28,PROJECTILE_SPAWN_OFFSET=24,PROJECTILE_RANGE_BONUS=140,TELEGRAPH_MIN_S=.75;
 const MONSTER_AUTO_ATTACK_COOLDOWN_S=2,SPECIAL_AUTO_ATTACK_COOLDOWN_S=1.75,MONSTER_AUTO_ATTACK_CANCEL_GRACE={melee:58,ranged:95},MONSTER_AUTO_ATTACK_CANCEL_DELAY_S=.45;
-const SPECIAL_AUTO_ATTACK_CATEGORIES=new Set(['elite','mini','boss']); // Marcelo 2026-12-17: instantaneo, sem carga, cd 1,75s
+const SPECIAL_AUTO_ATTACK_CATEGORIES=new Set(['elite','mini','boss']); // Marcelo 2026-12-17: instantaneo, sem carga, cd 1,75s; todo ranged tambem instantaneo, cooldown da categoria
 const monsterAutoAttackCooldownS=m=>SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category)?SPECIAL_AUTO_ATTACK_COOLDOWN_S:MONSTER_AUTO_ATTACK_COOLDOWN_S;
-const monsterAutoAttackChargeS=m=>SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category)?0:Math.max(TELEGRAPH_MIN_S,m.windup||.9);
+const monsterAutoAttackChargeS=m=>m?.ranged||SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category)?0:Math.max(TELEGRAPH_MIN_S,m.windup||.9);
 const monsterAutoAttackHitRange=m=>m.range+m.radius+10;
 const ENVIRONMENT_ART={outline:'#24170f',cream:'#fff0c8',timber:'#5b3414',copper:'#c46a35',gold:'#f6c453',red:'#d93b35',lime:'#a3d635',cyan:'#67e8f9',violet:'#8b5cf6',teal:'#2dd4bf',shadow:'rgba(36,23,15,.34)',highlight:'rgba(255,240,200,.55)'};
 const BIOMES=[
@@ -4902,7 +4902,8 @@ function monsterAttack(m){
   if((m.patternCd||0)<=0&&startMonsterPattern(m))return;
   if((m.guardCd||0)<=0&&startGuard(m))return;
  }
- // Elite/mini/boss: autoataque instantaneo, sem carga/telegraph, cd 1,75s.
+ // Ranged de qualquer categoria e elite/mini/boss: autoataque instantaneo,
+ // sem carga/telegraph. Cooldown atual da categoria: comum 2s, especial 1,75s.
  // Ranged dispara o projetil na hora; melee bate na hora se ainda no range.
  const teleS=monsterAutoAttackChargeS(m),hitRange=monsterAutoAttackHitRange(m);
  if(teleS<=0){
@@ -4914,7 +4915,7 @@ function monsterAttack(m){
   }
   return;
  }
- // Comum/Chefe do Mapa: autoataque carrega, mira travada, golpe no fim.
+ // Melee comum/Chefe do Mapa: autoataque carrega, mira travada, golpe no fim.
  m.attackStartedAt=Date.now();m.attackImpactAt=Date.now()+teleS*1000;m.attackAnimUntil=Date.now()+teleS*1000+340;m.faceAngle=angleTo(m,p);
  m.charging=true;m.chargeUntil=m.attackImpactAt;
  m.pendingAttack={startedAt:Date.now(),at:m.attackImpactAt,x:p.x,y:p.y,hitRange,faceAngle:m.faceAngle};
@@ -8933,7 +8934,7 @@ function toggleHelp(){
  <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
  <div class="biomeGrid" style="grid-template-columns:1fr">${biomeCardsHtml()}</div>
  <h3>Regra de nível</h3>
- <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução. Mob <b>3 ou mais níveis abaixo</b> do seu personagem tem <b>debuff de 80% de XP</b>: rende só <b>20% do XP</b>. Na PT a conta é por personagem, cada membro pelo próprio nível.<br><br><b>Elite, mini-boss e boss de bioma batem instantâneo</b>, sem carregamento, com cooldown de <b>1,75 segundo</b>. Mob comum e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.</div></div>
+ <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução. Mob <b>3 ou mais níveis abaixo</b> do seu personagem tem <b>debuff de 80% de XP</b>: rende só <b>20% do XP</b>. Na PT a conta é por personagem, cada membro pelo próprio nível.<br><br><b>Mob ranged não tem cast no autoataque</b>: dispara instantâneo em qualquer categoria, comum com cooldown de <b>2 segundos</b> e elite, mini-boss e boss de bioma com <b>1,75 segundo</b>. Elite, mini-boss e boss de bioma melee também batem instantâneo. Mob comum melee e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.</div></div>
  <h3>Atributos</h3>
  <div class="listCard"><div class="listText">5 pontos por nível. <b>250 de Destreza = 5x de velocidade de ataque</b> no mapa 1, teto que sobe +5x a cada mapa novo liberado. Destreza também acelera o movimento até +20%.</div></div>
  ${splashCard('elixir','Elixir de Dano','Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.')}

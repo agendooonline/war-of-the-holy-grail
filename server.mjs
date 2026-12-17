@@ -323,15 +323,17 @@ const CLASSES = {
 const MELEE_CONE = 1.15, PROJECTILE_RANGE_BONUS = 140, PROJECTILE_SPAWN_OFFSET = 24, TELEGRAPH_MIN_MS = 750;
 // Marcelo 2026-12-16: autoataque de mob carrega antes de bater e o ciclo
 // inteiro e de 2s. Correcao 2026-12-17: elite, mini-boss e boss de bioma
-// batem instantaneo, sem carregamento, com cooldown de 1,75s. Comum e
-// Chefe do Mapa seguem carga + 2s; sair do range evita o golpe carregado.
+// batem instantaneo, sem carregamento, com cooldown de 1,75s. Depois,
+// Marcelo mandou todo mob ranged sem cast no autoataque: comum ranged
+// dispara na hora mantendo cooldown de 2s; especial ranged mantem 1,75s.
+// Melee comum e Chefe do Mapa seguem carga + 2s.
 const MONSTER_AUTO_ATTACK_COOLDOWN_MS = 2000;
 const SPECIAL_AUTO_ATTACK_COOLDOWN_MS = 1750;
 const SPECIAL_AUTO_ATTACK_CATEGORIES = new Set(['elite', 'mini', 'boss']);
 const monsterAutoAttackCooldownMs = m => SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category) ? SPECIAL_AUTO_ATTACK_COOLDOWN_MS : MONSTER_AUTO_ATTACK_COOLDOWN_MS;
 const MONSTER_AUTO_ATTACK_CANCEL_GRACE = { melee: 58, ranged: 95 };
 const MONSTER_AUTO_ATTACK_CANCEL_DELAY_MS = 450;
-const monsterAutoAttackChargeMs = m => SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category) ? 0 : Math.round(Math.max(TELEGRAPH_MIN_MS, (m.windup || 0.9) * 1000));
+const monsterAutoAttackChargeMs = m => m?.ranged || SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category) ? 0 : Math.round(Math.max(TELEGRAPH_MIN_MS, (m.windup || 0.9) * 1000));
 const monsterAutoAttackHitRange = m => m.range + m.radius + 10;
 // Skills: mesmos numeros do solo (index.html useSkill). Ranged de skill e
 // projetil simulado igual ao basico (velocidade/raio/vida do cliente), nao
@@ -8266,8 +8268,9 @@ export function createGameServer(options = {}) {
         m.nextAttackAt = now + cooldownMs;
         const faceAngle = Math.atan2(target.player.y - m.y, target.player.x - m.x);
         if (durationMs <= 0) {
-          // Elite/mini/boss: golpe instantaneo, sem pendingAttack/telegraph
-          // de carga. Ranged dispara o projetil na hora (viagem desviavel).
+          // Ranged de qualquer categoria e elite/mini/boss: golpe
+          // instantaneo, sem pendingAttack/telegraph de carga. Ranged
+          // dispara o projetil na hora (viagem desviavel).
           sendNearby(m.x, m.y, { type: 'monsterAttackInstant', netId: m.netId, autoAttack: true,
             x: Math.round(m.x), y: Math.round(m.y), mx: Math.round(m.x), my: Math.round(m.y),
             targetX: Math.round(target.player.x), targetY: Math.round(target.player.y),
