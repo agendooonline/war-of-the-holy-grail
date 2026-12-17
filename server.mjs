@@ -129,7 +129,10 @@ for (const b of BIOMES) {
 const BRIDGES = BIOMES.map(b => ({ biomeId: b.id, ux: b.ux, uy: b.uy, vx: b.vx, vy: b.vy, from: 2125, to: b.portalProj, halfWidth: 100 })); // ponte termina no portal
 const BOSS_BIOME = BIOMES.find(b => b.bossBiome);
 const BOSS_HOME = { x: BOSS_BIOME.x + BOSS_BIOME.ux * 1054, y: BOSS_BIOME.y + BOSS_BIOME.uy * 1054 };
-const BOSS_DOME = { x: BOSS_HOME.x, y: BOSS_HOME.y, r: 1054, countdownMs: 10000 };
+// Marcelo 2026-12-16: mapa do Kaito sem outros mobs e area de combate
+// (domo) 30% maior no raio/diametro: 1054 -> 1370.
+const BOSS_DOME_BASE_R = 1054, BOSS_ARENA_SCALE = 1.3;
+const BOSS_DOME = { x: BOSS_HOME.x, y: BOSS_HOME.y, r: Math.round(BOSS_DOME_BASE_R * BOSS_ARENA_SCALE), countdownMs: 10000 };
 const islandAt = (x, y) => BIOMES.find(b => Math.hypot(x - b.x, y - b.y) <= b.r) || null;
 function mapIdAt(x, y) {
   const island = islandAt(x, y);
@@ -1934,6 +1937,7 @@ function biomeDepth(biome, x, y) {
   return clamp(((x - biome.landing.x) * biome.ux + (y - biome.landing.y) * biome.uy) / (2 * biome.r), 0, 1);
 }
 function spawnPlanForBiome(biome) {
+  if (biome.bossBiome) return []; // Terras do Calice: so o Mestre Kaito, nenhum mob de spawn.
   // Algoritmo v3 IDENTICO ao cliente (seed, entrada perto do landing com
   // nivel minimo, guardas 2040/2550, deck preservado): mesmo netId aponta
   // para o mesmo mob (posicao/tipo/nivel/categoria) nos dois lados.
@@ -9020,7 +9024,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
