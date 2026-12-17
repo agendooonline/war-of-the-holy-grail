@@ -2469,7 +2469,7 @@
     if (typeof saveGame === 'function') saveGame(true);
     queueProfileSync(true);
     scheduleHudUpdate();
-    toastSafe(msg.message || 'Você voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.', 5200);
+    toastSafe(msg.message || 'Você voltou para a Cidade Central.', 5200);
     logSystem(msg.message || 'Respawn na Cidade Central (permadeath desativado).');
     renderPanel(true);
   }
