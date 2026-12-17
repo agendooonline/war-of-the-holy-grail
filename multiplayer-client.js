@@ -79,7 +79,7 @@
   let deletingOwnAccount = false;
   const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
   const pendingSkillPredictions = new Map(); // seq -> snapshot p/ rollback
-  let elixirUseInFlight = false, pendingElixirUse = null;
+  let elixirUseInFlight = false, pendingElixirUse = null, itemActionInFlight = false;
   // Lembrar login: guarda SO o token de sessao (30 dias) e o nome de login
   // neste aparelho. Senha nunca vai para localStorage/sessionStorage.
   // Desmarcado na tela de entrada: token fica so na aba (sessionStorage).
@@ -2396,6 +2396,8 @@
     applyOne(buffs.damage, 'buffUntil', 'buffMult');
     applyOne(buffs.xp, 'xpBuffUntil', 'xpBuffMult');
     applyOne(buffs.elixir, 'elixirUntil', null);
+    applyOne(buffs.egide, 'egideUntil', null);
+    applyOne(buffs.louvor, 'louvorUntil', null);
     if (buffs.shield && +buffs.shield.remainingMs > 0) game.priestShieldUntil = now + +buffs.shield.remainingMs;
     else game.priestShieldUntil = 0;
     if (typeof updateHud === 'function') updateHud();
@@ -2411,6 +2413,8 @@
       if (p.hp === pred.predictedHp) p.hp = pred.hp;
       game.skillCds[pred.skillIndex] = pred.skillCd;
       game.priestShieldUntil = pred.priestShieldUntil;
+      if (pred.egideUntil !== undefined) p.egideUntil = pred.egideUntil;
+      if (pred.louvorUntil !== undefined) p.louvorUntil = pred.louvorUntil;
     }
     if (Number.isFinite(+msg.skillCdRemainingMs)) game.skillCds[msg.skillIndex] = Math.max(0, +msg.skillCdRemainingMs / 1000);
     applyAuthoritativeVitals(msg);
@@ -2431,8 +2435,8 @@
     if (Number.isFinite(+msg.xp)) p.xp = Math.max(0, +msg.xp);
     correction = null;
     applyBuffSync(msg);
-    if (!msg.buffs) { p.buffUntil = 0; p.xpBuffUntil = 0; p.elixirUntil = 0; game.priestShieldUntil = 0; }
-    game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0]; game.attackTimer = 0;
+    if (!msg.buffs) { p.buffUntil = 0; p.xpBuffUntil = 0; p.elixirUntil = 0; p.egideUntil = 0; p.louvorUntil = 0; game.priestShieldUntil = 0; }
+    game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0, 0]; game.attackTimer = 0;
     game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = [];
     if (game.dome) { game.dome.inside = false; game.dome.active = false; }
     for (const m of game.monsters) if (m.state === 'chase' || m.state === 'alert') { m.state = 'return'; m.pendingAttack = null; }
@@ -2618,10 +2622,13 @@
             : +msg.durationMs || 0;
           if (msg.kind === 'damage') { game.player.buffUntil = Date.now() + remaining; game.player.buffMult = msg.mult; }
           if (msg.kind === 'xp') { game.player.xpBuffUntil = Date.now() + remaining; game.player.xpBuffMult = msg.mult; }
+          if (msg.kind === 'louvor') { game.player.louvorUntil = Date.now() + remaining; }
         }
         const pct = Math.round(((msg.mult || 1) - 1) * 10000) / 100;
         const mins = Math.max(1, Math.round((msg.remainingMs ?? msg.durationMs ?? 0) / 60000));
-        toastSafe(msg.keptStronger
+        toastSafe(msg.kind === 'louvor'
+          ? 'Louvor Divino XP +10% por ' + mins + ' minutos. Empilha com Luz Sagrada.'
+          : msg.keptStronger
           ? (msg.kind === 'damage' ? 'Bênção mais forte continua ativa.' : 'Luz Sagrada mais forte continua ativa.') + ' Recast fraco não rebaixou o buff.'
           : (msg.kind === 'damage' ? 'Bênção de Dano +' : 'Luz Sagrada XP +') + String(pct).replace('.', ',') + '% por ' + mins + ' minutos.', 5000);
         if (typeof updateHud === 'function') updateHud();
@@ -2633,6 +2640,29 @@
       applyBuffSync(msg);
       if (!msg.duplicate) toastSafe('Elixir ativo: dano de todas as fontes +30% por 30 minutos. Pet não recebe.', 4000);
       refreshInventoryPanels();
+    }
+    else if (msg.type === 'itemActionResult') {
+      itemActionInFlight = false;
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      if (game && Number.isFinite(msg.hp)) { game.player.hp = msg.hp; game.player.maxHp = msg.maxHp; game.player.mana = msg.mana; game.player.maxMana = msg.maxMana; }
+      const r = msg.result || {};
+      if (!msg.ok) toastSafe(msg.message || 'Ação recusada pelo servidor.', 4500);
+      else if (msg.action === 'fortify') toastSafe(r.ok ? 'Fortificação +' + r.after + ' sucesso!' : (r.after < r.before ? 'Falhou! Caiu para +' + r.after + '.' : 'Falhou! Material perdido.'), 4500);
+      else if (msg.action === 'removeGem') toastSafe(r.ok ? 'Gema removida com sucesso!' : 'A gema quebrou ao remover.', 4500);
+      else if (msg.action === 'socketGem') toastSafe('Gema encaixada!', 3500);
+      else if (msg.action === 'synthesize') toastSafe('Gema sintetizada para o nível ' + r.gemLevel + '!', 3500);
+      else if (msg.action === 'food') toastSafe('Banquete: +55% de HP.', 3500);
+      else if (msg.action === 'storePotion') toastSafe('Poção guardada no contador (Q/R).', 3500);
+      else if (msg.action === 'expandChest') toastSafe('Baú expandido para ' + r.capacity + ' espaços!', 3500);
+      if (typeof saveGame === 'function') saveGame(true);
+      if (typeof updateHud === 'function') updateHud();
+      refreshInventoryPanels();
+    }
+    else if (msg.type === 'skillRain') {
+      if (game && msg.casterId !== myId) {
+        for (let h = 0; h < (msg.hits || 5); h++)
+          game.telegraphs.push({ x: msg.x, y: msg.y, r: msg.r || 170, timer: .45 + h * ((msg.intervalMs || 750) / 1000), duration: .45 + h * ((msg.intervalMs || 750) / 1000), friendly: true, rain: msg.kind, damage: 0, color: msg.kind === 'arrows' ? '132,204,22' : '192,132,252' });
+      }
     }
     else if (msg.type === 'skillAck') {
       if (msg.seq != null) pendingSkillPredictions.delete(msg.seq);
@@ -3142,9 +3172,9 @@
       if (!skill) return;
       const unlock = typeof skillUnlockLevel === 'function' ? skillUnlockLevel(i, p.accelerated) : 1;
       if (p.level < unlock || game.skillCds[i] > 0 || p.mana < skill.mana) return originalUseSkill(i);
-      // Cidade: as 3 skills do Sacerdote vao ao servidor (cura, buff de
-      // dano e Luz Sagrada de XP, sem dano em mob). i<=2, nao i<2.
-      if (typeof inCity === 'function' && inCity(p) && !(p.classId === 'priest' && i <= 2)) return originalUseSkill(i);
+      // Cidade: skills de buff do Sacerdote (i<=3, inclui Louvor) e a
+      // Egide do Guerreiro vao ao servidor, sem dano em mob.
+      if (typeof inCity === 'function' && inCity(p) && !((p.classId === 'priest' && i <= 3) || (p.classId === 'warrior' && i === 3))) return originalUseSkill(i);
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
       const skillSeq = ++seq;
@@ -3157,7 +3187,7 @@
       // Predicao com snapshot: skillRejected desfaz mana/cd/cura/escudo
       // e o buff fantasma com o estado autoritativo do servidor.
       const pred = { skillIndex: i, mana: p.mana, hp: p.hp, skillCd: game.skillCds[i] || 0,
-        priestShieldUntil: game.priestShieldUntil || 0, predictedMana: null, predictedHp: null };
+        priestShieldUntil: game.priestShieldUntil || 0, egideUntil: p.egideUntil || 0, louvorUntil: p.louvorUntil || 0, predictedMana: null, predictedHp: null };
       pendingSkillPredictions.set(skillSeq, pred);
       if (pendingSkillPredictions.size > 12) pendingSkillPredictions.delete(pendingSkillPredictions.keys().next().value);
       const result = originalUseSkill(i);
@@ -3221,6 +3251,53 @@
     }
     return originalUseInventoryItem(index);
   };
+  // Marcelo 2026-12-16: navegador so manda intencao. Fortify, alicate,
+  // socket, sintese, comida, pocao p/ contador e expansao rodam no
+  // servidor (RNG e consumo la); nada muda local antes da resposta.
+  function sendItemAction(action, fields = {}) {
+    if (itemActionInFlight) { toastSafe('Aguardando confirmação do servidor.'); return false; }
+    itemActionInFlight = true;
+    if (!send({ type: 'itemAction', action, requestId: requestId('item'), seq: ++seq, ...fields })) {
+      itemActionInFlight = false;
+      toastSafe('Sem conexão com o servidor agora. Nada foi consumido.');
+      return false;
+    }
+    return true;
+  }
+  const originalUseInventoryItem2 = useInventoryItem;
+  useInventoryItem = function (index) {
+    const item = game?.player?.inventory?.[index];
+    if (item && serverProtocol >= 2 && isOnline()) {
+      if (item.kind === 'food') return sendItemAction('food');
+      if (item.kind === 'chest_expansion') return sendItemAction('expandChest');
+      if (item.kind === 'potion_hp' || item.kind === 'potion_mp') return sendItemAction('storePotion', { itemId: item.id });
+    }
+    return originalUseInventoryItem2(index);
+  };
+  if (typeof doFortifyConfirmed === 'function') {
+    doFortifyConfirmed = function (item) {
+      if (serverProtocol >= 2 && isOnline()) return sendItemAction('fortify', { itemId: item?.id });
+      return toastSafe('Conecte ao servidor para fortificar.');
+    };
+  }
+  if (typeof doRemoveGemConfirmed === 'function') {
+    doRemoveGemConfirmed = function (item, socketIndex) {
+      if (serverProtocol >= 2 && isOnline()) return sendItemAction('removeGem', { itemId: item?.id, socketIndex });
+      return toastSafe('Conecte ao servidor para remover a gema.');
+    };
+  }
+  if (typeof doSocketGem === 'function') {
+    doSocketGem = function (item, gemItem) {
+      if (serverProtocol >= 2 && isOnline()) return sendItemAction('socketGem', { itemId: item?.id, gem: gemItem?.gem, gemLevel: gemItem?.gemLevel });
+      return toastSafe('Conecte ao servidor para encaixar a gema.');
+    };
+  }
+  if (typeof doSynthesizeGem === 'function') {
+    doSynthesizeGem = function (gemItem) {
+      if (serverProtocol >= 2 && isOnline()) return sendItemAction('synthesize', { gem: gemItem?.gem, gemLevel: gemItem?.gemLevel });
+      return toastSafe('Conecte ao servidor para sintetizar.');
+    };
+  }
   // Drop reservado para outro (5s do dono, bau de Boss 600s) nao e pegavel:
   // servidor manda ownerAccountId opaco no dropPublic. Sem pular ele, o E e
   // o clique tentavam o drop alheio e ignoravam o pegavel do lado.
