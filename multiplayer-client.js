@@ -3332,6 +3332,10 @@
     if (drop.ownerId && myId) return drop.ownerId !== myId;
     return false;
   }
+  // Marcador de drop (mundo/minimapa/mapa grande): so drop proprio ou ja
+  // liberado. Reservado de outro e Chave protegida alheia nao sinalizam.
+  if (typeof window !== 'undefined') window.__dropMarkerVisible = drop =>
+    !!drop && !drop.claimPending && !isReservedForOther(drop) && !isDropExpired(drop);
   function isDropExpired(drop) {
     // Folga de 5s para relogio do cliente adiantado nao apagar drop valido;
     // a recusa do servidor remove o ghost de verdade.
