@@ -361,7 +361,7 @@ const SKILLS = {
   archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700, projectile: { speed: 980, r: 8, life: 1.2, pierce: true } }, { name: 'Chuva de Flechas', mana: 34, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arrows' } }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700, fan: 5, projectile: { speed: 820, r: 7, life: 1.1 } }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700, slow: 3.5, projectile: { speed: 900, r: 9, life: 1.1 } }],
   mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120, projectile: { speed: 650, r: 14, life: 1.4 } }, { name: 'Fúria Arcana', mana: 38, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arcane' } }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 560, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220, slow: 3 }],
   priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.34 }, { name: 'Louvor Divino', mana: 30, cd: 60, mult: 0, range: 0, louvor: true }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150, delayMs: 450, xpBuff: true }],
-  dualblade: [{ name: 'Corte Cruzado', mana: 12, cd: 5, mult: 1.55, range: 165, cone: 1.5 }, { name: 'Dança das Lâminas', mana: 30, cd: 16, mult: 1.25, range: 195, radius: 195, slow: 2 }, { name: 'Investida Gêmea', mana: 18, cd: 8, mult: 1.5, range: 185, radius: 115, charge: 230, slow: 2 }, { name: 'Juramento do Cálice', mana: 42, cd: 24, mult: 2.1, range: 260, radius: 260, slow: 2.5 }],
+  dualblade: [{ name: 'Corte Cruzado', mana: 12, cd: 5, mult: 1.55, range: 165, cone: 1.5 }, { name: 'Dança das Lâminas', mana: 30, cd: 16, mult: 0.95, range: 195, radius: 195, slow: 2, spin: { hits: 3, intervalMs: 450 } }, { name: 'Investida Gêmea', mana: 18, cd: 8, mult: 1.5, range: 185, radius: 115, charge: 230, slow: 2 }, { name: 'Juramento do Cálice', mana: 42, cd: 24, mult: 2.1, range: 260, radius: 260, slow: 2.5 }],
 };
 // Marcelo 2026-12-16: skill nova de cada classe (Egide/Chuva/Furia/Louvor)
 // e nivel 10 e fica na tecla 2: barra em ordem 1/10/20/40.
@@ -2387,7 +2387,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-personagens-preservados-corrida-auth');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-danca-laminas-3-hits');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -7498,6 +7498,35 @@ export function createGameServer(options = {}) {
           }
           broadcastState(c, true);
         }, hitIndex * rain.intervalMs);
+        if (timer.unref) timer.unref();
+        c.pendingSkillPoints.add(timer);
+      }
+      broadcastState(c, true);
+      return;
+    }
+    if (skill.spin) {
+      // Danca das Laminas (Marcelo 2026-12-17): 3 giros de 95% ao
+      // redor do Espadachim, um a cada 0,45s, total 285%. Centro segue
+      // o conjurador em cada giro; sair do raio 195 desvia dos hits
+      // seguintes. Timers no pendingSkillPoints: morte/desconexao
+      // limpam (clearPendingCombat) e troca de mapa cancela.
+      const spin = skill.spin, spinMap = clientMapId(c);
+      c.pendingSkillPoints = c.pendingSkillPoints || new Set();
+      for (let hitIndex = 0; hitIndex < spin.hits; hitIndex++) {
+        const timer = setTimeout(() => {
+          c.pendingSkillPoints.delete(timer);
+          if (!c.player || c.superseded || c.dead || clients.get(c.id) !== c) return;
+          if (clientMapId(c) !== spinMap || inCity(c.player)) return;
+          sendNearby(c.player.x, c.player.y, { type: 'skillSpin', x: Math.round(c.player.x), y: Math.round(c.player.y), r: skill.radius, hitIndex, hits: spin.hits, skillIndex, casterId: c.id }, 2600);
+          for (const m of monsters.values()) {
+            if (Date.now() < m.deadUntil || monsterMapId(m) !== spinMap) continue;
+            if (Math.hypot(m.x - c.player.x, m.y - c.player.y) > skill.radius + m.radius) continue;
+            if (domeGate(c, m) || (inDome(c.player) && !m.boss)) continue;
+            if (skill.slow && m.state !== 'return') m.slowUntil = Math.max(m.slowUntil || 0, Date.now() + skill.slow * 1000);
+            applyMonsterDamage(c, m, { mult: skill.mult });
+          }
+          broadcastState(c, true);
+        }, hitIndex * spin.intervalMs);
         if (timer.unref) timer.unref();
         c.pendingSkillPoints.add(timer);
       }

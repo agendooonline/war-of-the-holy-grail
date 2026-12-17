@@ -2183,7 +2183,7 @@ function activateMap(next,force=false){
   if(biome.bossBiome)game.monsters.push(spawnMonster('ogre',BOSS_HOME.x,BOSS_HOME.y,50,{category:'mapBoss'}));
  }
  game.drops=(game.drops||[]).filter(d=>mapIdAt(d.x,d.y)===next);
- game.projectiles=[];game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];game.particles=[];game.texts=[];game.rings=[];game.mobCorpses=[];
+ game.projectiles=[];game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];game.pendingSpins=[];game.particles=[];game.texts=[];game.rings=[];game.mobCorpses=[];
  const w=makeWorld();
  w.decor=w.decor.filter(d=>mapIdAt(d.x,d.y)===next);
  if(next!=='city')w.houses=[];
@@ -2728,7 +2728,7 @@ const SKILLS={
   {name:'Luz Sagrada',icon:'🌟',mana:26,cd:10,desc:'XP por 10 minutos para você e party no mesmo mapa ao conjurar: +10% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.'}],
  dualblade:[
   {name:'Corte Cruzado',icon:'⚔️',mana:12,cd:5,mult:1.55,desc:'As duas espadas cruzam em arco largo à frente.'},
-  {name:'Dança das Lâminas',icon:'🌀',mana:30,cd:16,mult:1.25,desc:'Gira com as duas espadas, dano ao redor e lentidão de 2s.'},
+  {name:'Dança das Lâminas',icon:'🌀',mana:30,cd:16,mult:.95,desc:'3 giros com as duas espadas ao redor, um a cada 0,45s: 95% do dano base por hit, até 285% no total. Raio 195, lentidão de 2s. Sair do raio desvia dos giros seguintes.'},
   {name:'Investida Gêmea',icon:'💨',mana:18,cd:8,mult:1.5,desc:'Avança ao cursor com as duas lâminas, dano em área e lentidão.'},
   {name:'Juramento do Cálice',icon:'🏆',mana:42,cd:24,mult:2.1,desc:'Ultimate: explosão de cortes ao redor, dano alto e lentidão forte.'}],
 };
@@ -4516,7 +4516,7 @@ function die(source,serverDeathLog){
   p.buffUntil=0;p.buffMult=1;p.xpBuffUntil=0;p.xpBuffMult=1;p.elixirUntil=0;p.egideUntil=0;p.louvorUntil=0;game.priestShieldUntil=0;game.tankStanceUntil=0;
   game.dashCd=0;game.dashTime=0;game.skillCds=[0,0,0,0];game.attackTimer=0;
   if(game.dome){game.dome.inside=false;game.dome.active=false;game.dome.countdown=BOSS_DOME.countdownSeconds;game.dome.event='outside'}
-  game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];
+  game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];game.pendingSpins=[];
   for(const m of game.monsters){if(m.state==='chase'||m.state==='alert'){m.state='return';m.pendingAttack=null}}
   resetHeldInput();saveGame(true);updateHud();
   toast(`Você caiu para ${source} e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.`,5200);
@@ -4721,7 +4721,7 @@ function useSkill(i){
  }
  if(p.classId==='dualblade'){
    if(i===0)near.filter(m=>dist(m,p)<165+m.radius&&Math.abs(((angleTo(p,m)-ang+Math.PI*3)%(Math.PI*2))-Math.PI)<1.5).forEach(m=>hit(m,1.55));
-   if(i===1)near.filter(m=>dist(m,p)<195+m.radius).forEach(m=>hit(m,1.25,2));
+   if(i===1){game.pendingSpins=game.pendingSpins||[];for(let h=0;h<3;h++)game.pendingSpins.push({timer:h*.45,online:isOnlineMode()})}
    if(i===2){for(let step=0;step<10;step++){tryMove(p,Math.cos(ang)*23,Math.sin(ang)*23);collide(p)}near.filter(m=>dist(m,p)<115+m.radius).forEach(m=>hit(m,1.5,2));burst(p.x,p.y,'#fca5a5',26)}
    if(i===3){near.filter(m=>dist(m,p)<260+m.radius).forEach(m=>hit(m,2.1,2.5));ringFx(p.x,p.y,'#facc15',260);burst(p.x,p.y,'#fde047',36)}
  }
@@ -5298,6 +5298,7 @@ function updateProjectiles(dt){
  compactInPlace(game.projectiles,pr=>pr.life>0&&pr.x>0&&pr.y>0&&pr.x<WORLD.w&&pr.y<WORLD.h);
  for(const pr of game.enemyProjectiles){pr.x+=pr.vx*dt;pr.y+=pr.vy*dt;pr.life-=dt;if(!pr.visualOnly&&!isOnlineMode()&&dist(pr,p)<pr.r+p.radius){damagePlayer(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);pr.life=0;if(!game)return}}
  compactInPlace(game.enemyProjectiles,pr=>pr.life>0);
+ if(game.pendingSpins&&game.pendingSpins.length){for(const sp of game.pendingSpins){sp.timer-=dt;if(sp.timer<=0&&!sp.done){sp.done=true;ringFx(p.x,p.y,'#dc2626',195);burst(p.x,p.y-10,'#fca5a5',fxCount(18,8));if(!sp.online&&!inCity(p))for(const m of game.monsters){if(m.dead||dist(m,p)>=195+m.radius)continue;const r=rollDamage(.95);if(m.state!=='return')m.slowUntil=Date.now()+2000;applyClassStatus(m,p.classId,1,r.amount);damageMonster(m,r.amount,r.crit,{skill:true,skillIndex:1})}}}compactInPlace(game.pendingSpins,sp=>!sp.done)}
  for(const t of game.telegraphs){
    t.timer-=dt;
    if(t.timer<=0&&!t.done){
@@ -9012,7 +9013,7 @@ const SKILL_DETAILS={
   {mult:2.25,damage:'225% do dano base em cada monstro na área',effect:'Luz no cursor com aviso de 0,45s e raio 150: sair da área desvia. XP por 10 minutos para você e party no mesmo mapa ao conjurar: +10% +0,05% por ponto de Devoção (+0,25% a cada 5). Na cidade entra só o buff de XP.'}],
  dualblade:[
   {mult:1.55,damage:'155% do dano base em cada monstro atingido',effect:'Arco largo à frente, alcance 165. Mira com o mouse: quem estiver fora do arco não toma.'},
-  {mult:1.25,damage:'125% do dano base em cada monstro ao redor',effect:'Raio 195 ao redor do Espadachim. Lentidão de 2s: monstro anda a 45% da velocidade.'},
+  {mult:.95,hits:3,damage:'95% do dano base por hit, 3 giros: até 285% em cada monstro que ficar ao redor o tempo todo',effect:'Raio 195 ao redor do Espadachim, um giro a cada 0,45s seguindo você. Sair do raio desvia dos giros seguintes. Lentidão de 2s: monstro anda a 45% da velocidade.'},
   {mult:1.5,damage:'150% do dano base em cada monstro atingido',effect:'Avança 230 na direção do cursor e bate em área de raio 115 ao redor. Lentidão de 2s.'},
   {mult:2.1,damage:'210% do dano base em cada monstro ao redor',effect:'Raio 260 ao redor do Espadachim. Lentidão de 2,5s: monstro anda a 45% da velocidade.'}]
 };
@@ -9027,7 +9028,7 @@ function skillDamageEstimate(classId,index){
  const det=SKILL_DETAILS[classId][index];if(!det||!det.mult)return'';
  const base=skillBaseDamageFor(classId),avg=base.value*det.mult;
  const fmt=v=>Math.round(v).toLocaleString('pt-BR');
- return `<div class="skillDamage"><b>Dano estimado por hit: ${fmt(avg*.9)} a ${fmt(avg*1.12)}</b> (média ${fmt(avg)}), crítico ${fmt(avg*1.75)}.<br><span class="small">Conta: ${base.note} (${fmt(base.value)}) x ${String(det.mult).replace('.',',')} x variação de 90% a 112%. Antes da defesa do monstro e da parede de nível.</span></div>`;
+ return `<div class="skillDamage"><b>Dano estimado por hit: ${fmt(avg*.9)} a ${fmt(avg*1.12)}</b> (média ${fmt(avg)}), crítico ${fmt(avg*1.75)}.${det.hits?` <b>Total dos ${det.hits} hits: ${fmt(avg*det.hits*.9)} a ${fmt(avg*det.hits*1.12)}</b> (média ${fmt(avg*det.hits)}), se todos acertarem.`:''}<br><span class="small">Conta: ${base.note} (${fmt(base.value)}) x ${String(det.mult).replace('.',',')} x variação de 90% a 112%. Antes da defesa do monstro e da parede de nível.</span></div>`;
 }
 function renderSkillsPanel(){
  const panel=$('skillsPanel');if(!panel)return;
@@ -9071,7 +9072,7 @@ function toggleHelp(){
  <h3>Controles</h3>
  <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel<br>No menu lateral da direita, o retrato com ⇄ troca de personagem sem sair da conta</div></div>
  <h3>Habilidades nível 10</h3>
- <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits, um a cada 0,75s.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de raios de energia, um a cada 0,75s.<br><b>Sacerdote, Louvor Divino:</b> +10% de XP para ela e a PT no mesmo bioma ao conjurar, por 10 minutos.</div></div>
+ <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits, um a cada 0,75s.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de raios de energia, um a cada 0,75s.<br><b>Sacerdote, Louvor Divino:</b> +10% de XP para ela e a PT no mesmo bioma ao conjurar, por 10 minutos.<br><b>Espadachim (exclusivo), Dança das Lâminas:</b> 3 giros ao redor, 95% por hit, até 285% no total.</div></div>
  <h3>Passiva do Guerreiro nível 20</h3>
  <div class="listCard"><div class="listText"><b>Guerreiro, Ritmo de Batalha (tecla 3, nível 20):</b> passiva sempre ativa, sem mana nem cooldown. <b>+25% de velocidade de ataque de todas as fontes</b> e o <b>teto do mapa sobe 25%</b>: mapa 1 vai de 3x para <b>3,75x</b>, mapa 2 para 7,5x e mapa 3 para 11,25x. Com os mesmos 200 de Destreza, o Guerreiro nível 20 bate a 3,75x no mapa 1, 7,5x no mapa 2 e 11,25x no mapa 3, sem precisar de mais pontos.</div></div>
  <h3>Cidade e NPCs</h3>
@@ -11361,6 +11362,6 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,warriorPassiveActive,WARRIOR_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-personagens-preservados-corrida-auth"></script>
+<script src="multiplayer-client.js?v=20261217-danca-laminas-3-hits"></script>
 </body>
 </html>
