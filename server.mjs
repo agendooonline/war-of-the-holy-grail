@@ -1826,6 +1826,12 @@ const characterIdentityMatches = (a, b) => !!a && !!b &&
     Number.isFinite(b.createdAt) && b.createdAt > 0 && a.createdAt !== b.createdAt);
 const tombstoneMatchesCharacter = (t, accountKey, char, slot = null) => !!t && !!char &&
   t.accountKey === accountKey && characterIdentityMatches(t, char) &&
+  // Personagem recriado depois da morte/exclusao e outra identidade,
+  // mesmo se a lapide antiga nao guardou createdAt (SECUPRETO vivo no
+  // ranking, mas tela de criar): lapide anterior ao nascimento nao
+  // esconde, nao bloqueia e nao apaga o personagem atual.
+  !(Number.isFinite(char.createdAt) && char.createdAt > 0 &&
+    Number.isFinite(Date.parse(t.at)) && char.createdAt > Date.parse(t.at)) &&
   (Number.isFinite(t.createdAt) && t.createdAt > 0 && Number.isFinite(char.createdAt) && char.createdAt > 0
     ? t.createdAt === char.createdAt
     : slot === null || !Number.isInteger(t.slotIndex) || t.slotIndex === slot);
@@ -2374,7 +2380,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-destreza-200-teto-mapas');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-secupreto-personagem-preservado');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2754,7 +2760,12 @@ export function createGameServer(options = {}) {
     // espelho velho (outro navegador, aba antiga) nao ressuscita no
     // merge personagem apagado pelo jogador ou pelo dashboard.
     p.deletedCharacters = (store.tombstones || [])
-      .filter(t => t.reason === 'deleted' && t.accountKey === accountKey)
+      .filter(t => t.reason === 'deleted' && t.accountKey === accountKey &&
+        // Lapide superada por personagem vivo no mesmo slot nunca vai
+        // no perfil: ela so serve p/ barrar espelho velho quando o
+        // slot esta vazio no servidor. Vivo no servidor manda.
+        !(Number.isInteger(t.slotIndex) && p.characters[t.slotIndex] &&
+          characterIdentityMatches(t, p.characters[t.slotIndex])))
       .slice(-100)
       .map(t => ({ name: t.name, classId: t.classId, level: t.level,
         createdAt: t.createdAt || null, slotIndex: Number.isInteger(t.slotIndex) ? t.slotIndex : null,

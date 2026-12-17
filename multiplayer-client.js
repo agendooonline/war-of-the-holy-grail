@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-destreza-200-teto-mapas';
+  const BUILD_ID = '20261217-secupreto-personagem-preservado';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -428,6 +428,10 @@
     !(Number.isFinite(a.createdAt) && a.createdAt > 0 &&
       Number.isFinite(b.createdAt) && b.createdAt > 0 && a.createdAt !== b.createdAt);
   const deletedEntryMatches = (entry, char, slot) => !!entry && !!char &&
+    // Recriado depois da lapide: nao casa, mesmo nome/classe/slot e
+    // mesmo se a lapide antiga nao tem createdAt (SECUPRETO).
+    !(Number.isFinite(entry.at) && Number.isFinite(char.createdAt) &&
+      char.createdAt > entry.at) &&
     (entry.slot === slot || entry.slotIndex === slot ||
       (Number.isFinite(entry.createdAt) && entry.createdAt > 0 && entry.createdAt === char.createdAt)) &&
     characterIdentityMatches(entry, char);
@@ -442,7 +446,7 @@
         name: String(e.name).slice(0, 24),
         classId: typeof e.classId === 'string' ? e.classId.slice(0, 24) : null,
         createdAt: Number.isFinite(e.createdAt) && e.createdAt > 0 ? e.createdAt : null,
-        at: Number.isFinite(e.at) ? e.at : null };
+        at: Number.isFinite(e.at) ? e.at : (Number.isFinite(Date.parse(e.at)) ? Date.parse(e.at) : null) };
       const key = [entry.slot, normalizeCharName(entry.name), entry.classId, entry.createdAt].join('|');
       if (seen.has(key)) continue;
       seen.add(key); out.push(entry);
@@ -650,16 +654,21 @@
       : Math.max(serverUnlocked, normalCount(server.characters));
     let acceptedLocalNormal = 0;
     const slotCount = Math.min(13, Math.max(3, (local.characters || []).length, (server.characters || []).length, allowedNormal));
+    const pendingDeletedEntries = pendingDeletedFor(currentAuthUser()?.id);
     const deletedEntries = sanitizeDeletedEntries([
-      ...pendingDeletedFor(currentAuthUser()?.id),
+      ...pendingDeletedEntries,
       ...storedDeletedEntries(DELETED_TOMBSTONE_KEY, currentAuthUser()?.id),
       ...(Array.isArray(server.deletedCharacters) ? server.deletedCharacters : []),
       ...(Array.isArray(local.deletedCharacters) ? local.deletedCharacters : [])]);
     out.deletedCharacters = sanitizeDeletedEntries(server.deletedCharacters);
     out.characters = Array.from({ length: slotCount }, (_, slot) => {
       const lc = (local.characters || [])[slot], sc = (server.characters || [])[slot];
-      if (deletedEntries.some(e => deletedEntryMatches(e, lc, slot) ||
-          deletedEntryMatches(e, sc, slot))) return null;
+      // Personagem vivo vindo do servidor nunca some por lapide
+      // antiga/guardada: so exclusao explicita ainda pendente neste
+      // aparelho esconde ate o servidor confirmar. Sem servidor no
+      // slot, lapide continua barrando espelho velho (Kazuto).
+      if (sc ? pendingDeletedEntries.some(e => deletedEntryMatches(e, sc, slot))
+        : deletedEntries.some(e => deletedEntryMatches(e, lc, slot))) return null;
       if (!sc) {
         const dead = (server.memorial || []).some(m => m && lc && m.createdAt && m.createdAt === lc.createdAt);
         if (!lc || dead) return null;
