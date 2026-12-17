@@ -1722,47 +1722,56 @@ const emailKeyOf = account => typeof account?.private?.email === 'string' ? acco
 // (memorial/tombstone, para permadeath nao trancar a conta) ou nome da
 // conta (Marcelo 2026-12-16). Nome de personagem e unico entre vivos;
 // nome da conta NAO e unico, entao pode gerar varios candidatos: quem
-// decide e a senha (scrypt igual), e se a mesma senha casar com mais de
-// uma conta o login e recusado como generico, sem revelar qual existe.
+// decide e a senha (scrypt igual). Login/email exato tem prioridade sobre
+// personagem/nome repetido: candidato secundario com a mesma senha nao pode
+// trancar a conta exata. Ambiguidade so recusa dentro da mesma prioridade.
 // Teto de candidatos limita custo de scrypt por tentativa (rate limit
 // de falha continua valendo por identificador e por IP).
 const normalizeLoginName = value => String(value || '').normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
 const LOGIN_CANDIDATE_LIMIT = 8;
-function loginCandidateKeys(accounts, identifier, memorial = [], tombstones = []) {
+function loginCandidateTiers(accounts, identifier, memorial = [], tombstones = []) {
   const raw = String(identifier || '').trim();
   if (!raw || raw.length > 254) return [];
-  const keys = [], seen = new Set();
-  const push = key => { if (key && accounts[key] && !seen.has(key) && keys.length < LOGIN_CANDIDATE_LIMIT) { seen.add(key); keys.push(key); } };
+  const tiers = [[], [], []], seen = new Set();
+  let total = 0;
+  const push = (tier, key) => {
+    if (key && accounts[key] && !seen.has(key) && total < LOGIN_CANDIDATE_LIMIT) {
+      seen.add(key); tiers[tier].push(key); total++;
+    }
+  };
   if (raw.includes('@')) {
     const email = raw.toLowerCase();
-    for (const [key, account] of Object.entries(accounts)) if (emailKeyOf(account) === email) push(key);
-    return keys;
+    for (const [key, account] of Object.entries(accounts)) if (emailKeyOf(account) === email) push(0, key);
+    return tiers.filter(tier => tier.length);
   }
   const lower = raw.toLowerCase();
-  if (/^[A-Za-z0-9_.-]{3,24}$/.test(raw)) push(lower);
+  if (/^[A-Za-z0-9_.-]{3,24}$/.test(raw)) push(0, lower);
   for (const [key, account] of Object.entries(accounts))
-    if (typeof account?.login === 'string' && account.login.toLowerCase() === lower) push(key);
+    if (typeof account?.login === 'string' && account.login.toLowerCase() === lower) push(0, key);
   const wanted = normalizeLoginName(raw);
   if (wanted.length >= 2) {
     for (const [key, account] of Object.entries(accounts))
-      if ((account?.profile?.characters || []).some(c => c && normalizeLoginName(c.name) === wanted)) push(key);
+      if ((account?.profile?.characters || []).some(c => c && normalizeLoginName(c.name) === wanted)) push(1, key);
     // Personagem morto some dos slots: sem isto, quem entrava pelo nome
     // dele fica trancado fora da propria conta apos o permadeath.
     for (const [key, account] of Object.entries(accounts))
-      if ((account?.profile?.memorial || []).some(m => m && normalizeLoginName(m.name) === wanted)) push(key);
+      if ((account?.profile?.memorial || []).some(m => m && normalizeLoginName(m.name) === wanted)) push(1, key);
     for (const entry of [...(Array.isArray(memorial) ? memorial : []), ...(Array.isArray(tombstones) ? tombstones : [])]) {
       if (!entry || normalizeLoginName(entry.name) !== wanted) continue;
-      if (entry.accountKey && accounts[entry.accountKey]) push(entry.accountKey);
+      if (entry.accountKey && accounts[entry.accountKey]) push(1, entry.accountKey);
       else if (entry.accountId) {
         const found = Object.entries(accounts).find(([, account]) => account?.id === entry.accountId);
-        if (found) push(found[0]);
+        if (found) push(1, found[0]);
       }
     }
     for (const [key, account] of Object.entries(accounts))
-      if (normalizeLoginName(account?.private?.name) === wanted) push(key);
+      if (normalizeLoginName(account?.private?.name) === wanted) push(2, key);
   }
-  return keys;
+  return tiers.filter(tier => tier.length);
+}
+function loginCandidateKeys(accounts, identifier, memorial = [], tombstones = []) {
+  return loginCandidateTiers(accounts, identifier, memorial, tombstones).flat();
 }
 function hashServerPassword(password, salt) { return crypto.scryptSync(String(password), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex'); }
 function passwordMatches(password, account) {
@@ -10328,15 +10337,17 @@ export function createGameServer(options = {}) {
           const ipFailKey = 'login-fail-ip:' + rateIp;
           const retry = authRateRetry(failKey, 10) || authRateRetry(ipFailKey, 30);
           if (retry) return json(429, { ok: false, reason: 'Tentativas demais. Espere alguns minutos.' }, { 'retry-after': String(retry) });
-          // Candidatos por email/login/personagem/nome da conta: confere
-          // a senha em TODOS (sem parar no primeiro) e so entra se casar
-          // com exatamente uma conta. Zero ou ambiguidade = mesmo erro
-          // generico, sem revelar se o nome existe.
-          const candidateKeys = loginCandidateKeys(store.accounts, identifier, store.memorial, store.tombstones);
-          const matchedKeys = [];
-          if (password === null || !candidateKeys.length) hashServerPassword(password || '', '0'.repeat(32)); // mesmo custo do login errado
-          else for (const key of candidateKeys)
-            if (passwordMatches(password, store.accounts[key])) matchedKeys.push(key);
+          // Prioridade: email/login exato, personagem, nome da conta.
+          // Dentro da prioridade confere todos; a primeira prioridade com
+          // senha certa decide. Assim nome/personagem repetido de outra
+          // conta com a mesma senha nao bloqueia o login exato salvo.
+          const candidateTiers = loginCandidateTiers(store.accounts, identifier, store.memorial, store.tombstones);
+          let matchedKeys = [];
+          if (password === null || !candidateTiers.length) hashServerPassword(password || '', '0'.repeat(32)); // mesmo custo do login errado
+          else for (const tier of candidateTiers) {
+            matchedKeys = tier.filter(key => passwordMatches(password, store.accounts[key]));
+            if (matchedKeys.length) break;
+          }
           const accountKey = matchedKeys.length === 1 ? matchedKeys[0] : null;
           const account = accountKey ? store.accounts[accountKey] : null;
           if (!account) {
