@@ -426,7 +426,7 @@
   // nao salvo, e progresso local velho nunca apaga o do servidor.
   function mergeProfilesMonotonic(local, server) {
     if (!server) return local; if (!local) return server;
-    const xpCoeff = c => (c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 500 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 500 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(500 * Math.pow(l, 1.35)); return t; }; // XP x5 temporario: compara curvas na mesma escala
+    const xpCoeff = c => (c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 50 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 50 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(50 * Math.pow(l, 1.35)); return t; }; // XP facil (50 em ~1h): compara curvas na mesma escala
     const out = clone(server);
     // Contagem nova (250 Destreza = 5x mapa 1): pontos livres recalculados
     // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot

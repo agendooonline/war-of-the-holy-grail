@@ -3181,7 +3181,7 @@ function resize(){canvas.width=innerWidth;canvas.height=innerHeight} addEventLis
 
 const MAX_LEVEL=50;
 const MAP_LEVEL_CAP_STEP=50; // cada mapa fecha em múltiplo de 50: 50, 100, 150...
-const XP_DIFFICULTY=5,XP_CURVE_VERSION=21;function xpForLevel(level){return Math.round(500*Math.pow(level,1.35))} // Marcelo 2026-12-16: XP temporario x5 p/ testar mapas (vigente era x20, nao x25); migracao proporcional mantem level e fracao da barra
+const XP_DIFFICULTY=0.5,XP_CURVE_VERSION=22;function xpForLevel(level){return Math.round(50*Math.pow(level,1.35))} // Marcelo 2026-12-17: XP facil, nivel 50 em cerca de 1 hora (~366 kills solo mesmo nivel); migracao proporcional mantem level e fracao da barra
 function skillUnlockLevel(index,accelerated){return accelerated?[1,10,3,6][index]:[1,10,20,40][index]} // Marcelo 2026-12-16: barra em ordem 1/10/20/40, skill nova na tecla 2
 const RARITIES={
  common:{name:'Comum',mult:1},uncommon:{name:'Incomum',mult:1.3},rare:{name:'Raro',mult:1.75},
@@ -3426,7 +3426,7 @@ function routeAggroCounts(monsters,points){
 }
 function normalizePlayer(player){
  const p=player;
- p.level=clamp(p.level||1,1,MAX_LEVEL);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){const oldCoeff=p.xpCurveVersion>=20?2000:1200;p.xp=p.level>=MAX_LEVEL?0:Math.min(xpForLevel(p.level)-1,Math.round(clamp(p.xp||0,0,Math.round(oldCoeff*Math.pow(p.level,1.35))-1)*500/oldCoeff));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=p.xp||0;p.points=p.points??5;
+ p.level=clamp(p.level||1,1,MAX_LEVEL);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){const oldCoeff=p.xpCurveVersion>=21?500:p.xpCurveVersion>=20?2000:1200;p.xp=p.level>=MAX_LEVEL?0:Math.min(xpForLevel(p.level)-1,Math.round(clamp(p.xp||0,0,Math.round(oldCoeff*Math.pow(p.level,1.35))-1)*50/oldCoeff));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=p.xp||0;p.points=p.points??5;
  p.inventory=p.inventory||[];p.equipment=p.equipment||{};
  delete p['gold'];delete p.quests;
  p.potHp=p.potHp??0;p.potMp=p.potMp??0;p.kills=p.kills||0;p.radius=23;p.playSeconds=p.playSeconds||0;
@@ -8826,7 +8826,7 @@ function toggleHelp(){
  const npcCard=(id,name,desc)=>`<div class="listCard"><div class="listMain">${npcPortraitSvg(id)}<div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`; // retrato do atlas publicado ext-NPC_SPRITE_DATA
  const splashCard=(type,name,desc)=>`<div class="listCard"><div class="listMain"><span class="helpArt splash">${splashArtHtml(type)}</span><div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`;
  panel.innerHTML=`${panelHeader('map','Ajuda: War of the Holy Grail','Alpha test. Permadeath ligado: morreu, o personagem apaga.')}
- <div class="note"><b>Alpha:</b> XP temporário x5 para testar os mapas. Todo mundo joga no mesmo canal. O servidor decide dano, XP, drop e itens: o navegador só manda a intenção.</div>
+ <div class="note"><b>Alpha:</b> XP fácil: nível 50 em cerca de 1 hora de jogo. Todo mundo joga no mesmo canal. O servidor decide dano, XP, drop e itens: o navegador só manda a intenção.</div>
  <div class="helpGrid"><div class="helpCol">
  <h3>Controles</h3>
  <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel</div></div>

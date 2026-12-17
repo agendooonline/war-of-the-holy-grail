@@ -1090,25 +1090,29 @@ function glorysReconciliationOf(s) {
     alert: circulation !== expected, counters, discrepancies };
 }
 const itemCategory = item => item.kind === 'equipment' ? 'equipment' : item.kind === 'gem' ? 'gem' : ['material_tear', 'material_sun', 'pliers'].includes(item.kind) ? 'material' : item.kind === 'visual_boss' ? 'visual' : 'consumable';
-// Marcelo 2026-12-16: XP temporario x5 para upar rapido e testar mapas.
-// A curva vigente era x20 (nao x25): coeficiente 2000 -> 500, ou seja
-// nivel 1 pede 500 XP. XP_CURVE_VERSION e marcador monotonico de migracao
-// (21), nao a dificuldade. Migracao proporcional: personagem mantem level
-// e fracao da barra, sem downgrade nem level gratis; xp dentro do nivel e
-// total convertem pelo coeficiente da curva de origem (x12=1200, x20=2000)
-// para x5=500 uma unica vez, sem perder item, kill, ponto ou atributo.
-const XP_DIFFICULTY = 5;
-const XP_CURVE_VERSION = 21;
-const xpForLevel = level => Math.round(500 * Math.pow(level, 1.35));
-const xpCoeffForVersion = version => version >= XP_CURVE_VERSION ? 500 : version >= 20 ? 2000 : 1200;
+// Marcelo 2026-12-17: XP facil, nivel 50 em cerca de 1 hora. Coeficiente
+// 500 (x5 temporario) -> 50: nivel 1 pede 50 XP, nivel 10 pede 1119,
+// nivel 49 pede 9566. Solo em mob comum do mesmo nivel sao ~366 kills
+// ate o 50 (1,2 no nivel 1; 5,4 no 10; 10,4 no 49); a ~10s por kill
+// contando combate, andar e loot, ~61 min. XP_CURVE_VERSION e marcador
+// monotonico de migracao (22), nao a dificuldade. Migracao proporcional:
+// personagem mantem level e fracao da barra, sem downgrade nem level
+// gratis; xp dentro do nivel e total convertem pelo coeficiente da
+// curva de origem (x12=1200, x20=2000, x5=500) para 50 uma unica vez,
+// sem perder item, kill, ponto ou atributo. Como todo mundo escala pelo
+// mesmo fator, a ordem do ranking por XP total nao muda.
+const XP_DIFFICULTY = 0.5;
+const XP_CURVE_VERSION = 22;
+const xpForLevel = level => Math.round(50 * Math.pow(level, 1.35));
+const xpCoeffForVersion = version => version >= XP_CURVE_VERSION ? 50 : version >= 21 ? 500 : version >= 20 ? 2000 : 1200;
 const migrateXpToCurrent = (level, xp, version) => {
   if (level >= MAX_LEVEL) return 0;
   const coeff = xpCoeffForVersion(version);
-  if (coeff === 500) return clamp(num(xp), 0, xpForLevel(level) - 1);
+  if (coeff === 50) return clamp(num(xp), 0, xpForLevel(level) - 1);
   const oldNeed = Math.round(coeff * Math.pow(level, 1.35));
-  return Math.min(xpForLevel(level) - 1, Math.round(clamp(num(xp), 0, oldNeed - 1) * 500 / coeff));
+  return Math.min(xpForLevel(level) - 1, Math.round(clamp(num(xp), 0, oldNeed - 1) * 50 / coeff));
 };
-// Total comparavel entre curvas: converte o xp parcial p/ escala x5.
+// Total comparavel entre curvas: converte o xp parcial p/ escala atual.
 const totalXpCurrent = c => { let t = migrateXpToCurrent(c?.level || 1, c?.xp || 0, c?.xpCurveVersion); for (let l = 1; l < (c?.level || 1); l++) t += xpForLevel(l); return t; };
 const attrBudget = level => 5 * ATTRS.length + 5 + 5 * (clamp(level, 1, MAX_LEVEL) - 1);
 // Migracao da contagem nova (250 Destreza = 5x): quem ja distribuiu nao
@@ -2636,7 +2640,7 @@ export function createGameServer(options = {}) {
         normalizeLegacyMigrationState(account);
         account.server.pets = normalizePets(account.server.pets);
         account.server.deaths = int(account.server.deaths, 0, 100000, 0);
-        // Migracao XP p/ x5 temporario na carga (deploy): proporcional,
+        // Migracao XP p/ curva facil (50) na carga (deploy): proporcional,
         // idempotente pelo marcador; level/item/kills intactos. Snapshot
         // de memorial antigo tambem converte p/ revive nao voltar velho.
         for (const c of account.profile.characters || []) if (c && !(c.xpCurveVersion >= XP_CURVE_VERSION)) { c.xp = migrateXpToCurrent(c.level || 1, c.xp, c.xpCurveVersion); c.xpCurveVersion = XP_CURVE_VERSION; }
