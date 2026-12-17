@@ -1835,8 +1835,15 @@ const tombstoneMatchesCharacter = (t, accountKey, char, slot = null) => !!t && !
   (Number.isFinite(t.createdAt) && t.createdAt > 0 && Number.isFinite(char.createdAt) && char.createdAt > 0
     ? t.createdAt === char.createdAt
     : slot === null || !Number.isInteger(t.slotIndex) || t.slotIndex === slot);
+const deletionEntryAt = entry => Number.isFinite(entry?.at) ? entry.at
+  : (Number.isFinite(Date.parse(entry?.at)) ? Date.parse(entry.at) : null);
+// Marca antiga nao apaga personagem recriado depois dela, mesmo nome/
+// classe/slot e mesmo sem createdAt na marca: `at` anterior ao
+// nascimento do vivo prova que a marca e de outra identidade.
 const explicitDeletionMatches = (entry, old, slot) => !!entry && !!old &&
-  entry.slot === slot &&
+  (entry.slot === slot || entry.slotIndex === slot) &&
+  !(Number.isFinite(old.createdAt) && old.createdAt > 0 &&
+    Number.isFinite(deletionEntryAt(entry)) && old.createdAt > deletionEntryAt(entry)) &&
   ((Number.isFinite(entry.createdAt) && entry.createdAt > 0 && entry.createdAt === old.createdAt) ||
     characterIdentityMatches(entry, old));
 const LOGIN_CANDIDATE_LIMIT = 8;
@@ -2380,7 +2387,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-secupreto-personagem-preservado');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-personagens-preservados-corrida-auth');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2765,7 +2772,10 @@ export function createGameServer(options = {}) {
         // no perfil: ela so serve p/ barrar espelho velho quando o
         // slot esta vazio no servidor. Vivo no servidor manda.
         !(Number.isInteger(t.slotIndex) && p.characters[t.slotIndex] &&
-          characterIdentityMatches(t, p.characters[t.slotIndex])))
+          (characterIdentityMatches(t, p.characters[t.slotIndex]) ||
+            (Number.isFinite(p.characters[t.slotIndex].createdAt) &&
+              Number.isFinite(Date.parse(t.at)) &&
+              p.characters[t.slotIndex].createdAt > Date.parse(t.at)))))
       .slice(-100)
       .map(t => ({ name: t.name, classId: t.classId, level: t.level,
         createdAt: t.createdAt || null, slotIndex: Number.isInteger(t.slotIndex) ? t.slotIndex : null,
@@ -4764,8 +4774,48 @@ export function createGameServer(options = {}) {
     const explicitDeleted = slot => {
       const old = stored.characters[slot]; if (!old) return false;
       const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
-      return explicitList ? explicitList.some(d => explicitDeletionMatches(d, old, slot))
+      return explicitList ? explicitList.some(d => explicitDeletionMatches(d, old, slot) &&
+          (d.reason !== 'death' || PERMADEATH_ENABLED))
         : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
+    };
+    // Marca que casa com o personagem guardado, com o motivo separado:
+    // manual apaga permanente; morte vira memorial/tombstone de morte
+    // (revive continua possivel) e so vale com permadeath ligado.
+    const deletionMarkFor = (slot, old) => {
+      const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
+      if (explicitList) return explicitList.find(d => explicitDeletionMatches(d, old, slot)) || null;
+      return Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot)
+        ? { slot, slotIndex: slot, name: old.name, classId: old.classId, createdAt: old.createdAt, at: null, reason: 'manual' }
+        : null;
+    };
+    const recordManualDeletion = (old, slot) => {
+      if (!store.tombstones.some(t => t.reason === 'deleted' && t.accountKey === accountKey &&
+          t.slotIndex === slot && characterIdentityMatches(t, old) &&
+          !(Number.isFinite(old.createdAt) && Number.isFinite(Date.parse(t.at)) && old.createdAt > Date.parse(t.at))))
+        store.tombstones.push({ id: newId('tombstone'), accountKey, accountId: account.id, name: old.name, classId: old.classId, level: old.level, cause: 'excluido pelo jogador', seconds: old.playSeconds || 0, at: new Date().toISOString(), reservedUntil: Date.now() + 2 * 60 * 60 * 1000, createdAt: old.createdAt, slotIndex: slot, reason: 'deleted' });
+    };
+    const recordDeathDeletion = (old, slot, mark) => {
+      const atMs = Number.isFinite(deletionEntryAt(mark)) ? deletionEntryAt(mark) : Date.now();
+      const already = store.memorial.some(m => m.accountKey === accountKey &&
+        characterIdentityMatches(m, old) &&
+        (!m.createdAt || !old.createdAt || m.createdAt === old.createdAt));
+      if (!already) {
+        const localMemorial = (Array.isArray(incomingRaw.memorial) ? incomingRaw.memorial : [])
+          .find(m => m && characterIdentityMatches(m, old));
+        const entry = { id: newId('memorial'), accountKey, accountId: account.id, name: old.name,
+          classId: old.classId, level: old.level,
+          cause: clean(mark?.cause || localMemorial?.cause, 80) || 'morte',
+          seconds: old.playSeconds || 0, at: new Date(atMs).toISOString(),
+          reservedUntil: atMs + 2 * 60 * 60 * 1000, createdAt: old.createdAt,
+          slotIndex: slot, snapshot: clone(old),
+          deathLog: sanitizeDeathLog(localMemorial?.deathLog) };
+        store.memorial.push(entry);
+        if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
+        const { snapshot: _snap, deathLog: _log, ...tombstone } = entry;
+        store.tombstones.push({ ...tombstone, reason: 'death' });
+        if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
+        account.server.deaths = (account.server.deaths || 0) + 1;
+      }
     };
     let normalCharactersKept = stored.characters.filter((c, slot) => c && !c.reviveExtra && !explicitDeleted(slot)).length;
     let normalCharactersCreated = 0;
@@ -4796,18 +4846,23 @@ export function createGameServer(options = {}) {
     for (let slot = 0; slot < MAX_CHARACTER_SLOTS; slot++) {
       const old = stored.characters[slot], inc = incoming.characters[slot];
       if (old && !inc) {
-        const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
-        const explicit = explicitList ? explicitList.some(d => explicitDeletionMatches(d, old, slot))
-          : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
-        if (!explicit) {
+        const mark = deletionMarkFor(slot, old);
+        const deathMark = mark?.reason === 'death';
+        if (!mark || (deathMark && !PERMADEATH_ENABLED)) {
           // Snapshot velho/incompleto NUNCA apaga personagem: so exclusao
-          // explicita confirmada pelo jogador apaga. Progresso nao se perde.
+          // explicita confirmada pelo jogador apaga, e marca de morte
+          // com permadeath desligado preserva o vivo. Progresso nao se perde.
           incoming.characters[slot] = clone(old);
           corr(`personagem do slot ${slot} restaurado: exclusao exige confirmacao explicita`);
           continue;
         }
-        store.tombstones.push({ id: newId('tombstone'), accountKey, accountId: account.id, name: old.name, classId: old.classId, level: old.level, cause: 'excluido pelo jogador', seconds: old.playSeconds || 0, at: new Date().toISOString(), reservedUntil: Date.now() + 2 * 60 * 60 * 1000, createdAt: old.createdAt, slotIndex: slot, reason: 'deleted' });
-        corr(`personagem do slot ${slot} excluido; itens dele foram destruidos`);
+        if (deathMark) {
+          recordDeathDeletion(old, slot, mark);
+          corr(`personagem do slot ${slot} morreu; memorial preservado p/ revive`);
+        } else {
+          recordManualDeletion(old, slot);
+          corr(`personagem do slot ${slot} excluido; itens dele foram destruidos`);
+        }
         continue;
       }
       if (!inc) continue;
@@ -4843,6 +4898,57 @@ export function createGameServer(options = {}) {
         const createdChar = incoming.characters[slot]; if (createdChar) { createdChar.priestFreeRespec = false; createdChar.priestBuildVersion = createdChar.classId === 'priest' ? 3 : 0; createdChar.accelerated = false; createdChar.friendCode = null; createdChar.friends = []; createdChar.worldScale170 = true; createdChar.cityScale2 = true; } // codigo de amigo e do servidor (ensureFriendCodes), amigo so por comando
         normalCharactersCreated++;
         continue;
+      }
+      // Apagou/morreu e recriou no mesmo slot antes do ack: marca casa
+      // com o antigo e o novo nasceu depois dela. Aceita o recriado
+      // zerado em vez de restaurar o antigo ou apagar o novo.
+      {
+        const mark = deletionMarkFor(slot, old);
+        const markAt = deletionEntryAt(mark);
+        const proofAt = Number.isFinite(markAt) ? markAt
+          : (mark && Number.isFinite(mark.createdAt) && mark.createdAt === old.createdAt ? old.createdAt : null);
+        const identityDiffers = inc.name !== old.name || inc.classId !== old.classId || inc.createdAt !== old.createdAt;
+        if (mark && identityDiffers && Number.isFinite(inc.createdAt) && inc.createdAt > 0 &&
+            Number.isFinite(proofAt) && inc.createdAt > proofAt &&
+            (mark.reason !== 'death' || PERMADEATH_ENABLED)) {
+          const recordOld = () => mark.reason === 'death'
+            ? recordDeathDeletion(old, slot, mark) : recordManualDeletion(old, slot);
+          const rejectNew = why => { recordOld(); incoming.characters[slot] = null; corr(why); };
+          if (normalCharactersKept + normalCharactersCreated >= characterSlotsUnlocked) {
+            rejectNew(`criacao recusada: conta tem ${characterSlotsUnlocked} slot(s) de personagem liberado(s)`);
+            continue;
+          }
+          if (!classAllowedForAccount(account, inc.classId)) {
+            rejectNew('criacao recusada: Espadachim e classe exclusiva da conta do Marcelo');
+            continue;
+          }
+          const tomb = store.tombstones.find(t => tombstoneMatchesCharacter(t, accountKey, inc, slot));
+          if (tomb) { rejectNew(`personagem morto/excluido nao ressuscita (slot ${slot})`); continue; }
+          if (nameReservedByOther(inc.name, accountKey)) {
+            rejectNew(`nome ${inc.name} reservado por 2h apos morte de outro jogador`); continue;
+          }
+          const nameTaken = Object.entries(store.accounts).some(([k, a]) =>
+              (a.profile?.characters || []).some((c, i) => c &&
+                !(k === accountKey && i === slot) &&
+                c.name.toLowerCase() === inc.name.toLowerCase()))
+            || incoming.characters.some((c, i) => c && i !== slot && c.name.toLowerCase() === inc.name.toLowerCase());
+          if (nameTaken) { rejectNew(`nome ${inc.name} ja usado por outro personagem vivo`); continue; }
+          recordOld();
+          const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.potHp === 0 && inc.potMp === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
+          inc.stats = { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 };
+          inc.bestiary = {}; inc.playSeconds = 0; inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 360;
+          inc.reviveExtra = false;
+          if (!fresh) {
+            corr(`personagem recriado no slot ${slot} resetado para nivel 1: progressao so com credito do servidor`);
+            const d = derived({ ...inc, level: 1, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), equipment: {} });
+            incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 360, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
+          }
+          const createdChar = incoming.characters[slot];
+          if (createdChar) { createdChar.priestFreeRespec = false; createdChar.priestBuildVersion = createdChar.classId === 'priest' ? 3 : 0; createdChar.accelerated = false; createdChar.friendCode = null; createdChar.friends = []; createdChar.worldScale170 = true; createdChar.cityScale2 = true; }
+          normalCharactersCreated++;
+          corr(`personagem do slot ${slot} ${mark.reason === 'death' ? 'morreu' : 'excluido'} e recriado depois da marca; recriado preservado`);
+          continue;
+        }
       }
       if (old.reviveExtra) inc.reviveExtra = true;
       // identidade imutavel
@@ -6055,7 +6161,7 @@ export function createGameServer(options = {}) {
     account.revision = (account.revision || 0) + 1;
     account.updatedAt = Date.now();
     syncSummaries(accountKey, true);
-    for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', buildId: BUILD_ID, revision: account.revision, reason });
+    for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', buildId: BUILD_ID, revision: account.revision, reason }) // light: sem perfil, cliente nao avanca revisao;
   }
   function tryMoveEntity(p, dx, dy) {
     // Mesmo deslize do cliente: eixos separados e, na margem curva, projecao
@@ -7708,7 +7814,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP,
+      type: 'welcome', buildId: BUILD_ID, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -10280,6 +10386,10 @@ export function createGameServer(options = {}) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const json = (status, payload, headers = {}) => {
+      // Toda resposta HTTP carrega o build: handshake do login (e de
+      // qualquer chamada) nao depende da rota lembrar de incluir.
+      if (payload && typeof payload === 'object' && !Array.isArray(payload) && !payload.buildId)
+        payload = { ...payload, buildId: BUILD_ID };
       if (res.destroyed || res.writableEnded) return;
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
       res.end(JSON.stringify(payload));

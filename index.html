@@ -3543,16 +3543,29 @@ function routeAggroCounts(monsters,points){
  return points.map(point=>monsters.filter(m=>!m.dead&&!m.boss&&canDetectMonster(m,point)).length);
 }
 function normalizePlayer(player){
+ // Personagem malformado no espelho (inventory texto, equipment lista,
+ // stats quebrado, item null) era reparado nunca: lancava e derrubava
+ // a lista inteira p/ tela de criar. Repara campo a campo e preserva
+ // identidade/nivel; so entrada que nem objeto e vira slot vazio.
+ if(!player||typeof player!=='object'||Array.isArray(player))return null;
  const p=player;
+ const finite=(v,fallback=0)=>Number.isFinite(+v)&&v!==null&&v!==undefined&&v!==''?+v:fallback;
+ const plain=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+ p.name=String(p.name||'Aventureiro').trim().slice(0,24)||'Aventureiro';
  p.classId=characterClassId(p);
- p.level=clamp(p.level||1,1,MAX_LEVEL);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){const oldCoeff=p.xpCurveVersion>=21?500:p.xpCurveVersion>=20?2000:1200;p.xp=p.level>=MAX_LEVEL?0:Math.min(xpForLevel(p.level)-1,Math.round(clamp(p.xp||0,0,Math.round(oldCoeff*Math.pow(p.level,1.35))-1)*50/oldCoeff));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=p.xp||0;p.points=p.points??5;
- p.inventory=p.inventory||[];p.equipment=p.equipment||{};
+ p.level=clamp(Math.floor(finite(p.level,1))||1,1,MAX_LEVEL);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){const oldCoeff=p.xpCurveVersion>=21?500:p.xpCurveVersion>=20?2000:1200;p.xp=p.level>=MAX_LEVEL?0:Math.min(xpForLevel(p.level)-1,Math.round(clamp(finite(p.xp),0,Math.round(oldCoeff*Math.pow(p.level,1.35))-1)*50/oldCoeff));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=Math.max(0,finite(p.xp));p.points=p.points??5;
+ p.inventory=Array.isArray(p.inventory)?p.inventory:[];p.equipment=plain(p.equipment);
  delete p['gold'];delete p.quests;
- p.potHp=p.potHp??0;p.potMp=p.potMp??0;p.kills=p.kills||0;p.radius=23;p.playSeconds=p.playSeconds||0;
- p.stats=p.stats||{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0};p.stats.bridges=p.stats.bridges||{};
- p.tutorial=p.tutorial||{step:0,done:!!(p.level>1||p.kills>0),skipped:false};
- p.inventory=p.inventory.map(normalizeItem);Object.keys(p.equipment).forEach(k=>{if(p.equipment[k])p.equipment[k]=normalizeItem(p.equipment[k])});
- const attrs={};ATTRS.forEach(([k])=>attrs[k]=Math.max(5,Math.floor((p.attrs&&p.attrs[k])||5)));p.attrs=attrs;
+ p.potHp=Math.max(0,Math.floor(finite(p.potHp)));p.potMp=Math.max(0,Math.floor(finite(p.potMp)));p.kills=Math.max(0,Math.floor(finite(p.kills)));p.radius=23;p.playSeconds=Math.max(0,finite(p.playSeconds));
+ p.x=finite(p.x,CITY_CENTER.x);p.y=finite(p.y,CITY_CENTER.y+360);
+ p.hp=finite(p.hp,1);p.mana=Math.max(0,finite(p.mana));
+ p.createdAt=Number.isFinite(p.createdAt)&&p.createdAt>0?p.createdAt:null;
+ p.stats={elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0,...plain(p.stats)};p.stats.bridges=plain(p.stats.bridges);
+ for(const k of ['elites','bossKills','rareItems','drops','deaths'])p.stats[k]=Math.max(0,Math.floor(finite(p.stats[k])));
+ p.tutorial={step:0,done:!!(p.level>1||p.kills>0),skipped:false,...plain(p.tutorial)};
+ const safeItem=item=>{try{const out=normalizeItem(item);return out&&typeof out==='object'&&!Array.isArray(out)?out:null}catch{return null}};
+ p.inventory=p.inventory.map(safeItem).filter(Boolean);Object.keys(p.equipment).forEach(k=>{const item=p.equipment[k]?safeItem(p.equipment[k]):null;if(item)p.equipment[k]=item;else delete p.equipment[k]});
+ const attrs={};ATTRS.forEach(([k])=>attrs[k]=Math.max(5,Math.floor(finite(p.attrs&&p.attrs[k],5))||5));p.attrs=attrs;
  // Contagem de pontos: pontos livres recalculados do nivel
  // e do ja distribuido, sem perder ponto nem nivel e sem tocar nos attrs.
  // 5 livres iniciais + 5 por nivel acima do 1, menos o distribuido acima
@@ -4224,11 +4237,13 @@ function buildClassChoices(){
   const normalSlots=slots.map((save,i)=>save&&!save.reviveExtra?{save,i}:null).filter(Boolean);
   const reviveSlots=slots.map((save,i)=>save&&save.reviveExtra?{save,i}:null).filter(Boolean);
   let cards=`<span class="savedChip slotSummary"><b>Slots de personagem</b><span>${normalCharacterCount(slots)} de ${unlocked} liberado(s), limite de ${MAX_NORMAL_CHARACTER_SLOTS}${freeSlots?` • ${freeSlots} livre(s)`:' • nenhum livre'}</span></span>`;
-  for(let ordinal=0;ordinal<MAX_NORMAL_CHARACTER_SLOTS;ordinal++){
+  // Teto de criacao e 5, mas personagem existente acima disso (conta
+  // antiga/admin) continua visivel e jogavel: render nunca esconde vivo.
+  for(let ordinal=0;ordinal<Math.max(MAX_NORMAL_CHARACTER_SLOTS,normalSlots.length);ordinal++){
    const entry=normalSlots[ordinal];
    if(entry){
     const save=entry.save;
-    cards+=`<span class="slotCard occupied"><span class="slotArt">${classSpriteHtml(characterClassId(save),'slot')}</span><b>${escapeHtml(save.name)}</b><span>${CLASSES[characterClassId(save)].name} Nv ${save.level}</span><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
+    cards+=`<span class="slotCard occupied"><span class="slotArt">${classSpriteHtml(characterClassId(save),'slot')}</span><b>${escapeHtml(save.name)}</b><span>${CLASSES[characterClassId(save)].name} Nv ${save.level}</span><span>Slot ${ordinal+1}${ordinal>=MAX_NORMAL_CHARACTER_SLOTS?' • preservado':' de '+MAX_NORMAL_CHARACTER_SLOTS}</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
    }else if(ordinal<unlocked){
     cards+=`<span class="slotCard free"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>Slot livre</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Escolha classe e nome para criar</span></span>`;
    }else{
@@ -4247,7 +4262,7 @@ function buildClassChoices(){
 }
 function continueCharacter(index){if(!requireAuth())return;const slots=loadCharacters();if(slots[index])startGame(slots[index])}
 function deleteCharacter(index){const uxSave=loadCharacters()[index];return uxConfirm('Apagar personagem?',(uxSave?uxSave.name+' some para sempre. ':'')+'Baú, anúncios, Glorys, guild e pets da conta ficam.','Apagar',()=>deleteCharacterConfirmed(index))}
-function deleteCharacterConfirmed(index){deleteCharacterSlot(index);buildClassChoices();toast('Personagem apagado. O baú compartilhado continua.')}
+function deleteCharacterConfirmed(index){deleteCharacterSlot(index,{manualDeletion:true});buildClassChoices();toast('Personagem apagado. O baú compartilhado continua.')}
 buildClassChoices();
 bootLoadingScreen();
 $('startBtn').onclick=()=>{if(!requireAuth())return;const name=$('charName').value.trim()||'Aventureiro';const slots=loadCharacters();const account=loadAccount();
@@ -4513,9 +4528,9 @@ function die(source,serverDeathLog){
  memorial.push({name:p.name,classId:p.classId,level:p.level,cause:source,seconds:Math.round(p.playSeconds||((now-p.createdAt)/1000)),at:new Date(now).toISOString(),reservedUntil:now+2*60*60*1000,ownerId:account.ownerId,createdAt:p.createdAt||null,slotIndex:(p.slotIndex!==null&&p.slotIndex!==undefined?p.slotIndex:null),snapshot:JSON.parse(JSON.stringify(p)),deathLog});
  localStorage.setItem(profileKey(MEMORIAL_KEY),JSON.stringify(memorial.slice(-100)));
  account.deaths=(account.deaths||0)+1;saveAccount(account);unlockAchievement('first_death',account);
- let deathSlot=(p.slotIndex!==null&&p.slotIndex!==undefined&&p.slotIndex>=0&&p.slotIndex<=3)?p.slotIndex:-1;
+ let deathSlot=(Number.isInteger(p.slotIndex)&&p.slotIndex>=0&&p.slotIndex<MAX_CHARACTER_SLOTS)?p.slotIndex:-1;
  if(deathSlot<0){const slots=loadCharacters();deathSlot=slots.findIndex(v=>v&&v.name===p.name&&v.classId===p.classId&&(v.createdAt===p.createdAt||!p.createdAt))}
- if(deathSlot>=0)deleteCharacterSlot(deathSlot);
+ if(deathSlot>=0)deleteCharacterSlot(deathSlot,{deathDeletion:true,cause:source});
  try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}
  /* baú, anúncios do mercado e guild permanecem: CHEST_KEY, MARKET_KEY e GUILD_KEY não são apagados */
  $('deathText').innerHTML=`<b>${escapeHtml(p.name)}</b>, ${CLASSES[p.classId].name} nível ${p.level}, caiu para <b>${escapeHtml(source)}</b>.<br><span class="small">Nome reservado para você por 2 horas. Memorial local atualizado. Baú, anúncios no mercado, guild e pets da conta permanecem.</span>`;
@@ -9129,7 +9144,7 @@ function characterSwitchCard(save,index,ordinal,currentIndex,reviveExtra=false){
   <span class="characterSwitchArt">${classSpriteHtml(classId,'switchCard')}</span>
   <b class="characterSwitchName">${escapeHtml(save.name)}</b>
   <span class="characterSwitchMeta"><span>${cls.name}</span><span>Nível ${save.level}</span></span>
-  <span class="characterSwitchSlot">${reviveExtra?'Slot extra de revive':'Slot '+(ordinal+1)+' de '+MAX_NORMAL_CHARACTER_SLOTS}</span>
+  <span class="characterSwitchSlot">${reviveExtra?'Slot extra de revive':ordinal>=MAX_NORMAL_CHARACTER_SLOTS?'Slot '+(ordinal+1)+' • preservado':'Slot '+(ordinal+1)+' de '+MAX_NORMAL_CHARACTER_SLOTS}</span>
   <button type="button" ${current||characterSwitchBusy?'disabled':''} onclick="switchCharacter(${index})">${current?'Personagem atual':'Trocar para este'}</button>
  </article>`;
 }
@@ -9141,7 +9156,7 @@ function renderCharacterSwitch(){
  const normalSlots=slots.map((save,i)=>save&&!save.reviveExtra?{save,i}:null).filter(Boolean);
  const reviveSlots=slots.map((save,i)=>save&&save.reviveExtra?{save,i}:null).filter(Boolean);
  let cards='';
- for(let ordinal=0;ordinal<MAX_NORMAL_CHARACTER_SLOTS;ordinal++){
+ for(let ordinal=0;ordinal<Math.max(MAX_NORMAL_CHARACTER_SLOTS,normalSlots.length);ordinal++){
   const entry=normalSlots[ordinal];
   if(entry)cards+=characterSwitchCard(entry.save,entry.i,ordinal,currentIndex);
   else if(ordinal<unlocked)cards+=`<article class="characterSwitchCard free" aria-label="Slot ${ordinal+1} livre">
@@ -9498,7 +9513,8 @@ function loadCharacters(){
    try{const legacy=JSON.parse(localStorage.getItem(profileKey(SAVE_KEY)));if(legacy){migrateWorldScalePoint(legacy);migrateCityScalePoint(legacy);legacy.slotIndex=0;slots[0]=legacy;saveCharacters(slots)}}catch{}
  }
  try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}
- return slots.map(p=>p?normalizePlayer(p):null);
+ // Um slot quebrado nao derruba os outros: isola por personagem.
+ return slots.map(p=>{if(!p)return null;try{return normalizePlayer(p)}catch{return null}});
 }
 function saveCharacters(slots){const raw=Array.isArray(slots)?slots.slice(0,MAX_CHARACTER_SLOTS):[];let last=-1;raw.forEach((c,i)=>{if(c)last=i});const out=Array.from({length:Math.max(3,Math.min(MAX_CHARACTER_SLOTS,Math.max(last+1,rawAccountCharacterSlotsUnlocked()||0)))},(_,i)=>raw[i]||null);try{localStorage.setItem(profileKey(CHARACTERS_KEY),JSON.stringify(out))}catch{}}
 function saveCharacterSlot(player,index){
@@ -11345,6 +11361,6 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,warriorPassiveActive,WARRIOR_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-secupreto-personagem-preservado"></script>
+<script src="multiplayer-client.js?v=20261217-personagens-preservados-corrida-auth"></script>
 </body>
 </html>

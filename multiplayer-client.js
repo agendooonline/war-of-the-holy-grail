@@ -87,6 +87,29 @@
   const LEGACY_TOKEN_KEY = 'wohg-server-token-v1';
   let rememberedLogin = '', rememberedInLocal = true, serverSessionExpiresAt = null;
   let authGeneration = 0; // logout/login invalida respostas antigas (/me, sync) que ressuscitariam a conta
+  // Escopo dono+geracao de toda resposta assincrona de perfil: sync da
+  // conta A que volta depois de trocar p/ B so pode escrever no espelho
+  // escopado de A (preserva snapshot/pending explicito do logout), nunca
+  // no espelho/tela/jogo/revisao de B. Geracao diferente com o mesmo
+  // dono (relogin) tambem nao e a sessao atual: merge preserva o novo.
+  function captureAuthScope(ownerId) {
+    const id = ownerId || (typeof currentAuthUser === 'function' ? currentAuthUser()?.id : null);
+    return id ? { ownerId: id, generation: authGeneration } : null;
+  }
+  function resolveAuthScope(options = {}) {
+    if (options.scope?.ownerId)
+      return { ownerId: options.scope.ownerId,
+        generation: Number.isInteger(options.scope.generation) ? options.scope.generation : authGeneration };
+    if (typeof options === 'string' && options) return captureAuthScope(options);
+    if (options.ownerId)
+      return { ownerId: options.ownerId,
+        generation: Number.isInteger(options.generation) ? options.generation : authGeneration };
+    return captureAuthScope();
+  }
+  function authScopeIsCurrent(scope) {
+    return !!scope && scope.generation === authGeneration &&
+      (typeof currentAuthUser === 'function' ? currentAuthUser()?.id : null) === scope.ownerId;
+  }
   function clearRememberedSession() {
     rememberedLogin = ''; serverSessionExpiresAt = null;
     try { localStorage.removeItem(REMEMBER_KEY); localStorage.removeItem(LEGACY_TOKEN_KEY); } catch {}
@@ -297,6 +320,14 @@
       const res = await fetch(path, { ...rest, headers,
         signal: rest.signal || (controller ? controller.signal : undefined) });
       let data = {}; try { data = await res.json(); } catch {}
+      // Handshake em TODA resposta HTTP (login inclusive): cliente velho
+      // nao aplica perfil de servidor novo nem cai no espelho local;
+      // recarrega uma vez e a chamada aborta com build_reload.
+      if (checkBuildHandshake(data)) {
+        const updating = new Error('Atualizando o jogo para a versão nova.');
+        updating.code = 'build_reload';
+        throw updating;
+      }
       return { status: res.status, data };
     } catch (err) {
       if (err && err.name === 'AbortError') {
@@ -322,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-secupreto-personagem-preservado';
+  const BUILD_ID = '20261217-personagens-preservados-corrida-auth';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -446,8 +477,15 @@
         name: String(e.name).slice(0, 24),
         classId: typeof e.classId === 'string' ? e.classId.slice(0, 24) : null,
         createdAt: Number.isFinite(e.createdAt) && e.createdAt > 0 ? e.createdAt : null,
-        at: Number.isFinite(e.at) ? e.at : (Number.isFinite(Date.parse(e.at)) ? Date.parse(e.at) : null) };
-      const key = [entry.slot, normalizeCharName(entry.name), entry.classId, entry.createdAt].join('|');
+        at: Number.isFinite(e.at) ? e.at : (Number.isFinite(Date.parse(e.at)) ? Date.parse(e.at) : null),
+        // Dono da marca: pending em memoria era global e vazava de uma
+        // conta para outra no mesmo aparelho/aba (todas as contas caiam
+        // na tela de criar). reason separa apagar manual de morte:
+        // morte nunca vira exclusao explicita no servidor.
+        ownerId: typeof (e.ownerId || e.accountId) === 'string' ? String(e.ownerId || e.accountId).slice(0, 80) : null,
+        reason: e.reason === 'death' ? 'death' : 'manual',
+        cause: typeof e.cause === 'string' ? e.cause.slice(0, 80) : null };
+      const key = [entry.ownerId, entry.reason, entry.slot, normalizeCharName(entry.name), entry.classId, entry.createdAt].join('|');
       if (seen.has(key)) continue;
       seen.add(key); out.push(entry);
     }
@@ -455,7 +493,10 @@
   }
   function storedDeletedEntries(key, userId) {
     if (!userId) return [];
-    return sanitizeDeletedEntries(parseStored(key + ':' + userId));
+    // Chave ja e escopada por conta; entrada legada sem dono vale, mas
+    // entrada com dono diferente e contaminacao de outra conta: fora.
+    return sanitizeDeletedEntries(parseStored(key + ':' + userId))
+      .filter(e => !e.ownerId || e.ownerId === userId);
   }
   function persistDeletedEntries(key, userId, list) {
     if (!userId) return;
@@ -466,38 +507,72 @@
     } catch {}
   }
   function pendingDeletedFor(userId) {
+    if (!userId) return [];
+    // Marca de morte so vale com permadeath ligado: desligado, morte e
+    // respawn e marca velha nao esconde nem apaga o personagem vivo.
+    const deathMarksCount = PERMADEATH_ENABLED || serverPermadeathEnabled === true;
     return sanitizeDeletedEntries([
       ...storedDeletedEntries(PENDING_DELETED_KEY, userId),
-      ...pendingDeletedCharacters]);
+      // Memoria SO da conta dona: marca de outra conta nunca esconde,
+      // apaga ou viaja no snapshot desta.
+      ...pendingDeletedCharacters.filter(e => e.ownerId === userId)])
+      .filter(e => e.reason !== 'death' || deathMarksCount);
   }
   function rememberPendingDeletion(entry) {
     const user = currentAuthUser();
     const clean = sanitizeDeletedEntries([entry])[0];
     if (!clean) return;
-    if (!pendingDeletedCharacters.some(e => deletedEntryMatches(e, clean, clean.slot) &&
+    if (!clean.ownerId && user) clean.ownerId = user.id;
+    if (!clean.ownerId) return; // sem dono nao entra: global vazava contas
+    if (!pendingDeletedCharacters.some(e => e.ownerId === clean.ownerId &&
+        e.reason === clean.reason &&
+        deletedEntryMatches(e, clean, clean.slot) &&
         e.createdAt === clean.createdAt))
       pendingDeletedCharacters.push(clean);
     if (Number.isInteger(clean.slot)) pendingDeletedSlots.add(clean.slot);
-    if (user) persistDeletedEntries(PENDING_DELETED_KEY, user.id, pendingDeletedFor(user.id));
+    persistDeletedEntries(PENDING_DELETED_KEY, clean.ownerId, pendingDeletedFor(clean.ownerId));
+  }
+  // Migracao de conta local p/ conta do servidor: a marca muda de dono
+  // junto com o perfil, nunca fica global nem some.
+  function transferPendingDeletions(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    const moved = pendingDeletedFor(fromId).map(e => ({ ...e, ownerId: toId }));
+    for (let i = pendingDeletedCharacters.length - 1; i >= 0; i--)
+      if (pendingDeletedCharacters[i].ownerId === fromId) pendingDeletedCharacters.splice(i, 1);
+    for (const e of moved)
+      if (!pendingDeletedCharacters.some(x => x.ownerId === toId && x.reason === e.reason &&
+          deletedEntryMatches(x, e, e.slot) && x.createdAt === e.createdAt))
+        pendingDeletedCharacters.push(e);
+    if (moved.length) persistDeletedEntries(PENDING_DELETED_KEY, toId, pendingDeletedFor(toId));
+    persistDeletedEntries(PENDING_DELETED_KEY, fromId, []);
   }
   // So limpa a marca quando o servidor confirma: lapide no perfil ou
   // personagem ausente do slot. Se voltou vivo no perfil, a marca
   // fica e o proximo sync tenta de novo (nao ressuscita na tela).
+  // Ack so contra perfil GENUINO do servidor (resposta do PUT). Perfil
+  // mesclado local ja esconde o personagem pela propria marca: dar ack
+  // contra ele esvaziava o espelho e a exclusao/manual ou o personagem
+  // vivo sumia sem o servidor confirmar nada.
   function clearAckedPendingDeletions(userId, profile) {
-    if (!profile) return [];
     const pending = pendingDeletedFor(userId);
     if (!pending.length) return [];
+    if (!profile || !Array.isArray(profile.characters)) return pending;
     const tombstones = sanitizeDeletedEntries(profile.deletedCharacters);
     const unacked = pending.filter(entry => {
-      if (tombstones.some(t => deletedEntryMatches(t, entry, entry.slot) ||
-          characterIdentityMatches(t, entry))) return false;
-      const alive = (profile.characters || []).some((c, slot) => deletedEntryMatches(entry, c, slot));
+      // Lapide anterior a marca nao confirma exclusao nova do recriado.
+      if (entry.reason !== 'death' && tombstones.some(t =>
+          !(Number.isFinite(entry.at) && Number.isFinite(t.at) && t.at < entry.at) &&
+          (deletedEntryMatches(t, entry, entry.slot) ||
+            characterIdentityMatches(t, entry)))) return false;
+      const alive = profile.characters.some((c, slot) => deletedEntryMatches(entry, c, slot));
       return alive;
     });
-    pendingDeletedCharacters.length = 0;
+    // So mexe nas marcas desta conta; as de outras ficam intactas.
+    for (let i = pendingDeletedCharacters.length - 1; i >= 0; i--)
+      if (pendingDeletedCharacters[i].ownerId === userId) pendingDeletedCharacters.splice(i, 1);
     pendingDeletedCharacters.push(...unacked);
     pendingDeletedSlots.clear();
-    for (const e of unacked) if (Number.isInteger(e.slot)) pendingDeletedSlots.add(e.slot);
+    for (const e of pendingDeletedCharacters) if (Number.isInteger(e.slot)) pendingDeletedSlots.add(e.slot);
     persistDeletedEntries(PENDING_DELETED_KEY, userId, unacked);
     return unacked;
   }
@@ -574,12 +649,14 @@
       if (!serverToken || !Array.isArray(localMemorial) || !localMemorial.length) return;
       if ((serverProfile?.characters || []).some(Boolean)) return;
       const user = currentAuthUser();
+      const scope = captureAuthScope(user?.id), token = serverToken;
       const entries = localMemorial.slice(-5).filter(m => m && (!m.ownerId || !user || m.ownerId === user.id));
       const fresh = entries.filter(m => !localMemorialSent.has((m.name || '') + '|' + (m.at || '')));
       if (!fresh.length) return;
       fresh.forEach(m => localMemorialSent.add((m.name || '') + '|' + (m.at || '')));
-      const { data } = await api('/api/memorial/local-recovery', { method: 'POST', body: JSON.stringify({ entries: fresh }) });
-      if (Number.isInteger(data?.revision)) serverRevision = data.revision;
+      const { data } = await api('/api/memorial/local-recovery', { method: 'POST', body: JSON.stringify({ entries: fresh }) }, token);
+      // Resposta da conta A apos trocar p/ B nao avanca a revisao de B.
+      if (authScopeIsCurrent(scope) && Number.isInteger(data?.revision)) serverRevision = data.revision;
     } catch {}
   }
   function profileHasData(profile) {
@@ -597,22 +674,58 @@
       (profile.account && (Object.keys(profile.account.achievements || {}).length ||
         Object.keys(profile.account.pets?.unlocked || {}).length))));
   }
-  function applyServerProfile(profile) {
-    const user = currentAuthUser(); if (!user || !profile) return;
-    profile = stripUnsafeItems(sanitizeLocalProfile(clone(profile)));
+  // Tela de personagens reconstrói sempre que um perfil aplicado muda o
+  // espelho fora do jogo (corrections, profileSaved, login, completar
+  // cadastro): sem isto a tela de criar ficava congelada vazia mesmo com
+  // personagem vivo restaurado no espelho. Conta incompleta nao rebuilda
+  // p/ nao apagar CPF/nascimento digitados no formulario.
+  function refreshCharacterScreenAfterProfile(scope = null) {
+    try {
+      // Perfil de outra conta/geracao nunca rebuilda a tela da atual.
+      if (scope && !authScopeIsCurrent(scope)) return;
+      if (game || !currentAuthUser() || accountIncomplete()) return;
+      if (typeof buildClassChoices !== 'function') return;
+      const nameEl = document.getElementById('charName');
+      const typedName = nameEl ? nameEl.value : null;
+      buildClassChoices();
+      const nameAfter = document.getElementById('charName');
+      if (nameAfter && typedName && !nameAfter.value) nameAfter.value = typedName;
+    } catch {}
+  }
+  function applyServerProfile(profile, options = {}) {
+    const { ackDeletions = false, ackProfile = null } = options;
+    const scope = resolveAuthScope(options);
+    if (!scope || !profile) return false;
+    const ownerId = scope.ownerId, isCurrent = authScopeIsCurrent(scope);
+    // Ack/lapide so contra o perfil genuino do servidor daquela conta,
+    // nunca contra o merge local (que ja esconde o pendente).
+    const genuine = ackProfile || profile;
+    let toWrite = stripUnsafeItems(sanitizeLocalProfile(clone(profile)));
+    if (!isCurrent && currentAuthUser()?.id === ownerId) {
+      // Mesma conta, geracao velha (relogin no meio): resposta atrasada
+      // mescla com o espelho atual em vez de sobrescrever progresso novo.
+      try { toWrite = mergeProfilesMonotonic(snapshotProfile(ownerId), toWrite, scope); } catch {}
+    }
+    // Espelho SEMPRE o do dono do perfil, mesmo com outra conta logada:
+    // e assim que snapshot/pending explicito de A sobrevive a troca p/ B
+    // sem contaminar as chaves de B.
     const set = (base, value) => {
-      const key = base + ':' + user.id;
+      const key = base + ':' + ownerId;
       try { if (value === null || value === undefined) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(value)); } catch {}
     };
-    set(CHARACTERS_KEY, Array.isArray(profile.characters) ? profile.characters.slice(0, 13) : [null, null, null]);
-    set(CHEST_KEY, profile.chest || null); set(MARKET_KEY, stripServerListings(profile.market) || null);
-    set(GUILD_KEY, profile.guild || null); set(ACCOUNT_KEY, profile.account || null);
-    set(MEMORIAL_KEY, Array.isArray(profile.memorial) ? profile.memorial : []);
-    if (Array.isArray(profile.deletedCharacters)) {
-      persistDeletedEntries(DELETED_TOMBSTONE_KEY, user.id, profile.deletedCharacters);
-      clearAckedPendingDeletions(user.id, profile);
-    }
-    try { localStorage.removeItem(SAVE_KEY + ':' + user.id); } catch {}
+    set(CHARACTERS_KEY, Array.isArray(toWrite.characters) ? toWrite.characters.slice(0, 13) : [null, null, null]);
+    set(CHEST_KEY, toWrite.chest || null); set(MARKET_KEY, stripServerListings(toWrite.market) || null);
+    set(GUILD_KEY, toWrite.guild || null); set(ACCOUNT_KEY, toWrite.account || null);
+    set(MEMORIAL_KEY, Array.isArray(toWrite.memorial) ? toWrite.memorial : []);
+    if (Array.isArray(genuine.deletedCharacters)) {
+      persistDeletedEntries(DELETED_TOMBSTONE_KEY, ownerId,
+        genuine.deletedCharacters.map(e => ({ ...e, ownerId })));
+      // Merge local nao e ack: so perfil genuino do servidor confirma.
+      if (ackDeletions) clearAckedPendingDeletions(ownerId, genuine);
+    } else if (ackDeletions) clearAckedPendingDeletions(ownerId, genuine);
+    try { localStorage.removeItem(SAVE_KEY + ':' + ownerId); } catch {}
+    if (isCurrent) refreshCharacterScreenAfterProfile(scope);
+    return true;
   }
   // Espelho local guarda so flags e mascara: nunca CPF completo nem
   // data de nascimento.
@@ -634,8 +747,16 @@
   let pendingCompletionMigration = null;
   // Merge monotonico: perfil do servidor nunca apaga progresso local ainda
   // nao salvo, e progresso local velho nunca apaga o do servidor.
-  function mergeProfilesMonotonic(local, server) {
+  function mergeProfilesMonotonic(local, server, scopeOrOwner = null) {
     if (!server) return local; if (!local) return server;
+    // Dono do merge e o da resposta/snapshot, nao quem estiver logado
+    // quando a resposta volta: pending/lapide/loot de B nunca entram
+    // no merge de A, e o pending explicito de A nao se perde.
+    const ownerId = (scopeOrOwner && typeof scopeOrOwner === 'object' ? scopeOrOwner.ownerId : scopeOrOwner)
+      || currentAuthUser()?.id || null;
+    const ownMarks = list => (Array.isArray(list) ? list : [])
+      .filter(e => e && (!e.ownerId || e.ownerId === ownerId))
+      .map(e => ({ ...e, ownerId }));
     local = stripUnsafeItems(sanitizeLocalProfile(clone(local)));
     const xpCoeff = c => (c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 50 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 50 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(50 * Math.pow(l, 1.35)); return t; }; // XP facil (50 em ~1h): compara curvas na mesma escala
     const out = clone(server);
@@ -654,12 +775,21 @@
       : Math.max(serverUnlocked, normalCount(server.characters));
     let acceptedLocalNormal = 0;
     const slotCount = Math.min(13, Math.max(3, (local.characters || []).length, (server.characters || []).length, allowedNormal));
-    const pendingDeletedEntries = pendingDeletedFor(currentAuthUser()?.id);
+    const pendingDeletedEntries = sanitizeDeletedEntries([
+      ...pendingDeletedFor(ownerId),
+      // Pending que veio no snapshot explicito (logout/beforeunload)
+      // vale mesmo se a marca persistida ja foi limpa por outro sync
+      // da mesma conta; marca de outro dono e contaminacao e sai.
+      ...ownMarks(local.__deletedCharacters),
+      ...ownMarks(server.__deletedCharacters)])
+      // Morte com permadeath desligado nao esconde o vivo, nem vinda
+      // do snapshot explicito.
+      .filter(e => e.reason !== 'death' || PERMADEATH_ENABLED || serverPermadeathEnabled === true);
     const deletedEntries = sanitizeDeletedEntries([
       ...pendingDeletedEntries,
-      ...storedDeletedEntries(DELETED_TOMBSTONE_KEY, currentAuthUser()?.id),
+      ...storedDeletedEntries(DELETED_TOMBSTONE_KEY, ownerId),
       ...(Array.isArray(server.deletedCharacters) ? server.deletedCharacters : []),
-      ...(Array.isArray(local.deletedCharacters) ? local.deletedCharacters : [])]);
+      ...ownMarks(local.deletedCharacters)]);
     out.deletedCharacters = sanitizeDeletedEntries(server.deletedCharacters);
     out.characters = Array.from({ length: slotCount }, (_, slot) => {
       const lc = (local.characters || [])[slot], sc = (server.characters || [])[slot];
@@ -670,7 +800,10 @@
       if (sc ? pendingDeletedEntries.some(e => deletedEntryMatches(e, sc, slot))
         : deletedEntries.some(e => deletedEntryMatches(e, lc, slot))) return null;
       if (!sc) {
-        const dead = (server.memorial || []).some(m => m && lc && m.createdAt && m.createdAt === lc.createdAt);
+        const dead = (server.memorial || []).some(m => m && lc &&
+          ((m.createdAt && lc.createdAt && m.createdAt === lc.createdAt) ||
+            (!lc.createdAt && characterIdentityMatches(m, lc) &&
+              !(Number.isFinite(Date.parse(m.at)) && Number.isFinite(lc.createdAt) && lc.createdAt > Date.parse(m.at)))));
         if (!lc || dead) return null;
         if (lc.reviveExtra) return null; // extra so nasce no revive admin do servidor
         if (normalCount(server.characters) + acceptedLocalNormal >= allowedNormal) return null;
@@ -826,23 +959,35 @@
       out.account.characterSlotsMax = 5;
     }
     out.__legacyCharacterMigration = pendingLegacyCharacterMigration;
-    out.__deletedCharacters = pendingDeletedFor(currentAuthUser()?.id);
+    // Pending do dono (persistido + snapshot explicito) viaja no merge
+    // e no retry do 409; nunca o pending de quem esta logado agora.
+    out.__deletedCharacters = pendingDeletedEntries;
     out.__deletedSlots = out.__deletedCharacters.map(e => e.slot).filter(Number.isInteger);
-    out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks()])];
+    out.__lootAcks = [...new Set([...(local.__lootAcks || []), ...lootAcks(ownerId)])];
     return out;
   }
-  function applyAuthoritativeProfile(profile, { authoritative = false } = {}) {
-    if (!profile) return;
-    const user = currentAuthUser(); if (!user) return;
-    if (!authoritative && game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
+  function applyAuthoritativeProfile(profile, options = {}) {
+    const { authoritative = false } = options;
+    if (!profile) return false;
+    const scope = resolveAuthScope(options);
+    if (!scope) return false;
+    const isCurrent = authScopeIsCurrent(scope);
+    if (isCurrent && !authoritative && game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
     // Com corrections o servidor ja reconciliou: adota direto, sem merge
     // do espelho local (merge trazia de volta o que foi corrigido e o
-    // proximo sync gerava as mesmas corrections em loop).
-    const merged = authoritative
+    // proximo sync gerava as mesmas corrections em loop). So na sessao
+    // atual: resposta atrasada de A (outra conta logada ou relogin)
+    // mescla com o espelho de A, preservando pending/snapshot explicito
+    // e sem tocar espelho, tela ou jogo de B.
+    const merged = authoritative && isCurrent
       ? stripUnsafeItems(sanitizeLocalProfile(clone(profile)))
-      : mergeProfilesMonotonic(snapshotProfile(user.id), profile);
-    applyServerProfile(merged);
-    if (game && game.player) {
+      // Fora da sessao atual a base e o snapshot explicito que originou
+      // a resposta (pending dele nao se perde), nao o espelho de quem
+      // estiver logado agora.
+      : mergeProfilesMonotonic(!isCurrent && options.localProfile
+          ? options.localProfile : snapshotProfile(scope.ownerId), profile, scope);
+    applyServerProfile(merged, { ackDeletions: authoritative === true, ackProfile: profile, scope });
+    if (isCurrent && game && game.player) {
       const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
       const saved = (merged.characters || [])[slot];
       if (saved && saved.name === game.player.name) {
@@ -863,6 +1008,7 @@
       if (typeof updateHud === 'function') updateHud();
       refreshInventoryPanels();
     }
+    return true;
   }
   // Uso da Chave do Novo Heroi online: comando autoritativo idempotente.
   // Nunca consome local antes do servidor confirmar. Retry da mesma
@@ -874,26 +1020,31 @@
       pendingSlotUse = { itemId: item.id, requestId: requestId('slot-use') };
     slotUseInFlight = true;
     const attempt = pendingSlotUse;
+    const scope = captureAuthScope(), token = serverToken;
     api('/api/character-slot/use', {
       method: 'POST',
       body: JSON.stringify({ itemId: item.id, slotIndex: Number.isInteger(game?.player?.slotIndex) ? game.player.slotIndex : null, requestId: attempt.requestId }),
-    }).then(({ status, data }) => {
+    }, token).then(({ status, data }) => {
       slotUseInFlight = false;
+      const isCurrent = authScopeIsCurrent(scope);
       if (status === 200 && data.ok) {
         pendingSlotUse = null;
-        if (Number.isInteger(data.revision)) serverRevision = data.revision;
-        if (data.profile) applyAuthoritativeProfile(data.profile);
-        toastSafe('Slot de personagem liberado: agora são ' + data.characterSlotsUnlocked + ' de ' + (data.characterSlotsMax || 5) + ' na conta.');
-        if (typeof sfx === 'function') sfx('quest');
-        if (typeof buildClassChoices === 'function' && !game) buildClassChoices();
+        if (isCurrent && Number.isInteger(data.revision)) serverRevision = data.revision;
+        if (data.profile) applyAuthoritativeProfile(data.profile, { scope });
+        if (isCurrent) {
+          toastSafe('Slot de personagem liberado: agora são ' + data.characterSlotsUnlocked + ' de ' + (data.characterSlotsMax || 5) + ' na conta.');
+          if (typeof sfx === 'function') sfx('quest');
+          if (typeof buildClassChoices === 'function' && !game) buildClassChoices();
+        }
       } else {
         if (status !== 0 && status < 500) pendingSlotUse = null;
-        toastSafe(data.reason || 'Não deu para usar a chave agora. Ela continua na sua mochila.');
+        if (isCurrent) toastSafe(data.reason || 'Não deu para usar a chave agora. Ela continua na sua mochila.');
       }
-      refreshInventoryPanels();
+      if (isCurrent) refreshInventoryPanels();
     }).catch(() => {
       slotUseInFlight = false;
-      toastSafe('Servidor sem resposta. A chave não foi consumida aqui. Tente de novo para confirmar a mesma tentativa.');
+      if (authScopeIsCurrent(scope))
+        toastSafe('Servidor sem resposta. A chave não foi consumida aqui. Tente de novo para confirmar a mesma tentativa.');
     });
     return true;
   };
@@ -913,71 +1064,115 @@
       return { ok: false, reason: 'Aguarde a confirmação do servidor antes de trocar de personagem.' };
     return { ok: true };
   };
-  let syncInFlight = null, syncDirty = false;
+  let syncInFlight = null, syncDirtyScope = null;
   async function syncProfileNow(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
-    if (syncInFlight && !explicitSnapshot) { syncDirty = true; return syncInFlight; }
+    if (syncInFlight && !explicitSnapshot) {
+      // Quem pediu de novo pode ser outra conta (troca no meio do sync
+      // de A): o requeue so vale se esse escopo ainda for o atual.
+      syncDirtyScope = captureAuthScope(explicitUserId || currentAuthUser()?.id);
+      return syncInFlight;
+    }
     const run = syncProfileOnce(token, keepalive, explicitSnapshot, explicitUserId);
     if (!explicitSnapshot) {
       syncInFlight = run;
       try { return await run; } finally {
-        syncInFlight = null;
-        if (syncDirty) { syncDirty = false; queueProfileSync(true); }
+        if (syncInFlight === run) syncInFlight = null;
+        const dirtyScope = syncDirtyScope; syncDirtyScope = null;
+        if (dirtyScope && authScopeIsCurrent(dirtyScope)) queueProfileSync(true);
       }
     }
     return run;
   }
   async function syncProfileOnce(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
-    if (accountIncomplete()) return false; // sessao restrita: sem sync antes de completar
+    if (!explicitSnapshot && accountIncomplete()) return false; // sessao restrita: sem sync antes de completar
     if (sessionReplacedFlag && !explicitSnapshot) return false;
     if (!token) return false; // token ja prova servidor: probe velho nao bloqueia sync
     const user = explicitUserId ? { id: explicitUserId } : currentAuthUser(); if (!user) return false;
-    syncStatus = 'Salvando conta no servidor...'; renderPanel();
+    // Escopo capturado ANTES do await: dono, geracao, snapshot e revisao
+    // base sao os desta conta, mesmo se a resposta voltar ja com outra
+    // conta logada. Nada da resposta escreve em espelho/tela/revisao
+    // da conta atual se o escopo nao for mais o atual.
+    const scope = captureAuthScope(user.id);
+    const snapshotToSend = explicitSnapshot || snapshotProfile(user.id);
+    const baseRevision = serverRevision;
+    const isCurrent = () => authScopeIsCurrent(scope);
+    const setStatus = text => { if (isCurrent()) { syncStatus = text; renderPanel(); } };
+    // Pending nao confirmado fora da sessao atual nao enfileira sync da
+    // conta nova: fica persistido + no espelho do dono (merge escopado)
+    // e o proximo login do dono sincroniza. Na sessao atual, reenfileira.
+    const preserveUnacked = (localSnapshot, serverProfile) => {
+      if (isCurrent()) { queueProfileSync(); return; }
+      if (serverProfile) {
+        try { applyServerProfile(mergeProfilesMonotonic(localSnapshot, serverProfile, scope), { scope }); } catch {}
+      }
+    };
+    setStatus('Salvando conta no servidor...');
     try {
       const { status, data } = await api('/api/profile', {
         method: 'PUT', keepalive,
-        body: JSON.stringify({ profile: explicitSnapshot || snapshotProfile(user.id), baseRevision: serverRevision }),
+        body: JSON.stringify({ profile: snapshotToSend, baseRevision }),
       }, token);
       if (status === 200 && data.ok) {
-        serverRevision = data.revision; lastSyncAt = Date.now();
+        if (isCurrent()) { serverRevision = data.revision; lastSyncAt = Date.now(); }
         const unackedDeletions = clearAckedPendingDeletions(user.id, data.profile);
         if (data.profile && Array.isArray(data.corrections) && data.corrections.length) {
           // Servidor autoritativo corrigiu o espelho local: adota a versão dele
           // para não ressuscitar item/nível removido no próximo salvamento.
           // Exclusao nao confirmada entra pelo merge (marca barra o slot).
-          applyAuthoritativeProfile(data.profile, { authoritative: !unackedDeletions.length });
+          // Fora da sessao atual, aplica so no espelho do dono.
+          applyAuthoritativeProfile(data.profile, { authoritative: !unackedDeletions.length, scope, localProfile: snapshotToSend });
+          if (isCurrent()) refreshCharacterScreenAfterProfile(scope); // corrections mudaram o espelho: tela acompanha
+        } else if (unackedDeletions.length && !isCurrent()) {
+          preserveUnacked(snapshotToSend, data.profile);
         }
-        if (unackedDeletions.length) queueProfileSync();
-        syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
+        if (unackedDeletions.length && isCurrent()) queueProfileSync();
+        setStatus(serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'); return true;
       }
       if (status === 409 && data.profile) {
-        // Conflito nao descarta nada: merge monotonico local+servidor e reenvia.
-        serverRevision = data.revision;
-        const merged = mergeProfilesMonotonic(explicitSnapshot || snapshotProfile(user.id), data.profile);
-        applyServerProfile(merged);
-        syncStatus = 'Conta mesclada com o servidor, salvando de novo...'; renderPanel();
-        const retry = await api('/api/profile', { method: 'PUT', keepalive, body: JSON.stringify({ profile: merged, baseRevision: serverRevision }) }, token);
+        // Conflito nao descarta nada: merge monotonico do snapshot
+        // (explicito inclusive, com pending do dono) + servidor, no
+        // escopo do dono, e reenvia com a revisao do conflito (local,
+        // nunca a revisao global da conta que estiver logada agora).
+        const conflictRevision = data.revision;
+        if (isCurrent()) serverRevision = conflictRevision;
+        const merged = mergeProfilesMonotonic(snapshotToSend, data.profile, scope);
+        applyServerProfile(merged, { scope });
+        setStatus('Conta mesclada com o servidor, salvando de novo...');
+        const retry = await api('/api/profile', { method: 'PUT', keepalive, body: JSON.stringify({ profile: merged, baseRevision: conflictRevision }) }, token);
         if (retry.status === 200 && retry.data.ok) {
-          serverRevision = retry.data.revision; lastSyncAt = Date.now();
+          if (isCurrent()) { serverRevision = retry.data.revision; lastSyncAt = Date.now(); }
           const unackedDeletions = clearAckedPendingDeletions(user.id, retry.data.profile);
           if (retry.data.profile) applyAuthoritativeProfile(retry.data.profile,
             { authoritative: !unackedDeletions.length &&
-              Array.isArray(retry.data.corrections) && retry.data.corrections.length > 0 });
-          if (unackedDeletions.length) queueProfileSync();
-          syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'; renderPanel(); return true;
+              Array.isArray(retry.data.corrections) && retry.data.corrections.length > 0, scope, localProfile: merged });
+          else if (unackedDeletions.length) preserveUnacked(merged, data.profile);
+          if (unackedDeletions.length && isCurrent()) queueProfileSync();
+          setStatus(serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'); return true;
         }
-        if (retry.data && retry.data.profile) { serverRevision = retry.data.revision; applyAuthoritativeProfile(retry.data.profile); }
-        syncStatus = 'Conta recarregada do servidor'; renderPanel(); return false;
+        if (retry.data && retry.data.profile) {
+          if (isCurrent() && Number.isInteger(retry.data.revision)) serverRevision = retry.data.revision;
+          applyAuthoritativeProfile(retry.data.profile, { scope, localProfile: merged });
+        }
+        // Retry sem perfil/erro: merged (com pending explicito) ja esta
+        // no espelho do dono e a marca continua persistida.
+        setStatus('Conta recarregada do servidor'); return false;
       }
-      if (status === 401 && data.sessionReplaced) { showSessionReplaced(data.reason, data.reasonCode); return false; }
-      syncStatus = 'Falha ao salvar no servidor'; renderPanel(); return false;
-    } catch { syncStatus = 'Servidor sem resposta para salvar'; renderPanel(); return false; }
+      // Sessao substituida da conta velha nao derruba a conta nova.
+      if (status === 401 && data.sessionReplaced) {
+        if (isCurrent()) showSessionReplaced(data.reason, data.reasonCode);
+        return false;
+      }
+      setStatus('Falha ao salvar no servidor'); return false;
+    } catch { setStatus('Servidor sem resposta para salvar'); return false; }
   }
   function queueProfileSync(immediate = false) {
     if (!serverToken || sessionReplacedFlag || accountIncomplete()) return; // aba substituida/incompleta nao sincroniza perfil solo
+    const scope = captureAuthScope();
     if (immediate) { clearTimeout(syncTimer); syncProfileNow(); return; }
     clearTimeout(syncTimer);
     const wait = Math.max(900, 4000 - (Date.now() - lastSyncAt));
-    syncTimer = setTimeout(() => syncProfileNow(), wait);
+    // Timer da conta A nao sincroniza a conta B se trocar no meio.
+    syncTimer = setTimeout(() => { if (authScopeIsCurrent(scope)) syncProfileNow(); }, wait);
   }
   const originalCreateLocalAccount = createLocalAccount;
   const originalLoginLocalAccount = loginLocalAccount;
@@ -1040,6 +1235,8 @@
       } else serverMode = true;
     } catch (err) {
       console.error('[auth] rota nao respondeu:', err?.code || err?.message || err);
+      if (err?.code === 'build_reload')
+        return { ok: false, code: 'build_reload', reason: 'Atualizando o jogo para a versão nova. Entre de novo em instantes.' };
       if (mode !== 'create' && !hasServerMirror && err?.code !== 'api_timeout') {
         try { return await originalLoginLocalAccount(login, password); } catch {}
       }
@@ -1052,10 +1249,29 @@
     if (result.data.protocol >= 2) { serverProtocol = result.data.protocol; capabilities.add('authoritative'); }
     saveRememberedSession(serverToken, result.data.sessionExpiresAt, result.data.user?.login || login, remember);
     mirrorServerSession(result.data.user);
+    const authScope = captureAuthScope(result.data.user?.id);
+    // Login pelo nome do personagem/conta nao acha a conta local pelo
+    // identificador digitado: o espelho certo e o escopado pelo user.id
+    // que o servidor acabou de confirmar. Sem ler ele, o merge com
+    // migracao vazia sobrescrevia progresso local ainda nao salvo.
+    if (mode === 'login' && result.data.user?.id) {
+      const scoped = snapshotProfile(result.data.user.id);
+      if (profileHasData(scoped) || (scoped.__deletedCharacters || []).length)
+        migration = profileHasData(migration)
+          ? mergeProfilesMonotonic(migration, scoped, authScope)
+          : scoped;
+      if (localUser && localUser.id !== result.data.user.id)
+        transferPendingDeletions(localUser.id, result.data.user.id);
+    }
     if (accountIncomplete()) {
       // Sessao restrita: nao sincroniza perfil nem migra salvamento
-      // local antes de completar (sem 403 e sem perder progresso).
+      // local antes de completar (sem 403 e sem perder progresso), mas
+      // o perfil do servidor NAO e descartado: aplica o merge no
+      // espelho escopado p/ personagem vivo nao sumir da tela e p/
+      // completar o cadastro ja cair na lista certa.
       pendingCompletionMigration = migration;
+      try { applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile, authScope), { scope: authScope }); }
+      catch { try { applyServerProfile(result.data.profile, { ackDeletions: true, scope: authScope }); } catch {} }
       syncStatus = 'Complete seu cadastro para jogar';
       return { ok: true, user: result.data.user, migrated: false, server: true, profileComplete: false };
     }
@@ -1064,23 +1280,24 @@
     if (result.data.profile?.account?.legacyMigrationPending === true && !profileHasData(result.data.profile) && profileHasData(migration)) {
       pendingLegacyCharacterMigration = true;
       try {
-        applyServerProfile(migration);
+        applyServerProfile(migration, { scope: authScope });
         migrated = await syncProfileNow();
       } finally { pendingLegacyCharacterMigration = false; }
     } else if (mode === 'create') {
       // Servidor manda no nascimento: perfil vazio, sem merge local e sem
       // sync que possa gravar personagem antigo na conta nova.
-      applyServerProfile(result.data.profile);
+      applyServerProfile(result.data.profile, { ackDeletions: true, scope: authScope });
     } else {
       try {
-        applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile));
+        applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile, authScope), { scope: authScope });
       } catch (err) {
         // Auth ja deu certo: falha de merge local nao vira "servidor
         // demorou" nem tranca a conta. Perfil do servidor manda.
         console.error('[auth] merge pos-login falhou; usando perfil do servidor:', err);
-        try { applyServerProfile(result.data.profile); } catch {}
+        try { applyServerProfile(result.data.profile, { ackDeletions: true, scope: authScope }); } catch {}
       }
-      if (localProgressToSync(migration)) queueProfileSync(true);
+      if (localProgressToSync(migration) || (migration.__deletedCharacters || []).length ||
+          pendingDeletedFor(result.data.user.id).length) queueProfileSync(true);
       submitLocalMemorialRecovery(migration.memorial, result.data.profile);
     }
     syncStatus = serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor';
@@ -1133,17 +1350,27 @@
         if (Number.isInteger(result.data.revision)) serverRevision = result.data.revision;
         if (wasIncomplete && !accountIncomplete()) {
           // Liberou a mesma sessao: agora mescla e sincroniza como hoje.
-          const migration = pendingCompletionMigration || snapshotProfile(result.data.user?.id || currentAuthUser()?.id);
+          // Migracao guardada vazia nao descarta o espelho escopado.
+          const scopedNow = snapshotProfile(result.data.user?.id || currentAuthUser()?.id);
+          const migration = profileHasData(pendingCompletionMigration) ||
+              (pendingCompletionMigration?.__deletedCharacters || []).length
+            ? pendingCompletionMigration : scopedNow;
           pendingCompletionMigration = null;
           const profile = result.data.profile;
+          const completeScope = captureAuthScope(result.data.user?.id || currentAuthUser()?.id);
           if (profile?.account?.legacyMigrationPending === true && !profileHasData(profile) && profileHasData(migration)) {
             pendingLegacyCharacterMigration = true;
-            try { applyServerProfile(migration); await syncProfileNow(); }
+            try { applyServerProfile(migration, { scope: completeScope }); await syncProfileNow(); }
             finally { pendingLegacyCharacterMigration = false; }
           } else if (profile) {
-            applyServerProfile(mergeProfilesMonotonic(migration, profile));
-            if (localProgressToSync(migration)) queueProfileSync(true);
+            applyServerProfile(mergeProfilesMonotonic(migration, profile, completeScope), { scope: completeScope });
+            if (localProgressToSync(migration) || (migration.__deletedCharacters || []).length ||
+                pendingDeletedFor(currentAuthUser()?.id).length) queueProfileSync(true);
             submitLocalMemorialRecovery(migration.memorial, profile);
+          } else if (profileHasData(migration)) {
+            // Resposta sem perfil nao descarta o que ja estava no espelho.
+            applyServerProfile(migration, { scope: completeScope });
+            if (authScopeIsCurrent(completeScope)) queueProfileSync(true);
           }
           syncStatus = 'Conta salva no servidor';
         }
@@ -1198,6 +1425,9 @@
         myId = null; party = null; partyTarget = null; activeDuel = null; remotes.clear();
         clearRememberedSession();
         pendingCompletionMigration = null;
+        if (userBefore)
+          for (let i = pendingDeletedCharacters.length - 1; i >= 0; i--)
+            if (pendingDeletedCharacters[i].ownerId === userBefore.id) pendingDeletedCharacters.splice(i, 1);
         document.getElementById('mpSessionReplaced')?.remove();
         // Espelho local e perfil do aparelho somem junto.
         if (userBefore) {
@@ -1222,14 +1452,22 @@
   // aqui, com identidade completa e marca persistida ate confirmar.
   if (typeof deleteCharacterSlot === 'function') {
     const originalDeleteCharacterSlot = deleteCharacterSlot;
-    deleteCharacterSlot = function (index) {
+    deleteCharacterSlot = function (index, options = {}) {
       const before = (typeof loadCharacters === 'function' ? loadCharacters() : [])[index];
-      if (before) rememberPendingDeletion({ slot: index, slotIndex: index,
+      // So apagar manual e morte (permadeath) marcam, e marcados
+      // separados: morte nao vira exclusao explicita (memorial/revive
+      // ficam), apagar manual continua permanente (Kazuto). Qualquer
+      // outra limpeza de slot nao marca nada e o servidor preserva.
+      const reason = options?.manualDeletion === true ? 'manual'
+        : options?.deathDeletion === true ? 'death' : null;
+      if (before && reason) rememberPendingDeletion({ slot: index, slotIndex: index,
         name: before.name, classId: before.classId,
         createdAt: Number.isFinite(before.createdAt) ? before.createdAt : null,
-        at: Date.now() });
+        at: Date.now(), reason,
+        cause: reason === 'death' ? String(options.cause || 'morte') : null,
+        ownerId: currentAuthUser()?.id || null });
       const result = originalDeleteCharacterSlot(index);
-      queueProfileSync(true); // exclusao nao espera a janela do sync comum
+      if (reason) queueProfileSync(true); // nao espera a janela do sync comum
       return result;
     };
   }
@@ -1302,11 +1540,16 @@
         mirrorServerSession(data.user);
         if (accountIncomplete()) {
           pendingCompletionMigration = snapshotProfile(data.user?.id || currentAuthUser()?.id);
+          // Perfil do servidor aplicado no espelho mesmo incompleto:
+          // completar cadastro nao pode cair em tela de criar vazia.
+          const bootScope = captureAuthScope(data.user?.id || currentAuthUser()?.id);
+          try { applyServerProfile(mergeProfilesMonotonic(pendingCompletionMigration, data.profile, bootScope), { scope: bootScope }); }
+          catch { try { applyServerProfile(data.profile, { ackDeletions: true, scope: bootScope }); } catch {} }
           if (!game) buildClassChoices();
           syncStatus = 'Complete seu cadastro para jogar';
         } else {
           const localBefore = snapshotProfile(data.user?.id || currentAuthUser()?.id);
-          if (!game) { applyServerProfile(mergeProfilesMonotonic(localBefore, data.profile)); buildClassChoices(); }
+          if (!game) { const bootScope = captureAuthScope(data.user?.id || currentAuthUser()?.id); applyServerProfile(mergeProfilesMonotonic(localBefore, data.profile, bootScope), { scope: bootScope }); buildClassChoices(); }
           submitLocalMemorialRecovery(localBefore.memorial, data.profile);
           syncStatus = 'Conta salva no servidor';
         }
@@ -2841,9 +3084,11 @@
     if (!p.ghost) delete merged.ghost;
     remotes.set(p.id, merged);
   }
-  function onMessage(msg) {
+  function onMessage(msg, socketScope = null) {
+    const profileScope = socketScope || captureAuthScope();
     if (!msg || typeof msg.type !== 'string') return;
     if (msg.type === 'welcome') {
+      if (checkBuildHandshake(msg)) return; // cliente velho nao aplica perfil novo
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
       connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false; sessionReplacedFlag = false;
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
@@ -2857,7 +3102,7 @@
       for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
       if (msg.self || msg.you || msg.player) applyCorrection(msg.self || msg.you || msg.player);
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
-      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       applyBuffSync(msg); // reconexao: buff herdado volta, expirado nao vira fantasma
       if (msg.profile?.guild !== undefined && msg.guild === undefined) applyGuildState(msg.profile.guild);
       if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market, msg.profile.market?.glorys ?? msg.profile.account?.glorys);
@@ -2976,14 +3221,14 @@
     }
     else if (msg.type === 'elixirBuff') {
       elixirUseInFlight = false; pendingElixirUse = null;
-      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       applyBuffSync(msg);
       if (!msg.duplicate) toastSafe('Elixir ativo: dano de todas as fontes +30% por 30 minutos. Pet não recebe.', 4000);
       refreshInventoryPanels();
     }
     else if (msg.type === 'itemActionResult') {
       itemActionInFlight = false;
-      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       if (game && Number.isFinite(msg.hp)) { game.player.hp = msg.hp; game.player.maxHp = msg.maxHp; game.player.mana = msg.mana; game.player.maxMana = msg.maxMana; }
       const r = msg.result || {};
       if (!msg.ok) toastSafe(msg.message || 'Ação recusada pelo servidor.', 4500);
@@ -3025,7 +3270,7 @@
           : null;
         sentPartyItems.set(msg.removedItemId, { at: Date.now(), key, quantity: msg.removedQuantity || msg.quantity || 1 });
       }
-      if (msg.profile) { applyAuthoritativeProfile(msg.profile); if (msg.revision != null) serverRevision = msg.revision; }
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && msg.revision != null) serverRevision = msg.revision; }
       if (msg.message) toastSafe(msg.message, 4200);
       renderPanel(); renderSocial();
     }
@@ -3043,7 +3288,7 @@
       if (checkBuildHandshake(msg)) return;
       // Perfil autoritativo junto: aplica merge, nunca so a revisao (snapshot
       // velho com revisao nova apagava item/XP no proximo PUT).
-      if (msg.profile) { applyAuthoritativeProfile(msg.profile); serverRevision = msg.revision; }
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope)) serverRevision = msg.revision; }
       // sem perfil: revisao nao avanca, proximo PUT mescla via 409 sem perder
       syncStatus = 'Conta salva no servidor'; renderPanel();
     }
@@ -3166,8 +3411,8 @@
       if (msg.profile) {
         // Perfil autoritativo ja contem o loot: aplicar uma vez, sem somar
         // reward por cima (potion/stack duplicava ou sumia no sync).
-        applyAuthoritativeProfile(msg.profile);
-        if (Number.isInteger(msg.revision)) serverRevision = msg.revision;
+        applyAuthoritativeProfile(msg.profile, { scope: profileScope });
+        if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision;
         recordLootAck(msg.lootGuardId);
         const rewardId = msg.reward?.rewardId || msg.rewardId || (msg.chestId ? 'boss-chest:' + msg.chestId : null);
         if (rewardId) markRewardApplied(rewardId);
@@ -3188,8 +3433,8 @@
       if (msg.requestId) finishPendingOp(msg.requestId);
       if (game && msg.dropId) game.drops = game.drops.filter(d => d.dropId !== msg.dropId);
       if (msg.profile) {
-        applyAuthoritativeProfile(msg.profile);
-        if (Number.isInteger(msg.revision)) serverRevision = msg.revision;
+        applyAuthoritativeProfile(msg.profile, { scope: profileScope });
+        if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision;
         recordLootAck(msg.lootGuardId);
         if (msg.reward?.rewardId) markRewardApplied(msg.reward.rewardId);
         if (game && msg.slotIndex === game.player.slotIndex) {
@@ -3342,6 +3587,7 @@
     if (!game || joinedFor !== game.player) return;
     game.monsters.forEach((m, i) => { if (!m.netId) m.netId = 'm' + i; });
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socketScope = captureAuthScope();
     const socket = new WebSocket(proto + '//' + location.host + '/ws');
     ws = socket;
     // Sem timeout, socket preso em CONNECTING (servidor acordando/rede
@@ -3363,7 +3609,7 @@
         petFacing: pet?.facing || 0, petMoving: !!pet?.moving,
         petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
     };
-    socket.onmessage = e => { if (ws !== socket) return; try { onMessage(JSON.parse(e.data)); } catch {} };
+    socket.onmessage = e => { if (ws !== socket) return; try { onMessage(JSON.parse(e.data), socketScope); } catch {} };
     socket.onerror = () => { if (ws !== socket) return; connectionStatus = 'erro de conexão'; renderPanel(true); };
     socket.onclose = () => {
       if (ws !== socket) return; // socket substituido: nao mexe na sessao nova
