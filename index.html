@@ -1895,7 +1895,8 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #helpPanel .rewardTile .splashIcon{width:52px;height:52px}
 
 /* ABA_SKILLS_20261216: splash pintada das skills + painel de habilidades */
-.skillSplashIcon{display:block;width:100%;height:100%;background-image:url(assets/skills-splash-atlas.webp);background-size:400% 400%;background-repeat:no-repeat;border-radius:inherit}
+.skillSplashIcon{display:block;width:100%;height:100%;min-width:100%;min-height:100%;background-image:url('/assets/skills-splash-atlas.webp?v=20261217-2');background-size:400% 400%;background-repeat:no-repeat;border-radius:inherit}
+.skillDetailArt .skillSplashIcon,.skillsClassTabs .tabArt .skillSplashIcon,.skillCard .skillArt .skillSplashIcon,.skill .skillArt .skillSplashIcon{position:relative;inset:auto}
 .skill .skillArt{inset:3px 3px 15px!important;border-radius:12px;overflow:hidden}
 .skillCard .skillArt{width:64px!important;height:64px!important;flex:0 0 64px;border:2px solid #a98243;border-radius:12px;overflow:hidden;background:#171008}
 #skillsPanel{width:min(1120px,97vw)!important;scroll-padding-top:12px}
@@ -1959,7 +1960,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <button onclick="toggleRanking()" title="Ranking Guild Level Mobs" aria-label="Abrir ranking"><span data-ui-icon="trophy"></span></button>
     <button onclick="window.toggleSocialTab&&toggleSocialTab('friends')" title="Amigos" aria-label="Abrir amigos" style="font-size:20px">👥</button>
     <button onclick="window.toggleSocialTab&&toggleSocialTab('party')" title="PT (party até 10)" aria-label="Abrir PT" style="font-weight:900;font-size:13px;color:#ffd978">PT</button>
-    <button onclick="toggleSkillsPanel()" title="Habilidades (K)" aria-label="Abrir habilidades"><span class="skillSplashIcon" style="background-position:33.333% 0"></span></button>
+    <button onclick="toggleSkillsPanel()" title="Habilidades (K)" aria-label="Abrir habilidades"><span class="skillSplashIcon" style="background-image:url('/assets/skills-splash-atlas.webp?v=20261217-2');background-size:400% 400%;background-position:33.333% 0"></span></button>
     <button onclick="togglePets()" title="Pets (P)" aria-label="Abrir pets"><span data-ui-icon="pets"></span></button>
     <button onclick="toggleSettings()" title="Configurações (O)" aria-label="Abrir configurações"><span data-ui-icon="settings"></span></button>
     <button onclick="toggleBigMap()" title="Mapa grande dos seis biomas (M)" aria-label="Abrir mapa grande"><span data-ui-icon="map"></span></button>
@@ -4237,12 +4238,12 @@ function skillIconType(classId,index){
    ridicula, SVG plano). Atlas 4x4 no mesmo padrao das splash de itens
    aprovadas: pintura rica, fundo verde-preto fumacento, brilho dourado.
    Linhas: Guerreiro, Arqueira, Mago, Sacerdote. Colunas: teclas 1 a 4. */
-const SKILL_SPLASH_DATA='assets/skills-splash-atlas.webp';
+const SKILL_SPLASH_DATA='/assets/skills-splash-atlas.webp?v=20261217-2';
 const SKILL_SPLASH_IMAGE=typeof Image!=='undefined'?new Image():null;
 if(SKILL_SPLASH_IMAGE){SKILL_SPLASH_IMAGE.decoding='async';SKILL_SPLASH_IMAGE.src=SKILL_SPLASH_DATA}
 function skillSplashPos(classId,index){return (index*100/3)+'% '+((SKILL_SPLASH_ROW[classId]??0)*100/3)+'%'}
 function skillArtHtml(classId,index){
- return `<span class="skillArt" aria-hidden="true"><span class="skillSplashIcon" style="background-position:${skillSplashPos(classId,index)}"></span></span>`;
+ return `<span class="skillArt" aria-hidden="true"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 400%;background-position:${skillSplashPos(classId,index)}"></span></span>`;
 }
 
 // Recast mais fraco nao rebaixa: mantem o maior ate expirar. Igual ou
@@ -8918,12 +8919,13 @@ function renderSkillsPanel(){
  const own=game&&game.player?game.player.classId:'warrior';
  const classId=CLASSES[skillsPanelClass]?skillsPanelClass:own,cls=CLASSES[classId];
  const mainLabel=ATTRS.find(a=>a[0]===cls.main)[1];
- const tabs=Object.keys(CLASSES).map(id=>`<button type="button" class="tabBtn" role="tab" aria-selected="${id===classId}" onclick="setSkillsPanelClass('${id}')"><span class="tabArt"><span class="skillSplashIcon" style="background-position:${skillSplashPos(id,1)}"></span></span>${CLASSES[id].name}${id===own?' (você)':''}</button>`).join('');
+ const tabs=Object.keys(CLASSES).map(id=>`<button type="button" class="tabBtn" role="tab" aria-selected="${id===classId}" onclick="setSkillsPanelClass('${id}')"><span class="tabArt"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 400%;background-position:${skillSplashPos(id,1)}"></span></span>${CLASSES[id].name}${id===own?' (você)':''}</button>`).join('');
  const cards=SKILLS[classId].map((sk,i)=>{
   const det=SKILL_DETAILS[classId][i],unlock=skillUnlockLevel(i,false);
   const locked=game&&game.player&&classId===own&&game.player.level<unlock;
-  return `<article class="skillDetail${locked?' lockedSkill':''}">
-   <div class="skillDetailArt"><span class="skillSplashIcon" style="background-position:${skillSplashPos(classId,i)}" role="img" aria-label="Arte de ${sk.name}"></span></div>
+  const tooltip=`${sk.name} | Dano: ${det.damage} | Mana: ${sk.mana} | Cooldown: ${sk.cd}s | Efeito: ${det.effect}`;
+  return `<article class="skillDetail${locked?' lockedSkill':''}" title="${escapeHtml(tooltip)}">
+   <div class="skillDetailArt" title="${escapeHtml(tooltip)}"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 400%;background-position:${skillSplashPos(classId,i)}" role="img" aria-label="${escapeHtml(tooltip)}"></span></div>
    <div class="skillDetailBody"><h3>${sk.name}</h3>
    <div class="skillMeta"><span>Tecla ${i+1}</span><span>Libera nível ${unlock}${locked?' (bloqueada)':''}</span><span>Mana ${sk.mana}</span><span>Cooldown ${sk.cd}s</span></div>
    <div><b>Dano:</b> ${det.damage}.</div>
