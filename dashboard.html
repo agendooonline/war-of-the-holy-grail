@@ -466,7 +466,7 @@ async function loadMemorial() {
           '-' + esc(h.damage), esc(h.hpBefore) + ' → ' + esc(h.hpAfter) + ' / ' + esc(h.maxHp),
           esc(h.effectiveDefense ?? h.defense)])) + '</details>' : '';
       return '<p style="margin:0 0 8px"><b>' + esc(m.name) + '</b> nível ' + esc(m.level) +
-      ' <span class="small">' + esc(m.cause || '') + ' em ' + esc(when(m.at)) + '</span> ' +
+      ' <span class="small">' + esc(m.cause || '') + ' em ' + esc(when(m.at)) + (m.recoverable ? ' (recuperável de backup)' : '') + '</span> ' +
       '<button type="button"' + (armed ? ' class="danger" aria-pressed="true"' : '') +
       ' data-revive-name="' + esc(m.name) + '" data-revive-at="' + esc(m.at) + '">' +
       (armed ? 'Confirmar revive de ' + esc(m.name) : 'Reviver ' + esc(m.name)) + '</button></p>' + hitsHtml;
@@ -513,10 +513,10 @@ async function reviveCharacter(el) {
 }
 async function load() {
   if (!authenticated) return;
+  loadMemorial(); // memorial persistido: aparece ao abrir/recarregar, mesmo se a morte foi com dashboard fechado
   try {
     const d = await api('/api/admin/dashboard');
     render(d);
-    loadMemorial();
     $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
     if (!timer) timer = setInterval(load, 10000);
   } catch (err) {
