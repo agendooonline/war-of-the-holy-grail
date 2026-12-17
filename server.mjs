@@ -100,11 +100,13 @@ const WARRIOR_PASSIVE_ATTACK_SPEED_MULT = 1.25; // Marcelo 2026-12-17: 3a skill 
 const warriorPassiveActive = (classId, level, accelerated) => classId === 'warrior' && (level || 1) >= (accelerated ? 3 : 20);
 const ATTACK_SPEED_CAP_PER_MAP = 3;
 function attackSpeedCapForMap(map, warriorPassive = false) { return ATTACK_SPEED_CAP_PER_MAP * Math.max(1, Math.floor(map || 1)) * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1); }
-// Formula da Destreza: 1 + (dex - 5) * (2/195). O teto de 3x no
-// mapa 1 e atingido com 200 de Destreza total; Destreza acima disso
-// segue contando p/ os tetos cumulativos dos mapas seguintes.
-const ATTACK_SPEED_VERSION = 3, ATTACK_SPEED_DEX_FOR_CAP_MAP1 = 200;
-function attackSpeedMultiplier(dex, map = 1, warriorPassive = false) { const raw = 1 + Math.max(0, (dex || 5) - 5) * (2 / 195); return Math.min(raw * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1), attackSpeedCapForMap(map, warriorPassive)); } // passiva multiplica todas as fontes e o teto: mapa1 3x -> 3,75x
+// Destreza escalavel, linear por trechos (Marcelo 2026-12-17):
+// 5 = 1x; ate 200: 1 + (dex - 5) * (2/195), entao 200 = teto 3x mapa 1.
+// Acima de 200: 3 + (dex - 200) * (3/200): cada +200 Destreza = +3x,
+// batendo nos tetos cumulativos 400 = 6x mapa 2, 600 = 9x mapa 3, etc.
+const ATTACK_SPEED_VERSION = 4, ATTACK_SPEED_DEX_FOR_CAP_MAP1 = 200, ATTACK_SPEED_DEX_PER_MAP = 200;
+function rawAttackSpeedFromDex(dex) { const d = Math.max(5, dex || 5); return d <= 200 ? 1 + (d - 5) * (2 / 195) : 3 + (d - 200) * (3 / 200); }
+function attackSpeedMultiplier(dex, map = 1, warriorPassive = false) { const raw = rawAttackSpeedFromDex(dex); return Math.min(raw * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1), attackSpeedCapForMap(map, warriorPassive)); } // passiva +25% multiplica todas as fontes e o teto: mapa1 3x -> 3,75x, mapa2 6x -> 7,5x, mapa3 9x -> 11,25x
 // Mesmo modelo de movimento do cliente (index.html): aceleracao, freio, boost
 // de curva/reversao e integracao trapezoidal. Servidor autoritativo andando
 // instantaneo fazia a correcao puxar o jogador na partida e na parada.
@@ -2372,7 +2374,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-velocidade-ataque-200dex');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-destreza-escalavel-200');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -7695,7 +7697,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1,
+      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1, attackSpeedDexPerMap: ATTACK_SPEED_DEX_PER_MAP,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -10302,7 +10304,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1, attackSpeedDexPerMap: ATTACK_SPEED_DEX_PER_MAP, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -11739,7 +11741,7 @@ export function createGameServer(options = {}) {
   };
   return {
     server, clients, parties, monsters, dataFile, ready, storageMode,
-    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
+    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCapMap1: ATTACK_SPEED_DEX_FOR_CAP_MAP1, attackSpeedDexPerMap: ATTACK_SPEED_DEX_PER_MAP, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
     get guilds() { return store.guilds; },
     get market() { return store.market; },
     get glorysOrders() { return store.glorysOrders; },
