@@ -3139,6 +3139,9 @@ export function createGameServer(options = {}) {
     }
     saveSoonDirty = false; saveSoonCritical = false; saveSoonRetryAt = 0;
     saveSoonRunning = true; saveSoonLastStart = now;
+    // Snapshot/serializacao do store inteiro fora do caminho da resposta
+    // HTTP que disparou o save (login/perfil): primeiro flush, depois grava.
+    const runSave = () => {
     const beforeSave = progressionSnapshot();
     saveStore()
       .then(() => { saveSoonRetries = 0; })
@@ -3154,6 +3157,9 @@ export function createGameServer(options = {}) {
         }
       })
       .finally(() => { saveSoonRunning = false; pumpSaveSoon(); });
+    };
+    if (typeof setImmediate === 'function') setImmediate(runSave);
+    else setTimeout(runSave, 0);
   }
   const saveSoon = (critical = false) => {
     if (critical) {
@@ -10425,17 +10431,26 @@ export function createGameServer(options = {}) {
           if (!account) {
             authRateHit(failKey, 10, 5 * 60 * 1000);
             authRateHit(ipFailKey, 30, 15 * 60 * 1000);
-            return json(401, { ok: false, field: 'password', reason: 'Login ou senha incorretos.' });
+            return json(401, { ok: false, field: 'password', reason: 'Login ou senha incorretos.' },
+              { 'server-timing': 'login;dur=' + passwordMs + ', password;dur=' + passwordMs + ', candidates;desc="' + candidateTiers.flat().length + '"' });
           }
           authRate.delete(failKey);
           // Login nunca rearma migracao legacy: so conta pre-corte ainda
           // vazia e sem migracao encerrada mantem a chance original.
           normalizeLegacyMigrationState(account);
           try {
+            const sessionStartedAt = Date.now();
             const token = await createSession(accountKey, body.remember);
+            const sessionMs = Date.now() - sessionStartedAt;
+            const profileStartedAt = Date.now();
+            const payload = authPayload(accountKey, token);
+            const profileMs = Date.now() - profileStartedAt;
             const totalMs = Date.now() - loginStartedAt;
-            if (totalMs > 2000) console.error('Login lento:', totalMs + 'ms', 'senha', passwordMs + 'ms', 'sessao+perfil', (totalMs - passwordMs) + 'ms');
-            return json(200, authPayload(accountKey, token), { 'server-timing': 'login;dur=' + totalMs + ', password;dur=' + passwordMs });
+            if (totalMs > 2000) console.error('Login lento:', totalMs + 'ms', 'candidatos', candidateTiers.flat().length,
+              'senha', passwordMs + 'ms', 'sessao', sessionMs + 'ms', 'perfil', profileMs + 'ms');
+            return json(200, payload, { 'server-timing': 'login;dur=' + totalMs + ', password;dur=' + passwordMs +
+              ', session;dur=' + sessionMs + ', profile;dur=' + profileMs +
+              ', candidates;desc="' + candidateTiers.flat().length + '"' });
           }
           catch (err) { return err?.code === 'SESSION_REPLACED'
             ? json(401, { ok: false, sessionReplaced: true, reasonCode: err.revoked?.reasonCode || 'same-account', reason: sessionReplacedMessage(err.revoked?.reason || 'same-account') })

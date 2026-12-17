@@ -326,7 +326,12 @@
   async function probeServer(maxMs = 30000) {
     if (serverMode === true) return true;
     if (serverMode === false && Date.now() < probeRetryAt) return false;
-    if (probePromise) return probePromise;
+    if (probePromise) {
+      // Quem pede prazo curto nao herda o probe inicial de 30s: login
+      // nao pode ficar atras de um status pendurado da abertura da pagina.
+      return Promise.race([probePromise,
+        new Promise(r => setTimeout(() => r(serverMode === true), Math.max(0, maxMs)))]);
+    }
     probePromise = (async () => {
       const startedAt = Date.now();
       const wakeDelay = setTimeout(showWakeLoading, 2500);
@@ -794,19 +799,14 @@
       const invalid = validateCreateClient(login, password, confirmPassword, details);
       if (invalid) return invalid;
     }
-    if (!(await probeServer(6000))) {
-      // Probe e so um termometro: se ele falhar, ainda tenta a rota de
-      // auth direto (o servidor pode responder nela). So cai no login
-      // local quando nao ha espelho de conta do servidor neste aparelho.
-      const wanted = String(login || '').trim().toLowerCase();
-      const localStore = typeof loadAuthStore === 'function' ? loadAuthStore() : { users: {} };
-      const serverMirror = Object.values(localStore.users || {}).some(u => u?.algo === 'server-scrypt' &&
-        (String(u.login || '').toLowerCase() === wanted || String(u.email || '').trim().toLowerCase() === wanted ||
-         String(u.name || '').trim().toLowerCase() === wanted));
-      if (mode !== 'create' && !serverMirror)
-        return originalLoginLocalAccount(login, password);
-      serverMode = true; // tentativa direta decide; erro abaixo e tratado
-    }
+    // Login/cadastro NAO esperam probe de status. A rota de auth e a
+    // prova direta; probe pendurado da abertura (ate 30s) nao pode
+    // segurar o clique em Entrar atras dele (Marcelo, 2026-12-17).
+    const wanted = String(login || '').trim().toLowerCase();
+    const localStoreForMirror = typeof loadAuthStore === 'function' ? loadAuthStore() : { users: {} };
+    const hasServerMirror = Object.values(localStoreForMirror.users || {}).some(u => u?.algo === 'server-scrypt' &&
+      (String(u.login || '').toLowerCase() === wanted || String(u.email || '').trim().toLowerCase() === wanted ||
+       String(u.name || '').trim().toLowerCase() === wanted));
     // Migracao sem orfanar: conta local achada pelo EMAIL do cadastro (ou
     // login/email da entrada, ou sessao local atual) leva os personagens
     // dela p/ a conta do servidor. Sem conta local, vale o salvamento
@@ -832,18 +832,17 @@
         ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, password, confirmPassword, remember }
         : { login, password, remember };
       const authPath = mode === 'create' ? '/api/auth/register' : '/api/auth/login';
-      try {
-        result = await api(authPath, { method: 'POST', timeoutMs: 8000, body: JSON.stringify(payload) }, null);
-      } catch (firstErr) {
-        // Login e idempotente p/ o jogador (sessao nova revoga a anterior
-        // da mesma conta): uma repeticao curta salva timeout de rede/CAS.
-        // Cadastro nao repete, p/ nao bater em email/CPF ja criado.
-        if (mode === 'create') throw firstErr;
-        await new Promise(r => setTimeout(r, 500));
-        result = await api(authPath, { method: 'POST', timeoutMs: 8000, body: JSON.stringify(payload) }, null);
-      }
+      result = await api(authPath, { method: 'POST', timeoutMs: 12000, body: JSON.stringify(payload) }, null);
+      if (result.status === 404) {
+        serverMode = false; probeRetryAt = Date.now() + 30000;
+        if (mode !== 'create' && !hasServerMirror)
+          return originalLoginLocalAccount(login, password);
+      } else serverMode = true;
     } catch (err) {
       console.error('[auth] rota nao respondeu:', err?.code || err?.message || err);
+      if (mode !== 'create' && !hasServerMirror && err?.code !== 'api_timeout') {
+        try { return await originalLoginLocalAccount(login, password); } catch {}
+      }
       return { ok: false, code: err?.code || 'server_unavailable',
         reason: 'Servidor demorou para responder. Confira a conexão e tente entrar de novo.' };
     }
@@ -873,7 +872,14 @@
       // sync que possa gravar personagem antigo na conta nova.
       applyServerProfile(result.data.profile);
     } else {
-      applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile));
+      try {
+        applyServerProfile(mergeProfilesMonotonic(migration, result.data.profile));
+      } catch (err) {
+        // Auth ja deu certo: falha de merge local nao vira "servidor
+        // demorou" nem tranca a conta. Perfil do servidor manda.
+        console.error('[auth] merge pos-login falhou; usando perfil do servidor:', err);
+        try { applyServerProfile(result.data.profile); } catch {}
+      }
       queueProfileSync(true);
       submitLocalMemorialRecovery(migration.memorial, result.data.profile);
     }
