@@ -405,6 +405,10 @@
     if (!server) return local; if (!local) return server;
     const xpCoeff = c => (c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 500 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 500 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(500 * Math.pow(l, 1.35)); return t; }; // XP x5 temporario: compara curvas na mesma escala
     const out = clone(server);
+    // Contagem nova (250 Destreza = 5x mapa 1): pontos livres recalculados
+    // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot
+    // velho com points errado nao desfaz nem duplica ponto no merge.
+    const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(50, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 2; return out2; };
     const normalCount = chars => (chars || []).filter(c => c && !c.reviveExtra).length;
     const serverUnlocked = Number.isInteger(server.account?.characterSlotsUnlocked) ? server.account.characterSlotsUnlocked : 1;
     const localUnlocked = Number.isInteger(local.account?.characterSlotsUnlocked) ? local.account.characterSlotsUnlocked : 1;
@@ -458,6 +462,7 @@
       } else merged.equipment = { ...(lc.equipment || {}), ...(sc.equipment || {}) };
       return merged;
     });
+    out.characters = out.characters.map(recalcPoints);
     out.chest = { items: clone(server.chest?.items || []), capacity: Math.max(server.chest?.capacity || 20, local.chest?.capacity || 20) };
     // Dedupe global: mesmo item nao fica na mochila e no bau/equipado ao
     // mesmo tempo. Stack soma por tipo com teto no maior total conhecido,

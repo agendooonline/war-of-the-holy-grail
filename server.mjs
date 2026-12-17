@@ -95,7 +95,11 @@ function moveSpeedForDex(dex) { return PLAYER_SPEED * (1 + dexMoveBonus(dex)); }
 // Teto de velocidade de ataque do MAPA LIBERADO no servidor (mundo unico):
 // mapa N teto 5*N x. Abriu p/ o servidor, libera p/ todos na hora.
 function attackSpeedCapForMap(map) { return 5 * Math.max(1, Math.floor(map || 1)); }
-function attackSpeedMultiplier(dex, map = 1) { return Math.min(1 + Math.max(0, (dex || 5) - 5) * 0.012, attackSpeedCapForMap(map)); }
+// Marcelo 2026-12-16: 250 de Destreza TOTAL = 5x no mapa 1.
+// 1 + (250 - 5) * (4/245) = 5 exato. A mesma reta segue p/ os tetos
+// cumulativos dos mapas seguintes (10x no mapa 2, 15x no mapa 3...).
+const ATTACK_SPEED_VERSION = 2, ATTACK_SPEED_DEX_FOR_5X = 250;
+function attackSpeedMultiplier(dex, map = 1) { return Math.min(1 + Math.max(0, (dex || 5) - 5) * (4 / 245), attackSpeedCapForMap(map)); }
 // Mesmo modelo de movimento do cliente (index.html): aceleracao, freio, boost
 // de curva/reversao e integracao trapezoidal. Servidor autoritativo andando
 // instantaneo fazia a correcao puxar o jogador na partida e na parada.
@@ -1097,6 +1101,24 @@ const migrateXpToCurrent = (level, xp, version) => {
 // Total comparavel entre curvas: converte o xp parcial p/ escala x5.
 const totalXpCurrent = c => { let t = migrateXpToCurrent(c?.level || 1, c?.xp || 0, c?.xpCurveVersion); for (let l = 1; l < (c?.level || 1); l++) t += xpForLevel(l); return t; };
 const attrBudget = level => 5 * ATTRS.length + 5 + 5 * (clamp(level, 1, MAX_LEVEL) - 1);
+// Migracao da contagem nova (250 Destreza = 5x): quem ja distribuiu nao
+// perde ponto nem nivel. Atributos distribuidos ficam como estao e os
+// pontos livres sao recalculados do orcamento do nivel (5 iniciais +
+// 5 por nivel acima do 1), ignorando o campo points velho/errado.
+// Excesso acima do orcamento (forjado/corrompido) corta do maior atributo,
+// igual ao normalizeCharacter de sempre. Idempotente pelo marcador.
+function recalcCharacterPoints(c) {
+  if (!isObj(c)) return c;
+  c.level = int(c.level, 1, MAX_LEVEL, 1);
+  if (!isObj(c.attrs)) c.attrs = {};
+  for (const k of ATTRS) c.attrs[k] = int(c.attrs[k], 5, 100000, 5);
+  let sum = ATTRS.reduce((s, k) => s + c.attrs[k], 0);
+  const budget = attrBudget(c.level);
+  while (sum > budget) { const k = ATTRS.reduce((a, b) => c.attrs[a] >= c.attrs[b] ? a : b); if (c.attrs[k] <= 5) break; c.attrs[k]--; sum--; }
+  c.points = Math.max(0, budget - sum);
+  c.attackSpeedVersion = ATTACK_SPEED_VERSION;
+  return c;
+}
 
 function gemBonus(gem) {
   const out = { damage: 0, defense: 0, hp: 0, mana: 0, main: 0, crit: 0 };
@@ -1393,7 +1415,7 @@ function normalizeCharacter(raw, slotIndex) {
     // a build de Fe nao quebra, ele escolhe quanto vai para Forca/Fé.
     priestBuildVersion: raw.classId === 'priest' ? 3 : 0,
     priestFreeRespec: raw.classId === 'priest' && (!(raw.priestBuildVersion >= 3) || raw.priestFreeRespec === true),
-    points: 0, attrs,
+    points: 0, attrs, attackSpeedVersion: ATTACK_SPEED_VERSION,
     x: clamp(num(raw.x, CITY_CENTER.x), 30, WORLD.w - 30), y: clamp(num(raw.y, CITY_CENTER.y + 360), 30, WORLD.h - 30),
     radius: 23, hp: clamp(num(raw.hp, 1), 0, 10_000_000), mana: clamp(num(raw.mana, 0), 0, 10_000_000),
     potHp: int(raw.potHp, 0, 100000, 0), potMp: int(raw.potMp, 0, 100000, 0),
@@ -1406,11 +1428,9 @@ function normalizeCharacter(raw, slotIndex) {
     slotIndex, friendCode: /^\d{7}$/.test(String(raw.friendCode||'')) ? String(raw.friendCode) : null, friends: (Array.isArray(raw.friends)?raw.friends:[]).filter(f=>isObj(f)&&typeof f.accountKey==='string'&&Number.isInteger(f.slotIndex)).slice(0,200).map(f=>({accountKey:clean(f.accountKey,80),slotIndex:int(f.slotIndex,0,12,0),code:/^\d{7}$/.test(String(f.code||''))?String(f.code):null,addedAt:int(f.addedAt,0,Date.now()+86400000,0)||Date.now()})), worldScale170: raw.worldScale170 === true, cityScale2: raw.cityScale2 === true, reviveExtra: raw.reviveExtra === true, facing: num(raw.facing, Math.PI / 2), aimAngle: num(raw.aimAngle, Math.PI / 2), moveAngle: num(raw.moveAngle, Math.PI / 2),
     bestiary,
   };
-  // Orcamento de atributos: base 5 em cada + 5 livres + 5 por nivel acima do 1.
-  let sum = ATTRS.reduce((s, k) => s + attrs[k], 0);
-  const budget = attrBudget(level);
-  while (sum > budget) { const k = ATTRS.reduce((a, b) => attrs[a] >= attrs[b] ? a : b); if (attrs[k] <= 5) break; attrs[k]--; sum--; }
-  char.points = Math.max(0, budget - sum);
+  // Orcamento de atributos: base 5 em cada + 5 livres + 5 por nivel
+  // acima do 1. Recalcula pontos livres sem tocar no distribuido.
+  recalcCharacterPoints(char);
   const d = derived(char);
   char.hp = clamp(char.hp || d.maxHp, 0, d.maxHp);
   char.mana = clamp(char.mana, 0, d.maxMana);
@@ -2552,7 +2572,7 @@ export function createGameServer(options = {}) {
       s.glorysWithdrawals = normalizeGlorysWithdrawals(raw.glorysWithdrawals);
       s.glorysLedger = normalizeGlorysLedger(raw.glorysLedger);
       s.memorial = (Array.isArray(raw.memorial) ? raw.memorial.filter(isObj) : []).slice(-1000);
-      for (const m of s.memorial) { const snap = m.snapshot?.character || m.snapshot || m.character; if (snap && !(snap.xpCurveVersion >= XP_CURVE_VERSION)) { snap.xp = migrateXpToCurrent(snap.level || m.level || 1, snap.xp, snap.xpCurveVersion); snap.xpCurveVersion = XP_CURVE_VERSION; } }
+      for (const m of s.memorial) { const snap = m.snapshot?.character || m.snapshot || m.character; if (snap && !(snap.xpCurveVersion >= XP_CURVE_VERSION)) { snap.xp = migrateXpToCurrent(snap.level || m.level || 1, snap.xp, snap.xpCurveVersion); snap.xpCurveVersion = XP_CURVE_VERSION; } if (snap && snap.attrs && !(snap.attackSpeedVersion >= ATTACK_SPEED_VERSION)) recalcCharacterPoints(snap); }
       s.tombstones = (Array.isArray(raw.tombstones) ? raw.tombstones.filter(isObj) : []).slice(-1000);
       s.items = isObj(raw.items) ? Object.fromEntries(Object.entries(raw.items).filter(([, v]) => isObj(v))) : {};
       s.pendingDrops = {};
@@ -2609,6 +2629,9 @@ export function createGameServer(options = {}) {
         // idempotente pelo marcador; level/item/kills intactos. Snapshot
         // de memorial antigo tambem converte p/ revive nao voltar velho.
         for (const c of account.profile.characters || []) if (c && !(c.xpCurveVersion >= XP_CURVE_VERSION)) { c.xp = migrateXpToCurrent(c.level || 1, c.xp, c.xpCurveVersion); c.xpCurveVersion = XP_CURVE_VERSION; }
+        // Contagem nova de pontos (250 Destreza = 5x) na carga: recalcula
+        // pontos livres de quem ja distribuiu, sem perder ponto nem nivel.
+        for (const c of account.profile.characters || []) if (c && !(c.attackSpeedVersion >= ATTACK_SPEED_VERSION)) recalcCharacterPoints(c);
         // Sacerdote melee na carga: build antiga de Fe ganha 1 redistribuicao gratis.
         for (const c of account.profile.characters || []) if (c && c.classId === 'priest' && !(c.priestBuildVersion >= 3)) { c.priestFreeRespec = true; c.priestBuildVersion = 3; }
         syncSummaries(key);
@@ -6734,7 +6757,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY,
+      type: 'welcome', protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -8778,7 +8801,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -9994,7 +10017,7 @@ export function createGameServer(options = {}) {
   };
   return {
     server, clients, parties, monsters, dataFile, ready, storageMode,
-    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
+    permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedDexFor5x: ATTACK_SPEED_DEX_FOR_5X, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE,
     get guilds() { return store.guilds; },
     get market() { return store.market; },
     get glorysOrders() { return store.glorysOrders; },
