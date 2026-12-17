@@ -322,7 +322,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-espadachim-painel';
+  const BUILD_ID = '20261217-guerreiro-passiva-espadachim-ataque';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build

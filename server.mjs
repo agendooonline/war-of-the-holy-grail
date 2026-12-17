@@ -94,12 +94,14 @@ function dexMoveBonus(dex) { const t = Math.min(Math.max((dex || 5) - 5, 0), 200
 function moveSpeedForDex(dex) { return PLAYER_SPEED * (1 + dexMoveBonus(dex)); }
 // Teto de velocidade de ataque do MAPA LIBERADO no servidor (mundo unico):
 // mapa N teto 5*N x. Abriu p/ o servidor, libera p/ todos na hora.
-function attackSpeedCapForMap(map) { return 5 * Math.max(1, Math.floor(map || 1)); }
+const WARRIOR_PASSIVE_ATTACK_SPEED_MULT = 1.25; // Marcelo 2026-12-17: 3a skill Guerreiro passiva nv20
+const warriorPassiveActive = (classId, level, accelerated) => classId === 'warrior' && (level || 1) >= (accelerated ? 3 : 20);
+function attackSpeedCapForMap(map, warriorPassive = false) { return 5 * Math.max(1, Math.floor(map || 1)) * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1); }
 // Marcelo 2026-12-16: 250 de Destreza TOTAL = 5x no mapa 1.
 // 1 + (250 - 5) * (4/245) = 5 exato. A mesma reta segue p/ os tetos
 // cumulativos dos mapas seguintes (10x no mapa 2, 15x no mapa 3...).
 const ATTACK_SPEED_VERSION = 2, ATTACK_SPEED_DEX_FOR_5X = 250;
-function attackSpeedMultiplier(dex, map = 1) { return Math.min(1 + Math.max(0, (dex || 5) - 5) * (4 / 245), attackSpeedCapForMap(map)); }
+function attackSpeedMultiplier(dex, map = 1, warriorPassive = false) { const raw = 1 + Math.max(0, (dex || 5) - 5) * (4 / 245); return Math.min(raw * (warriorPassive ? WARRIOR_PASSIVE_ATTACK_SPEED_MULT : 1), attackSpeedCapForMap(map, warriorPassive)); } // passiva multiplica todas as fontes e o teto: mapa1 5x -> 6,25x
 // Mesmo modelo de movimento do cliente (index.html): aceleracao, freio, boost
 // de curva/reversao e integracao trapezoidal. Servidor autoritativo andando
 // instantaneo fazia a correcao puxar o jogador na partida e na parada.
@@ -350,7 +352,7 @@ const monsterAutoAttackHitRange = m => m.range + m.radius + 10;
 // cone hitscan: mira manual pode errar online igual ao solo. radiusExact =
 // solo mede dist<radius sem somar o raio do mob.
 const SKILLS = {
-  warrior: [{ name: 'Corte em Arco', mana: 12, cd: 5, mult: 1.65, range: 150, cone: 1.35 }, { name: 'Égide Solar', mana: 80, cd: 240, mult: 0, range: 0, egide: true }, { name: 'Investida', mana: 16, cd: 8, mult: 1.45, range: 170, radius: 105, charge: 230, slow: 2 }, { name: 'Grito de Provocação', mana: 20, cd: 12, mult: 0.75, range: 340, radius: 340, radiusExact: true, tank: true }],
+  warrior: [{ name: 'Corte em Arco', mana: 12, cd: 5, mult: 1.65, range: 150, cone: 1.35 }, { name: 'Égide Solar', mana: 80, cd: 240, mult: 0, range: 0, egide: true }, { name: 'Ritmo de Batalha', mana: 0, cd: 0, mult: 0, range: 0, passive: true, attackSpeedMult: WARRIOR_PASSIVE_ATTACK_SPEED_MULT }, { name: 'Grito de Provocação', mana: 20, cd: 12, mult: 0.75, range: 340, radius: 340, radiusExact: true, tank: true }],
   archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700, projectile: { speed: 980, r: 8, life: 1.2, pierce: true } }, { name: 'Chuva de Flechas', mana: 34, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arrows' } }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700, fan: 5, projectile: { speed: 820, r: 7, life: 1.1 } }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700, slow: 3.5, projectile: { speed: 900, r: 9, life: 1.1 } }],
   mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120, projectile: { speed: 650, r: 14, life: 1.4 } }, { name: 'Fúria Arcana', mana: 38, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arcane' } }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 560, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220, slow: 3 }],
   priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.34 }, { name: 'Louvor Divino', mana: 30, cd: 60, mult: 0, range: 0, louvor: true }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150, delayMs: 450, xpBuff: true }],
@@ -1196,14 +1198,15 @@ function derived(char, unlockedMap = 1) {
   const healFlatBonus = Math.max(0, a.fe) * 1;
   const buffMult = 1.35 + Math.max(0, a.devocao) * 0.0005;
   const xpBuffMult = 1.10 + Math.max(0, a.devocao) * 0.0005;
+  const warriorPassive = warriorPassiveActive(char.classId, char.level, char.accelerated);
   return {
     maxHp: Math.round(125 + a.vitalidade * 13 + a.defesa * 2 + e.hp),
     maxMana: Math.round(62 + a.inteligencia * 4 + a.fe * 5 + e.mana),
     damage: cls.damage + mainValue * cls.eff + e.damage, healPct, healFlatBonus, buffMult, xpBuffMult,
     defense: a.defesa * 0.75 + e.defense,
     crit: clamp(5 + a.destreza * 0.35 + e.crit, 5, 60),
-    rate: cls.rate / attackSpeedMultiplier(a.destreza, unlockedMap),
-    attackSpeedMult: attackSpeedMultiplier(a.destreza, unlockedMap), attackSpeedCap: attackSpeedCapForMap(unlockedMap), unlockedMap,
+    rate: cls.rate / attackSpeedMultiplier(a.destreza, unlockedMap, warriorPassive),
+    attackSpeedMult: attackSpeedMultiplier(a.destreza, unlockedMap, warriorPassive), attackSpeedCap: attackSpeedCapForMap(unlockedMap, warriorPassive), warriorPassive, unlockedMap,
     moveSpeed: moveSpeedForDex(a.destreza), moveBonusPct: dexMoveBonus(a.destreza) * 100,
   };
 }
@@ -2304,7 +2307,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-espadachim-painel');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-guerreiro-passiva-espadachim-ataque');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -7121,6 +7124,7 @@ export function createGameServer(options = {}) {
     const char = storedChar(c);
     const skill = SKILLS[char.classId][skillIndex];
     if (!skill) return rejectSkill(c, skillIndex, seq, 'Skill inválida.');
+    if (skill.passive) return rejectSkill(c, skillIndex, seq, `${skill.name} é passiva: já está ativa, sem mana nem cooldown.`);
     if (char.level < skillUnlock(skillIndex, char.accelerated)) return rejectSkill(c, skillIndex, seq, `${skill.name} libera no nível ${skillUnlock(skillIndex, char.accelerated)}.`);
     const now = Date.now();
     c.skillReadyAt = c.skillReadyAt || [0, 0, 0, 0];
@@ -7272,7 +7276,7 @@ export function createGameServer(options = {}) {
     const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
     const origin = predictedOrigin(c, msg);
     c.player.aimAngle = aim; c.player.facing = aim;
-    // Investida em 10 passos de 23px: passo unico pulava agua/casa/decor.
+    // Charge em 10 passos de 23px: passo unico pulava agua/casa/decor.
     if (skill.charge) { for (let step = 0; step < 10; step++) { tryMoveEntity(c.player, Math.cos(aim) * 23, Math.sin(aim) * 23); collideAllSolids(c); } }
     applySkillEffects(c, skillIndex);
     if (skill.egide || skill.louvor) { broadcastState(c, true); return; } // buff puro, sem dano
