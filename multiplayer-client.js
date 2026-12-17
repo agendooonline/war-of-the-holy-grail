@@ -323,7 +323,7 @@
     document.getElementById('mpWake')?.remove();
   }
   let probePromise = null, probeRetryAt = 0;
-  async function probeServer() {
+  async function probeServer(maxMs = 30000) {
     if (serverMode === true) return true;
     if (serverMode === false && Date.now() < probeRetryAt) return false;
     if (probePromise) return probePromise;
@@ -331,10 +331,10 @@
       const startedAt = Date.now();
       const wakeDelay = setTimeout(showWakeLoading, 2500);
       try {
-        while (Date.now() - startedAt < 30000) {
+        while (Date.now() - startedAt < maxMs) {
           try {
             const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-            const timeout = controller ? setTimeout(() => controller.abort(), 8000) : null;
+            const timeout = controller ? setTimeout(() => controller.abort(), Math.min(3000, Math.max(500, maxMs - (Date.now() - startedAt)))) : null;
             const res = await fetch('/api/auth/status', { method: 'GET', signal: controller ? controller.signal : undefined });
             if (timeout) clearTimeout(timeout);
             let data = {}; try { data = await res.json(); } catch {}
@@ -347,7 +347,7 @@
             }
             if (res.status === 404) { serverMode = false; probeRetryAt = Date.now() + 30000; return false; }
           } catch { /* servidor acordando ou rede oscilando: tenta de novo */ }
-          await new Promise(r => setTimeout(r, 3000));
+          await new Promise(r => setTimeout(r, 750));
         }
         serverMode = false; probeRetryAt = Date.now() + 5000; // deploy/rede: proxima tentativa reprova, nao fica preso offline
         return false;
@@ -794,21 +794,18 @@
       const invalid = validateCreateClient(login, password, confirmPassword, details);
       if (invalid) return invalid;
     }
-    if (!(await probeServer())) {
-      // Cadastro novo sem servidor nao cria conta jogavel.
-      if (mode === 'create')
-        return { ok: false, reason: 'Sem conexão para confirmar o cadastro. Conecte e tente de novo.' };
-      // Espelho de conta do servidor tem hash sentinela, nao senha local.
-      // Cair no login local aqui dizia 'senha incorreta' para todo mundo
-      // quando a pagina abria durante deploy; pede reconexao em vez disso.
+    if (!(await probeServer(6000))) {
+      // Probe e so um termometro: se ele falhar, ainda tenta a rota de
+      // auth direto (o servidor pode responder nela). So cai no login
+      // local quando nao ha espelho de conta do servidor neste aparelho.
       const wanted = String(login || '').trim().toLowerCase();
       const localStore = typeof loadAuthStore === 'function' ? loadAuthStore() : { users: {} };
       const serverMirror = Object.values(localStore.users || {}).some(u => u?.algo === 'server-scrypt' &&
         (String(u.login || '').toLowerCase() === wanted || String(u.email || '').trim().toLowerCase() === wanted ||
          String(u.name || '').trim().toLowerCase() === wanted));
-      if (serverMirror)
-        return { ok: false, code: 'server_unavailable', reason: 'Servidor reconectando. Aguarde alguns segundos e tente entrar de novo.' };
-      return originalLoginLocalAccount(login, password);
+      if (mode !== 'create' && !serverMirror)
+        return originalLoginLocalAccount(login, password);
+      serverMode = true; // tentativa direta decide; erro abaixo e tratado
     }
     // Migracao sem orfanar: conta local achada pelo EMAIL do cadastro (ou
     // login/email da entrada, ou sessao local atual) leva os personagens
@@ -834,10 +831,22 @@
       const payload = mode === 'create'
         ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, password, confirmPassword, remember }
         : { login, password, remember };
-      result = await api(mode === 'create' ? '/api/auth/register' : '/api/auth/login', {
-        method: 'POST', body: JSON.stringify(payload),
-      }, null);
-    } catch { return { ok: false, reason: 'Servidor não respondeu. Confira se ele está rodando e tente de novo.' }; }
+      const authPath = mode === 'create' ? '/api/auth/register' : '/api/auth/login';
+      try {
+        result = await api(authPath, { method: 'POST', timeoutMs: 8000, body: JSON.stringify(payload) }, null);
+      } catch (firstErr) {
+        // Login e idempotente p/ o jogador (sessao nova revoga a anterior
+        // da mesma conta): uma repeticao curta salva timeout de rede/CAS.
+        // Cadastro nao repete, p/ nao bater em email/CPF ja criado.
+        if (mode === 'create') throw firstErr;
+        await new Promise(r => setTimeout(r, 500));
+        result = await api(authPath, { method: 'POST', timeoutMs: 8000, body: JSON.stringify(payload) }, null);
+      }
+    } catch (err) {
+      console.error('[auth] rota nao respondeu:', err?.code || err?.message || err);
+      return { ok: false, code: err?.code || 'server_unavailable',
+        reason: 'Servidor demorou para responder. Confira a conexão e tente entrar de novo.' };
+    }
     if (!result.data.ok) return { ok: false, field: result.data.field || null, code: result.data.code || null, reason: result.data.reason || 'Login ou senha incorretos.' };
     authGeneration++; serverToken = result.data.token; serverRevision = result.data.revision || 0;
     sessionReplacedFlag = false; authFailed = false; intentionalClose = false;

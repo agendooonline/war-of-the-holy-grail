@@ -50,7 +50,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.md': 'text/plain; charset=utf-8' };
-const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
+const clone = v => v === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
 const clean = (v, max = 40) => String(v ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
 const num = (v, fallback = 0) => Number.isFinite(+v) ? +v : fallback;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -1774,9 +1774,20 @@ function loginCandidateKeys(accounts, identifier, memorial = [], tombstones = []
   return loginCandidateTiers(accounts, identifier, memorial, tombstones).flat();
 }
 function hashServerPassword(password, salt) { return crypto.scryptSync(String(password), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex'); }
+// Login/cadastro usam scrypt assincrono: a versao sincrona bloqueava o
+// event loop inteiro (tick, health e outros logins) por tentativa.
+function hashServerPasswordAsync(password, salt) {
+  return new Promise((resolve, reject) => crypto.scrypt(String(password), salt, 64,
+    { N: 16384, r: 8, p: 1 }, (err, key) => err ? reject(err) : resolve(key.toString('hex'))));
+}
 function passwordMatches(password, account) {
   const expected = Buffer.from(account.hash, 'hex');
   const actual = Buffer.from(hashServerPassword(password, account.salt), 'hex');
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+async function passwordMatchesAsync(password, account) {
+  const expected = Buffer.from(account.hash, 'hex');
+  const actual = Buffer.from(await hashServerPasswordAsync(password, account.salt), 'hex');
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 // Recuperacao de senha: token aleatorio so vai no email; banco guarda
@@ -2245,7 +2256,7 @@ export function createGameServer(options = {}) {
   // 2026-12-17: senha certa em "Entrando..." infinito p/ todo mundo).
   // Passou disso, a sessao vale em memoria e a gravacao segue atras.
   const sessionPersistTimeoutMs = Number.isFinite(options.sessionPersistTimeoutMs)
-    ? Math.max(50, options.sessionPersistTimeoutMs) : 6000;
+    ? Math.max(0, options.sessionPersistTimeoutMs) : 500;
   // Headers de proxy so sao confiaveis atras de proxy conhecido: sem
   // WOHG_TRUST_PROXY=1 o IP e o remoteAddress do socket e cf-connecting-ip/
   // X-Forwarded-For sao ignorados (cliente direto nao forja IP p/ fugir
@@ -2527,6 +2538,28 @@ export function createGameServer(options = {}) {
   // servidor restaurava backup sem a morte (Marcelo, 2026-12-17).
   const DEATH_LOG_LIMIT = 10;
   const round1 = v => Math.round((Number(v) || 0) * 10) / 10;
+  // Cache em memoria dos resumos caros do login/perfil: listings publicas
+  // (clone+normalize de cada anuncio) e memorial da conta. Assinatura
+  // barata invalida quando anuncio/morte muda; login nao reconstrói tudo.
+  let publicListingsCache = { signature: '', listings: [] };
+  const memorialSummaryCache = new Map();
+  function cachedPublicListings() {
+    const open = Object.values(store.market.listings).filter(l => l.status === 'open');
+    const signature = open.map(l => [l.id, l.quantity, l.priceGlorys, l.createdAt, l.sellerName, l.sellerClassId].join(':')).join('|');
+    if (signature !== publicListingsCache.signature)
+      publicListingsCache = { signature, listings: open.sort((a, b) => b.createdAt - a.createdAt).map(listingPublic) };
+    return clone(publicListingsCache.listings);
+  }
+  function cachedMemorialSummary(accountKey) {
+    const last = store.memorial[store.memorial.length - 1];
+    const signature = store.memorial.length + ':' + (last?.id || '') + ':' + (last?.at || '');
+    const cached = memorialSummaryCache.get(accountKey);
+    if (cached && cached.signature === signature) return clone(cached.entries);
+    const entries = store.memorial.filter(m => m.accountKey === accountKey).slice(-100)
+      .map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId, deathLog: sanitizeDeathLog(m.deathLog) }));
+    memorialSummaryCache.set(accountKey, { signature, entries });
+    return clone(entries);
+  }
   function syncSummaries(accountKey, light = false) {
     const account = store.accounts[accountKey]; if (!account) return;
     if (ensureFriendCodes()) saveSoon();
@@ -2549,9 +2582,9 @@ export function createGameServer(options = {}) {
     // e reconstruir listings clonados + filtrar memorial era custo por kill.
     // publicProfile/join/login usam a versao completa e refrescam tudo.
     if (!light || !isObj(p.market))
-      p.market = { seeded: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic), glorys, glorysHeld, feePercent: MARKET_FEE_PERCENT };
+      p.market = { seeded: true, listings: cachedPublicListings(), glorys, glorysHeld, feePercent: MARKET_FEE_PERCENT };
     if (!light || !Array.isArray(p.memorial))
-      p.memorial = store.memorial.filter(m => m.accountKey === accountKey).slice(-100).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId, deathLog: sanitizeDeathLog(m.deathLog) }));
+      p.memorial = cachedMemorialSummary(accountKey);
     const acc = normalizeAccountProfile(p.account, account);
     acc.deaths = account.server.deaths || 0;
     acc.pets = clone(account.server.pets || emptyPets());
@@ -3026,7 +3059,7 @@ export function createGameServer(options = {}) {
           "return {1, ''}",
         ].join('\n');
         return externalCommand(['EVAL', script, '2', externalKeyName, backupKey(slot),
-          lastPersistedText || '', text, backupDue ? lastPersistedText : '']);
+          lastPersistedText || '', text, backupDue ? lastPersistedText : ''], { timeoutMs: 3000, attempts: 2 });
       };
       let result;
       if (externalCasLegacy) {
@@ -3043,9 +3076,9 @@ export function createGameServer(options = {}) {
         try {
           result = await externalCommand(['EVAL', script, '2', externalKeyName, backupKey(slot),
             lastPersistedText ? crypto.createHash('sha1').update(lastPersistedText).digest('hex') : '',
-            text, backupDue ? '1' : '']);
+            text, backupDue ? '1' : ''], { timeoutMs: 3000, attempts: 2 });
         } catch (err) {
-          if (err && err.status) throw err; // rede/429/5xx: retry ja foi feito
+          if (err && (err.status || err.name === 'AbortError' || err.name === 'TimeoutError')) throw err; // rede/timeout nao e falta de sha1hex: legado so dobraria a espera
           externalCasLegacy = true;
           console.error('Banco externo sem CAS por hash/COPY; usando script legado:', err && err.message ? err.message : err);
           result = await legacyEval();
@@ -3091,7 +3124,7 @@ export function createGameServer(options = {}) {
   // capturam todas as mutacoes do meio. Critico (morte, desconexao, ghost,
   // revive, mapa liberado) fura a janela e grava na hora. saveStore direto
   // (commit/admin/shutdown) continua imediato e sem coalescencia.
-  const SAVE_SOON_MIN_MS = 750;
+  const SAVE_SOON_MIN_MS = 3000;
   let saveSoonRunning = false, saveSoonDirty = false, saveSoonCritical = false;
   let saveSoonRetries = 0, saveSoonLastStart = 0, saveSoonTimer = null, saveSoonRetryAt = 0;
   function pumpSaveSoon() {
@@ -3751,7 +3784,7 @@ export function createGameServer(options = {}) {
             "redis.call('SET', KEYS[1], ARGV[2])",
             "return {1, ''}",
           ].join('\n');
-          result = await externalCommand(['EVAL', script, '1', externalSessionsKey, lastPersistedSessionsText || '', text], { timeoutMs: 4000, attempts: 2 });
+          result = await externalCommand(['EVAL', script, '1', externalSessionsKey, lastPersistedSessionsText || '', text], { timeoutMs: 1500, attempts: 1 });
         } else {
           const script = [
             "local current = redis.call('GET', KEYS[1])",
@@ -3762,9 +3795,9 @@ export function createGameServer(options = {}) {
           ].join('\n');
           try {
             result = await externalCommand(['EVAL', script, '1', externalSessionsKey,
-              lastPersistedSessionsText ? crypto.createHash('sha1').update(lastPersistedSessionsText).digest('hex') : '', text], { timeoutMs: 4000, attempts: 2 });
+              lastPersistedSessionsText ? crypto.createHash('sha1').update(lastPersistedSessionsText).digest('hex') : '', text], { timeoutMs: 1500, attempts: 1 });
           } catch (err) {
-            if (err && err.status) throw err;
+            if (err && (err.status || err.name === 'AbortError' || err.name === 'TimeoutError')) throw err;
             sessionsCasLegacy = true;
             console.error('Banco externo sem CAS por hash p/ sessoes; usando script legado:', err && err.message ? err.message : err);
             continue;
@@ -4017,25 +4050,22 @@ export function createGameServer(options = {}) {
     const hash = tokenHash(token);
     sessions.set(hash, { accountKey, createdAt: now, expiresAt: now + (remember === false ? 12 * 60 * 60 * 1000 : sessionTtlMs), lastSeenAt: now }); // sem lembrar: token vale 12h, nao 30 dias
     const persist = persistSessions();
-    let persistTimedOut = false;
-    try {
-      await Promise.race([persist,
-        sleep(sessionPersistTimeoutMs).then(() => { persistTimedOut = true; })]);
-    } catch (err) {
-      // So desfaz se ninguem mais novo tomou o lugar no meio (login
-      // concorrente que venceu nao pode ser apagado pelo rollback).
-      if (sessions.has(hash)) restoreSessions(before);
-      throw err;
-    }
-    if (persistTimedOut) {
-      // Banco de sessoes lento/travado nao tranca o login: a sessao ja
-      // vale em memoria nesta instancia e a gravacao segue em segundo
-      // plano na fila coalescida. Se ela falhar depois, so registra;
-      // o proximo login/uso regrava o registro inteiro.
-      persist.catch(err => console.error('Persistencia de sessao atrasada falhou:',
-        err && err.message ? err.message : err));
+    // Sessao em memoria manda no login (producao = 1 instancia). Banco
+    // externo lento/falhando nao segura nem derruba quem ja provou a
+    // senha: espera no maximo sessionPersistTimeoutMs (500ms) e a
+    // gravacao segue/repete em segundo plano ate entrar.
+    let persistSettled = false;
+    const persistTracked = persist.then(() => { persistSettled = true; }, err => {
+      persistSettled = true;
+      console.error('Persistencia de sessao falhou; repetindo em segundo plano:',
+        err && err.message ? err.message : err);
+      const retryTimer = setTimeout(() => persistSessionsQuiet(), 2000);
+      if (retryTimer.unref) retryTimer.unref();
+    });
+    if (sessionPersistTimeoutMs > 0)
+      await Promise.race([persistTracked, sleep(sessionPersistTimeoutMs)]);
+    if (!persistSettled)
       console.error('Persistencia de sessao lenta; login liberado com sessao em memoria.');
-    }
     if (!sessions.has(hash)) { // merge de outra instancia manteve outra sessao
       const err = new Error('sessao substituida');
       err.code = 'SESSION_REPLACED';
@@ -10335,7 +10365,8 @@ export function createGameServer(options = {}) {
             }
             const salt = crypto.randomBytes(16).toString('hex');
             // Senha nunca em texto puro: scrypt com salt (mecanismo existente).
-            const account = { id: 'srv-' + crypto.randomBytes(8).toString('hex'), login, salt, hash: hashServerPassword(body.password, salt), algo: 'scrypt', createdAt: Date.now(), profile: emptyProfile(), private: { name: nameV.name, email: emailV.email, cpf: cpfV.cpf }, eligibility: makeEligibility('register'), revision: 0, updatedAt: Date.now(), server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS, legacyMigrationDone: true } }; // cadastro novo sem migracao pendente; nascimento nao e gravado
+            const passwordHash = await hashServerPasswordAsync(body.password, salt);
+            const account = { id: 'srv-' + crypto.randomBytes(8).toString('hex'), login, salt, hash: passwordHash, algo: 'scrypt', createdAt: Date.now(), profile: emptyProfile(), private: { name: nameV.name, email: emailV.email, cpf: cpfV.cpf }, eligibility: makeEligibility('register'), revision: 0, updatedAt: Date.now(), server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS, legacyMigrationDone: true } }; // cadastro novo sem migracao pendente; nascimento nao e gravado
             let accountKey = login.toLowerCase();
             const result = await commit(() => {
               // Unicidade sem caixa: email e CPF de outra conta dao 409.
@@ -10378,13 +10409,17 @@ export function createGameServer(options = {}) {
           // Dentro da prioridade confere todos; a primeira prioridade com
           // senha certa decide. Assim nome/personagem repetido de outra
           // conta com a mesma senha nao bloqueia o login exato salvo.
+          const loginStartedAt = Date.now();
           const candidateTiers = loginCandidateTiers(store.accounts, identifier, store.memorial, store.tombstones);
           let matchedKeys = [];
-          if (password === null || !candidateTiers.length) hashServerPassword(password || '', '0'.repeat(32)); // mesmo custo do login errado
+          if (password === null || !candidateTiers.length) await hashServerPasswordAsync(password || '', '0'.repeat(32)); // mesmo custo do login errado
           else for (const tier of candidateTiers) {
-            matchedKeys = tier.filter(key => passwordMatches(password, store.accounts[key]));
+            const matches = await Promise.all(tier.map(async key =>
+              await passwordMatchesAsync(password, store.accounts[key]) ? key : null));
+            matchedKeys = matches.filter(Boolean);
             if (matchedKeys.length) break;
           }
+          const passwordMs = Date.now() - loginStartedAt;
           const accountKey = matchedKeys.length === 1 ? matchedKeys[0] : null;
           const account = accountKey ? store.accounts[accountKey] : null;
           if (!account) {
@@ -10396,7 +10431,12 @@ export function createGameServer(options = {}) {
           // Login nunca rearma migracao legacy: so conta pre-corte ainda
           // vazia e sem migracao encerrada mantem a chance original.
           normalizeLegacyMigrationState(account);
-          try { return json(200, authPayload(accountKey, await createSession(accountKey, body.remember))); }
+          try {
+            const token = await createSession(accountKey, body.remember);
+            const totalMs = Date.now() - loginStartedAt;
+            if (totalMs > 2000) console.error('Login lento:', totalMs + 'ms', 'senha', passwordMs + 'ms', 'sessao+perfil', (totalMs - passwordMs) + 'ms');
+            return json(200, authPayload(accountKey, token), { 'server-timing': 'login;dur=' + totalMs + ', password;dur=' + passwordMs });
+          }
           catch (err) { return err?.code === 'SESSION_REPLACED'
             ? json(401, { ok: false, sessionReplaced: true, reasonCode: err.revoked?.reasonCode || 'same-account', reason: sessionReplacedMessage(err.revoked?.reason || 'same-account') })
             : json(503, { ok: false, reason: 'Não consegui abrir a sessão agora. Tente de novo em instantes.' }); }
