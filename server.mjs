@@ -387,8 +387,8 @@ const SPAWN_CATEGORY_QUOTA = { common: 114, elite: 10, mini: 4, boss: 2 };
 // desde o inicio. HP nasce do dano esperado do jogador (build de referencia
 // 60% atributo principal + equipamento normal parcial), nao de um numero solto:
 // conforme atributo e item sobem de nivel, o HP do mob sobe junto e o custo
-// em hits se mantem. Elite 35 a 40 hits na media (minimo 30), mini 60 a 65
-// na media, Boss de bioma e Chefe do Mapa acima disso. Detalhe e
+// em hits se mantem. Elite/mini/boss com HP +35% de 2026-12-17: elite
+// ~57 hits basicos na media das classes, mini ~97, boss ~102 (mesmo nivel). Detalhe e
 // tabela em BALANCEAMENTO-HITS.md, prova em hits-balance-test.mjs.
 // Marcelo 2026-12-15 (depois do teste com skills): +15% de HP em TODOS os
 // mobs, porque as pessoas vao usar skill. Dano do mob cai 5% para a luta
@@ -429,17 +429,23 @@ const monsterDisplayName = (baseName, category) => {
 };
 const categoryLevelFor = (biome, baseLevel, category) =>
   category === 'boss' ? biome.maxLevel + 10 : category === 'mini' ? biome.maxLevel + 2 : category === 'elite' ? biome.maxLevel + 1 : baseLevel;
+// Marcelo 2026-12-17: elite, mini-boss e boss de bioma nao tem restricao
+// de nivel no combate, porque sempre nascem acima dos mobs normais do mapa
+// (elite teto+1, mini teto+2, boss teto+10). Acima do jogador valem os
+// modificadores de mesmo nivel: dano causado integral, acerto 96% e dano
+// recebido sem multiplicador de parede. Compensacao: HP maximo +35% e
+// dano +25% nessas categorias (monsterStats). Mob comum e Chefe do Mapa
+// seguem a parede integral. XP e drop nao mudam: killMonster e dropRates
+// continuam usando levelDiffModifiers direto.
+const SPECIAL_CATEGORIES = new Set(['elite', 'mini', 'boss']);
+const SPECIAL_HP_MULT = 1.35;
+const SPECIAL_DAMAGE_MULT = 1.25;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;
-  if (category !== 'boss') return levelDiffModifiers(diff);
-  // Boss *** de bioma e encontro de party: nivel exibido e teto+10, mas a
-  // parede comum nao pode torna-lo imune a party do teto do bioma. Dano
-  // causado usa no maximo diff+2; dano recebido usa no maximo diff 0.
-  // Mob comum/elite/mini seguem a parede integral, sem afrouxar.
-  const dealt = levelDiffModifiers(Math.min(diff, 2));
-  const taken = levelDiffModifiers(Math.min(diff, 0));
-  return { ...dealt, damageTaken: taken.damageTaken, effectiveDiff: Math.min(diff, 2) };
+  if (!SPECIAL_CATEGORIES.has(category)) return levelDiffModifiers(diff);
+  const effectiveDiff = Math.min(diff, 0);
+  return { ...levelDiffModifiers(effectiveDiff), effectiveDiff };
 }
 function monsterStats(type, level, categoryOrElite = false) {
   const base = MONSTER_TYPES[type], l = Math.max(1, level);
@@ -450,11 +456,11 @@ function monsterStats(type, level, categoryOrElite = false) {
   // chance de acerto do mesmo nivel (96%) e critico medio. Assim o custo em
   // hits fica estavel conforme o dano do jogador cresce com nivel e item.
   const expectedHit = referenceHitDamage(l) * referenceGearFactor(l) * referenceCritFactor(l) * 0.96 * (100 / (100 + defense));
-  const hp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT);
+  const hp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_HP_MULT : 1));
   // Dano do mob: escala 16% por nivel acompanhando HP e defesa do jogador,
   // com base 20% menor porque a luta agora dura mais hits. O custo total de
   // HP por abate sobe, sem cada mob comum custar metade da vida jogando bem.
-  const damage = base.damage * 0.76 * (1 + (l - 1) * 0.16) * cat.damage;
+  const damage = base.damage * 0.76 * (1 + (l - 1) * 0.16) * cat.damage * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_DAMAGE_MULT : 1);
   const xp = Math.round(base.xp * (1 + (l - 1) * 0.45) * cat.xp);
   return { hp, damage, xp, defense };
 }
