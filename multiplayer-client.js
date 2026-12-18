@@ -374,7 +374,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-kaito-defesa-menos65';
+  const BUILD_ID = '20261218-manto-kaito-hp750k-def100';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build

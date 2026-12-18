@@ -479,8 +479,8 @@ const SPECIAL_DAMAGE_MULT = 1.25;
 // dessa defesa (1,5 x 1,1 = 1,65). Elite, mini e Kaito nao.
 const BIOME_BOSS_HP_MULT = 6;
 const BIOME_BOSS_DEFENSE_MULT = 1.65;
-// Marcelo 2026-12-18: Kaito HP +5000% (x51); defesa +1000% (x11) e depois -65% = x3,85 sobre a base; XP normal, dano intacto.
-const KAITO_HP_MULT = 51, KAITO_DEFENSE_MULT = 3.85, KAITO_RESPAWN_MS = 60 * 1000;
+// Marcelo 2026-12-18: Kaito nivel 50 com HP exato 750000 e defesa exata 100; XP normal, dano intacto, respawn 1min.
+const KAITO_HP = 750000, KAITO_DEFENSE = 100, KAITO_RESPAWN_MS = 60 * 1000;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;
@@ -493,7 +493,7 @@ function monsterStats(type, level, categoryOrElite = false) {
   const category = monsterCategoryOf(type, typeof categoryOrElite === 'string' ? categoryOrElite : null, categoryOrElite === true);
   const cat = MONSTER_CATEGORIES[category];
   const baseDefense = base.defense + (l - 1) * (base.boss ? 1.1 : 0.9) + cat.defense;
-  const defense = category === 'boss' ? baseDefense * BIOME_BOSS_DEFENSE_MULT : category === 'mapBoss' ? baseDefense * KAITO_DEFENSE_MULT : baseDefense;
+  const defense = category === 'boss' ? baseDefense * BIOME_BOSS_DEFENSE_MULT : category === 'mapBoss' ? KAITO_DEFENSE : baseDefense;
   // HP = hits alvo x dano esperado por hit ja descontando defesa do mob,
   // chance de acerto do mesmo nivel (96%) e critico medio. Assim o custo em
   // hits fica estavel conforme o dano do jogador cresce com nivel e item.
@@ -501,7 +501,7 @@ function monsterStats(type, level, categoryOrElite = false) {
   // final e exatamente 6x o atual, e a defesa nova reduz o dano por cima.
   const expectedHit = referenceHitDamage(l) * referenceGearFactor(l) * referenceCritFactor(l) * 0.96 * (100 / (100 + baseDefense));
   const baseHp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_HP_MULT * SPECIAL_EXTRA_HP_MULT : 1) * (category === 'boss' ? BIOME_BOSS_HP_MULT : 1));
-  const hp = category === 'mapBoss' ? baseHp * KAITO_HP_MULT : baseHp;
+  const hp = category === 'mapBoss' ? KAITO_HP : baseHp;
   // Dano do mob: escala 16% por nivel acompanhando HP e defesa do jogador,
   // com base 20% menor porque a luta agora dura mais hits. O custo total de
   // HP por abate sobe, sem cada mob comum custar metade da vida jogando bem.
@@ -528,6 +528,12 @@ function levelDiffModifiers(diff) {
 }
 const ATTRS = ['forca', 'destreza', 'inteligencia', 'fe', 'devocao', 'defesa', 'vitalidade'];
 const SLOTS = ['weapon', 'offhand', 'helmet', 'armor', 'gloves', 'boots', 'amulet', 'earring', 'ring', 'bracelet'];
+// Slot visual separado dos 10 de combate: manto/coroa equipam e aparecem
+// no personagem, mas nunca geram equipamento aleatorio nem dao status.
+const VISUAL_SLOT = 'visual';
+const EQUIPMENT_SLOTS = [...SLOTS, VISUAL_SLOT];
+const visualTypeOf = item => /Manto/.test(String(item?.name || '')) || item?.visualType === 'guardianMantle' ? 'guardianMantle' : 'crown';
+const isVisualItem = item => item?.kind === 'visual_boss';
 const SLOT_SOCKETS = { weapon: 3, offhand: 0, helmet: 1, armor: 2, gloves: 1, boots: 1, amulet: 1, earring: 1, ring: 1, bracelet: 1 }; // total 12
 const GEM_DEFS = { Rubi: { stat: 'damage', base: 3 }, Safira: { stat: 'mana', base: 12 }, Esmeralda: { stat: 'hp', base: 28 }, 'Topázio': { stat: 'crit', base: 1.2 }, Ametista: { stat: 'main', base: 2 }, 'Ônix': { stat: 'defense', base: 2.5 }, Diamante: { stat: 'all', base: 1 } };
 const GEM_TYPES = Object.keys(GEM_DEFS);
@@ -563,7 +569,7 @@ function rollExtraStats(slot,rarity,perfect,rng){
  return out;
 }
 const itemExtraStats=item=>{ const filled=(item.sockets||[]).filter(Boolean).length, mult=1+filled*.10, out={xp:0,hp:0,defense:0,allAttrs:0}; for(const e of normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot))out[e.stat]+=e.pct*mult; return out; };
-function characterExtraStats(char){ const raw={xp:0,hp:0,defense:0,allAttrs:0}; for(const [slot,item] of Object.entries(char.equipment||{})) if(item){const e=itemExtraStats({...item,slot:item.slot||slot}); for(const k in raw)raw[k]+=e[k];} const out={}; for(const k in raw)out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,Math.round(raw[k]*10)/10); out.raw=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Math.round(v*10)/10])); return out; }
+function characterExtraStats(char){ const raw={xp:0,hp:0,defense:0,allAttrs:0}; for(const [slot,item] of Object.entries(char.equipment||{})) if(item&&slot!==VISUAL_SLOT&&!isVisualItem(item)){const e=itemExtraStats({...item,slot:item.slot||slot}); for(const k in raw)raw[k]+=e[k];} const out={}; for(const k in raw)out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,Math.round(raw[k]*10)/10); out.raw=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Math.round(v*10)/10])); return out; }
 const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
 const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers']);
 const PET_KEYS = new Set();
@@ -1238,7 +1244,7 @@ function derived(char, unlockedMap = 1) {
   const extra = characterExtraStats(char), attrMult = 1 + extra.allAttrs / 100;
   const a = Object.fromEntries(ATTRS.map(k => [k, (char.attrs[k] || 5) * attrMult])), cls = CLASSES[char.classId] || CLASSES.warrior;
   const e = { damage: 0, defense: 0, hp: 0, mana: 0, main: 0, crit: 0 };
-  for (const item of Object.values(char.equipment || {})) if (item) { const s = itemEffectiveStats(item); for (const k in e) e[k] += s[k] || 0; }
+  for (const [slot,item] of Object.entries(char.equipment || {})) if (item && slot !== VISUAL_SLOT && !isVisualItem(item)) { const s = itemEffectiveStats(item); for (const k in e) e[k] += s[k] || 0; }
   const mainValue = a[cls.main] + e.main; // Sacerdote: dano basico so Forca/Ataque
   // Marcelo 16/12: Fe +1 de cura por ponto (+5 a cada 5); Devocao
   // +0,05% por ponto no buff de dano e no XP (+0,25% a cada 5), fracao exata.
@@ -1373,8 +1379,13 @@ function normalizeItem(raw) {
     if (isMaterialKind(item)) item.level = 1; // qualidade/nivel de drop nao separa material
     if (item.kind === 'visual_boss') {
       item.rarity = 'mythic';
-      if (/Manto/.test(item.name)) { item.name = 'Manto do Último Guardião'; item.desc = 'Item visual exclusivo do Mestre Kaito. Vendável entre jogadores.'; }
-      else { item.name = '👑 Coroa Carmesim do Primeiro Abate'; item.desc = 'Item visual exclusivo da primeira derrota do Chefe do Mapa. Vendável entre jogadores.'; }
+      item.slot = VISUAL_SLOT;
+      item.visualType = visualTypeOf(raw);
+      item.classReq = null; item.perfect = false; item.fortify = 0;
+      item.damage = 0; item.defense = 0; item.hp = 0; item.mana = 0; item.main = 0; item.crit = 0;
+      item.sockets = []; item.extraStats = []; item.stackable = false; item.count = 1;
+      if (item.visualType === 'guardianMantle') { item.name = 'Manto do Último Guardião'; item.desc = 'Item visual exclusivo do Mestre Kaito. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'; }
+      else { item.name = '👑 Coroa Carmesim do Primeiro Abate'; item.desc = 'Item visual exclusivo da primeira derrota do Chefe do Mapa. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'; }
     }
   }
   return item;
@@ -1438,7 +1449,7 @@ function normalizeProfileStacks(profile) {
 }
 const itemCore = item => item.kind === 'equipment'
   ? { kind: item.kind, slot: item.slot, classReq: item.classReq, rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, extraStats: clone(item.extraStats || []), socketCap: (item.sockets || []).length }
-  : { kind: item.kind, rarity: item.rarity, level: item.level, name: item.name, desc: item.desc || null, gem: item.gem || null, gemLevel: item.gemLevel || null };
+  : { kind: item.kind, slot: item.slot || null, visualType: item.visualType || null, rarity: item.rarity, level: item.level, name: item.name, desc: item.desc || null, gem: item.gem || null, gemLevel: item.gemLevel || null };
 function rollRarity(source, rng) {
   const r = rng();
   if (source === 'boss') { if (r < 0.0001) return 'mythic'; if (r < 0.0501) return 'legendary'; if (r < 0.20) return 'epic'; if (r < 0.55) return 'rare'; if (r < 0.90) return 'uncommon'; return 'common'; }
@@ -1467,8 +1478,8 @@ function makeItem(level, source, playerClass, rng) {
 function makeSpecialItem(kind, level, rng) {
   const base = { id: newId('item'), kind, level, rarity: 'rare', count: 1, stackable: STACKABLE_KINDS.has(kind), locked: false };
   const defs = { ...SPECIAL_ITEM_DEFS,
-    visual_guardian: { kind: 'visual_boss', name: 'Manto do Último Guardião', desc: 'Item visual exclusivo do Mestre Kaito. Vendável entre jogadores.', rarity: 'mythic', stackable: false, locked: true },
-    visual_boss: { name: '👑 Coroa Carmesim do Primeiro Abate', desc: 'Item visual exclusivo da primeira derrota do Chefe do Mapa. Vendável entre jogadores.', rarity: 'mythic', stackable: false, locked: true },
+    visual_guardian: { kind: 'visual_boss', name: 'Manto do Último Guardião', desc: 'Item visual exclusivo do Mestre Kaito. Vendável entre jogadores.', rarity: 'mythic', stackable: false, locked: false },
+    visual_boss: { name: '👑 Coroa Carmesim do Primeiro Abate', desc: 'Item visual exclusivo da primeira derrota do Chefe do Mapa. Vendável entre jogadores.', rarity: 'mythic', stackable: false, locked: false },
   };
   if (kind === 'gem') {
     const gem = GEM_TYPES[Math.floor(rng() * GEM_TYPES.length)], gemLevel = rng() < 0.92 ? 1 : 2;
@@ -1655,9 +1666,18 @@ function normalizeCharacter(raw, slotIndex) {
   for (const k of ATTRS) attrs[k] = int(raw.attrs?.[k], 5, 100000, 5);
   const inventory = normalizeStackList((Array.isArray(raw.inventory) ? raw.inventory : []).slice(0, 1000).map(normalizeItem).filter(Boolean)); // corte de 40 nunca apaga item: excedente vai ao bau no reconcile
   const equipment = {};
-  if (isObj(raw.equipment)) for (const slot of SLOTS) {
+  if (isObj(raw.equipment)) for (const slot of EQUIPMENT_SLOTS) {
     const item = normalizeItem(raw.equipment[slot]);
+    if (slot === VISUAL_SLOT) { if (item && isVisualItem(item)) equipment[slot] = item; continue; }
     if (item && item.kind === 'equipment' && item.slot === slot && (!item.classReq || item.classReq === raw.classId)) equipment[slot] = item;
+    else if (item && isVisualItem(item) && !equipment[VISUAL_SLOT]) equipment[VISUAL_SLOT] = item; // visual em slot de combate migra, nao some
+    else if (item && isVisualItem(item)) inventory.push(item);
+  }
+  // Visual equipado duplicado na mochila (fantasma de merge) nao conta
+  // capacidade nem duplica: o equipado manda.
+  if (equipment[VISUAL_SLOT]) {
+    const vid = equipment[VISUAL_SLOT].id;
+    for (let i = inventory.length - 1; i >= 0; i--) if (inventory[i]?.id === vid) inventory.splice(i, 1);
   }
   const stats = isObj(raw.stats) ? raw.stats : {};
   const bestiary = {};
@@ -1718,7 +1738,7 @@ function collectItems(profile) {
   (profile.characters || []).forEach((c, slot) => {
     if (!c) return;
     (c.inventory || []).forEach(item => out.push({ item, where: 'inventory', slot }));
-    Object.values(c.equipment || {}).forEach(item => item && out.push({ item, where: 'equipment', slot }));
+    Object.entries(c.equipment || {}).forEach(([equipSlot, item]) => item && out.push({ item, where: 'equipment', slot, equipSlot }));
   });
   (profile.chest?.items || []).forEach(item => out.push({ item, where: 'chest', slot: null }));
   return out;
@@ -2485,7 +2505,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-kaito-defesa-menos65');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-manto-kaito-hp750k-def100');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
