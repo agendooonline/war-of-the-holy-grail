@@ -422,9 +422,9 @@ const MONSTER_HIT_TARGET = { goblin: 13.6, wolf: 12.9, cultist: 13.3, spider: 12
 const MONSTER_HP_MULT = 1.15;
 const MONSTER_CATEGORIES = {
   common: { stars: 0, hp: 1, damage: 1, xp: 1, defense: 0, radius: 1, speed: 1, respawn: [15, 35] },
-  elite: { stars: 1, hp: 2.78, damage: 1.05, xp: 3, defense: 3, radius: 1.08, speed: 1.05, attackCdMult: 1.4, aggroMult: 0.8, respawn: [120, 240] },
-  mini: { stars: 2, hp: 4.76, damage: 1.15, xp: 7, defense: 5, radius: 1.14, speed: 1.02, attackCdMult: 1.7, aggroMult: 0.75, respawn: [480, 900] },
-  boss: { stars: 3, hp: 4.95, damage: 0.9, xp: 15, defense: 6, radius: 1.2, speed: 0.98, attackCdMult: 1.55, aggroMult: 0.85, respawn: [1500, 2700] },
+  elite: { stars: 1, hp: 2.78, damage: 1.05, xp: 3, defense: 3, radius: 1.08, speed: 1.05, attackCdMult: 1.4, aggroMult: 0.8, respawn: [900, 900] },
+  mini: { stars: 2, hp: 4.76, damage: 1.15, xp: 7, defense: 5, radius: 1.14, speed: 1.02, attackCdMult: 1.7, aggroMult: 0.75, respawn: [2700, 2700] },
+  boss: { stars: 3, hp: 4.95, damage: 0.9, xp: 15, defense: 6, radius: 1.2, speed: 0.98, attackCdMult: 1.55, aggroMult: 0.85, respawn: [7200, 7200] },
   mapBoss: { stars: 3, hp: 1, damage: 1, xp: 1, defense: 0, radius: 1, speed: 1, respawn: [86400, 86400] },
 };
 // Dano basico medio esperado por hit, media das 4 classes na build de
@@ -2350,7 +2350,7 @@ function respawnDelayMs(category, rng, options = {}) {
   if (category === 'common' && Number.isFinite(options.monsterRespawnMs))
     return Math.round(options.monsterRespawnMs * (0.75 + rng() * 0.5));
   if (category !== 'common' && Number.isFinite(options.eliteRespawnMs))
-    return Math.round(options.eliteRespawnMs * (category === 'elite' ? 1 : category === 'mini' ? 4 : 12) * (0.75 + rng() * 0.5));
+    return Math.round(options.eliteRespawnMs * (category === 'elite' ? 1 : category === 'mini' ? 3 : 8) * (0.75 + rng() * 0.5));
   const [min, max] = MONSTER_CATEGORIES[category].respawn;
   return Math.round((min + rng() * (max - min)) * 1000);
 }
@@ -2422,7 +2422,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, MAX_DROPS_PER_PLAYER_PER_MOB };
+export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, respawnDelayMs };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -2470,7 +2470,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-spawn-balanceado-120-10');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-respawn-incomuns-15-45-120');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.

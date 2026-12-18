@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-spawn-balanceado-120-10';
+  const BUILD_ID = '20261217-respawn-incomuns-15-45-120';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3080,7 +3080,7 @@
     if (!game || !m) return;
     const wasDead = m.dead;
     m.dead = true; m.hp = 0;
-    const respawnSeconds = num(msg.respawnSeconds, msg.respawnAt ? Math.max(1, (msg.respawnAt - Date.now()) / 1000) : (m.boss ? 300 : m.elite ? 120 : 20));
+    const respawnSeconds = num(msg.respawnSeconds, msg.respawnAt ? Math.max(1, (msg.respawnAt - Date.now()) / 1000) : (m.boss ? 86400 : m.category === 'boss' ? 7200 : m.category === 'mini' ? 2700 : m.category === 'elite' ? 900 : 20));
     m.respawn = respawnSeconds;
     if (!wasDead) {
       game.mobCorpses.push({ type: m.type, x: m.x, y: m.y, biome: m.biome, elite: m.elite, boss: m.boss, angle: m.faceAngle ?? m.moveAngle ?? 0, deathStartedAt: Date.now(),
