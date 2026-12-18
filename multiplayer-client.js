@@ -80,7 +80,7 @@
   let deletingOwnAccount = false;
   const suppressMonsterIntentUntilByKind = { basic: 0, skill: 0, pet: 0 };
   const pendingSkillPredictions = new Map(); // seq -> snapshot p/ rollback
-  let elixirUseInFlight = false, pendingElixirUse = null, itemActionInFlight = false;
+  let elixirUseInFlight = false, pendingElixirUse = null, itemActionInFlight = false, itemActionTimer = null;
   // Lembrar login: guarda SO o token de sessao (30 dias) e o nome de login
   // neste aparelho. Senha nunca vai para localStorage/sessionStorage.
   // Desmarcado na tela de entrada: token fica so na aba (sessionStorage).
@@ -199,8 +199,10 @@
   #mpInspect h3{margin:0;font-size:22px;color:#ffd978;line-height:1.15;overflow-wrap:anywhere}
   #mpInspect h4{margin:14px 0 7px;font-size:14px;color:#ffd978;letter-spacing:.04em;text-transform:uppercase}
   #mpInspect .mpInspectHead{display:flex;gap:12px;align-items:center}
-  #mpInspect .mpInspectSprite{width:78px;height:78px;flex:0 0 78px;border:1px solid rgba(255,217,120,.65);border-radius:16px;background:radial-gradient(circle at 50% 34%,rgba(254,240,138,.24),rgba(0,0,0,.38) 72%);display:grid;place-items:center;overflow:hidden}
-  #mpInspect .mpInspectSprite .spritePreview{width:78px;height:78px}
+  #mpInspect .mpInspectSprite{position:relative;width:78px;height:78px;flex:0 0 78px;border:1px solid rgba(255,217,120,.65);border-radius:16px;background:radial-gradient(circle at 50% 34%,rgba(254,240,138,.24),rgba(0,0,0,.38) 72%);display:grid;place-items:center;overflow:hidden}
+  #mpInspect .mpInspectSprite .spritePreview{width:78px;height:78px;position:relative;z-index:1}
+  #mpInspect .mpInspectWear{position:absolute;left:8%;top:2%;width:84%;height:84%;z-index:0;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 6px 8px rgba(0,0,0,.55))}
+  #mpInspect .mpInspectWear.crown{left:29%;top:-2%;width:42%;height:42%;z-index:2}
   #mpInspect .mpInspectMeta{font-size:13px;line-height:1.45;opacity:.96}
   #mpInspect .mpInspectWho{min-width:0;flex:1}#mpInspect .mpInspectBtns{margin-left:auto;display:flex;gap:6px;align-self:flex-start;flex:0 0 auto}
   #mpInspect button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 11px;min-height:38px;cursor:pointer;font-family:Georgia,serif}
@@ -374,7 +376,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-manto-kaito-hp750k-def100';
+  const BUILD_ID = '20261218-manto-fortify-gemas';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -875,7 +877,7 @@
         item = { ...clone(template), locked: !!row.item.locked };
       }
       if (row.where === 'chest') out.chest.items.push(item);
-      else if (row.where === 'equipment' && item.kind === 'equipment' && item.slot === row.equipSlot
+      else if (row.where === 'equipment' && ((item.kind === 'equipment' && item.slot === row.equipSlot) || (item.kind === 'visual_boss' && row.equipSlot === 'visual'))
         && out.characters[row.slot] && !out.characters[row.slot].equipment[row.equipSlot])
         out.characters[row.slot].equipment[row.equipSlot] = item;
       else if (row.slot !== null && out.characters[row.slot]) out.characters[row.slot].inventory.push(item);
@@ -1062,7 +1064,8 @@
           mergedStackQty[key] += chunk; missing -= chunk;
         }
       } else if (!serverIds.has(item.id) && !sentPartyItems.has(item.id)) {
-        if (row.where === 'equipment' && row.slot !== null && out.characters[row.slot] && !out.characters[row.slot].equipment[row.equipSlot])
+        if (row.where === 'equipment' && row.slot !== null && out.characters[row.slot] && !out.characters[row.slot].equipment[row.equipSlot]
+          && ((item.kind === 'equipment' && item.slot === row.equipSlot) || (item.kind === 'visual_boss' && row.equipSlot === 'visual')))
           out.characters[row.slot].equipment[row.equipSlot] = clone(item);
         else if (row.slot !== null && out.characters[row.slot]) out.characters[row.slot].inventory.push(clone(item));
         else out.chest.items.push(clone(item));
@@ -1895,7 +1898,7 @@
   function takeInventoryEscrow(index, quantity) {
     if (!game) return null;
     const p = game.player, original = p.inventory[index];
-    if (!original || (original.locked && original.kind !== 'visual_boss')) return null;
+    if (!original || original.locked) return null; // travado nao anuncia, visual incluso: destravar e escolha do dono
     const qty = clampNum(Math.floor(num(quantity, 1)), 1, 100);
     const available = original.stackable || original.kind === 'potion_hp' || original.kind === 'potion_mp' ? (original.count || 1) : 1;
     if (qty > available) return null;
@@ -2042,9 +2045,13 @@
       delivered = giveBundle(reward);
       if (!delivered) toastSafe('Recompensa recebida, mas mochila e baú estão cheios. Libere espaço.', 6000);
     }
-    if (reward.visualItem) {
-      if (giveItem(reward.visualItem)) toastSafe('🏆 Item visual exclusivo da primeira derrota guardado.', 7000);
-      else delivered = false;
+    if (reward.visualGranted) {
+      // Manto ja entregue UMA vez pelo servidor (mochila/bau + perfil).
+      // Reward e so aviso: nada de giveItem, senao nasce a segunda copia.
+      toastSafe('🏆 Manto do Último Guardião guardado na mochila ou no baú. Clique nele para equipar.', 7000);
+    } else if (reward.visualItem) {
+      // Compatibilidade com servidor antigo: item ja veio no perfil, nao duplicar.
+      toastSafe('🏆 Item visual exclusivo da primeira derrota guardado.', 7000);
     }
     if (reward.bossChest) applyBossChest(reward.bossChest);
     if (reward.contribution) applyContribution(reward.contribution);
@@ -2261,15 +2268,36 @@
   function createServerListing(escrow, priceGlorys) {
     if (!escrow) { toastSafe('Item ou poções insuficientes, ou item travado.'); return false; }
     if (!Number.isInteger(priceGlorys) || priceGlorys <= 0) { toastSafe('Preço em Glorys inválido. Use número inteiro maior que zero.'); return false; }
-    const req = requestId('market');
-    const item = escrow.payloadItem || escrow.items[0] || null;
-    const op = startPendingOp({ requestId: req, kind: 'marketCreate', escrow, timeoutMs: 14000 });
-    const sent = sendGuarded({ type: 'marketCreate', requestId: req, sourceType: escrow.sourceType,
-      quantity: escrow.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, priceGlorys }, 'Anúncio não enviado.');
-    if (!sent) { finishPendingOp(req); restoreEscrow(escrow); return false; }
-    toastSafe('Anúncio enviado por ' + priceGlorys + ' Glorys. Item reservado até o servidor confirmar.');
-    if (game && typeof updateHud === 'function') updateHud();
-    return op;
+    // Sync ANTES de anunciar: item que so existe no cache local (ex.: manto
+    // recem-entregue) precisa estar no perfil do servidor, senao o anuncio
+    // falha ou duplica. Devolve o escrow, sincroniza, retoma o mesmo item
+    // e so entao anuncia. Sem sync confirmado, nao anuncia.
+    const wanted = escrow.payloadItem || escrow.items[0] || null;
+    const sourceType = escrow.sourceType, quantity = escrow.quantity;
+    if (!restoreEscrow(escrow)) { toastSafe('Não consegui preparar o anúncio. Nada foi anunciado.'); return false; }
+    toastSafe('Sincronizando com o servidor antes de anunciar...');
+    (async () => {
+      let synced = false;
+      try { synced = await syncProfileNow(); } catch { synced = false; }
+      if (!synced) { toastSafe('Sem confirmação do servidor. Anúncio não enviado, item continua com você.', 5200); renderPanel(true); return; }
+      let fresh = null;
+      if (sourceType === 'potHp' || sourceType === 'potMp') fresh = takePotionEscrow(sourceType, quantity);
+      else {
+        const idx = game?.player?.inventory?.findIndex(i => i && wanted && i.id === wanted.id && !i.locked);
+        if (idx >= 0) fresh = takeInventoryEscrow(idx, quantity);
+      }
+      if (!fresh) { toastSafe('Item não está mais disponível para anunciar. Nada foi anunciado.', 5200); renderPanel(true); return; }
+      const req = requestId('market');
+      const item = fresh.payloadItem || fresh.items[0] || null;
+      startPendingOp({ requestId: req, kind: 'marketCreate', escrow: fresh, timeoutMs: 14000 });
+      const sent = sendGuarded({ type: 'marketCreate', requestId: req, sourceType: fresh.sourceType,
+        quantity: fresh.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, priceGlorys }, 'Anúncio não enviado.');
+      if (!sent) { finishPendingOp(req); restoreEscrow(fresh); renderPanel(true); return; }
+      toastSafe('Anúncio enviado por ' + priceGlorys + ' Glorys. Item reservado até o servidor confirmar.');
+      if (game && typeof updateHud === 'function') updateHud();
+      renderPanel(true);
+    })();
+    return true;
   }
   function cancelServerListing(listing) {
     if (!listing) return;
@@ -2471,8 +2499,8 @@
   // no jogador no mundo, ou no nome na PT/Amigos. Segurar continua
   // atacando e arrastar nao abre: o clique so vale ao soltar rapido e
   // sem arrastar, entao combate, mira e andar nao mudam.
-  const INSPECT_SLOTS=[['weapon','Arma'],['offhand','Secundária'],['helmet','Capacete'],['armor','Armadura'],['gloves','Luvas'],['boots','Botas'],['amulet','Amuleto'],['earring','Brinco'],['ring','Anel'],['bracelet','Braçadeira']];
-  const INSPECT_GHOST={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet'};
+  const INSPECT_SLOTS=[['weapon','Arma'],['offhand','Secundária'],['helmet','Capacete'],['armor','Armadura'],['gloves','Luvas'],['boots','Botas'],['amulet','Amuleto'],['earring','Brinco'],['ring','Anel'],['bracelet','Braçadeira'],['visual','Visual']];
+  const INSPECT_GHOST={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet',visual:'guardianMantle'};
   function inspectTile(item,slotLabel){
     if(!item)return '<div>'+emptyTileHtml({ghostType:INSPECT_GHOST[slotLabel]||'bag'})+(slotLabel?'<div class="mpInspectSlotLabel">'+esc((INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
     const tile=itemTileHtml(item,{source:'inspect',slot:item.slot||slotLabel||'',id:'inspect',noDrag:true,
@@ -2489,7 +2517,9 @@
         '<span class="mpInspectBtns"><button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button></span></div>';
     }else{
       const className=(typeof CLASSES!=='undefined'&&CLASSES[d.classId]?.name)||d.classId||'';
-      const sprite=typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'card'):'';
+      const visualWorn=d.equipment?.visual||null;
+      const visualWear=visualWorn&&typeof visualTypeOf==='function'?'<span class="mpInspectWear '+(visualTypeOf(visualWorn)==='crown'?'crown':'guardianMantle')+'" style="background-image:url(\''+(visualTypeOf(visualWorn)==='crown'?'assets/visual-crown.webp?v=0888b4cc1836c8d7':'assets/visual-guardian-mantle.webp?v=6da81ff2ed4fab9d')+'\')"></span>':'';
+      const sprite=visualWear+(typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'card'):'');
       const relation=d.relation==='party'?'na sua PT':d.relation==='friend'?'seu amigo':'no mesmo mapa';
       const status=d.online?(d.sameMap?'online aqui':'online em outro mapa'):'offline';
       const equip=INSPECT_SLOTS.map(([slot])=>inspectTile(d.equipment?.[slot]||null,slot)).join('');
@@ -3531,7 +3561,25 @@
       refreshInventoryPanels();
     }
     else if (msg.type === 'itemActionResult') {
-      itemActionInFlight = false;
+      itemActionInFlight = false; clearTimeout(itemActionTimer); itemActionTimer = null;
+      // Feedback do Ferreiro no caminho online: desarma a confirmacao,
+      // dispara FX/som/animacao igual ao caminho local.
+      try {
+        if (typeof uiState !== 'undefined' && ['fortify','synthesize','socketGem','removeGem'].includes(msg.action)) {
+          const rr = msg.result || {};
+          uiState.smithArmedId = null;
+          uiState.smithFx = { kind: msg.ok && rr.ok !== false ? 'ok' : 'fail', at: Date.now() };
+          if (typeof triggerNpcAnim === 'function') triggerNpcAnim('smith', 'hammer', 1200);
+          if (typeof sfx === 'function') sfx(msg.ok && rr.ok !== false ? 'quest' : 'smithHammer', .28, msg.ok && rr.ok !== false ? 1 : .45);
+          if (msg.action === 'fortify' && rr.ok && typeof unlockAchievement === 'function') {
+            if (rr.after >= 5) unlockAchievement('fortify_5');
+            if (rr.after >= 10) unlockAchievement('fortify_10');
+          }
+          if (msg.action === 'synthesize' && rr.ok && typeof unlockAchievement === 'function') unlockAchievement('synthesize');
+          if (msg.action === 'socketGem' && rr.ok && typeof unlockAchievement === 'function') unlockAchievement('first_socket');
+          setTimeout(() => { if (game?.serviceId === 'smith' && uiState.smithFx && Date.now() - uiState.smithFx.at >= 1500) { uiState.smithFx = null; if (typeof renderService === 'function') renderService('smith'); } }, 1650);
+        }
+      } catch {}
       if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       if (game && Number.isFinite(msg.hp)) { game.player.hp = msg.hp; game.player.maxHp = msg.maxHp; game.player.mana = msg.mana; game.player.maxMana = msg.maxMana; }
       const r = msg.result || {};
@@ -3922,6 +3970,7 @@
       ws = null;
       const wasOnline = !!myId;
       myId = null; party = null; partyTarget = null; remotes.clear(); syncRequestedFor = null; activeDuel = null; pendingDuelOut = null; serverOnlineCount = null;
+      itemActionInFlight = false; clearTimeout(itemActionTimer); itemActionTimer = null; // disconnect nao trava o Ferreiro
       // Guild/mercado/duelo nao sao apagados no disconnect. Duelo ativo fica aguardando servidor.
       connectionStatus = authFailed ? 'conta não autenticada' : 'desconectado';
       if (wasOnline && game && !authFailed) { toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200); logSystem('Conexão caiu. Reconectando...'); }
@@ -4181,6 +4230,16 @@
       toastSafe('Sem conexão com o servidor agora. Nada foi consumido.');
       return false;
     }
+    // Timeout: resposta perdida nao trava o Ferreiro para sempre. O servidor
+    // e idempotente por requestId; aqui so libera a UI e desarma.
+    clearTimeout(itemActionTimer);
+    itemActionTimer = setTimeout(() => {
+      if (!itemActionInFlight) return;
+      itemActionInFlight = false; itemActionTimer = null;
+      try { if (typeof uiState !== 'undefined') uiState.smithArmedId = null; } catch {}
+      toastSafe('Servidor não confirmou a tempo. Confira a mochila antes de tentar de novo.', 5200);
+      refreshInventoryPanels();
+    }, 12000);
     return true;
   }
   const originalUseInventoryItem2 = useInventoryItem;
@@ -4193,30 +4252,54 @@
     }
     return originalUseInventoryItem2(index);
   };
+  // Ponte UI -> servidor com as assinaturas REAIS da tela (antes os
+  // overrides esperavam objetos e a UI passava id/indice: itemId ia
+  // undefined e fortify/socket/remove nunca funcionavam online; sintese
+  // nem tinha override porque doSynthesizeGem nao existe na tela).
   if (typeof doFortifyConfirmed === 'function') {
-    doFortifyConfirmed = function (item) {
-      if (serverProtocol >= 2 && isOnline()) return sendItemAction('fortify', { itemId: item?.id });
-      return toastSafe('Conecte ao servidor para fortificar.');
+    const originalFortify = doFortifyConfirmed;
+    doFortifyConfirmed = function (id) {
+      if (serverProtocol >= 2 && isOnline()) return sendItemAction('fortify', { itemId: typeof id === 'string' ? id : id?.id });
+      if (isOnline()) return toastSafe('Conecte ao servidor para fortificar.');
+      return originalFortify(id);
     };
   }
   if (typeof doRemoveGemConfirmed === 'function') {
-    doRemoveGemConfirmed = function (item, socketIndex) {
-      if (serverProtocol >= 2 && isOnline()) return sendItemAction('removeGem', { itemId: item?.id, socketIndex });
-      return toastSafe('Conecte ao servidor para remover a gema.');
+    const originalRemove = doRemoveGemConfirmed;
+    doRemoveGemConfirmed = function (socketIndex) {
+      if (serverProtocol >= 2 && isOnline()) {
+        const itemId = typeof uiState !== 'undefined' ? uiState.socketItemId : null;
+        if (!itemId) return toastSafe('Escolha o equipamento do socket primeiro.');
+        return sendItemAction('removeGem', { itemId, socketIndex });
+      }
+      if (isOnline()) return toastSafe('Conecte ao servidor para remover a gema.');
+      return originalRemove(socketIndex);
     };
   }
   if (typeof doSocketGem === 'function') {
-    doSocketGem = function (item, gemItem) {
-      if (serverProtocol >= 2 && isOnline()) return sendItemAction('socketGem', { itemId: item?.id, gem: gemItem?.gem, gemLevel: gemItem?.gemLevel });
-      return toastSafe('Conecte ao servidor para encaixar a gema.');
+    const originalSocket = doSocketGem;
+    doSocketGem = function (index) {
+      if (serverProtocol >= 2 && isOnline()) {
+        const gem = game?.player?.inventory?.[index];
+        const itemId = typeof uiState !== 'undefined' ? uiState.socketItemId : null;
+        if (!gem || gem.kind !== 'gem' || !itemId) return toastSafe('Escolha um equipamento com socket vazio.');
+        return sendItemAction('socketGem', { itemId, gem: gem.gem, gemLevel: gem.gemLevel || 1 });
+      }
+      if (isOnline()) return toastSafe('Conecte ao servidor para encaixar a gema.');
+      return originalSocket(index);
     };
   }
-  if (typeof doSynthesizeGem === 'function') {
-    doSynthesizeGem = function (gemItem) {
-      if (serverProtocol >= 2 && isOnline()) return sendItemAction('synthesize', { gem: gemItem?.gem, gemLevel: gemItem?.gemLevel });
-      return toastSafe('Conecte ao servidor para sintetizar.');
-    };
-  }
+  const synthesizeBridge = original => function (index) {
+    if (serverProtocol >= 2 && isOnline()) {
+      const gem = game?.player?.inventory?.[index];
+      if (!gem || gem.kind !== 'gem') return toastSafe('Ponha uma gema na bigorna.');
+      return sendItemAction('synthesize', { gem: gem.gem, gemLevel: gem.gemLevel || 1 });
+    }
+    if (isOnline()) return toastSafe('Conecte ao servidor para sintetizar.');
+    return original(index);
+  };
+  if (typeof doSynthesizeSmith === 'function') doSynthesizeSmith = synthesizeBridge(doSynthesizeSmith);
+  if (typeof doSynthesize === 'function') doSynthesize = synthesizeBridge(doSynthesize);
   // Drop reservado para outro (5s do dono, bau de Boss 600s) nao e pegavel:
   // servidor manda ownerAccountId opaco no dropPublic. Sem pular ele, o E e
   // o clique tentavam o drop alheio e ignoravam o pegavel do lado.
@@ -4516,7 +4599,7 @@
       fake.x = p.x; fake.y = p.y; fake.hp = p.hp; fake.radius = 23;
       fake.facing = p.facing; fake.moveAngle = p.moveAngle ?? p.facing;
       fake.aimAngle = p.aimAngle ?? p.facing; fake.moving = !!p.moving;
-      fake.guildName = p.guildName || null;
+      fake.guildName = p.guildName || null; fake.visualType = p.visualType || null; // so o visual publico dele, nunca o equipamento local
       fake.attrs = p.attrs || game.player.attrs; fake.equipment = game.player.equipment;
       fake.inventory = game.player.inventory;
       fake.buffUntil = game.player.buffUntil; fake.elixirUntil = game.player.elixirUntil;
