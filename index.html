@@ -2182,6 +2182,40 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 @media(max-height:620px) and (orientation:landscape){.sideMenuIcon{width:29px!important;height:29px!important}#characterSwitchIcon{width:31px!important;height:31px!important}}
 @media(prefers-reduced-motion:reduce){#topInfo .topActions button,.sideMenuIcon{transition:none!important}}
 
+
+/* Tela de morte premium: frase exata do Marcelo, impacto sem emoji */
+#deathScreen{z-index:80;padding:18px;background:radial-gradient(ellipse 72% 52% at 50% 8%,rgba(185,28,28,.34),transparent 62%),radial-gradient(ellipse 90% 70% at 50% 112%,rgba(120,53,15,.28),transparent 64%),linear-gradient(180deg,rgba(10,3,3,.88),rgba(0,0,0,.96));backdrop-filter:blur(5px) saturate(.72)}
+#deathScreen:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 42%,rgba(0,0,0,.78) 100%);animation:deathVignette 2.8s ease-in-out infinite alternate}
+.deathCard{position:relative;width:min(760px,96vw);max-height:96vh;overflow:auto;text-align:center;padding:30px 34px 28px;border-radius:30px;border:1px solid rgba(248,113,113,.52);background:radial-gradient(ellipse 80% 42% at 50% 0,rgba(220,38,38,.20),transparent 66%),linear-gradient(165deg,rgba(255,236,190,.10),transparent 34%),linear-gradient(180deg,#211008,#0d0603 72%);box-shadow:inset 0 1px 0 rgba(255,244,214,.22),inset 0 0 70px rgba(0,0,0,.55),0 34px 90px rgba(0,0,0,.82),0 0 64px rgba(185,28,28,.28);animation:deathSlam .58s cubic-bezier(.16,1.35,.3,1) both}
+.deathEmbers{position:absolute;inset:0;overflow:hidden;pointer-events:none;border-radius:inherit}
+.deathEmbers i{position:absolute;bottom:-10px;width:5px;height:5px;border-radius:50%;background:radial-gradient(circle,#fff7d6,#f97316 55%,transparent 72%);opacity:0;animation:deathEmber linear infinite}
+@keyframes deathEmber{0%{transform:translateY(0) translateX(0) scale(.7);opacity:0}14%{opacity:.9}100%{transform:translateY(-560px) translateX(34px) scale(1.15);opacity:0}}
+@keyframes deathSlam{0%{opacity:0;transform:translateY(34px) scale(.9)}62%{opacity:1;transform:translateY(-4px) scale(1.018)}100%{opacity:1;transform:none}}
+@keyframes deathVignette{from{opacity:.72}to{opacity:1}}
+.deathEyebrow{display:flex;align-items:center;justify-content:center;gap:14px;color:#d8b978;font:900 12px 'Trebuchet MS','Segoe UI',sans-serif;letter-spacing:.34em;text-transform:uppercase}
+.deathEyebrow:before,.deathEyebrow:after{content:"";width:min(120px,22vw);height:1px;background:linear-gradient(90deg,transparent,rgba(242,201,109,.75));}
+.deathEyebrow:after{background:linear-gradient(90deg,rgba(242,201,109,.75),transparent)}
+.deathStage{position:relative;height:128px;display:grid;place-items:center;margin:4px auto 0}
+.deathCandle{width:104px!important;height:104px!important;filter:drop-shadow(0 0 24px rgba(249,115,22,.45)) saturate(1.12)}
+.deathSprite{position:absolute;right:calc(50% - 148px);bottom:2px;width:82px;height:82px;filter:grayscale(.85) brightness(.72) drop-shadow(0 10px 8px rgba(0,0,0,.7));transform:rotate(-9deg);opacity:.92}
+.deathSprite .spritePreview{width:82px!important;height:82px!important}
+.deathTitle{margin:2px 0 14px;font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;line-height:.98;letter-spacing:.01em}
+.deathTitle span{display:block}
+.deathTitle .deathLine1{font-size:clamp(44px,8vw,76px);font-weight:900;color:#fff1f2;text-shadow:0 3px 0 #7f1d1d,0 7px 0 rgba(0,0,0,.45),0 16px 34px rgba(220,38,38,.42)}
+.deathTitle .deathLine2{margin-top:8px;font-size:clamp(27px,5vw,44px);font-weight:900;background:linear-gradient(180deg,#fff7d6,#f2c96d 55%,#b45309);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 3px rgba(0,0,0,.72))}
+.deathCause{display:inline-flex;align-items:center;gap:10px;max-width:100%;padding:10px 16px;border:1px solid rgba(248,113,113,.42);border-radius:999px;background:rgba(69,10,10,.58);color:#fecaca;font-size:16px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 10px 24px rgba(0,0,0,.35)}
+.deathCause small{color:#d8b978;font-weight:900;letter-spacing:.12em;text-transform:uppercase}
+.deathCause b{overflow-wrap:anywhere}
+#deathText{margin:15px auto 4px;max-width:620px;font-size:17px;line-height:1.55;color:#f5e7c8}
+#deathScreen .deathStats{margin:16px 0 4px}
+#deathScreen .deathStats .statTile{border-radius:18px;background:linear-gradient(180deg,rgba(255,236,190,.10),rgba(0,0,0,.30));border-color:rgba(242,201,109,.28)}
+#deathScreen .note{margin:14px auto 18px;max-width:620px;border-radius:18px;background:rgba(0,0,0,.34)}
+.deathActions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+.deathActions button{min-height:56px;padding:13px 24px;border-radius:999px;font-size:18px;font-weight:900}
+#deathReturnBtn{min-width:min(360px,100%)}
+@media(max-width:620px){.deathCard{padding:22px 16px 20px;border-radius:24px}.deathStage{height:104px}.deathCandle{width:84px!important;height:84px!important}.deathSprite{right:calc(50% - 124px);width:66px;height:66px}.deathSprite .spritePreview{width:66px!important;height:66px!important}.deathCause{border-radius:20px;flex-direction:column;gap:2px;padding:9px 14px}#deathText{font-size:15.5px}.deathActions button{width:100%}}
+@media(prefers-reduced-motion:reduce){.deathCard,#deathScreen:before,.deathEmbers i{animation:none!important}.deathEmbers{display:none}}
+
 /* Ranking salao: heraldica, podio 3D, holofote, particulas, vidro/ouro */
 #rankingPanel{width:min(1080px,97vw);border-radius:30px;background:radial-gradient(ellipse 90% 55% at 50% -6%,rgba(255,214,120,.22),transparent 60%),radial-gradient(ellipse 70% 40% at 50% 108%,rgba(120,72,20,.35),transparent 65%),linear-gradient(180deg,#241708,#150d05 55%,#0d0803);border:1px solid rgba(242,201,109,.34);box-shadow:0 0 60px rgba(242,201,109,.13),0 34px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,240,200,.14)}
 #rankingPanel .panelHeader h2{font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;font-size:38px;letter-spacing:.03em;background:linear-gradient(180deg,#fff6d8,#f2c96d 55%,#a87c2c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 2px rgba(0,0,0,.7))}
@@ -2256,6 +2290,21 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .rankNums .rankBig{font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;font-size:21px;font-weight:950;color:#ffd978;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.7)}
 .rankMeTag{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:#1d4d2e;border:1px solid #7ee2a8;color:#b9ffd2;font-size:11px;font-weight:900;vertical-align:2px}
 @media(max-width:720px){.rankHall{padding:20px 8px 10px}.rankHall:before,.rankHall:after{width:34px;height:96px}.rankHall:before{left:6px}.rankHall:after{right:6px}.rankBannerMark{width:24px;height:24px;top:16px}.rankBannerMark.left{left:11px}.rankBannerMark.right{right:11px}.rankPodium{gap:7px;padding:0 26px}.rankPodiumName{font-size:15px}.rankPodiumCard.place0 .rankPodiumName{font-size:17px}.rankStage{height:88px}.rankStage .spritePreview{width:78px!important;height:78px!important}.rankPodiumCard.place0 .rankStage{height:108px}.rankPodiumCard.place0 .spritePreview{width:98px!important;height:98px!important}.rankCrown{width:66px;height:66px;top:-8px}.rankPodiumCard .rankMedal{width:48px;height:48px}.rankPodiumCard.place0 .rankMedal{width:60px;height:60px}.rankGuildShield{width:78px;height:78px}.rankPodiumCard.place0 .rankGuildShield{width:98px;height:98px}.rankBase{height:50px;margin-left:-6px;margin-right:-6px}.rankPodiumCard.place0 .rankBase{height:74px}.rankPodiumCard.place2 .rankBase{height:42px}.rankBasePlaque{min-width:76px;gap:7px;padding:3px 12px 5px}.rankBasePlaque b{font-size:21px}.rankPodiumCard.place0 .rankBasePlaque{min-width:96px;padding:5px 17px 7px}.rankPodiumCard.place0 .rankBasePlaque b{font-size:30px}.rankPodiumCard.place2 .rankBasePlaque{min-width:68px}.rankPodiumCard.place2 .rankBasePlaque b{font-size:18px}.rankBaseFace:before{left:6px;width:14px}.rankBaseFace:after{right:6px;width:14px}#rankingPanel .rankTabs button{font-size:13px;gap:6px;min-height:46px}#rankingPanel .rankTabs .rankIcon{width:30px;height:30px}#rankingPanel .rankRow{grid-template-columns:38px minmax(0,1fr);padding:9px 10px}.rankNums{grid-column:2;justify-content:flex-start;flex-wrap:wrap}.rankStat{font-size:12px}}
+
+/* RANKING_PODIO_PINTADO_20261218: bases em arte pintada, sem bloco CSS */
+.rankBase{height:74px;margin:0 -10px;background-image:url('assets/ranking-podio-bases.webp');background-repeat:no-repeat;background-size:100% 300%;background-position:center 50%;filter:drop-shadow(0 12px 16px rgba(0,0,0,.48))}
+.rankPodiumCard.place0 .rankBase{height:94px;background-position:center 0%}
+.rankPodiumCard.place2 .rankBase{height:64px;background-position:center 100%}
+.rankBase:before{left:9%;right:9%;top:-9px;height:18px;z-index:0}
+.rankBaseTop,.rankBaseFace:before,.rankBaseFace:after,.rankBase:after,.rankBasePlaque i{display:none!important}
+.rankBaseFace{inset:0;top:0;background:none;box-shadow:none;overflow:visible;border-radius:0}
+.rankBasePlaque{min-width:0;padding:0;border:0;background:none;box-shadow:none;transform:translateY(1px)}
+.rankBasePlaque b{font-size:31px;color:#3d454f;text-shadow:0 1px 0 rgba(255,255,255,.9),0 -1px 2px rgba(0,0,0,.45),0 3px 8px rgba(0,0,0,.25)}
+.rankPodiumCard.place0 .rankBasePlaque{min-width:0;padding:0}
+.rankPodiumCard.place0 .rankBasePlaque b{font-size:42px;color:#6b4308}
+.rankPodiumCard.place2 .rankBasePlaque{min-width:0;padding:0}
+.rankPodiumCard.place2 .rankBasePlaque b{font-size:27px;color:#ffe1bd;text-shadow:0 1px 0 rgba(0,0,0,.8),0 3px 8px rgba(0,0,0,.55)}
+@media(max-width:720px){.rankBase{height:54px;margin-left:-6px;margin-right:-6px}.rankPodiumCard.place0 .rankBase{height:68px}.rankPodiumCard.place2 .rankBase{height:47px}.rankBasePlaque b{font-size:22px}.rankPodiumCard.place0 .rankBasePlaque b{font-size:30px}.rankPodiumCard.place2 .rankBasePlaque b{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.rankCrown,.rankParticles i,.rankPodiumCard.place0:before{animation:none}.rankPodiumCard,#rankingPanel .rankRow{animation:none}}
 </style>
 </head>
@@ -2331,15 +2380,21 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
   </div>
 </section>
 
-<section id="deathScreen" class="overlay hidden" aria-label="Tela de morte">
-  <div class="card" style="text-align:center;max-width:760px">
-    <div class="topBar"><div class="brand"><span>☠️ Memorial</span></div><div class="meta">Permadeath</div></div>
-    <h1 style="color:#f87171">Você morreu</h1>
-    <p id="deathText" style="font-size:19px;line-height:1.55"></p>
+<section id="deathScreen" class="overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="deathTitle" aria-label="Tela de morte">
+  <div class="deathCard">
+    <div class="deathEmbers" aria-hidden="true"><i style="left:4.0%;animation-duration:3.20s;animation-delay:0.00s"></i><i style="left:9.3%;animation-duration:3.75s;animation-delay:-0.42s"></i><i style="left:14.6%;animation-duration:4.30s;animation-delay:-0.84s"></i><i style="left:19.9%;animation-duration:4.85s;animation-delay:-1.26s"></i><i style="left:25.2%;animation-duration:5.40s;animation-delay:-1.68s"></i><i style="left:30.5%;animation-duration:5.95s;animation-delay:-2.10s"></i><i style="left:35.8%;animation-duration:3.20s;animation-delay:-2.52s"></i><i style="left:41.1%;animation-duration:3.75s;animation-delay:-2.94s"></i><i style="left:46.4%;animation-duration:4.30s;animation-delay:-3.36s"></i><i style="left:51.7%;animation-duration:4.85s;animation-delay:0.00s"></i><i style="left:57.0%;animation-duration:5.40s;animation-delay:-0.42s"></i><i style="left:62.3%;animation-duration:5.95s;animation-delay:-0.84s"></i><i style="left:67.6%;animation-duration:3.20s;animation-delay:-1.26s"></i><i style="left:72.9%;animation-duration:3.75s;animation-delay:-1.68s"></i><i style="left:78.2%;animation-duration:4.30s;animation-delay:-2.10s"></i><i style="left:83.5%;animation-duration:4.85s;animation-delay:-2.52s"></i><i style="left:88.8%;animation-duration:5.40s;animation-delay:-2.94s"></i><i style="left:94.1%;animation-duration:5.95s;animation-delay:-3.36s"></i></div>
+    <div class="deathEyebrow" id="deathMode">Memorial</div>
+    <div class="deathStage" aria-hidden="true"><span class="sideMenuIcon deathCandle" data-side-icon="achievements"></span><span id="deathSprite" class="deathSprite"></span></div>
+    <h1 id="deathTitle" class="deathTitle"><span class="deathLine1">Morreu animal ?</span><span class="deathLine2">Melhore filho duma puta</span></h1>
+    <div class="deathCause"><small>Causa da morte</small><b id="deathCause">desconhecida</b></div>
+    <p id="deathText"></p>
     <div id="deathStats" class="deathStats"></div>
     <div id="deathHits" class="deathHits hidden"></div>
-    <div class="note">Permadeath desativado por enquanto neste alpha teste pessoal: morte normal respawna na Cidade Central sem apagar personagem, nível, atributos, inventário ou equipamentos.</div>
-    <button id="newCharBtn" class="action">Criar novo personagem</button>
+    <div id="deathNote" class="note"></div>
+    <div class="deathActions">
+      <button id="deathReturnBtn" class="action" type="button">Voltar para a Cidade Central</button>
+      <button id="newCharBtn" class="secondary hidden" type="button">Criar novo personagem</button>
+    </div>
   </div>
 </section>
 
@@ -4267,6 +4322,7 @@ if(document.addEventListener)document.addEventListener('focusin',e=>{
 });
 if(document.addEventListener)document.addEventListener('keydown',e=>{
   if(e.key!=='Escape')return;
+  if(typeof deathScreenPending==='function'&&deathScreenPending()){e.preventDefault();e.stopImmediatePropagation();if(game)game.paused=true;return} // tela de morte e bloqueante ate o botao
   if(typeof priestBranchChoicePending==='function'&&priestBranchChoicePending()){e.preventDefault();e.stopImmediatePropagation();if(game)game.paused=true;return} // modal da vertente e bloqueante
   if(document.getElementById('uxConfirm')){e.preventDefault();e.stopImmediatePropagation();uxCloseConfirm();return}
   const tip=$('itemTooltip');
@@ -4655,6 +4711,42 @@ $('continueBtn').onclick=()=>{if(!requireAuth())return;const s=loadCharacters().
 $('deleteSaveBtn').onclick=()=>{if(!requireAuth())return;localStorage.removeItem(profileKey(SAVE_KEY));saveCharacters([null,null,null]);buildClassChoices();toast('Personagens apagados. Baú continua.')};
 $('newCharBtn').onclick=()=>{$('deathScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');buildClassChoices()};
 
+function deathScreenPending(){const el=$('deathScreen');return !!(el&&!el.classList.contains('hidden'))}
+function showDeathScreen(opts={}){
+ const screen=$('deathScreen');if(!screen)return false;
+ const permadeath=!!opts.permadeath,cause=String(opts.cause||'desconhecida');
+ const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
+ const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
+ const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath':'Alpha teste pessoal';
+ if($('deathCause'))$('deathCause').textContent=cause;
+ if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
+ if($('deathText'))$('deathText').innerHTML=permadeath
+  ?`<b>${escapeHtml(name)}</b>, ${escapeHtml(classLabel)} nível ${level}, caiu para <b>${escapeHtml(cause)}</b>.<br><span class="small">Nome reservado para você por 2 horas. Memorial atualizado. Baú, anúncios no mercado, guild e pets da conta permanecem.</span>`
+  :`<b>${escapeHtml(name)}</b>, ${escapeHtml(classLabel)} nível ${level}, caiu para <b>${escapeHtml(cause)}</b> e voltou para a Cidade Central.`;
+ if($('deathStats'))$('deathStats').innerHTML=`<div class="statTile"><span>Nível</span><b>${level}</b></div><div class="statTile"><span>Abates</span><b>${Number(kills||0).toLocaleString('pt-BR')}</b></div><div class="statTile"><span>Tempo de vida</span><b>${formatPlayTime(seconds||0)}</b></div>`;
+ const log=Array.isArray(opts.deathLog)?opts.deathLog.slice(-10):[];
+ if($('deathHits')){$('deathHits').innerHTML=log.length?deathLogHtml(log):'';$('deathHits').classList.toggle('hidden',!log.length)}
+ if($('deathNote'))$('deathNote').textContent=permadeath
+  ?'Permadeath: o personagem foi apagado. Baú, anúncios, guild e pets da conta permanecem.'
+  :'Permadeath desativado por enquanto neste alpha teste pessoal: personagem, nível, XP, itens e equipamentos ficam intactos.';
+ const back=$('deathReturnBtn'),fresh=$('newCharBtn');
+ if(back){back.textContent=permadeath?'Voltar para a Cidade Central':'Voltar para a Cidade Central';back.classList.toggle('hidden',false)}
+ if(fresh)fresh.classList.toggle('hidden',!permadeath);
+ closePanels();resetHeldInput();if(game)game.paused=true;
+ screen.classList.remove('hidden');
+ const card=screen.querySelector('.deathCard');if(card){card.style.animation='none';void card.offsetWidth;card.style.animation=''}
+ setTimeout(()=>{try{(permadeath?fresh:back)?.focus()}catch{}},30);
+ return true;
+}
+function hideDeathScreen(){const screen=$('deathScreen');if(screen)screen.classList.add('hidden');if(game)game.paused=priestBranchChoicePending()}
+$('deathReturnBtn').onclick=()=>{
+ const wasPermadeath=!$('newCharBtn')?.classList.contains('hidden');
+ hideDeathScreen();
+ if(game&&!wasPermadeath){game.paused=false;updateHud();return}
+ $('startScreen').classList.remove('hidden');buildClassChoices();
+};
+
 // Fila de input: cada acao tem seu slot de 150ms. Apertar skill, dash e outra
 // skill saindo do cooldown nao apaga o aperto anterior (antes era 1 slot so).
 function queueInput(action){if(!game)return;game.inputQueue=game.inputQueue||[];const until=performance.now()+INPUT_BUFFER_MS,old=game.inputQueue.find(q=>q.action===action);if(old)old.until=until;else game.inputQueue.push({action,until});if(game.inputQueue.length>5)game.inputQueue.splice(0,game.inputQueue.length-5);game.inputBuffer=game.inputQueue[game.inputQueue.length-1]||null;buildSkills()}
@@ -4894,7 +4986,7 @@ function die(source,serverDeathLog){
   // Sem permadeath: volta para a Cidade Central cheio, nada apaga e o
   // memorial nao registra morte normal. Online quem manda e o servidor
   // (mensagem respawn); este caminho cobre o solo e a degradacao local.
-  const p=game.player,d=derived(p);
+  const p=game.player,d=derived(p);const deathInfo={cause:String(source||'desconhecida'),permadeath:false,name:p.name,classId:p.classId,classLabel:classDisplayName(p),level:p.level,kills:p.kills,seconds:p.playSeconds,deathLog:(Array.isArray(serverDeathLog)&&serverDeathLog.length?serverDeathLog:(game.recentHits||[])).slice(-10)};
   deathFx={x:p.x,y:p.y,classId:p.classId,facing:p.facing||0,startedAt:Date.now(),particles:Array.from({length:42},(_,i)=>({a:i/42*Math.PI*2+Math.random()*.35,sp:55+Math.random()*190,r:2+Math.random()*5,life:.55+Math.random()*.5}))};
   p.x=CITY_CENTER.x;p.y=CITY_CENTER.y+360;p.hp=d.maxHp;p.mana=d.maxMana;
   // Morte limpa buffs igual ao online (respawnInCity): dano, XP, elixir,
@@ -4904,8 +4996,7 @@ function die(source,serverDeathLog){
   if(game.dome){game.dome.inside=false;game.dome.active=false;game.dome.countdown=BOSS_DOME.countdownSeconds;game.dome.event='outside'}
   game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];game.skillRectFx=[];
   for(const m of game.monsters){if(m.state==='chase'||m.state==='alert'){m.state='return';m.pendingAttack=null}}
-  resetHeldInput();saveGame(true);updateHud();
-  toast(`Você caiu para ${source} e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.`,5200);
+  resetHeldInput();saveGame(true);updateHud();showDeathScreen(deathInfo);
   return;
  }
  const p=game.player;deathFx={x:p.x,y:p.y,classId:p.classId,facing:p.facing||0,startedAt:Date.now(),particles:Array.from({length:42},(_,i)=>({a:i/42*Math.PI*2+Math.random()*.35,sp:55+Math.random()*190,r:2+Math.random()*5,life:.55+Math.random()*.5}))};const account=game.account||loadAccount();let memorial=loadMemorial();
@@ -4919,10 +5010,8 @@ function die(source,serverDeathLog){
  if(deathSlot>=0)deleteCharacterSlot(deathSlot,{deathDeletion:true,cause:source});
  try{localStorage.removeItem(profileKey(SAVE_KEY))}catch{}
  /* baú, anúncios do mercado e guild permanecem: CHEST_KEY, MARKET_KEY e GUILD_KEY não são apagados */
- $('deathText').innerHTML=`<b>${escapeHtml(p.name)}</b>, ${classDisplayName(p)} nível ${p.level}, caiu para <b>${escapeHtml(source)}</b>.<br><span class="small">Nome reservado para você por 2 horas. Memorial local atualizado. Baú, anúncios no mercado, guild e pets da conta permanecem.</span>`;
- if($('deathHits')){$('deathHits').innerHTML=deathLogHtml(deathLog);$('deathHits').classList.remove('hidden')}
- if($('deathStats'))$('deathStats').innerHTML=`<div class="statTile"><span>Nível</span><b>${p.level}</b></div><div class="statTile"><span>Abates</span><b>${p.kills}</b></div><div class="statTile"><span>Tempo de vida</span><b>${formatPlayTime(p.playSeconds)}</b></div>`;
- resetHeldInput();game=null;['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));closePanels();$('deathScreen').classList.remove('hidden');
+ const deathInfo={cause:String(source||'desconhecida'),permadeath:true,name:p.name,classId:p.classId,classLabel:classDisplayName(p),level:p.level,kills:p.kills,seconds:p.playSeconds,deathLog};
+ resetHeldInput();game=null;['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));showDeathScreen(deathInfo);
 }
 function gainXp(amount,opts={}){
  const p=game.player;if(!(amount>0))return;const priestXpMult=1;const louvorMult=!opts.serverAuthoritative&&Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1;const itemXpMult=!opts.serverAuthoritative?1+characterExtraStats(p).xp/100:1;const boosted=applyPetXp(amount*priestXpMult*louvorMult*itemXpMult,game.account);p.xp=Math.min(MAX_XP_ACCUMULATED,Math.round((Math.max(0,+p.xp||0)+boosted)*10)/10);const shown=Math.round(boosted*10)/10;addText(p.x,p.y-58,'+'+(Number.isInteger(shown)?shown:shown.toFixed(1))+' XP','#ffffff');
@@ -8057,7 +8146,7 @@ function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e
  return (parts.join(' • ')||'Sem bônus')+'<br>'+socketText(item)}
 function toggleTopMenu(force){if(priestBranchChoicePending()&&force!==false){if(game)game.paused=true;return false}const box=$('topInfo');if(!box)return false;const open=force===undefined?!box.classList.contains('open'):!!force;box.classList.toggle('open',open);const btn=$('menuToggle');if(btn)btn.setAttribute('aria-expanded',String(open));return open}
 function priestBranchChoicePending(){return !!(game&&game.player&&game.player.classId==='priest'&&!priestBranchOf(game.player)&&!$('priestBranchModal')?.classList.contains('hidden'))}
-function closePanels(){if(game&&game.player){try{saveGame(true)}catch{}}['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel','characterSwitchPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=priestBranchChoicePending()} // fechar painel faz flush; vertente pendente mantem pausa (modal bloqueante)
+function closePanels(){if(game&&game.player){try{saveGame(true)}catch{}}['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel','characterSwitchPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=priestBranchChoicePending()||deathScreenPending()} // fechar painel faz flush; modais bloqueantes mantem pausa
 function togglePanel(kind){
  if(priestBranchChoicePending()){game.paused=true;return}
  const panel=kind==='inventory'?$('inventoryPanel'):$('attributesPanel');
@@ -12380,7 +12469,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-xp-acumulado-nivel-maximo"></script>
+<script src="multiplayer-client.js?v=20261218-ranking-podio-tela-morte"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
