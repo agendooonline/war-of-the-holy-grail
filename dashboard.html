@@ -127,6 +127,20 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="error" id="dualbladeError" role="alert"></p>
 </section>
 
+<section class="panel"><h2>Renomear personagem</h2>
+<p class="small">Busque a conta, escolha o personagem, digite o nome novo e confirme em dois cliques. Só o nome muda: slot, classe, nível, itens, baú, amigos, guilda, anúncios e memorial ficam. Nome já usado por outro personagem vivo é recusado.</p>
+<label for="renameCharAccount">Conta, personagem ou email</label><input id="renameCharAccount" autocomplete="off" placeholder="Ex.: Espadachim">
+<button id="renameCharSearchBtn" type="button">Buscar conta</button>
+<div id="renameCharResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="renameCharAccountLabel"></b></p>
+<label for="renameCharReason">Motivo (opcional, fica na auditoria)</label><input id="renameCharReason" autocomplete="off" placeholder="Ex.: pedido do Marcelo">
+<div id="renameCharList" style="margin-top:12px"></div>
+<div id="renameCharAudit"></div>
+</div>
+<p class="small" id="renameCharHint" role="status"></p>
+<p class="error" id="renameCharError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Apagar personagem (permanente)</h2>
 <p class="small">Busque a conta e apague <b>um</b> personagem de vez: ele não volta por merge do navegador, memorial local nem backup, e o snapshot do memorial dele sai junto. Baú, anúncios, Glorys, slots e os outros personagens ficam. Exige dois cliques no mesmo personagem.</p>
 <label for="deleteCharAccount">Conta, personagem ou email</label><input id="deleteCharAccount" autocomplete="off" placeholder="Ex.: Kazuto Kirigaya">
@@ -745,6 +759,140 @@ $('dualbladeCreateBtn').onclick = async () => {
     $('dualbladeCreateBtn').textContent = 'Criar Espadachim no slot livre';
   }
 };
+
+
+// Renomear personagem: busca reaproveita a rota de slots (conta sem
+// ambiguidade, personagens com slot/identidade) e a troca exige dois
+// cliques com o mesmo nome novo em 30s. Servidor confere unicidade.
+let renameCharTarget = null; // { term, login }
+let renameCharArmed = null; // { login, name, slotIndex, createdAt, newName, expiresAt }
+let renameCharArmTimer = null;
+function disarmRenameChar() {
+  renameCharArmed = null;
+  if (renameCharArmTimer) { clearTimeout(renameCharArmTimer); renameCharArmTimer = null; }
+}
+function renderRenameCharAccount(account) {
+  renameCharTarget = { term: $('renameCharAccount').value.trim(), login: account.login };
+  $('renameCharResult').hidden = false;
+  $('renameCharAccountLabel').textContent = account.login +
+    (account.emailMasked ? ' (' + account.emailMasked + ')' : '');
+  const chars = account.characters || [];
+  $('renameCharList').innerHTML = chars.length ? chars.map(c =>
+    '<div style="margin:0 0 14px"><b>' + esc(c.name) + '</b> ' +
+    '<span class="small">' + esc(c.classId) + ' nível ' + esc(c.level) +
+    ' - slot ' + esc((c.slotIndex ?? 0) + 1) + (c.reviveExtra ? ' (extra de revive)' : '') + '</span>' +
+    '<label>Nome novo para ' + esc(c.name) + '</label>' +
+    '<input autocomplete="off" maxlength="24" data-rename-input="' + esc(c.slotIndex ?? '') + '" placeholder="Ex.: Akihiko Kayaba">' +
+    '<button type="button" data-rename-char="' + esc(c.name) + '"' +
+    ' data-rename-slot="' + esc(c.slotIndex ?? '') + '"' +
+    ' data-rename-created="' + esc(c.createdAt ?? '') + '">Renomear ' + esc(c.name) + '</button></div>'
+  ).join('') : '<p class="small">Nenhum personagem vivo nesta conta.</p>';
+  const audit = account.characterRenameAudit || [];
+  $('renameCharAudit').innerHTML = audit.length
+    ? '<h3>Últimas renomeações</h3>' + table(['Quando', 'De', 'Para', 'Admin', 'Motivo'],
+        audit.slice().reverse().map(e => [new Date(e.at).toLocaleString('pt-BR'),
+          e.oldName, e.newName, e.adminLogin || '-', e.reason || '-']))
+    : '';
+  document.querySelectorAll('[data-rename-char]').forEach(el =>
+    el.onclick = () => renameCharacterAdmin(el));
+  document.querySelectorAll('[data-rename-input]').forEach(el =>
+    el.addEventListener('input', () => disarmRenameChar()));
+}
+async function searchRenameCharAccount(termOverride) {
+  const term = (termOverride || $('renameCharAccount').value).trim();
+  $('renameCharError').textContent = ''; $('renameCharHint').textContent = '';
+  disarmRenameChar();
+  if (!term) { $('renameCharError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('renameCharAccount').value = term;
+  $('renameCharSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/character-slots?account=' + encodeURIComponent(term));
+    renderRenameCharAccount(d.account);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.code === 'account_ambiguous' && Array.isArray(err.data.candidates)) {
+      renameCharTarget = null;
+      $('renameCharResult').hidden = false;
+      $('renameCharAccountLabel').textContent = 'Escolha a conta exata:';
+      $('renameCharList').innerHTML = err.data.candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-rename-login="' + esc(c.login) + '">' +
+        esc(c.login) + (c.emailMasked ? ' (' + esc(c.emailMasked) + ')' : '') +
+        ' - ' + esc((c.characters || []).map(x => x.name).join(', ') || 'sem personagem') +
+        '</button></p>').join('');
+      $('renameCharAudit').innerHTML = '';
+      document.querySelectorAll('[data-rename-login]').forEach(el =>
+        el.onclick = () => searchRenameCharAccount(el.dataset.renameLogin));
+    } else $('renameCharError').textContent = err.message;
+  } finally { $('renameCharSearchBtn').disabled = false; }
+}
+async function renameCharacterAdmin(el) {
+  $('renameCharError').textContent = '';
+  if (!renameCharTarget) { $('renameCharError').textContent = 'Busque a conta primeiro.'; return; }
+  const name = el.dataset.renameChar;
+  const slotIndex = el.dataset.renameSlot === '' ? null : Number(el.dataset.renameSlot);
+  const createdAt = el.dataset.renameCreated === '' ? null : Number(el.dataset.renameCreated);
+  const input = document.querySelector('[data-rename-input="' + el.dataset.renameSlot + '"]');
+  const newName = (input?.value || '').trim().replace(/\s+/g, ' ');
+  if (newName.length < 2 || newName.length > 24) {
+    $('renameCharError').textContent = 'Digite o nome novo, de 2 a 24 caracteres.';
+    if (input) input.focus();
+    return;
+  }
+  if (newName === name) {
+    $('renameCharHint').textContent = name + ' já tem esse nome. Nada mudou.';
+    return;
+  }
+  const armed = renameCharArmed && renameCharArmed.login === renameCharTarget.login &&
+    renameCharArmed.name === name && renameCharArmed.slotIndex === slotIndex &&
+    renameCharArmed.createdAt === createdAt && renameCharArmed.newName === newName &&
+    renameCharArmed.expiresAt > Date.now();
+  if (!armed) {
+    disarmRenameChar();
+    renameCharArmed = { login: renameCharTarget.login, name, slotIndex, createdAt, newName,
+      expiresAt: Date.now() + 30000 };
+    renameCharArmTimer = setTimeout(() => { disarmRenameChar();
+      if (renameCharTarget) searchRenameCharAccount(renameCharTarget.login); }, 30000);
+    document.querySelectorAll('[data-rename-char]').forEach(other => {
+      other.removeAttribute('aria-pressed');
+      other.textContent = 'Renomear ' + other.dataset.renameChar;
+    });
+    el.setAttribute('aria-pressed', 'true');
+    el.textContent = 'Confirmar renomear para ' + newName;
+    $('renameCharHint').textContent = 'Clique de novo em "Confirmar renomear para ' + newName +
+      '" para trocar só o nome de ' + name + ' na conta ' + renameCharTarget.login +
+      '. Classe, slot e progresso ficam. Expira em 30 segundos.';
+    return;
+  }
+  const login = renameCharTarget.login;
+  disarmRenameChar();
+  el.disabled = true;
+  el.textContent = 'Renomeando para ' + newName + '…';
+  try {
+    const d = await api('/api/admin/accounts/rename-character', { method: 'POST',
+      body: JSON.stringify({ account: login, currentName: name, newName,
+        confirmation: newName, slotIndex, createdAt,
+        reason: $('renameCharReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('renameCharAccount').value = login;
+    renderRenameCharAccount(d.account);
+    $('renameCharHint').textContent = d.changed
+      ? 'Pronto: ' + name + ' agora é ' + d.character.name + ' (' + d.character.classId +
+        ' nível ' + d.character.level + ', slot ' + ((d.character.slotIndex ?? 0) + 1) + ').'
+      : d.character.name + ' já estava com esse nome. Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('renameCharError').textContent = err.message;
+      if (err.data?.account) { $('renameCharAccount').value = login; renderRenameCharAccount(err.data.account); }
+      else { el.disabled = false; el.textContent = 'Renomear ' + name; }
+    }
+  }
+}
+$('renameCharSearchBtn').onclick = () => searchRenameCharAccount();
+$('renameCharAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchRenameCharAccount(); }
+});
 
 // Apagar personagem permanente: busca reaproveita a rota de slots
 // (conta resolvida sem ambiguidade, personagens com slot/identidade)

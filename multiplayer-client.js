@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-respawn-incomuns-15-45-120';
+  const BUILD_ID = '20261217-sem-toast-conquista';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -833,7 +833,7 @@
     for (const [slot, lc] of (local.characters || []).entries()) {
       if (!lc) continue;
       const oc = (out.characters || [])[slot];
-      if (!oc || oc.name !== lc.name || (oc.createdAt ?? null) !== (lc.createdAt ?? null)) return false;
+      if (!oc || oc.classId !== lc.classId || (oc.createdAt ?? null) !== (lc.createdAt ?? null)) return false; // renomear no servidor nao quebra identidade slot+classe+createdAt
     }
     const refUnique = new Map(refRows.filter(r => !r.item.stackable).map(r => [r.item.id, r.item]));
     const refStack = new Map();
@@ -1105,7 +1105,7 @@
     }
     const unsavedAttrSpend = isCurrent && game?.player ? {
       slot: Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0,
-      name: game.player.name, createdAt: game.player.createdAt ?? null,
+      name: game.player.name, classId: game.player.classId, createdAt: game.player.createdAt ?? null,
       attrs: clone(game.player.attrs || {}),
     } : null;
     if (isCurrent && !authoritative && game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
@@ -1125,8 +1125,8 @@
     const preserveUnsavedAttrSpend = (() => {
       if (!unsavedAttrSpend) return false;
       const saved = (merged.characters || [])[unsavedAttrSpend.slot];
-      if (!saved || saved.name !== unsavedAttrSpend.name ||
-          (saved.createdAt ?? null) !== unsavedAttrSpend.createdAt) return false;
+      if (!saved || saved.classId !== unsavedAttrSpend.classId ||
+          (saved.createdAt ?? null) !== unsavedAttrSpend.createdAt) return false; // nome pode ter sido renomeado no servidor
       const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade'];
       const level = Math.min(50, Math.max(1, Math.floor(saved.level || 1)));
       const budget = 5 * keys.length + 5 + 5 * (level - 1);
@@ -1146,7 +1146,7 @@
     if (isCurrent && game && game.player) {
       const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
       const saved = (merged.characters || [])[slot];
-      if (saved && saved.name === game.player.name) {
+      if (saved && saved.classId === game.player.classId && (saved.createdAt ?? null) === (game.player.createdAt ?? null)) { // renomeado: nome novo do servidor entra sem perder posicao/HP
         const keep = { x: game.player.x, y: game.player.y, hp: game.player.hp, mana: game.player.mana,
           buffUntil: game.player.buffUntil, buffMult: game.player.buffMult,
           xpBuffUntil: game.player.xpBuffUntil, xpBuffMult: game.player.xpBuffMult,

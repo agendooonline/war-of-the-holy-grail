@@ -2470,7 +2470,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-respawn-incomuns-15-45-120');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-sem-toast-conquista');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -9105,6 +9105,7 @@ export function createGameServer(options = {}) {
     });
     if (result.ok && result.accepted?.some(a => !a.existing)) {
       recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
+      memorialSummaryCache.clear(); // nome novo no memorial da identidade
       notifyProfile(accountKey, 'local-memorial-recovery'); // revisao ja gravada no commit, sem segundo save inteiro
     }
     return result;
@@ -9689,6 +9690,7 @@ export function createGameServer(options = {}) {
       normalCharacters: normalCharacterCount(chars),
       reviveExtraCharacters: chars.filter(c => c && c.reviveExtra).length,
       slotAdminAudit: slotAdminAuditOf(account).slice(-10).map(e => ({ ...e })),
+      characterRenameAudit: (Array.isArray(account.server?.characterRenameAudit) ? account.server.characterRenameAudit : []).slice(-10).map(e => ({ ...e })),
       online: onlineLogins ? onlineLogins.has(account.login) : false,
       createdAt: account.createdAt || null };
   }
@@ -9886,6 +9888,7 @@ export function createGameServer(options = {}) {
     });
     if (result.ok && result.changed) {
       recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
+      memorialSummaryCache.clear(); // nome novo no memorial da identidade
       // Quem estava jogando com o personagem apagado sai sem gravar
       // de volta; os outros clientes da conta recebem o perfil novo.
       for (const c of [...clients.values()]) {
@@ -9896,6 +9899,173 @@ export function createGameServer(options = {}) {
       }
       notifyProfile(result.accountKey, 'character-deleted-admin');
       for (const c of clients.values()) if (c.player && !c.superseded) sendFriends(c);
+      saveSoon(true);
+    }
+    return result;
+  }
+
+  // Renomear personagem pelo dashboard (Marcelo, 2026-12-17:
+  // Espadachim -> Akihiko Kayaba, classe continua Espadachim). So o
+  // nome muda, na mesma identidade slot+classe+createdAt: progresso,
+  // itens, baú, amigos (conta+slot), guilda, mercado e memorial da
+  // identidade acompanham. Nome vivo continua unico sem caixa/acento
+  // e nome reservado por morte de outro jogador nao entra. Snapshot
+  // velho com nome antigo casa pela identidade e o reconcile restaura
+  // o nome do servidor, sem duplicar nem reverter.
+  function validateCharacterRename(raw) {
+    if (typeof raw !== 'string') return { ok: false, code: 'invalid_character_name',
+      reason: 'Informe o nome novo do personagem.' };
+    const name = clean(raw, 80).replace(/\s+/g, ' ').trim();
+    if (name.length < 2 || name.length > 24 ||
+        !/^[\p{L}\p{N}][\p{L}\p{N} '\-]*[\p{L}\p{N}]$/u.test(name) ||
+        (name.match(/\p{L}/gu) || []).length < 2)
+      return { ok: false, code: 'invalid_character_name',
+        reason: 'Nome novo inválido. Use de 2 a 24 caracteres, com letras, números, espaços, hífen ou apóstrofo.' };
+    return { ok: true, name };
+  }
+  async function renameCharacterAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const currentName = clean(body.currentName || body.characterName || body.name || body.character || '', 24).trim();
+    const wanted = validateCharacterRename(body.newName || body.renameTo || '');
+    if (currentName.length < 2)
+      return { ok: false, status: 400, code: 'character_name_required', reason: 'Informe o nome atual do personagem.' };
+    if (!wanted.ok) return { ok: false, status: 400, code: wanted.code, reason: wanted.reason };
+    const confirmation = clean(body.confirmation || body.confirm || '', 80).replace(/\s+/g, ' ').trim();
+    if (normalizeLoginName(confirmation) !== normalizeLoginName(wanted.name))
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: confirme o nome novo exato do personagem.' };
+    const wantedSlot = Number.isInteger(body.slotIndex) ? body.slotIndex : null;
+    const wantedCreatedAt = Number.isFinite(body.createdAt) && body.createdAt > 0 ? body.createdAt : null;
+    const reason = clean(body.reason || '', 240) || null;
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      const chars = account.profile?.characters || [];
+      const matches = chars.map((char, slotIndex) => ({ char, slotIndex }))
+        .filter(({ char, slotIndex }) => char &&
+          normalizeLoginName(char.name) === normalizeLoginName(currentName) &&
+          (wantedSlot === null || slotIndex === wantedSlot) &&
+          (wantedCreatedAt === null || char.createdAt === wantedCreatedAt));
+      if (!matches.length) {
+        // Clique repetido depois de renomear: mesma identidade ja com o
+        // nome novo e auditoria da troca = sucesso sem mudar nada.
+        const audit = Array.isArray(account.server?.characterRenameAudit)
+          ? account.server.characterRenameAudit : [];
+        const prior = [...audit].reverse().find(e =>
+          normalizeLoginName(e.oldName) === normalizeLoginName(currentName) &&
+          normalizeLoginName(e.newName) === normalizeLoginName(wanted.name) &&
+          (wantedSlot === null || e.slotIndex === wantedSlot) &&
+          (wantedCreatedAt === null || e.createdAt === wantedCreatedAt));
+        const renamed = prior ? chars[prior.slotIndex] : null;
+        if (prior && renamed && renamed.createdAt === prior.createdAt &&
+            normalizeLoginName(renamed.name) === normalizeLoginName(wanted.name))
+          return { ok: true, changed: false, existing: true, alreadyRenamed: true, accountKey,
+            character: { name: renamed.name, classId: renamed.classId, level: renamed.level,
+              slotIndex: prior.slotIndex, createdAt: renamed.createdAt || null },
+            renamed: { oldName: prior.oldName, newName: renamed.name, classId: renamed.classId,
+              level: renamed.level, slotIndex: prior.slotIndex, createdAt: renamed.createdAt || null },
+            account: accountAdminPublic(accountKey, account), __noSave: true };
+        return { ok: false, status: 404, code: 'character_not_found',
+          reason: 'Personagem não encontrado nesta conta. Nada foi renomeado.',
+          account: accountAdminPublic(accountKey, account) };
+      }
+      if (matches.length > 1)
+        return { ok: false, status: 409, code: 'character_ambiguous',
+          reason: 'Mais de um personagem com esse nome nesta conta. Confira o slot antes de renomear.',
+          account: accountAdminPublic(accountKey, account) };
+      const { char, slotIndex: slot } = matches[0];
+      const oldName = char.name;
+      if (oldName === wanted.name)
+        return { ok: true, changed: false, existing: true, accountKey,
+          character: { name: char.name, classId: char.classId, level: char.level,
+            slotIndex: slot, createdAt: char.createdAt || null },
+          renamed: { oldName, newName: char.name, classId: char.classId, level: char.level,
+            slotIndex: slot, createdAt: char.createdAt || null },
+          account: accountAdminPublic(accountKey, account), __noSave: true };
+      const nameTaken = Object.entries(store.accounts).some(([key, other]) =>
+        (other.profile?.characters || []).some((c, i) => c &&
+          !(key === accountKey && i === slot) &&
+          normalizeLoginName(c.name) === normalizeLoginName(wanted.name)));
+      if (nameTaken)
+        return { ok: false, status: 409, code: 'character_name_taken',
+          reason: 'Já existe personagem vivo com esse nome. Nada foi renomeado.',
+          account: accountAdminPublic(accountKey, account) };
+      if (nameReservedByOther(wanted.name, accountKey))
+        return { ok: false, status: 409, code: 'character_name_reserved',
+          reason: 'Esse nome está reservado por 2 horas após a morte de outro jogador. Nada foi renomeado.',
+          account: accountAdminPublic(accountKey, account) };
+      const identity = { name: oldName, classId: char.classId, createdAt: char.createdAt || null };
+      char.name = wanted.name;
+      char.slotIndex = slot;
+      // Guilda e da conta, mas o membro representativo guarda o nome.
+      const guild = guildOfAccount(accountKey);
+      if (guild?.members?.[accountKey] &&
+          normalizeLoginName(guild.members[accountKey].charName) === normalizeLoginName(oldName)) {
+        guild.members[accountKey].charName = wanted.name;
+        guild.members[accountKey].classId = char.classId;
+        guild.members[accountKey].level = char.level;
+      }
+      // Anuncios abertos/fechados do vendedor acompanham o nome atual;
+      // transacao historica fica como estava no dia da venda.
+      let listingsRenamed = 0;
+      for (const listing of Object.values(store.market?.listings || {}))
+        if (listing.sellerAccountKey === accountKey &&
+            normalizeLoginName(listing.sellerName) === normalizeLoginName(oldName)) {
+          listing.sellerName = wanted.name;
+          listing.sellerClassId = char.classId;
+          listingsRenamed++;
+        }
+      // Memorial/tombstone da MESMA identidade: revive nao ressuscita
+      // o nome antigo nem duplica o personagem renomeado.
+      let memorialRenamed = 0;
+      const renameMemorialEntry = entry => {
+        if (!entry || !characterIdentityMatches(entry, identity)) return;
+        entry.name = wanted.name;
+        if (isObj(entry.snapshot)) entry.snapshot.name = wanted.name;
+        memorialRenamed++;
+      };
+      for (const entry of store.memorial || [])
+        if (entry.accountKey === accountKey) renameMemorialEntry(entry);
+      for (const entry of store.tombstones || [])
+        if (entry.accountKey === accountKey) renameMemorialEntry(entry);
+      if (Array.isArray(account.profile.memorial))
+        for (const entry of account.profile.memorial) renameMemorialEntry(entry);
+      if (!isObj(account.server)) account.server = {};
+      const audit = Array.isArray(account.server.characterRenameAudit)
+        ? account.server.characterRenameAudit : [];
+      const auditEntry = { id: newId('charrename'), at: Date.now(),
+        action: 'admin-rename-character', source: 'admin-dashboard',
+        adminLogin: adminLoginUsed, oldName, newName: wanted.name,
+        classId: char.classId, level: char.level, slotIndex: slot,
+        createdAt: char.createdAt || null, listingsRenamed, memorialRenamed, reason };
+      audit.push(auditEntry);
+      account.server.characterRenameAudit = audit.slice(-20);
+      account.updatedAt = Date.now();
+      bumpRevision(accountKey, 'character-renamed-admin', false); // avisa depois do commit salvar
+      return { ok: true, changed: true, existing: false, accountKey,
+        character: { name: char.name, classId: char.classId, level: char.level,
+          slotIndex: slot, createdAt: char.createdAt || null },
+        renamed: { oldName, newName: wanted.name, classId: char.classId, level: char.level,
+          slotIndex: slot, createdAt: char.createdAt || null },
+        listingsRenamed, memorialRenamed, audit: auditEntry,
+        account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null };
+      memorialSummaryCache.clear(); // nome novo no memorial da identidade
+      // Online com o personagem renomeado: nome vivo troca na hora, sem
+      // derrubar sessao nem perder posicao/HP/PT.
+      for (const c of clients.values()) {
+        if (c.accountKey !== result.accountKey || !c.player || c.superseded) continue;
+        if (c.slotIndex === result.renamed.slotIndex &&
+            normalizeLoginName(c.player.name) === normalizeLoginName(result.renamed.oldName)) {
+          c.player.name = result.renamed.newName;
+          broadcastState(c, true);
+          const party = partyOf(c); if (party) sendParty(party);
+        }
+      }
+      notifyProfile(result.accountKey, 'character-renamed-admin');
+      for (const c of clients.values()) if (c.player && !c.superseded) sendFriends(c);
+      broadcast({ type: 'marketState', listings: marketListingsPublic(), feePercent: MARKET_FEE_PERCENT });
       saveSoon(true);
     }
     return result;
@@ -9918,8 +10088,9 @@ export function createGameServer(options = {}) {
           reason: 'Espadachim é classe exclusiva da conta do Marcelo. Nada foi criado.',
           account: accountAdminPublic(accountKey, account) };
       const chars = account.profile?.characters || [];
-      const existingSlot = chars.findIndex(c => c && c.classId === EXCLUSIVE_DUALBLADE_CLASS &&
-        normalizeLoginName(c.name) === normalizeLoginName(EXCLUSIVE_DUALBLADE_CHARACTER_NAME));
+      // Renomear o Espadachim nao libera criar outro: a classe exclusiva
+      // ja existente na conta e a trava, nao o nome atual dela.
+      const existingSlot = chars.findIndex(c => c && c.classId === EXCLUSIVE_DUALBLADE_CLASS);
       if (existingSlot >= 0) {
         const existing = chars[existingSlot];
         return { ok: true, changed: false, existing: true, accountKey,
@@ -10830,6 +11001,29 @@ export function createGameServer(options = {}) {
             if (result.changed) { notifyProfile(result.accountKey, 'character-slots-admin'); saveSoon(true); }
             const { accountKey: _hiddenSlotsAccountKey, ...publicSlots } = result;
             return json(200, publicSlots);
+          }
+
+          if (req.method === 'POST' && url.pathname === '/api/admin/accounts/rename-character') {
+            // Renomear UM personagem pelo dashboard: conta resolvida sem
+            // ambiguidade, nome atual + slot/createdAt + confirmacao do
+            // nome novo. Auth admin + header CSRF ja foram exigidos acima.
+            const body = await readBody(16_384);
+            if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+            const target = clean(body.account || body.login || body.email || '', 254).trim();
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe a conta (login ou email exato).' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira login ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            const result = await renameCharacterAdmin(accountKey, body,
+              adminCookieSession(req) ? adminLogin : 'admin-token');
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              account: result.account });
+            const { accountKey: _hiddenRenameAccountKey, ...publicRename } = result;
+            return json(200, publicRename);
           }
 
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/delete-character') {
