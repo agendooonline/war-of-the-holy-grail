@@ -120,7 +120,7 @@ const CITY_NPCS = [[-520,-240],[520,-240],[-520,300],[520,300]]
 const MAX_LEVEL = 50, INVENTORY_CAP = 40, CHEST_BASE_CAP = 20, PARTY_CAP = 10, DOME_CAP = 150;
 const PET_KILL_GOAL = 50000, PET_XP_PER = 0.01;
 const PET_MAX_LEVEL = 50, PET_INVENTORY_BASE_CAP = 3, PET_INVENTORY_MAX_CAP = 20;
-const PET_MODES = ['attack', 'protect'], PET_SKILL_DAMAGE_RATIO = 0.70, PET_SKILL_MANA = 30, PET_SKILL_COOLDOWN_MS = 12000, PET_ATTACK_RANGE = 620, PET_PROTECT_RANGE = 620, PET_DOWN_MS = 300000, PET_DOWN_CITY_MS = 60000, PET_BASE_HP = 100, PET_BASE_MANA = 50, PET_HP_PER_VITALITY = 5, PET_DEFENSE_BASE = 10, PET_DEFENSE_PER_VITALITY = 1.2, PET_DEFENSE_PER_LEVEL = .5, PET_DEFENSE_MAX_REDUCTION = .75, PET_ATTACK_SPEED_CAP_PER_MAP = 2, PET_AGILITY_FOR_CAP = 150;
+const PET_MODES = ['attack', 'protect'], PET_SKILL_DAMAGE_RATIO = 0.70, PET_SKILL_MANA = 30, PET_SKILL_COOLDOWN_MS = 12000, PET_ATTACK_RANGE = 620, PET_PROTECT_RANGE = 620, PET_DOWN_MS = 300000, PET_DOWN_CITY_MS = 60000, PET_BASE_HP = 100, PET_BASE_MANA = 50, PET_HP_PER_VITALITY = 5, PET_DEFENSE_BASE = 10, PET_DEFENSE_PER_VITALITY = 1.2, PET_DEFENSE_PER_LEVEL = .5, PET_DEFENSE_MAX_REDUCTION = .75, PET_ATTACK_SPEED_CAP_PER_MAP = 2, PET_AGILITY_FOR_CAP = 100;
 const normalizePetMode = mode => PET_MODES.includes(mode) ? mode : 'attack';
 const petIsRanged = key => ['cultist', 'shaman'].includes(petSpeciesOf(key));
 const PET_ATTR_KEYS = ['forca', 'agilidade', 'vitalidade', 'sorte'];
@@ -141,7 +141,7 @@ const petXpForLevel = level => 2 * Math.round(50 * Math.pow(Math.max(1, Math.min
 const petTotalXpOf = prog => { let total = Math.max(0, Number(prog?.xp) || 0); for (let l = 1; l < Math.min(PET_MAX_LEVEL, prog?.level || 1); l++) total += petXpForLevel(l); return total; };
 // Marcelo 2026-12-18: velocidade de ataque do pet tem teto de 2x por
 // mapa liberado (mapa 1: 2x, mapa 2: 4x, mapa 3: 6x). Agilidade TOTAL
-// 150 bate o teto de qualquer mapa, igual Destreza 200 do personagem.
+// 100 bate o teto de qualquer mapa liberado.
 const petAttackSpeedCapForMap = map => PET_ATTACK_SPEED_CAP_PER_MAP * Math.max(1, Math.floor(map || 1));
 const petAttackSpeedMult = (agility, map = 1) => 1 + Math.min(Math.max(agility || 0, 0), PET_AGILITY_FOR_CAP) / PET_AGILITY_FOR_CAP * (petAttackSpeedCapForMap(map) - 1);
 function petDerivedAttrs(key, prog, map = 1) {
@@ -2785,7 +2785,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-pet-vitalidade-defesa');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-pet-vda-teto-100');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
