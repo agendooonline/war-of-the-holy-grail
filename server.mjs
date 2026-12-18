@@ -433,7 +433,7 @@ const MONSTER_CATEGORIES = {
   elite: { stars: 1, hp: 2.78, damage: 1.05, xp: 3, defense: 3, radius: 1.08, speed: 1.05, attackCdMult: 1.4, aggroMult: 0.8, respawn: [900, 900] },
   mini: { stars: 2, hp: 4.76, damage: 1.15, xp: 7, defense: 5, radius: 1.14, speed: 1.02, attackCdMult: 1.7, aggroMult: 0.75, respawn: [2700, 2700] },
   boss: { stars: 3, hp: 4.95, damage: 0.9, xp: 15, defense: 6, radius: 1.2, speed: 0.98, attackCdMult: 1.55, aggroMult: 0.85, respawn: [7200, 7200] },
-  mapBoss: { stars: 3, hp: 1, damage: 1, xp: 1, defense: 0, radius: 1, speed: 1, respawn: [86400, 86400] },
+  mapBoss: { stars: 3, hp: 1, damage: 1, xp: 1, defense: 0, radius: 1, speed: 1, respawn: [60, 60] }, // Marcelo 2026-12-18: Kaito volta em 1min
 };
 // Dano basico medio esperado por hit, media das 4 classes na build de
 // referencia, sem equipamento: 34,73 no nivel 1 e +4,125 por nivel.
@@ -479,6 +479,8 @@ const SPECIAL_DAMAGE_MULT = 1.25;
 // dessa defesa (1,5 x 1,1 = 1,65). Elite, mini e Kaito nao.
 const BIOME_BOSS_HP_MULT = 6;
 const BIOME_BOSS_DEFENSE_MULT = 1.65;
+// Marcelo 2026-12-18: Kaito XP +5000% (x51) e defesa +1000% (x11) sobre o atual; HP/dano intactos (HP usa baseDefense).
+const KAITO_XP_MULT = 51, KAITO_DEFENSE_MULT = 11, KAITO_RESPAWN_MS = 60 * 1000;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;
@@ -491,7 +493,7 @@ function monsterStats(type, level, categoryOrElite = false) {
   const category = monsterCategoryOf(type, typeof categoryOrElite === 'string' ? categoryOrElite : null, categoryOrElite === true);
   const cat = MONSTER_CATEGORIES[category];
   const baseDefense = base.defense + (l - 1) * (base.boss ? 1.1 : 0.9) + cat.defense;
-  const defense = category === 'boss' ? baseDefense * BIOME_BOSS_DEFENSE_MULT : baseDefense;
+  const defense = category === 'boss' ? baseDefense * BIOME_BOSS_DEFENSE_MULT : category === 'mapBoss' ? baseDefense * KAITO_DEFENSE_MULT : baseDefense;
   // HP = hits alvo x dano esperado por hit ja descontando defesa do mob,
   // chance de acerto do mesmo nivel (96%) e critico medio. Assim o custo em
   // hits fica estavel conforme o dano do jogador cresce com nivel e item.
@@ -503,7 +505,7 @@ function monsterStats(type, level, categoryOrElite = false) {
   // com base 20% menor porque a luta agora dura mais hits. O custo total de
   // HP por abate sobe, sem cada mob comum custar metade da vida jogando bem.
   const damage = base.damage * 0.76 * (1 + (l - 1) * 0.16) * cat.damage * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_DAMAGE_MULT : 1);
-  const xp = Math.round(base.xp * (1 + (l - 1) * 0.45) * cat.xp);
+  const xp = Math.round(base.xp * (1 + (l - 1) * 0.45) * cat.xp * (category === 'mapBoss' ? KAITO_XP_MULT : 1));
   return { hp, damage, xp, defense };
 }
 function levelDiffModifiers(diff) {
@@ -2358,7 +2360,7 @@ function rollRespawnIdentity(biome, siblings, rng, exclude = null, depth = null,
   return { type: biome.types[Math.floor(rng() * biome.types.length)], level: categoryLevelFor(biome, baseLevel, category), category };
 }
 function respawnDelayMs(category, rng, options = {}) {
-  if (category === 'mapBoss') return options.bossRespawnMs ?? 24 * 60 * 60 * 1000;
+  if (category === 'mapBoss') return options.bossRespawnMs ?? KAITO_RESPAWN_MS;
   if (category === 'common' && Number.isFinite(options.monsterRespawnMs))
     return Math.round(options.monsterRespawnMs * (0.75 + rng() * 0.5));
   if (category !== 'common' && Number.isFinite(options.eliteRespawnMs))
@@ -2482,7 +2484,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-mapas-fieis-mobs-corrigidos');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-kaito-inspecionar-personagem');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2532,7 +2534,7 @@ export function createGameServer(options = {}) {
   // limit nao agrupar jogadores de redes diferentes no mesmo balde.
   const renderEdge = options.renderEdge !== undefined ? !!options.renderEdge
     : process.env.RENDER === 'true' || !!process.env.RENDER_SERVICE_ID;
-  const bossRespawnMs = options.bossRespawnMs ?? 24 * 60 * 60 * 1000; // regra: Boss volta 24h depois
+  const bossRespawnMs = options.bossRespawnMs ?? KAITO_RESPAWN_MS; // Marcelo 2026-12-18: Kaito volta em 1min
   // Duracao dos buffs: 5 min dano, 10 min XP, 30 min elixir (+30%). Override so
   // por options do processo ou env com trava de teste explicita, para
   // provar expiracao sem esperar minutos. Jogador nao alcanca isso.
@@ -2765,7 +2767,7 @@ export function createGameServer(options = {}) {
     for (const id of Object.keys(store.items)) if (!seen.has(id)) delete store.items[id];
   }
   const guildOfAccount = key => { for (const id in store.guilds) { const g = store.guilds[id]; if (g.members[key]) return g; } return null; };
-  const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'partyItemSend', 'friends', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
+  const CAPABILITIES = ['authoritative', 'authoritativeMovement', 'authoritativeCombat', 'authoritativeDamage', 'authoritativeMonsters', 'guild', 'market', 'duel', 'party', 'partyItemSend', 'friends', 'inspectPlayer', 'bossChest', 'syncRequest', 'moveIntent', 'attackIntent'];
   // Membro de guild e a CONTA; o personagem exibido resolve ao vivo: o
   // representativo (charName) se vivo, senao o vivo de maior nivel. Snapshot
   // velho (morto/excluido/nivel antigo) nunca aparece em ranking/guild.
@@ -3281,9 +3283,10 @@ export function createGameServer(options = {}) {
   }
   function applyPersistedBossDeadUntil() {
     if (!bossMonster) return;
-    const deadUntil = Number.isFinite(store.boss?.deadUntil) ? store.boss.deadUntil : 0;
+    // Prazo antigo de 24h nao vale mais: teto de 1min a partir do boot.
+    const deadUntil = Math.min(Number.isFinite(store.boss?.deadUntil) ? store.boss.deadUntil : 0, Date.now() + bossRespawnMs);
     if (deadUntil > Date.now()) {
-      bossMonster.deadUntil = deadUntil;
+      bossMonster.deadUntil = deadUntil; if (store.boss) store.boss.deadUntil = deadUntil;
       bossMonster.hp = 0;
       bossMonster.x = BOSS_HOME.x; bossMonster.y = BOSS_HOME.y;
       bossMonster.homeX = BOSS_HOME.x; bossMonster.homeY = BOSS_HOME.y;
@@ -6317,6 +6320,75 @@ export function createGameServer(options = {}) {
     return { code: me.friendCode, name: me.name, friends, partyCap: PARTY_CAP };
   }
   const sendFriends = c => { if (c?.player) send(c, { type: 'friends', friends: friendsStateFor(c) }); };
+
+  // Inspecionar outro personagem (Marcelo 2026-12-18): clique no jogador
+  // no mundo, no nome da PT ou no nome de amigo mostra equipamentos e
+  // mochila em modo leitura. Snapshot sanitizado do servidor: item sem
+  // id real e sem marca de PT; nada de conta, login, email, CPF, Glorys
+  // ou bau. Autorizacao: mesmo mapa, mesma PT ou amizade do personagem
+  // que olha. Amigo offline abre pelo codigo ja conhecido de quem olha.
+  function inspectItemPublic(raw) {
+    const item = normalizeItem(clone(raw));
+    if (!item) return null;
+    delete item.id; delete item.ptDrop;
+    return item;
+  }
+  function inspectPayloadFor(viewer, accountKey, slotIndex, targetClient, relation) {
+    const char = store.accounts[accountKey]?.profile?.characters?.[slotIndex];
+    if (!char) return null;
+    const equipment = {};
+    for (const slot of SLOTS) {
+      const item = char.equipment?.[slot] ? inspectItemPublic(char.equipment[slot]) : null;
+      if (item) equipment[slot] = item;
+    }
+    const inventoryAll = Array.isArray(char.inventory) ? char.inventory : [];
+    return {
+      targetId: targetClient?.id || null,
+      name: char.name, classId: char.classId, level: char.level || 1,
+      guildName: guildOfAccount(accountKey)?.name || null,
+      online: !!targetClient?.player,
+      sameMap: !!targetClient?.player && clientMapId(targetClient) === clientMapId(viewer),
+      relation,
+      equipment,
+      inventory: inventoryAll.slice(0, INVENTORY_CAP).map(inspectItemPublic).filter(Boolean),
+      inventoryTotal: inventoryAll.length, inventoryCap: INVENTORY_CAP,
+      potHp: Math.max(0, Math.floor(char.potHp || 0)), potMp: Math.max(0, Math.floor(char.potMp || 0)),
+      updatedAt: Date.now(),
+    };
+  }
+  function handleInspectPlayer(viewer, msg) {
+    const requestId = clean(msg.requestId, 80) || null;
+    const fail = message => send(viewer, { type: 'inspectPlayer', requestId, ok: false, closed: !!msg.refresh, message });
+    const allowed = msg.refresh
+      ? rateAllow(viewer, 'inspectRefresh', 40, 60000)
+      : rateAllow(viewer, 'inspectPlayer', 30, 60000) && rateAllowAccount(viewer.accountKey, 'inspectPlayer', 30, 60000);
+    if (!allowed) return fail('Inspeções demais. Espere um pouco.');
+    const me = storedChar(viewer);
+    if (!me) return fail('Personagem não encontrado.');
+    const friendCode = String(msg.friendCode || '').replace(/\D/g, '');
+    if (friendCode) {
+      if (!/^\d{7}$/.test(friendCode)) return fail('Amigo não encontrado.');
+      const found = findCharacterByFriendCode(friendCode);
+      const isFriend = found && (me.friends || []).some(f => f.accountKey === found.accountKey && f.slotIndex === found.slotIndex);
+      if (!found || !isFriend || found.accountKey === viewer.accountKey) return fail('Só dá para ver itens de quem está no mesmo mapa, na sua PT ou nos seus amigos.');
+      const targetClient = [...clients.values()].find(o => o.accountKey === found.accountKey && o.slotIndex === found.slotIndex && o.player && !o.superseded && !o.ghostUntil) || null;
+      const inspect = inspectPayloadFor(viewer, found.accountKey, found.slotIndex, targetClient, 'friend');
+      if (!inspect) return fail('Personagem não encontrado.');
+      return send(viewer, { type: 'inspectPlayer', requestId, ok: true, inspect });
+    }
+    const target = clients.get(String(msg.targetId || ''));
+    if (!target?.player || target.superseded || target.ghostUntil || target.accountKey === viewer.accountKey)
+      return fail('Jogador não está mais aqui.');
+    const sameMap = clientMapId(target) === clientMapId(viewer);
+    const sameParty = !!viewer.partyId && viewer.partyId === target.partyId;
+    const isFriend = (me.friends || []).some(f => f.accountKey === target.accountKey && f.slotIndex === target.slotIndex);
+    if (!sameMap && !sameParty && !isFriend)
+      return fail('Só dá para ver itens de quem está no mesmo mapa, na sua PT ou nos seus amigos.');
+    const inspect = inspectPayloadFor(viewer, target.accountKey, target.slotIndex, target,
+      sameParty ? 'party' : isFriend ? 'friend' : 'map');
+    if (!inspect) return fail('Personagem não encontrado.');
+    return send(viewer, { type: 'inspectPlayer', requestId, ok: true, inspect });
+  }
   function notifyFriendsOf(c) {
     const me = storedChar(c); if (!me) return;
     for (const ref of me.friends || []) for (const o of clients.values())
@@ -7080,7 +7152,7 @@ export function createGameServer(options = {}) {
     m.deathX = m.x; m.deathY = m.y; m.respawnRetries = 0;
     m.pendingSpawn = m.boss ? null : rollRespawnIdentity(BIOMES.find(b => b.id === m.biome) || BOSS_BIOME, monstersByBiome[m.biome] || [], rng, m, null, m.category);
     m.deadUntil = now + respawnDelayMs(m.boss ? 'mapBoss' : m.category, rng, { ...options, bossRespawnMs }); /* delay da categoria que morreu */
-    if (m.boss) { if (!isObj(store.boss)) store.boss = { firstKillAt: null, tribute: [], deadUntil: 0 }; store.boss.deadUntil = m.deadUntil; } // respawn 24h sobrevive a restart/deploy
+    if (m.boss) { if (!isObj(store.boss)) store.boss = { firstKillAt: null, tribute: [], deadUntil: 0 }; store.boss.deadUntil = m.deadUntil; } // respawn 1min sobrevive a restart/deploy
     recordMonsterRespawn(m); // elite/mini/boss/comum: prazo gravado no mundo
     m.killerId = killer.id;
     m.targetId = null; m.pendingAttack = null;
@@ -8321,6 +8393,7 @@ export function createGameServer(options = {}) {
         return;
       }
       case 'friendsSync': { sendFriends(c); return; }
+      case 'inspectPlayer': { handleInspectPlayer(c, msg); return; }
       case 'partyInvite': {
         if (!rateAllow(c, 'partyInvite', 10, 60000)) return send(c, { type: 'error', message: 'Convites demais. Espere um pouco.' });
         let target = clients.get(String(msg.targetId || ''));
@@ -10370,6 +10443,7 @@ export function createGameServer(options = {}) {
     const summary = {
       ok: true,
       permadeathEnabled: PERMADEATH_ENABLED,
+      kaito: bossMonster ? { level: bossMonster.level, hp: bossMonster.maxHp, damage: Math.round(bossMonster.baseDamage || bossMonster.damage), xp: bossMonster.xp, defense: Math.round(bossMonster.defense * 10) / 10, respawnSeconds: bossRespawnMs / 1000, deadUntil: bossMonster.deadUntil || 0 } : null,
       onlineCount: onlineCount(), online,
       onlinePeakToday: { count: onlinePeak.count, at: onlinePeak.at ? new Date(onlinePeak.at).toISOString() : null },
       accountsCount: Object.keys(store.accounts).length,
@@ -10920,7 +10994,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda

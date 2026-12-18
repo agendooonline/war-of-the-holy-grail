@@ -48,6 +48,7 @@
   const appliedRewards = new Set();   // dedupe em memoria; espelho persistente na conta
   let ws = null, myId = null, myAccountId = null, party = null, partyTarget = null;
   let friendsState = { code: null, friends: [] }, socialTab = null;
+  let inspectState = null; // {ref:{targetId}|{friendCode}, data, loading, sig}
   let joinedFor = null, panelOpen = false, chatFadeTimer = null, lastSend = 0, lastMonsterSync = 0;
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
@@ -194,13 +195,33 @@
   #mpSocial .mpCard{border:1px solid rgba(201,164,92,.55);border-radius:10px;padding:7px 8px;margin:6px 0;background:rgba(0,0,0,.22)}
   #mpSocial .mpSmall{font-size:11px;opacity:.92}.mpFriendCode{font-size:24px;font-weight:900;letter-spacing:4px;color:#ffd978}
   @media(max-width:900px){#mpSocial{top:180px;right:56px;max-height:calc(100dvh - 196px)}}
+  #mpInspect{position:fixed;left:14px;top:86px;z-index:55;width:min(438px,calc(100vw - 28px));max-height:calc(100dvh - 196px);overflow:auto;overscroll-behavior:contain;color:#fff7d6;background:linear-gradient(180deg,rgba(255,236,190,.14),transparent 30%),linear-gradient(180deg,rgba(59,36,19,.97),rgba(24,15,8,.97));border:2px solid #c9a45c;border-radius:18px;padding:14px;font-family:Georgia,serif;box-shadow:0 22px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,247,214,.22)}
+  #mpInspect h3{margin:0;font-size:22px;color:#ffd978;line-height:1.15;overflow-wrap:anywhere}
+  #mpInspect h4{margin:14px 0 7px;font-size:14px;color:#ffd978;letter-spacing:.04em;text-transform:uppercase}
+  #mpInspect .mpInspectHead{display:flex;gap:12px;align-items:center}
+  #mpInspect .mpInspectSprite{width:78px;height:78px;flex:0 0 78px;border:1px solid rgba(255,217,120,.65);border-radius:16px;background:radial-gradient(circle at 50% 34%,rgba(254,240,138,.24),rgba(0,0,0,.38) 72%);display:grid;place-items:center;overflow:hidden}
+  #mpInspect .mpInspectSprite .spritePreview{width:78px;height:78px}
+  #mpInspect .mpInspectMeta{font-size:13px;line-height:1.45;opacity:.96}
+  #mpInspect .mpInspectWho{min-width:0;flex:1}#mpInspect .mpInspectBtns{margin-left:auto;display:flex;gap:6px;align-self:flex-start;flex:0 0 auto}
+  #mpInspect button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 11px;min-height:38px;cursor:pointer;font-family:Georgia,serif}
+  #mpInspect .mpInspectClose{font-size:19px;line-height:1;padding:5px 12px}
+  #mpInspect .mpInspectGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+  #mpInspect .mpInspectBag{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+  #mpInspect .mpInspectSlotLabel{font-size:10px;text-align:center;margin-top:3px;color:#e7d8ae;line-height:1.1}
+  #mpInspect .mpInspectFoot{margin-top:11px;font-size:11.5px;opacity:.88;line-height:1.4}
+  #mpInspect .mpInspectPots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-width:220px}
+  #mpSocial .mpInspectName{background:none;border:0;color:#fff7d6;padding:2px 0;min-height:0;font:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted rgba(255,217,120,.65);text-underline-offset:3px}
+  #mpSocial .mpInspectName:hover,#mpSocial .mpInspectName:focus-visible{color:#ffd978}
+  @media(max-width:760px){#mpInspect{left:8px;right:8px;top:auto;bottom:92px;width:auto;max-height:64dvh;padding:12px}#mpInspect .mpInspectBag{gap:5px}}
   @media(max-width:760px){#mpChat{bottom:104px;width:72vw}#mpPanel{top:14px;right:132px;max-width:92vw;max-height:calc(100dvh - 166px)}}`;
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
   const chat = document.createElement('div'); chat.id = 'mpChat'; chat.style.display = 'none';
   chat.innerHTML = '<div id="mpChatLog" aria-label="Histórico do chat"></div><button id="mpChatNew" type="button" aria-label="Ir para as mensagens novas"></button><input id="mpChatInput" maxlength="160" placeholder="Conversar (Enter)" aria-label="Conversar" readonly tabindex="-1">';
   const duelBanner = document.createElement('div'); duelBanner.id = 'mpDuelBanner'; duelBanner.style.display = 'none';
-  const socialPanel=document.createElement('div');socialPanel.id='mpSocial';socialPanel.style.display='none';document.body.append(panel, chat, duelBanner, socialPanel);
+  const socialPanel=document.createElement('div');socialPanel.id='mpSocial';socialPanel.style.display='none';
+  const inspectPanel=document.createElement('div');inspectPanel.id='mpInspect';inspectPanel.style.display='none';inspectPanel.setAttribute('role','dialog');inspectPanel.setAttribute('aria-label','Itens de outro personagem');
+  document.body.append(panel, chat, duelBanner, socialPanel, inspectPanel);
 
   const sentPartyItems = new Map(); // id -> {at,key,quantity} do envio PT confirmado
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -353,7 +374,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-mapas-fieis-mobs-corrigidos';
+  const BUILD_ID = '20261218-kaito-inspecionar-personagem';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -2444,6 +2465,120 @@
     }
   }
 
+
+  // Inspecionar outro personagem (Marcelo 2026-12-18): painel somente
+  // leitura com equipamentos e mochila vindos do servidor. Clique curto
+  // no jogador no mundo, ou no nome na PT/Amigos. Segurar continua
+  // atacando e arrastar nao abre: o clique so vale ao soltar rapido e
+  // sem arrastar, entao combate, mira e andar nao mudam.
+  const INSPECT_SLOTS=[['weapon','Arma'],['offhand','Secundária'],['helmet','Capacete'],['armor','Armadura'],['gloves','Luvas'],['boots','Botas'],['amulet','Amuleto'],['earring','Brinco'],['ring','Anel'],['bracelet','Braçadeira']];
+  const INSPECT_GHOST={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet'};
+  function inspectTile(item,slotLabel){
+    if(!item)return '<div>'+emptyTileHtml({ghostType:INSPECT_GHOST[slotLabel]||'bag'})+(slotLabel?'<div class="mpInspectSlotLabel">'+esc((INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
+    const tile=itemTileHtml(item,{source:'inspect',slot:item.slot||slotLabel||'',id:'inspect',noDrag:true,
+      hints:['<kbd>Somente leitura</kbd> item de outro personagem']});
+    return '<div>'+tile+(slotLabel?'<div class="mpInspectSlotLabel">'+esc((INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
+  }
+  function renderInspect(){
+    if(!inspectState||!game){inspectPanel.style.display='none';return;}
+    const d=inspectState.data;
+    inspectPanel.style.display='block';
+    const scrollTop=inspectPanel.scrollTop;
+    if(!d){
+      inspectPanel.innerHTML='<div class="mpInspectHead"><div class="mpInspectWho"><h3>'+esc(inspectState.label||'Personagem')+'</h3><div class="mpInspectMeta">Buscando itens...</div></div>'+
+        '<span class="mpInspectBtns"><button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button></span></div>';
+    }else{
+      const className=(typeof CLASSES!=='undefined'&&CLASSES[d.classId]?.name)||d.classId||'';
+      const sprite=typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'card'):'';
+      const relation=d.relation==='party'?'na sua PT':d.relation==='friend'?'seu amigo':'no mesmo mapa';
+      const status=d.online?(d.sameMap?'online aqui':'online em outro mapa'):'offline';
+      const equip=INSPECT_SLOTS.map(([slot])=>inspectTile(d.equipment?.[slot]||null,slot)).join('');
+      const bagItems=Array.isArray(d.inventory)?d.inventory:[];
+      const bag=bagItems.map(item=>inspectTile(item)).join('')+
+        Array.from({length:Math.max(0,(d.inventoryCap||40)-bagItems.length)},()=>'<div>'+emptyTileHtml({})+'</div>').join('');
+      const pots=[['potion_hp','Poção de HP',d.potHp],['potion_mp','Poção de Mana',d.potMp]].map(([kind,name,count])=>
+        inspectTile({kind,name,rarity:'common',level:1,count:Math.max(0,count||0),desc:kind==='potion_hp'?'Restaura HP ao usar com Q.':'Restaura mana ao usar com R.'})).join('');
+      inspectPanel.innerHTML=
+         '<div class="mpInspectHead"><div class="mpInspectSprite">'+sprite+'</div><div class="mpInspectWho"><h3>'+esc(d.name)+'</h3>'+
+        '<div class="mpInspectMeta">'+esc(className)+' • Nv '+esc(d.level)+(d.guildName?'<br>Guild: '+esc(d.guildName):'')+
+        '<br>'+esc(status)+' • '+esc(relation)+'</div></div>'+
+        '<span class="mpInspectBtns"><button id="mpInspectRefresh" title="Atualizar itens">Atualizar</button>'+
+        '<button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button></span></div>'+
+        '<h4>Equipamentos</h4><div class="mpInspectGrid">'+equip+'</div>'+
+        '<h4>Mochila ('+esc(d.inventoryTotal??bagItems.length)+'/'+esc(d.inventoryCap||40)+')</h4><div class="mpInspectBag">'+bag+'</div>'+
+        '<h4>Poções</h4><div class="mpInspectPots">'+pots+'</div>'+
+        '<div class="mpInspectFoot">Somente leitura: passe o mouse ou toque num item para ver os detalhes. Nada aqui equipa, usa ou move item do outro personagem.'+
+        (d.online?' Atualiza sozinho enquanto estiver aberto.':' Amigo offline: itens como estavam salvos.')+'</div>';
+    }
+    inspectPanel.scrollTop=scrollTop;
+    const close=document.getElementById('mpInspectClose');if(close)close.onclick=()=>closeInspect();
+    const refresh=document.getElementById('mpInspectRefresh');if(refresh)refresh.onclick=()=>requestInspect(inspectState.ref,true,inspectState.label);
+  }
+  function closeInspect(message){
+    inspectState=null;inspectPanel.style.display='none';inspectPanel.innerHTML='';
+    if(typeof hideItemTooltip==='function')hideItemTooltip(true);
+    if(message)toastSafe(message,4200);
+  }
+  function requestInspect(ref,refresh=false,label=''){
+    if(!game||!myId){toastSafe('Entre no mundo para ver os itens de outro personagem.');return false;}
+    if(!refresh||!inspectState)inspectState={ref,label:label||inspectState?.label||'',data:refresh?inspectState?.data:null,loading:true,sig:inspectState?.sig||''};
+    else{inspectState.ref=ref;inspectState.loading=true;}
+    renderInspect();
+    return sendGuarded({type:'inspectPlayer',requestId:requestId('inspect'),refresh:!!refresh,...ref});
+  }
+  function applyInspectMessage(msg){
+    if(!inspectState)return;
+    if(!msg.ok){closeInspect(msg.message||'Não deu para ver os itens desse personagem.');return;}
+    const d=msg.inspect||null;if(!d){closeInspect('Não deu para ver os itens desse personagem.');return;}
+    const sig=JSON.stringify([d.name,d.classId,d.level,d.guildName,d.online,d.sameMap,d.equipment,d.inventory,d.potHp,d.potMp]);
+    inspectState.loading=false;inspectState.label=d.name;
+    if(sig===inspectState.sig&&inspectState.data)return; // refresh igual nao mexe scroll/tooltip
+    inspectState.data=d;inspectState.sig=sig;renderInspect();
+  }
+  setInterval(()=>{
+    if(!inspectState)return;
+    if(!game||!myId){closeInspect();return;}
+    if(inspectState.data?.online&&!inspectState.loading)requestInspect(inspectState.ref,true,inspectState.label);
+  },2500);
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&inspectState){e.preventDefault();e.stopPropagation();closeInspect();}
+  },true);
+  // Clique curto no jogador no mundo. Nao bloqueia o pointerdown: segurar
+  // segue atacando/mirando e arrastar cancela a inspecao.
+  let inspectClickCandidate=null;
+  function remoteAtClientPoint(clientX,clientY){
+    if(!game)return null;
+    const wx=clientX/CAMERA_ZOOM+game.camera.x,wy=clientY/CAMERA_ZOOM+game.camera.y;
+    let best=null,bestScore=Infinity;
+    for(const p of remotes.values()){
+      if(p.ghost)continue;
+      const dx=(wx-p.x)/50,dy=(wy-(p.y-20))/68,score=dx*dx+dy*dy;
+      if(score<=1&&score<bestScore){best=p;bestScore=score;}
+    }
+    return best;
+  }
+  canvas.addEventListener('pointerdown',e=>{
+    inspectClickCandidate=null;
+    if(e.button!==0||e.altKey||e.ctrlKey||e.metaKey||!game||game.paused)return;
+    if(e.pointerType==='touch'&&e.clientX<innerWidth*.45)return; // lado do joystick
+    const target=remoteAtClientPoint(e.clientX,e.clientY);
+    if(target)inspectClickCandidate={id:target.id,name:target.name,pointerId:e.pointerId,x:e.clientX,y:e.clientY,at:Date.now()};
+  },true);
+  addEventListener('pointerup',e=>{
+    const c=inspectClickCandidate;inspectClickCandidate=null;
+    if(!c||e.pointerId!==c.pointerId||e.button!==0)return;
+    if(Date.now()-c.at>400||Math.hypot(e.clientX-c.x,e.clientY-c.y)>9)return; // segurou ou arrastou: era combate/mira
+    const target=remoteAtClientPoint(e.clientX,e.clientY);
+    if(target&&target.id===c.id)requestInspect({targetId:c.id},false,c.name);
+  },true);
+  addEventListener('pointercancel',()=>{inspectClickCandidate=null;},true);
+  let inspectHoverAt=0;
+  canvas.addEventListener('pointermove',e=>{
+    if(e.pointerType!=='mouse'||!game||game.paused)return;
+    const now=Date.now();if(now-inspectHoverAt<90)return;inspectHoverAt=now;
+    canvas.style.cursor=remoteAtClientPoint(e.clientX,e.clientY)?'pointer':'';
+  },{passive:true});
+
   function renderSocial() {
     if (!socialTab || !game) { socialPanel.style.display='none'; return; }
     socialPanel.style.display='block';
@@ -2455,21 +2590,21 @@
         '<div class="mpSmall">Passe esse código para seu amigo adicionar este personagem.</div></div>'+
         '<div class="mpRow"><input id="mpFriendCode" inputmode="numeric" maxlength="7" placeholder="Código de 7 dígitos" aria-label="Código de amigo de 7 dígitos"><button id="mpAddFriend">Adicionar</button></div>';
       if (!friendsState.friends?.length) html+='<div class="mpCard">Nenhum amigo ainda.</div>';
-      for (const f of friendsState.friends||[]) html+='<div class="mpCard"><div class="mpRow"><span>'+(f.online?'🟢':'⚪')+' <b>'+esc(f.name)+'</b> • Nv '+esc(f.level)+'<br><span class="mpSmall">'+esc(f.code)+' • '+(f.online?'online':'offline')+'</span></span><span>'+
+      for (const f of friendsState.friends||[]) html+='<div class="mpCard"><div class="mpRow"><span>'+(f.online?'🟢':'⚪')+' <button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'"><b>'+esc(f.name)+'</b></button> • Nv '+esc(f.level)+'<br><span class="mpSmall">'+esc(f.code)+' • '+(f.online?'online':'offline')+' • clique no nome para ver itens</span></span><span>'+
         (f.online&&!f.sameParty?'<button data-friend-pt="'+esc(f.playerId)+'">PT</button> ':'')+'<button data-friend-remove="'+esc(f.code)+'">Remover</button></span></div></div>';
     } else {
       const members=party?.members||[];
       html='<div class="mpRow"><h3>PT '+(party?members.length+'/10':'0/10')+'</h3>'+close+'</div>';
       if (party) {
-        for (const m of members) html+='<div class="mpCard"><div class="mpRow"><span>'+(m.id===party.leaderId?'👑 ':'')+'<b>'+esc(m.name)+'</b> • Nv '+esc(m.level??'?')+'</span><span>'+hpText(m)+'</span></div>'+hpBar(m.hp,m.maxHp)+'</div>';
+        for (const m of members) html+='<div class="mpCard"><div class="mpRow"><span>'+(m.id===party.leaderId?'👑 ':'')+(m.id===myId?'<b>'+esc(m.name)+'</b>':'<button class="mpInspectName" data-inspect-player="'+esc(m.id)+'" data-inspect-label="'+esc(m.name)+'" title="Ver itens de '+esc(m.name)+'"><b>'+esc(m.name)+'</b></button>')+' • Nv '+esc(m.level??'?')+'</span><span>'+hpText(m)+'</span></div>'+hpBar(m.hp,m.maxHp)+'</div>';
         html+='<div class="mpSmall">Limite da PT: 10 personagens. Item dropado em PT é vendável normalmente. Transferência só enquanto estiver na PT e só para quem já estava nela quando o item dropou: clique direito nele na mochila.</div><button id="mpLeaveParty">Sair da PT</button>';
       } else html+='<div class="mpCard">Você não está em uma PT. Convide um amigo online ou um jogador abaixo. Limite: 10 personagens.</div>';
       const onlineFriends=(friendsState.friends||[]).filter(f=>f.online&&!f.sameParty);
       if (onlineFriends.length) { html+='<h3 style="font-size:14px;margin-top:10px">Amigos online</h3>';
-        for (const f of onlineFriends) html+='<div class="mpRow"><span>🟢 '+esc(f.name)+'</span><button data-friend-pt="'+esc(f.playerId)+'">Convidar</button></div>'; }
+        for (const f of onlineFriends) html+='<div class="mpRow"><span>🟢 <button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'">'+esc(f.name)+'</button></span><button data-friend-pt="'+esc(f.playerId)+'">Convidar</button></div>'; }
       const others=[...remotes.values()].filter(p=>!p.ghost);
       if (others.length) { html+='<h3 style="font-size:14px;margin-top:10px">Online perto de você</h3>';
-        for (const p of others) html+='<div class="mpRow"><span>'+esc(p.name)+' • Nv '+esc(p.level??'?')+'</span><button data-friend-pt="'+esc(p.id)+'">Convidar</button></div>'; }
+        for (const p of others) html+='<div class="mpRow"><span><button class="mpInspectName" data-inspect-player="'+esc(p.id)+'" data-inspect-label="'+esc(p.name)+'" title="Ver itens de '+esc(p.name)+'">'+esc(p.name)+'</button> • Nv '+esc(p.level??'?')+'</span><button data-friend-pt="'+esc(p.id)+'">Convidar</button></div>'; }
     }
     const prevCode=document.getElementById('mpFriendCode')?.value||'';
     socialPanel.innerHTML=html;
@@ -2484,6 +2619,8 @@
     if(codeInput)codeInput.onkeydown=e=>{if(e.key==='Enter')doAdd();e.stopPropagation();};
     socialPanel.querySelectorAll('[data-friend-remove]').forEach(b=>b.onclick=()=>sendGuarded({type:'friendRemove',code:b.dataset.friendRemove}));
     socialPanel.querySelectorAll('[data-friend-pt]').forEach(b=>b.onclick=()=>sendGuarded({type:'partyInvite',targetId:b.dataset.friendPt}));
+    socialPanel.querySelectorAll('[data-inspect-player]').forEach(b=>b.onclick=()=>requestInspect({targetId:b.dataset.inspectPlayer},false,b.dataset.inspectLabel||''));
+    socialPanel.querySelectorAll('[data-inspect-friend]').forEach(b=>b.onclick=()=>requestInspect({friendCode:b.dataset.inspectFriend},false,b.dataset.inspectLabel||''));
     const leave=document.getElementById('mpLeaveParty'); if(leave)leave.onclick=()=>sendGuarded({type:'partyLeave'});
   }
   function toggleSocial(tab){socialTab=socialTab===tab?null:tab;if(socialTab)sendGuarded({type:'friendsSync'});renderSocial();}
@@ -3085,7 +3222,7 @@
     if (!game || !m) return;
     const wasDead = m.dead;
     m.dead = true; m.hp = 0;
-    const respawnSeconds = num(msg.respawnSeconds, msg.respawnAt ? Math.max(1, (msg.respawnAt - Date.now()) / 1000) : (m.boss ? 86400 : m.category === 'boss' ? 7200 : m.category === 'mini' ? 2700 : m.category === 'elite' ? 900 : 20));
+    const respawnSeconds = num(msg.respawnSeconds, msg.respawnAt ? Math.max(1, (msg.respawnAt - Date.now()) / 1000) : (m.boss ? 60 : m.category === 'boss' ? 7200 : m.category === 'mini' ? 2700 : m.category === 'elite' ? 900 : 20));
     m.respawn = respawnSeconds;
     if (!wasDead) {
       game.mobCorpses.push({ type: m.type, x: m.x, y: m.y, biome: m.biome, elite: m.elite, boss: m.boss, angle: m.faceAngle ?? m.moveAngle ?? 0, deathStartedAt: Date.now(),
@@ -3260,7 +3397,7 @@
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       applyOnlineCount(msg);
-      remotes.clear();
+      remotes.clear(); closeInspect();
       if (game && msg.mapId && typeof activateMap === 'function') activateMap(msg.mapId, true);
       if (game) game.monsters = [];
       for (const p of msg.players || []) if (p.id !== myId && !isMyClone(p) && (!p.mapId || !msg.mapId || p.mapId === msg.mapId)) upsertRemote(p);
@@ -3307,6 +3444,7 @@
       for (const p of msg.players || []) if (p.id !== myId && !isMyClone(p)) upsertRemote(p);
       for (const sm of msg.monsters || []) applyMonsterPublic(sm, true);
       for (const d of msg.drops || []) applyDropToGround(d, game?.player.x, game?.player.y, { toast: false });
+      if (inspectState) requestInspect(inspectState.ref,true,inspectState.label);
       renderPanel(true);
     } else if (msg.type === 'playerJoined' || msg.type === 'playerState') {
       applyOnlineCount(msg);
@@ -3323,6 +3461,7 @@
       if (applyOnlineCount(msg)) renderPanel();
     } else if (msg.type === 'playerLeft') {
       remotes.delete(msg.id);
+      if (inspectState?.ref?.targetId===msg.id) closeInspect('Esse jogador saiu do jogo.');
       applyOnlineCount(msg);
       if (activeDuel && msg.id === activeDuel.opponentId) { activeDuel = null; pendingDuelOut = null; }
       renderPanel();
@@ -3428,6 +3567,7 @@
       toastSafe(msg.message || 'Habilidade recusada pelo servidor.', 4000);
     }
     else if (msg.type === 'friends') { friendsState = msg.friends || {code:null,friends:[]}; renderSocial(); }
+    else if (msg.type === 'inspectPlayer') applyInspectMessage(msg);
     else if (msg.type === 'partyInvite') showPartyInvite(msg);
     else if (msg.type === 'partyItemOffer') showPartyItemOffer(msg);
     else if (msg.type === 'partyItemResult') {
@@ -4510,6 +4650,7 @@
     remotes,
     get party() { return party; }, partyItemSend,
     get friends() { return friendsState; }, toggleSocial, renderSocial,
+    get inspect() { return inspectState; }, requestInspect, closeInspect, renderInspect, remoteAtClientPoint,
     get partyTarget() { return partyTarget; },
     get myId() { return myId; },
     get syncStatus() { return syncStatus; },

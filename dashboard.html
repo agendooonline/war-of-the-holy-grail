@@ -72,6 +72,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 
 <div class="stats">
 <div class="stat"><div class="label">Permadeath</div><div class="value" id="statPermadeath">-</div><div class="small" id="statPermadeathHint">alpha teste pessoal</div></div>
+<div class="stat"><div class="label">Mestre Kaito</div><div class="value" id="statKaito">-</div><div class="small" id="statKaitoHint">respawn 1min</div></div>
 <div class="stat"><div class="label">Online agora</div><div class="value" id="statOnline">-</div></div>
 <div class="stat"><div class="label">Contas</div><div class="value" id="statAccounts">-</div></div>
 <div class="stat"><div class="label">Personagens</div><div class="value" id="statCharacters">-</div></div>
@@ -364,6 +365,9 @@ function render(d) {
   const permadeathEnabled = d.permadeathEnabled ?? overview.permadeathEnabled;
   $('statPermadeath').textContent = permadeathEnabled === false ? 'Desativado' : permadeathEnabled === true ? 'Ligado' : '-';
   $('statPermadeathHint').textContent = permadeathEnabled === false ? 'morte respawna sem apagar personagem' : 'alpha teste pessoal';
+  const kaito = d.kaito || overview.kaito;
+  $('statKaito').textContent = kaito ? ('XP ' + fmt(kaito.xp) + ' · Def ' + fmt(kaito.defense)) : '-';
+  $('statKaitoHint').textContent = kaito ? ('respawn ' + fmt(kaito.respawnSeconds) + 's · HP ' + fmt(kaito.hp) + ' · dano ' + fmt(kaito.damage)) : 'respawn 1min';
   $('statOnline').textContent = fmt(onlineCount);
   $('statAccounts').textContent = fmt(accountsCount);
   $('statCharacters').textContent = fmt(charactersCount);
