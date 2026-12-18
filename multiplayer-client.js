@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-pet-pontos-aba-limpa';
+  const BUILD_ID = '20261218-sti-xp-pet-vda';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3327,7 +3327,7 @@
         rewardId: msg.reward.rewardId || msg.deathId || msg.eventId || null });
     } else if (serverProtocol < 2 && Number.isFinite(+msg.xp) && (isKiller || partyEligible)) {
       // Servidor atual confirma XP, mas nao registra drop. Nao inventar drop online.
-      const xp = Math.max(1, Math.round(+msg.xp * (partyEligible ? 1.1 : 1)));
+      const xp = Math.max(0, +msg.xp); // servidor ja dividiu/reduziu; cliente nao recalcula
       if (typeof gainXp === 'function') gainXp(xp, { serverAuthoritative: true });
       if (isKiller) logSystem('Morte confirmada pelo servidor. Drop só cai quando o servidor registrar a recompensa.');
     }
@@ -3516,7 +3516,8 @@
     pet.skillReadyAt = Date.now() + Math.max(0, num(msg.skillReadyInMs, 0));
     pet.targetId = msg.targetNetId || null;
     if (typeof updatePetHud === 'function') updatePetHud();
-    if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
+    const panelSig = [msg.petType, pet.level, pet.mode, pet.down ? 1 : 0].join('|');
+    if (pet._panelSig !== panelSig) { pet._panelSig = panelSig; if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets(); }
   }
   function onMessage(msg, socketScope = null) {
     const profileScope = socketScope || captureAuthScope();
@@ -4421,7 +4422,7 @@
     // conexao caiu, NAO cai no caminho local (alocava ponto local que o
     // perfil do servidor desfazia depois, parecia que o + nao funcionava).
     if (serverProtocol >= 2 && isOnline()) { sendItemAction(action, fields); return true; }
-    if (isOnline()) { toastSafe('Conecte ao servidor para mexer no pet.'); return true; }
+    if (isOnline() || isConnecting()) { toastSafe('Conecte ao servidor para mexer no pet.'); return true; }
     return false;
   };
   globalThis.__MP_PET_COMMAND__ = function (command, fields = {}) {

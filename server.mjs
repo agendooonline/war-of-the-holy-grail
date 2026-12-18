@@ -156,6 +156,7 @@ function petDerivedAttrs(key, prog, map = 1) {
     critChance: Math.min(10, Math.max(0, attrs.sorte - 5) * .2),
     attackSpeedMult: petAttackSpeedMult(attrs.agilidade, map),
     attackSpeedCap: petAttackSpeedCapForMap(map),
+    attacksPerSecond: petAttackSpeedMult(attrs.agilidade, map) / 1.25, // VDA real exibida na aba Pets
     attackCooldown: 1.25 / petAttackSpeedMult(attrs.agilidade, map),
     moveMult: Math.min(1.35, 1 + Math.max(0, attrs.agilidade - 5) * .004),
     xpGainMult: 1 };
@@ -471,6 +472,9 @@ const skillUnlock = (i, accelerated) => accelerated ? [1, 10, 3, 6][i] : [1, 10,
 const EGIDE_MS = 5 * 60 * 1000, EGIDE_DEF_MULT = 1.10, EGIDE_HP_MULT = 1.15;
 const LOUVOR_MS = 10 * 60 * 1000, LOUVOR_XP_BASE_MULT = 1.15; // Marcelo 18/12: cada skill do Sacerdote parte de 15%, adicional de atributo por cima
 const PARTY_XP_ACTIVITY_MS = 10000; // Marcelo 2026-12-17: 10s sem bater, para o XP da PT
+const PARTY_XP_LEVEL_RANGE = 5; // Marcelo 2026-12-18: divisao igual so entre lider-5 e lider+5; fora da faixa nao entra na divisao nem ganha XP da PT
+const LOW_MOB_XP_MULT = 0.05; // mob 5+ niveis abaixo: XP cai 95%, drop nao muda
+const partyXpInLeaderRange = (memberLevel, leaderLevel) => Math.abs((memberLevel || 1) - (leaderLevel || 1)) <= PARTY_XP_LEVEL_RANGE;
 // Marcelo 2026-12-16: mob persegue o dobro da area de antes (leash do
 // servidor 1100 -> 2200 do home; retarget da party 1050 -> 2100).
 const MONSTER_CHASE_HOME_RANGE = 2200, MONSTER_RETARGET_RANGE = 2100;
@@ -619,10 +623,11 @@ function monsterStats(type, level, categoryOrElite = false) {
   return { hp, damage, xp, defense };
 }
 function levelDiffModifiers(diff) {
-  // Marcelo 2026-12-17: debuff de 80% de XP para mob 3 ou mais niveis
-  // abaixo do personagem (mob nivel <= personagem - 3 rende 20% do XP),
-  // calculado por personagem, inclusive para cada membro da PT.
-  if (diff <= -4) return { damageDealt: 1.35, hitChance: 1, damageTaken: 0.5, xp: 0.20, drop: 0.25 };
+  // Marcelo 2026-12-17/18: mob 3 ou 4 niveis abaixo rende 20% do XP;
+  // mob 5 ou mais abaixo rende so 5% (queda de 95%). Drop continua o
+  // mesmo de antes (0.25), sem reducao nova.
+  if (diff <= -5) return { damageDealt: 1.35, hitChance: 1, damageTaken: 0.5, xp: 0.05, drop: 0.25 };
+  if (diff === -4) return { damageDealt: 1.35, hitChance: 1, damageTaken: 0.5, xp: 0.20, drop: 0.25 };
   if (diff === -3) return { damageDealt: 1.25, hitChance: 1, damageTaken: 0.58, xp: 0.20, drop: 0.4 };
   if (diff === -2) return { damageDealt: 1.15, hitChance: 1, damageTaken: 0.68, xp: 0.35, drop: 0.55 };
   if (diff === -1) return { damageDealt: 1.05, hitChance: 1, damageTaken: 0.82, xp: 0.65, drop: 0.75 };
@@ -1853,7 +1858,7 @@ function normalizeLegacyMigrationState(account) {
 }
 const emptyProfile = () => ({ characters: [null, null, null], chest: { items: [], capacity: CHEST_BASE_CAP }, market: { seeded: true, listings: [], glorys: 0, feePercent: MARKET_FEE_PERCENT }, guild: null, account: null, memorial: [] });
 const profileHasData = p => !!p && ((p.characters || []).some(Boolean) || (p.chest?.items || []).length > 0);
-const emptyPets = () => ({ kills: {}, unlocked: {}, progress: {}, active: null, recalled: false, mode: 'attack', inventory: { items: [], capacity: PET_INVENTORY_BASE_CAP } });
+const emptyPets = () => ({ kills: {}, unlocked: {}, progress: {}, down: {}, active: null, recalled: false, mode: 'attack', inventory: { items: [], capacity: PET_INVENTORY_BASE_CAP } });
 function normalizePetProgressEntry(raw) {
   const level = int(raw?.level, 1, PET_MAX_LEVEL, 1);
   let xp = Math.max(0, Math.min(900_000_000_000_000, Number(raw?.xp) || 0));
@@ -1888,6 +1893,8 @@ function normalizePets(raw) {
     const activeRaw = raw.active ?? raw.activePet ?? null;
     pets.recalled = activeRaw === null && raw.recalled === true;
     pets.active = PET_KEYS.has(activeRaw) && pets.unlocked[activeRaw] ? activeRaw : (pets.recalled ? null : ([...PET_KEYS].find(k => pets.unlocked[k]) || null));
+    pets.down = {};
+    for (const key of PET_KEYS) { const d = raw.down?.[key]; if (isObj(d) && Number(d.until) > Date.now()) pets.down[key] = { at: Math.min(Number(d.at) || Date.now(), Date.now()), until: Math.min(Number(d.until), Date.now() + PET_DOWN_MS) }; }
     pets.mode = normalizePetMode(raw.mode);
     pets.inventory = normalizePetInventory(raw.inventory);
   }
@@ -1897,7 +1904,9 @@ function normalizePets(raw) {
 // volta a ganhar (ensurePetRuntime revive antes da conta no grantXp).
 function petAliveForXp(player, downUntil = 0, now = Date.now()) {
   if (!player?.petType) return false;
-  if ((player.petDown || !(player.petHp > 0)) && now < (downUntil || 0)) return false;
+  if (player.petDown && downUntil > 0 && now >= downUntil) return true; // revive vencido: ensurePetRuntime ja restaurou HP
+  if (!(player.petHp > 0)) return false;
+  if (player.petDown && now < (downUntil || 0)) return false;
   if (player.petDown && !(downUntil > 0)) return false;
   return true;
 }
@@ -2722,7 +2731,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets };
+export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -2770,7 +2779,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-pet-pontos-aba-limpa');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-sti-xp-pet-vda');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -7069,9 +7078,13 @@ export function createGameServer(options = {}) {
     if (changedPet || !Number.isFinite(p.petX) || !Number.isFinite(p.petY)) {
       p.petX = p.x - 54; p.petY = p.y + 34; p.petFacing = p.facing || 0;
       p.petVx = 0; p.petVy = 0; p.petMoving = false; c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
-      p.petHp = vitals.maxHp; p.petMana = vitals.maxMana;
+      const savedDown = isObj(pets.down) ? pets.down[active] : null;
+      p.petHp = savedDown?.until > now ? 0 : vitals.maxHp; p.petMana = vitals.maxMana;
+      p.petDown = savedDown?.until > now;
+      c.petDownAt = p.petDown ? (savedDown.at || now) : 0;
+      c.petDownUntil = p.petDown ? savedDown.until : 0;
       c.petReadyAt = Math.min(c.petReadyAt || 0, now + 350);
-      c.petSkillReadyAt = 0; c.petDownUntil = 0; c.petTargetNetId = null; c.petProtectNetId = null;
+      c.petSkillReadyAt = 0; c.petTargetNetId = null; c.petProtectNetId = null;
     }
     p.petType = active; p.petMode = normalizePetMode(pets.mode); p.petLevel = derivedPet.level;
     p.petMaxHp = vitals.maxHp; p.petMaxMana = vitals.maxMana;
@@ -7079,13 +7092,17 @@ export function createGameServer(options = {}) {
     p.petMana = clamp(Number.isFinite(p.petMana) ? p.petMana : vitals.maxMana, 0, vitals.maxMana);
     // Marcelo 2026-12-18: pet morto revive em 5min no mapa, ou em 1min
     // se o dono voltar para a Cidade Central (prazo conta da queda).
-    if (p.petDown && inCity(p) && c.petDownAt)
+    if (!isObj(pets.down)) pets.down = {};
+    if (!p.petDown && pets.down[active]?.until > now) { p.petDown = true; p.petHp = 0; c.petDownAt = pets.down[active].at || now; c.petDownUntil = pets.down[active].until; }
+    if (p.petDown && inCity(p) && c.petDownAt) {
       c.petDownUntil = Math.min(c.petDownUntil || Infinity, c.petDownAt + PET_DOWN_CITY_MS);
+      pets.down[active] = { at: c.petDownAt, until: c.petDownUntil };
+    }
     if (now < (c.petDownUntil || 0)) { p.petHp = 0; p.petDown = true; }
     else if (p.petDown || p.petHp <= 0) {
       // Pet caido volta sozinho ao lado do dono com metade do HP. Nao e
       // permadeath do pet e nao apaga nivel, atributos nem inventario.
-      p.petDown = false; c.petDownUntil = 0; c.petDownAt = 0;
+      p.petDown = false; c.petDownUntil = 0; c.petDownAt = 0; if (isObj(pets.down)) delete pets.down[active];
       p.petHp = Math.max(1, Math.round(vitals.maxHp * .5));
       p.petX = p.x - 54; p.petY = p.y + 34; p.petVx = 0; p.petVy = 0; p.petMoving = false;
       c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
@@ -7118,6 +7135,9 @@ export function createGameServer(options = {}) {
       p.petDown = true; p.petMoving = false; p.petAttacking = false;
       c.petDownAt = now;
       c.petDownUntil = now + PET_DOWN_MS;
+      if (!isObj(runtime.pets.down)) runtime.pets.down = {};
+      runtime.pets.down[runtime.active] = { at: now, until: c.petDownUntil };
+      saveSoon(true);
       c.petTargetNetId = null; c.petProtectNetId = null;
       clearPetTaunt(c);
       for (const m of monsters.values())
@@ -7905,7 +7925,7 @@ export function createGameServer(options = {}) {
     m.targetId = null; m.pendingAttack = null;
     const party = partyOf(killer);
     const mod = levelDiffModifiers(m.level - killer.player.level);
-    const baseXp = Math.max(1, Math.round(m.xp * mod.xp));
+    const baseXp = Math.round(m.xp * mod.xp * 10) / 10;
     // Marcelo 2026-12-17: XP da PT vale no mapa inteiro, mesmo separados.
     // Anti-leech autoritativo: so recebe quem bateu em monstro deste mapa
     // nos ultimos 10s (golpe validado pelo servidor, inclusive miss de
@@ -7913,21 +7933,37 @@ export function createGameServer(options = {}) {
     // contam). Passou de 10s sem bater, para; bateu de novo, volta na hora.
     const xpActive = o => o.id === killer.id || (o.lastPartyXpHitMapId === monsterMapId(m) && now - (o.lastPartyXpHitAt || 0) <= PARTY_XP_ACTIVITY_MS);
     const activeMembers = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && clientMapId(o) === monsterMapId(m) && xpActive(o)) : [killer];
-    const partyXpIds = party ? activeMembers.map(o => o.id) : [];
+    // Marcelo 2026-12-18: XP da PT dividido igualmente so entre ativos
+    // dentro de lider-5..lider+5 (limites inclusos). Fora da faixa nao
+    // entra no divisor e nao ganha XP da PT (personagem nem pet), mesmo
+    // se deu o ultimo hit; drop continua rolando para a PT no mapa.
+    const leaderLevel = party ? (clients.get(party.leaderId)?.player?.level || killer.player.level) : killer.player.level;
+    const eligibleMembers = party ? activeMembers.filter(o => partyXpInLeaderRange(o.player.level, leaderLevel)) : activeMembers;
+    const eligibleIds = new Set(eligibleMembers.map(o => o.id));
+    const partyXpIds = party ? eligibleMembers.map(o => o.id) : [];
+    const equalShare = eligibleMembers.length >= 2 ? m.xp * 1.1 / eligibleMembers.length : 0; // bonus de PT de 10% mantido, dividido igual
     const xpById = {};
     for (const member of activeMembers) {
-      // Parede de nivel e por membro: XP de party nao usa a diferenca do
-      // matador para todo mundo (low level nao farma mob alto sem penalidade,
-      // high level nao recebe como se fosse do nivel do matador).
-      const memberBaseXp = Math.max(1, Math.round(m.xp * levelDiffModifiers(m.level - member.player.level).xp));
       const priestXpMult = 1; // Luz Sagrada removida: XP do Sacerdote e so Louvor Divino
       const louvorMult = now < (member.louvorUntil || 0) ? (member.louvorMult || LOUVOR_XP_BASE_MULT) : 1;
-      const amount = ((party && activeMembers.length >= 2) ? memberBaseXp * 1.1 : memberBaseXp) * priestXpMult * louvorMult; // Louvor Divino sem empilhar com outro buff de XP
+      const eligible = eligibleIds.has(member.id);
+      let amount = 0;
+      if (eligible && eligibleMembers.length >= 2) {
+        // Parte igual para todos; a unica reducao pessoal na divisao e a
+        // regra nova: mob 5+ niveis abaixo do personagem rende 5% da parte.
+        amount = equalShare * (m.level - member.player.level <= -5 ? LOW_MOB_XP_MULT : 1) * priestXpMult * louvorMult;
+      } else if (eligible) {
+        // Solo, ou unico elegivel da PT: regra individual normal.
+        amount = m.xp * levelDiffModifiers(m.level - member.player.level).xp * priestXpMult * louvorMult;
+      }
       xpById[member.id] = Math.round(amount * 10) / 10;
       const memberPets = normalizePets(store.accounts[member.accountKey]?.server?.pets);
       const memberPetLevel = memberPets.progress[memberPets.active]?.level || 1;
-      const petBaseXp = Math.max(0.5, Math.round(m.xp * levelDiffModifiers(m.level - memberPetLevel).xp) * PET_XP_GAIN_RATIO); // Marcelo 2026-12-18: pet ganha metade do XP normal do mob
-      const petAmount = ((party && activeMembers.length >= 2) ? petBaseXp * 1.1 : petBaseXp) * priestXpMult * louvorMult;
+      // Pet: metade do XP normal do mob pelo nivel dele (mob 5+ abaixo do
+      // pet rende 5% dessa metade). Nao divide com a PT; dono fora da
+      // faixa do lider nao gera XP de pet neste abate.
+      const petBaseXp = eligible ? m.xp * levelDiffModifiers(m.level - memberPetLevel).xp * PET_XP_GAIN_RATIO : 0;
+      const petAmount = petBaseXp * (eligibleMembers.length >= 2 ? 1.1 : 1) * priestXpMult * louvorMult;
       grantXp(member, amount, m, petAmount);
     }
     // registros do matador: abates, bestiario, pet (so mob comum)
@@ -8263,7 +8299,7 @@ export function createGameServer(options = {}) {
       store.accounts[c.accountKey].server.pets = pets;
       if (!pets.active) return send(c, { type: 'error', message: 'Sem pet ativo desbloqueado.' });
       if (now < (c.petReadyAt || 0)) return;
-      c.petReadyAt = now + petDerivedAttrs(pets.active, pets.progress[pets.active]).attackCooldown * 1000;
+      c.petReadyAt = now + petDerivedAttrs(pets.active, pets.progress[pets.active], store.world?.unlockedMap || 1).attackCooldown * 1000; // mesmo teto de mapa da VDA exibida
     } else if (skillIndex >= 0) {
       if (!useSkillGate(c, skillIndex, msg.seq)) return;
     } else {
@@ -12186,7 +12222,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, petVisibleToAll: true, itemLevelRestriction: false, weaponClassRestriction: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, itemLevelRestriction: false, weaponClassRestriction: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
