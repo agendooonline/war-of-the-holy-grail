@@ -1464,6 +1464,10 @@ function socketCountFor(slot, rarity, rng) {
   if (rarity === 'rare') return cap > 1 && rng() < 0.35 ? 2 : 1;
   return cap;
 }
+// Marcelo 2026-12-18: item nao tem restricao de nivel. Classe so nas armas
+// (primaria e secundaria); classReq fora disso e dado antigo e cai.
+const itemClassRequirement = item => item && item.kind === 'equipment' && (item.slot === 'weapon' || item.slot === 'offhand') && CLASSES[item.classReq] ? item.classReq : null;
+const canEquipItem = (char, item) => { const req = itemClassRequirement(item); return !!char && !!item && item.kind === 'equipment' && (!req || req === char.classId); };
 function normalizeItem(raw) {
   if (!isObj(raw) || !ITEM_KINDS.has(raw.kind)) return null;
   if (!raw.id) return null;
@@ -1474,7 +1478,7 @@ function normalizeItem(raw) {
   if (item.kind === 'equipment') {
     if (!SLOTS.includes(raw.slot)) return null;
     item.slot = raw.slot;
-    item.classReq = (raw.slot === 'weapon' || raw.slot === 'offhand') && CLASSES[raw.classReq] ? raw.classReq : null;
+    item.classReq = itemClassRequirement({ kind: 'equipment', slot: raw.slot, classReq: raw.classReq });
     item.perfect = !!raw.perfect;
     item.fortify = int(raw.fortify, 0, 15, 0);
     // Tetos de stat compativeis com makeItem do cliente (raridade/perfeito/nivel).
@@ -1588,7 +1592,7 @@ function canonicalizeEquipment(char) {
       else if (!char.inventory.some(i => i?.id === item.id)) char.inventory.push(item);
       continue;
     }
-    if (slot !== VISUAL_SLOT && item.kind === 'equipment' && item.slot === slot && (!item.classReq || item.classReq === char.classId) && !equipment[slot]) equipment[slot] = item;
+    if (slot !== VISUAL_SLOT && item.kind === 'equipment' && item.slot === slot && canEquipItem(char, item) && !equipment[slot]) equipment[slot] = item;
     else if (!char.inventory.some(i => i?.id === item.id)) char.inventory.push(item); // fora do slot/classe volta p/ mochila, nunca some
   }
   char.equipment = equipment;
@@ -1606,16 +1610,33 @@ function normalizeProfileStacks(profile) {
   return profile;
 }
 const itemCore = item => item.kind === 'equipment'
-  ? { kind: item.kind, slot: item.slot, classReq: item.classReq, rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, extraStats: clone(item.extraStats || []), socketCap: (item.sockets || []).length }
+  ? { kind: item.kind, slot: item.slot, classReq: itemClassRequirement(item), rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, extraStats: clone(item.extraStats || []), socketCap: (item.sockets || []).length }
   : { kind: item.kind, slot: item.slot || null, visualType: item.kind === 'visual_boss' ? visualTypeOf(item) : null, rarity: item.rarity, level: item.level, name: item.name, desc: item.desc || null, gem: item.gem || null, gemLevel: item.gemLevel || null };
-function rollRarity(source, rng) {
-  const r = rng();
-  if (source === 'boss') { if (r < 0.0001) return 'mythic'; if (r < 0.0501) return 'legendary'; if (r < 0.20) return 'epic'; if (r < 0.55) return 'rare'; if (r < 0.90) return 'uncommon'; return 'common'; }
-  if (source === 'elite') { if (r < 0.004) return 'legendary'; if (r < 0.06) return 'epic'; if (r < 0.28) return 'rare'; if (r < 0.68) return 'uncommon'; return 'common'; }
-  if (r < 0.015) return 'epic'; if (r < 0.07) return 'rare'; if (r < 0.28) return 'uncommon'; return 'common';
+// Marcelo 2026-12-18: teto de raridade de equipamento por bioma, em toda
+// fonte (comum, elite, mini, boss do bioma e Chefe). Bioma 1 so comum,
+// 2 ate incomum, 3 ate raro, 4 ate epico, 5 ate lendario, 6 em diante mitico.
+// Cosmetico especial nao passa por aqui e continua excecao.
+const BIOME_RARITY_CAPS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+function biomeRarityCap(biome) {
+  const idx = typeof biome === 'number' ? biome - 1 : BIOMES.findIndex(b => b.id === (biome?.id || biome));
+  return idx < 0 ? 'mythic' : BIOME_RARITY_CAPS[Math.min(idx, BIOME_RARITY_CAPS.length - 1)];
 }
-function makeItem(level, source, playerClass, rng) {
-  const slot = SLOTS[Math.floor(rng() * SLOTS.length)], rarity = rollRarity(source, rng), mult = RARITIES[rarity];
+function capRarityForBiome(rarity, biome) {
+  const cap = biomeRarityCap(biome);
+  return BIOME_RARITY_CAPS[Math.min(RARITY_ORDER[rarity] ?? 0, RARITY_ORDER[cap] ?? 0)] || 'common';
+}
+function rollRarity(source, rng, biome = null) {
+  const r = rng(); let rarity;
+  if (source === 'boss') rarity = r < 0.0001 ? 'mythic' : r < 0.0501 ? 'legendary' : r < 0.20 ? 'epic' : r < 0.55 ? 'rare' : r < 0.90 ? 'uncommon' : 'common';
+  else if (source === 'elite') rarity = r < 0.004 ? 'legendary' : r < 0.06 ? 'epic' : r < 0.28 ? 'rare' : r < 0.68 ? 'uncommon' : 'common';
+  else rarity = r < 0.015 ? 'epic' : r < 0.07 ? 'rare' : r < 0.28 ? 'uncommon' : 'common';
+  if (source === 'boss') rarity = BIOME_RARITY_CAPS[Math.max(RARITY_ORDER[rarity] ?? 0, RARITY_ORDER.rare)]; // Kaito: raro para cima, excecao ao teto do bioma
+  if (biome == null) return rarity;
+  const capped = capRarityForBiome(rarity, biome);
+  return source === 'boss' && RARITY_ORDER[capped] < RARITY_ORDER.rare ? 'rare' : capped;
+}
+function makeItem(level, source, playerClass, rng, biome = null) {
+  const slot = SLOTS[Math.floor(rng() * SLOTS.length)], rarity = rollRarity(source, rng, biome), mult = RARITIES[rarity];
   const classIds = PUBLIC_CLASS_IDS; // item exclusivo so nasce para quem joga de Espadachim
   const classReq = (slot === 'weapon' || slot === 'offhand') ? (playerClass && rng() < 0.5 ? playerClass : classIds[Math.floor(rng() * classIds.length)]) : null;
   const names = { weapon: { warrior: 'Espada', archer: 'Arco', mage: 'Cajado', priest: 'Maça Sagrada', dualblade: 'Espada Gêmea' }, offhand: { warrior: 'Escudo', archer: 'Aljava', mage: 'Orbe', priest: 'Relicário', dualblade: 'Segunda Espada' }, helmet: ['Elmo', 'Capuz', 'Tiara'], armor: ['Armadura', 'Manto', 'Couraça'], gloves: ['Luvas', 'Manoplas'], boots: ['Botas', 'Sandálias'], amulet: ['Amuleto'], earring: ['Brinco'], ring: ['Anel'], bracelet: ['Braçadeira'] };
@@ -1675,16 +1696,16 @@ function dropRates(diff, elite, boss) {
   for (const kind in rates) rates[kind] = capDropRate(rates[kind]);
   return rates;
 }
-function materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng) {
+function materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng, biome = null) {
   if (kind === 'potHp') return { type: 'potHp', label: 'Poção de HP' };
   if (kind === 'potMp') return { type: 'potMp', label: 'Poção de Mana' };
-  if (kind === 'equipment') { const item = makeItem(monsterLevel, boss ? 'boss' : elite ? 'elite' : 'common', playerClass, rng); return { type: 'item', item, label: item.name }; }
+  if (kind === 'equipment') { const item = makeItem(monsterLevel, boss ? 'boss' : elite ? 'elite' : 'common', playerClass, rng, biome); return { type: 'item', item, label: item.name }; }
   const item = makeSpecialItem(kind, monsterLevel, rng);
   return { type: 'item', item, label: item.name };
 }
 // Rolagem unica categorica antiga: continua so no bau garantido do Chefe,
 // que nao faz parte desta regra e nao muda.
-function rollDrop(monsterLevel, diff, elite, boss, playerClass, rng) {
+function rollDrop(monsterLevel, diff, elite, boss, playerClass, rng, biome = null) {
   // Um item so (bau do Chefe): rola cada tipo independente na taxa
   // atual e, se mais de um acertar, escolhe um ponderado pela taxa.
   // Com o x3 a soma do Chefe passa de 100%; sorteio categorico
@@ -1692,8 +1713,8 @@ function rollDrop(monsterLevel, diff, elite, boss, playerClass, rng) {
   const hits = Object.entries(dropRates(diff, elite, boss)).filter(([, rate]) => rng() < rate);
   if (!hits.length) return null;
   let roll = rng() * hits.reduce((sum, [, rate]) => sum + rate, 0);
-  for (const [kind, rate] of hits) { if (roll < rate) return materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng); roll -= rate; }
-  return materializeDrop(hits[hits.length - 1][0], monsterLevel, elite, boss, playerClass, rng);
+  for (const [kind, rate] of hits) { if (roll < rate) return materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng, biome); roll -= rate; }
+  return materializeDrop(hits[hits.length - 1][0], monsterLevel, elite, boss, playerClass, rng, biome);
 }
 // Marcelo (2026-12-17): ate 3 itens por jogador no mesmo mob, com
 // rolagens independentes e a MESMA tabela, sem inflar taxa. Cada tipo
@@ -1706,13 +1727,13 @@ function rollDrop(monsterLevel, diff, elite, boss, playerClass, rng) {
 // no Chefe), ficam os 3 mais raros: o teto nunca corta o drop raro e
 // so reduz, um pouco, o esperado dos tipos comuns nesse evento raro.
 const MAX_DROPS_PER_PLAYER_PER_MOB = 3;
-function rollDrops(monsterLevel, diff, elite, boss, playerClass, rng) {
+function rollDrops(monsterLevel, diff, elite, boss, playerClass, rng, biome = null) {
   const hits = [];
   for (const [kind, rate] of Object.entries(dropRates(diff, elite, boss)))
     if (rng() < rate) hits.push([kind, rate]);
   hits.sort((a, b) => a[1] - b[1]); // mais raro primeiro; empate mantem ordem da tabela
   return hits.slice(0, MAX_DROPS_PER_PLAYER_PER_MOB)
-    .map(([kind]) => materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng));
+    .map(([kind]) => materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng, biome));
 }
 
 // ---------- Perfil: forma canonica e limites ----------
@@ -1898,7 +1919,7 @@ function normalizeCharacter(raw, slotIndex) {
   if (isObj(raw.equipment)) for (const slot of EQUIPMENT_SLOTS) {
     const item = normalizeItem(raw.equipment[slot]);
     if (slot === VISUAL_SLOT) { if (item && isVisualItem(item)) equipment[slot] = item; continue; }
-    if (item && item.kind === 'equipment' && item.slot === slot && (!item.classReq || item.classReq === raw.classId)) equipment[slot] = item;
+    if (item && item.kind === 'equipment' && item.slot === slot && canEquipItem(raw, item)) equipment[slot] = item;
     else if (item && isVisualItem(item) && !equipment[VISUAL_SLOT]) equipment[VISUAL_SLOT] = item; // visual em slot de combate migra, nao some
     else if (item && isVisualItem(item)) inventory.push(item);
   }
@@ -2693,7 +2714,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, grantPetXp, emptyPets, normalizePets };
+export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, grantPetXp, emptyPets, normalizePets };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -2741,7 +2762,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-pet-multiplayer');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-itens-raridade-bioma');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -5643,7 +5664,7 @@ export function createGameServer(options = {}) {
           item.sockets = []; item.extraStats = []; item.stackable = false; item.count = 1;
         }
         if (item.kind === 'equipment') {
-          Object.assign(item, { slot: core.slot, classReq: core.classReq, perfect: core.perfect, damage: core.damage, defense: core.defense, hp: core.hp, mana: core.mana, main: core.main, crit: core.crit, extraStats: normalizeExtraStats(core.extraStats, core.rarity, core.perfect, core.slot) });
+          Object.assign(item, { slot: core.slot, classReq: itemClassRequirement({ kind: 'equipment', slot: core.slot, classReq: core.classReq }), perfect: core.perfect, damage: core.damage, defense: core.defense, hp: core.hp, mana: core.mana, main: core.main, crit: core.crit, extraStats: normalizeExtraStats(core.extraStats, core.rarity, core.perfect, core.slot) });
           // Fortify e sockets sao do servidor: RNG do Ferreiro/alicate
           // roda no comando itemAction, snapshot nao sobe nem troca gema.
           item.fortify = oldItem?.fortify || 0;
@@ -5691,7 +5712,7 @@ export function createGameServer(options = {}) {
         const item = kept[0];
         const validEquipped = slot === VISUAL_SLOT
           ? isVisualItem(item) && item.slot === VISUAL_SLOT
-          : item.kind === 'equipment' && item.slot === slot && (!item.classReq || item.classReq === char.classId);
+          : item.kind === 'equipment' && item.slot === slot && canEquipItem(char, item);
         if (!validEquipped) {
           delete char.equipment[slot];
           if (isVisualItem(item) && !char.equipment[VISUAL_SLOT]) { char.equipment[VISUAL_SLOT] = item; corr(`item visual movido ao slot visual: ${item.name}`); }
@@ -7945,7 +7966,7 @@ export function createGameServer(options = {}) {
     dropMembers.forEach((member, index) => {
       if (rolledAccounts.has(member.accountKey)) return;
       rolledAccounts.add(member.accountKey);
-      const memberDrops = rollDrops(m.level, m.level - member.player.level, m.elite, m.boss, member.player.classId, rng);
+      const memberDrops = rollDrops(m.level, m.level - member.player.level, m.elite, m.boss, member.player.classId, rng, m.biome);
       memberDrops.forEach((drop, slot) => {
         // Espalha por membro e por slot: ate 3 do mesmo dono e os da PT
         // inteira nao nascem empilhados no mesmo pixel.
@@ -7977,8 +7998,8 @@ export function createGameServer(options = {}) {
         const member = [...clients.values()].find(o => o.accountKey === accountKey && o.player && !o.dead && !o.ghostUntil && inDome(o.player));
         if (!member) continue;
         let chestDrop = null;
-        for (let i = 0; i < 12 && !chestDrop; i++) { const r = rollDrop(m.level, 0, false, true, member.player.classId, rng); if (r?.type === 'item') chestDrop = r; }
-        if (!chestDrop) { const item = makeItem(m.level, 'boss', member.player.classId, rng); chestDrop = { type: 'item', item, label: item.name }; }
+        for (let i = 0; i < 12 && !chestDrop; i++) { const r = rollDrop(m.level, 0, false, true, member.player.classId, rng, m.biome); if (r?.type === 'item') chestDrop = r; }
+        if (!chestDrop) { const item = makeItem(m.level, 'boss', member.player.classId, rng, m.biome); chestDrop = { type: 'item', item, label: item.name }; }
         const chest = spawnDrop({ ...chestDrop, x: member.player.x + (rng() - 0.5) * 60, y: member.player.y + (rng() - 0.5) * 60, ownerAccountKey: accountKey, reservedFor: accountKey, bossChest: true, ttlMs: 600000, ptDrop: partyDropMark(partyOf(member)) });
         drops.push(dropPublic(chest));
         bossChestFor.push(member.id);
@@ -12155,7 +12176,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petVisibleToAll: true, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petVisibleToAll: true, itemLevelRestriction: false, weaponClassRestriction: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda

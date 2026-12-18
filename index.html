@@ -4355,16 +4355,31 @@ const RARITIES={
  common:{name:'Comum',mult:1},uncommon:{name:'Incomum',mult:1.3},rare:{name:'Raro',mult:1.75},
  epic:{name:'Épico',mult:2.3},legendary:{name:'Lendário',mult:3.1},mythic:{name:'Mítico',mult:4.2}
 };
-function rollRarity(source='common',rng=Math.random){
- const r=rng();
- if(source==='boss'){ // lendário e mítico só de chefe; mítico 0,01% dentro do equipamento do chefe
-   if(r<.0001)return'mythic';if(r<.0501)return'legendary';if(r<.20)return'epic';
-   if(r<.55)return'rare';if(r<.90)return'uncommon';return'common';}
- if(source==='elite'){
-   if(r<.004)return'legendary';if(r<.06)return'epic';if(r<.28)return'rare';
-   if(r<.68)return'uncommon';return'common';}
- // Monstro comum: épico muito difícil, lendário e mítico nunca.
- if(r<.015)return'epic';if(r<.07)return'rare';if(r<.28)return'uncommon';return'common';
+// Marcelo 2026-12-18: teto de raridade de equipamento por bioma, em toda
+// fonte (comum, elite, mini, boss do bioma e Chefe). Bioma 1 so comum,
+// 2 ate incomum, 3 ate raro, 4 ate epico, 5 ate lendario, 6 em diante mitico.
+// Cosmetico especial nao passa por aqui e continua excecao.
+const RARITY_ORDER=['common','uncommon','rare','epic','legendary','mythic'];
+const BIOME_RARITY_CAPS=['common','uncommon','rare','epic','legendary','mythic'];
+function biomeRarityCap(biome){
+ const idx=typeof biome==='number'?biome-1:BIOMES.findIndex(b=>b.id===(biome?.id||biome));
+ return idx<0?'mythic':BIOME_RARITY_CAPS[Math.min(idx,BIOME_RARITY_CAPS.length-1)];
+}
+function capRarityForBiome(rarity,biome){
+ const cap=biomeRarityCap(biome);
+ return RARITY_ORDER[Math.min(RARITY_ORDER.indexOf(rarity),RARITY_ORDER.indexOf(cap))]||'common';
+}
+function rollRarity(source='common',rng=Math.random,biome=null){
+ const r=rng();let rarity;
+ if(source==='boss'){ // tabela do chefe; teto do bioma corta por cima
+   rarity=r<.0001?'mythic':r<.0501?'legendary':r<.20?'epic':r<.55?'rare':r<.90?'uncommon':'common';}
+ else if(source==='elite'){
+   rarity=r<.004?'legendary':r<.06?'epic':r<.28?'rare':r<.68?'uncommon':'common';}
+ else rarity=r<.015?'epic':r<.07?'rare':r<.28?'uncommon':'common';
+ if(source==='boss')rarity=RARITY_ORDER[Math.max(RARITY_ORDER.indexOf(rarity),RARITY_ORDER.indexOf('rare'))]; // Kaito: raro para cima, excecao ao teto do bioma
+ if(biome==null)return rarity;
+ const capped=capRarityForBiome(rarity,biome);
+ return source==='boss'&&RARITY_ORDER.indexOf(capped)<RARITY_ORDER.indexOf('rare')?'rare':capped;
 }
 const EXTRA_STAT_DEFS={xp:{label:'XP',cap:15},hp:{label:'Vida máxima',cap:15},defense:{label:'Defesa',cap:15},allAttrs:{label:'Todos os atributos',cap:10}};
 // Marcelo 2026-12-17 (correcao): XP so anel/amuleto/capa (slot bracelet);
@@ -4380,11 +4395,15 @@ function rollExtraStats(slot,rarity,perfect,rng=Math.random){const rule=EXTRA_ST
 function itemExtraStats(item){const filled=(item?.sockets||[]).filter(Boolean).length,mult=1+filled*.10,out={xp:0,hp:0,defense:0,allAttrs:0};for(const e of normalizeExtraStats(item?.extraStats,item?.rarity,item?.perfect,item?.slot))out[e.stat]+=e.pct*mult;return out}
 function characterExtraStats(p){const raw={xp:0,hp:0,defense:0,allAttrs:0};Object.entries(p?.equipment||{}).forEach(([slot,item])=>{if(item&&slot!==VISUAL_SLOT&&!isVisualItem(item)){const e=itemExtraStats({...item,slot:item.slot||slot});for(const k in raw)raw[k]+=e[k]}});const out={raw:{}};for(const k in raw){out.raw[k]=Math.round(raw[k]*10)/10;out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,out.raw[k])}return out}
 const fmtPct=v=>(Math.round(v*10)/10).toFixed(1).replace(/\.0$/,'').replace('.',',');
-function makeItem(level,source=false,playerClass=null,rng=Math.random){
+// Marcelo 2026-12-18: item nao tem restricao de nivel. Classe so nas armas
+// (primaria e secundaria); qualquer classReq fora disso e dado antigo e cai.
+function itemClassRequirement(item){return item&&item.kind==='equipment'&&(item.slot==='weapon'||item.slot==='offhand')&&CLASSES[item.classReq]?item.classReq:null}
+function canEquipItem(player,item){const req=itemClassRequirement(item);return !!player&&!!item&&item.kind==='equipment'&&(!req||req===player.classId)}
+function makeItem(level,source=false,playerClass=null,rng=Math.random,biome=null){
  const src=source===true?'boss':source||'common';
- const slot=choice(SLOTS)[0],rarity=rollRarity(src,rng),mult=RARITIES[rarity].mult;
+ const slot=choice(SLOTS)[0],rarity=rollRarity(src,rng,biome),mult=RARITIES[rarity].mult;
  const classIds=PUBLIC_CLASS_IDS; // exclusivo só nasce para o próprio Espadachim
- // Restrição de classe, sem nível mínimo. No protótipo solo, metade dos drops vem
+ // So arma tem restricao de classe, sem nivel minimo em item nenhum. No solo, metade dos drops vem
  // para a sua classe para dar para testar; o resto pode ser vendido em Glorys a outro player ou guardado no baú.
  const classReq=(slot==='weapon'||slot==='offhand')
    ?(playerClass&&rng()<.5?playerClass:choice(classIds)):null;
@@ -4448,32 +4467,32 @@ function dropRates(diff=0,elite=false,boss=false){
  for(const kind in rates)rates[kind]=capDropRate(rates[kind]);
  return rates;
 }
-function materializeDrop(kind,monsterLevel,elite=false,boss=false,playerClass=null,rng=Math.random){
+function materializeDrop(kind,monsterLevel,elite=false,boss=false,playerClass=null,rng=Math.random,biome=null){
  if(kind==='potHp')return{type:'potHp',label:'Poção de HP',icon:'🧪'};
  if(kind==='potMp')return{type:'potMp',label:'Poção de Mana',icon:'🔵'};
- if(kind==='equipment')return{type:'item',item:makeItem(monsterLevel,boss?'boss':elite?'elite':'common',playerClass,rng),label:'Equipamento',icon:'🎒'};
+ if(kind==='equipment')return{type:'item',item:makeItem(monsterLevel,boss?'boss':elite?'elite':'common',playerClass,rng,biome),label:'Equipamento',icon:'🎒'};
  const item=makeSpecialItem(kind,monsterLevel,rng);
  return{type:'item',item,label:item.name,icon:item.name.split(' ')[0]};
 }
-function rollDrop(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random){
+function rollDrop(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random,biome=null){
  // Um item só: tipos independentes na taxa atual, escolha ponderada
  // entre os que acertaram (soma do Chefe passa de 100% com o x3).
  const hits=Object.entries(dropRates(diff,elite,boss)).filter(([,rate])=>rng()<rate);
  if(!hits.length)return null;
  let roll=rng()*hits.reduce((sum,[,rate])=>sum+rate,0);
- for(const [kind,rate] of hits){if(roll<rate)return materializeDrop(kind,monsterLevel,elite,boss,playerClass,rng);roll-=rate}
- return materializeDrop(hits[hits.length-1][0],monsterLevel,elite,boss,playerClass,rng);
+ for(const [kind,rate] of hits){if(roll<rate)return materializeDrop(kind,monsterLevel,elite,boss,playerClass,rng,biome);roll-=rate}
+ return materializeDrop(hits[hits.length-1][0],monsterLevel,elite,boss,playerClass,rng,biome);
 }
 // Marcelo 2026-12-17: ate 3 itens por jogador no mesmo mob, rolagens
 // independentes por tipo na mesma tabela, sem inflar taxa (igual ao
 // servidor). Cada tipo rola contra a propria taxa atual; se mais de 3
 // acertarem, ficam os 3 mais raros.
 const MAX_DROPS_PER_PLAYER_PER_MOB=3;
-function rollDrops(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random){
+function rollDrops(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random,biome=null){
  const hits=[];
  for(const [kind,rate] of Object.entries(dropRates(diff,elite,boss)))if(rng()<rate)hits.push([kind,rate]);
  hits.sort((a,b)=>a[1]-b[1]);
- return hits.slice(0,MAX_DROPS_PER_PLAYER_PER_MOB).map(([kind])=>materializeDrop(kind,monsterLevel,elite,boss,playerClass,rng));
+ return hits.slice(0,MAX_DROPS_PER_PLAYER_PER_MOB).map(([kind])=>materializeDrop(kind,monsterLevel,elite,boss,playerClass,rng,biome));
 }
 function equipmentTotals(p){const t={damage:0,defense:0,hp:0,mana:0,main:0,crit:0};Object.entries(p.equipment||{}).forEach(([slot,i])=>{if(i&&slot!==VISUAL_SLOT&&!isVisualItem(i)){const e=itemEffectiveStats(i);for(const k in t)t[k]+=e[k]||0}});return t}
 const formatPriestPct=mult=>((mult-1)*100).toFixed(2).replace(/0+$/,'').replace(/\.$/,'').replace('.',',');
@@ -4795,7 +4814,7 @@ function biomeCardsHtml(){
  const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'}; // nomes publicados (ext-), iguais as texturas do jogo
  return BIOMES.map((b,i)=>{
   const monsters=b.bossBiome?'Sem outros mobs: só o Mestre Kaito, numa arena 30% maior':b.types.map(t=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><span class="mobSpritePreview mobSprite-${mobSpriteKey(t,b.id)}" style="width:42px;height:42px" role="img" aria-label="${b.names[t]||MONSTER_TYPES[t].name}"></span>${b.names[t]||MONSTER_TYPES[t].name}</span>`).join('');
-  const drops=b.bossBiome?'Chefe do Mapa: volta 1 minuto depois de cair. HP 750.000 e defesa 100. Baú individual só para quem contribuiu com dano ou cura efetiva em grupo com 5% ou mais e estiver vivo no domo. Roll do Chefe: poção HP 75% e mana 45%, equipamento 47,37%, com lendário e mítico possíveis.':'No mesmo nível: poção 20% (média 1/5, sem garantia), equipamento cerca de 1/158, gema e material raros. Na PT, cada membro no mesmo mapa rola o próprio drop. Cada jogador pode receber até 3 itens do mesmo mob, em rolagens independentes com as mesmas taxas por item.';
+  const drops=(b.bossBiome?'Equipamento do Kaito: raro para cima, até Mítico. Chefe do Mapa: volta 1 minuto depois de cair. HP 750.000 e defesa 100. Baú individual só para quem contribuiu com dano ou cura efetiva em grupo com 5% ou mais e estiver vivo no domo. Roll do Chefe: poção HP 75% e mana 45%, equipamento 47,37%, com lendário e mítico possíveis.':'Equipamento até '+RARITIES[biomeRarityCap(b.id)].name+'. No mesmo nível: poção 20% (média 1/5, sem garantia), equipamento cerca de 1/158, gema e material raros. Na PT, cada membro no mesmo mapa rola o próprio drop. Cada jogador pode receber até 3 itens do mesmo mob, em rolagens independentes com as mesmas taxas por item.');
   const rewards=b.bossBiome
     ? `${rewardChip('potionHp','Poção do Chefe','75% HP')}${rewardChip('sword','Equipamento do Chefe','47,37%')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`
     : `${rewardChip('potionHp','Poção','1/5')}${rewardChip('sword','Equipamento','1/158')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`;
@@ -4888,7 +4907,7 @@ function itemTooltipHtml(item,extra='',ctx={}){
  const ptDropLine=item.ptDrop?.partyId?(ptCanTransfer
   ?`<div class="tipRow"><span class="tipMark">▸</span><span>Dropou com a PT</span><span class="tipVal good">transferível p/ quem estava</span></div>${ptEligibleNames.length?`<div class="tipRow"><span class="tipMark">▸</span><span>Estavam no drop</span><span class="tipVal">${escapeHtml(ptEligibleNames.join(', '))}</span></div>`:''}`
   :'<div class="tipRow"><span class="tipMark">▸</span><span>Dropou com a PT</span><span class="tipVal">transferência só naquela PT, p/ quem estava</span></div>'):'';
- html+=`<div class="tipSec">${ptDropLine}<div class="tipRow"><span class="tipTrade">Vendável entre jogadores</span><span class="tipVal">em Glorys</span></div>${item.locked?'<div class="tipRow"><span class="tipMark">▸</span><span>Travado: destrave para equipar, mover ou anunciar</span></div>':''}${item.classReq?`<div class="tipRow"><span class="${ctx.context!=='inspect'&&game&&item.classReq===game.player.classId?'tipReqOk':'tipReq'}">${ctx.context==='inspect'?'':game&&item.classReq===game.player.classId?'✓ ':'✕ '}Requer ${CLASSES[item.classReq].name}</span><span class="tipVal">sem nível mínimo</span></div>`:isEquip?'<div class="tipRow"><span class="tipMark">▸</span><span>Sem restrição de classe</span><span class="tipVal">sem nível mínimo</span></div>':''}</div>`;
+ html+=`<div class="tipSec">${ptDropLine}<div class="tipRow"><span class="tipTrade">Vendável entre jogadores</span><span class="tipVal">em Glorys</span></div>${item.locked?'<div class="tipRow"><span class="tipMark">▸</span><span>Travado: destrave para equipar, mover ou anunciar</span></div>':''}${itemClassRequirement(item)?`<div class="tipRow"><span class="${ctx.context!=='inspect'&&game&&itemClassRequirement(item)===game.player.classId?'tipReqOk':'tipReq'}">${ctx.context==='inspect'?'':game&&itemClassRequirement(item)===game.player.classId?'✓ ':'✕ '}Requer ${CLASSES[itemClassRequirement(item)].name}</span><span class="tipVal">sem nível mínimo</span></div>`:isEquip?'<div class="tipRow"><span class="tipMark">▸</span><span>Sem restrição de classe</span><span class="tipVal">sem nível mínimo</span></div>':''}</div>`;
  if(ctx.actions&&ctx.actions.length)html+=`<div class="tipActions">${ctx.actions.map(a=>`<button ${a.disabled?'disabled':''} onclick="${a.onclick}">${a.label}</button>`).join('')}</div>`;
  const hints=ctx.hints&&ctx.hints.length?ctx.hints:['<kbd>Clique direito</kbd> ações'];
  html+=`<div class="tipFoot">${hints.join(' &nbsp; ')}</div>`;
@@ -5776,7 +5795,7 @@ function killMonster(m){
   if(!petBlocked){const petXp=grantPetXp(applyPetXp(petBaseXp*(Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1)*(1+characterExtraStats(p).xp/100),game.account),game.account);if(petXp){saveAccount(game.account);updatePetHud();if(petXp.levelsGained>0)toast('Pet subiu para o nível '+petXp.level+'! +'+(petXp.levelsGained*3)+' pontos de atributo.',5200);if(game.serviceId==='pets')renderPets()}}}
  else gainXp(Math.max(1,Math.round(m.xp*mod.xp)),{petBaseXp:petBlocked?0:petBaseXp});
  burst(m.x,m.y,'#fbbf24',m.boss?70:24);sfx('kill');
- const rolledDrops=m.noDrop?[]:rollDrops(m.level,m.level-p.level,m.elite,m.boss,p.classId);
+ const rolledDrops=m.noDrop?[]:rollDrops(m.level,m.level-p.level,m.elite,m.boss,p.classId,Math.random,m.biome);
  rolledDrops.forEach((drop,slot)=>{const angle=rand(0,Math.PI*2)+slot*.85,radius=14+slot*24,dropX=m.x+Math.cos(angle)*radius,dropY=m.y+Math.sin(angle)*radius;game.drops.push({...drop,x:dropX,y:dropY,bornAt:Date.now(),reservedUntil:Date.now()+5000});
   const rare=drop.type==='item'&&drop.item&&['rare','epic','legendary','mythic'].includes(drop.item.rarity);
   const style=dropRarityStyle(drop);burst(dropX,dropY-18,style.color,rare?54:16);ringFx(dropX,dropY,style.color,rare?92:48);
@@ -8967,7 +8986,7 @@ function lockBadgeHtml(item){
 function itemTileHtml(item,opts={}){
  if(!item)return emptyTileHtml(opts);
  const tip=opts.staticTile?'':registerTooltip(item,opts.extra||'',{actions:opts.actions||[],hints:opts.hints||[],context:opts.context||(opts.source==='inspect'?'inspect':'')});
- const wrong=game&&item.kind==='equipment'&&item.classReq&&item.classReq!==game.player.classId;
+ const wrong=game&&item.kind==='equipment'&&!canEquipItem(game.player,item);
  const attrs=opts.staticTile?'':` tabindex="0" draggable="${opts.noDrag?'false':'true'}" data-tooltip-key="${escapeHtml(tip)}" data-source="${escapeHtml(opts.source||'bag')}" data-index="${escapeHtml(opts.index??'')}" data-slot="${escapeHtml(opts.slot||item.slot||'')}" data-id="${escapeHtml(opts.id||item.id||'')}" ${opts.drop?`data-drop="${escapeHtml(opts.drop)}"`:''} onclick="tilePrimary(event,this)" ondragstart="tileDragStart(event,this)" ondragend="tileDragEnd(event,this)" onkeydown="tileKey(event,this)"`;
  return `<article class="itemTile ${RARITIES[item.rarity]?item.rarity:'common'}${item.perfect?' perfect':''}${wrong?' wrongClass':''}${opts.selected?' selected':''} ${opts.className||''}"${attrs} role="button" aria-label="${escapeHtml(cleanItemName(item))}, ${escapeHtml(RARITIES[item.rarity]?.name||'Especial')}${item.locked?', travado':''}">
   <span class="itemArt">${itemArtHtml(item)}</span>
@@ -9080,7 +9099,7 @@ function canonicalizeEquipment(p){
    else if(!p.inventory.some(i=>i?.id===item.id))p.inventory.push(item);
    continue;
   }
-  if(slot!==VISUAL_SLOT&&item.kind==='equipment'&&item.slot===slot&&(!item.classReq||item.classReq===p.classId)&&!equipment[slot])equipment[slot]=item;
+  if(slot!==VISUAL_SLOT&&item.kind==='equipment'&&item.slot===slot&&canEquipItem(p,item)&&!equipment[slot])equipment[slot]=item;
   else if(!p.inventory.some(i=>i?.id===item.id))p.inventory.push(item);
  }
  p.equipment=equipment;
@@ -9302,7 +9321,7 @@ function doSynthesize(index){
 }
 function equipItem(index){const p=game.player;canonicalizeEquipment(p);const item=normalizeItem(p.inventory[index]);if(!item||(item.kind!=='equipment'&&!isVisualItem(item)))return;
  if(item.locked)return toast('Item travado. Destrave para equipar.');
- if(item.classReq&&item.classReq!==p.classId)return toast('Este item é de '+CLASSES[item.classReq].name+'.');
+ if(!isVisualItem(item)&&!canEquipItem(p,item))return toast('Esta arma é de '+CLASSES[itemClassRequirement(item)].name+'.');
  const slot=isVisualItem(item)?VISUAL_SLOT:item.slot;
  const old=p.equipment[slot];p.equipment[slot]=item;p.inventory.splice(index,1);if(old&&old.id!==item.id)p.inventory.push(old);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);sfx('ui');saveGame();if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();if(!$('servicePanel').classList.contains('hidden'))renderService(game.serviceId||'chest');updateHud()}
 function equipVisualFromChest(index){const p=game.player;canonicalizeEquipment(p);const item=normalizeItem(game.chest[index]);if(!isVisualItem(item))return;
@@ -11119,6 +11138,7 @@ function normalizeItem(item){
  if(!RARITIES[item.rarity])item.rarity='common';
  item.locked=!!item.locked;
  if(item.kind==='equipment'){
+   item.classReq=itemClassRequirement(item); // fora de arma, requisito antigo some
    item.fortify=clamp(item.fortify||0,0,15);
    const cap=socketCapacity(item.slot);
    if(!Array.isArray(item.sockets))item.sockets=Array.from({length:socketCountForItem(item,()=>.1)},()=>null);
@@ -13199,12 +13219,12 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-pet-multiplayer"></script>
+<script src="multiplayer-client.js?v=20261218-itens-raridade-bioma"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
