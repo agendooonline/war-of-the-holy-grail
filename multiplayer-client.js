@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-sistema-intensivo-duelo-manto-vertente';
+  const BUILD_ID = '20261218-sistema-intensivo-vertente-coracao';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -1150,6 +1150,22 @@
     // atual: resposta atrasada de A (outra conta logada ou relogin)
     // mescla com o espelho de A, preservando pending/snapshot explicito
     // e sem tocar espelho, tela ou jogo de B.
+    // Vertente escolhida local e ainda nao confirmada: snapshot com
+    // corrections (sem merge) e servidor null nao apaga a escolha.
+    const localBranchBySlot = (() => {
+      const snap = isCurrent ? snapshotProfile(scope.ownerId) : null;
+      const out = {};
+      (snap?.characters || []).forEach((lc, slot) => {
+        if (lc?.classId === 'priest' && (lc.priestBranch === 'healer' || lc.priestBranch === 'buffer'))
+          out[slot] = { branch: lc.priestBranch, createdAt: lc.createdAt ?? null };
+      });
+      if (isCurrent && game?.player?.classId === 'priest'
+        && (game.player.priestBranch === 'healer' || game.player.priestBranch === 'buffer')) {
+        const slot = Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0;
+        out[slot] = { branch: game.player.priestBranch, createdAt: game.player.createdAt ?? null };
+      }
+      return out;
+    })();
     const merged = authoritative && isCurrent
       ? stripUnsafeItems(sanitizeLocalProfile(clone(profile)))
       // Fora da sessao atual a base e o snapshot explicito que originou
@@ -1175,6 +1191,12 @@
       saved.attrs = mine; saved.points = budget - sum(mine);
       return true;
     })();
+    for (const [slot, local] of Object.entries(localBranchBySlot)) {
+      const saved = (merged.characters || [])[slot];
+      if (saved?.classId === 'priest' && !saved.priestBranch
+        && (saved.createdAt ?? null) === local.createdAt)
+        saved.priestBranch = local.branch; // servidor com vertente manda; null nao apaga
+    }
     normalizeProfileStacks(merged);
     const preservedChestMove = desiredPlacement ? adoptLocalItemPlacement(merged, desiredPlacement, profile) : false;
     normalizeProfileStacks(merged);
@@ -1185,7 +1207,7 @@
       if (saved && saved.classId === game.player.classId && (saved.createdAt ?? null) === (game.player.createdAt ?? null)) { // renomeado: nome novo do servidor entra sem perder posicao/HP
         const keep = { x: game.player.x, y: game.player.y, hp: game.player.hp, mana: game.player.mana,
           buffUntil: game.player.buffUntil, buffMult: game.player.buffMult,
-          xpBuffUntil: game.player.xpBuffUntil, xpBuffMult: game.player.xpBuffMult,
+          heartUntil: game.player.heartUntil, heartMult: game.player.heartMult,
           elixirUntil: game.player.elixirUntil };
         Object.assign(game.player, clone(saved), keep);
         const dNow = derived(game.player);
@@ -3318,7 +3340,7 @@
       } else { p[untilKey] = 0; if (multKey) p[multKey] = 1; }
     };
     applyOne(buffs.damage, 'buffUntil', 'buffMult');
-    applyOne(buffs.xp, 'xpBuffUntil', 'xpBuffMult');
+    applyOne(buffs.heart, 'heartUntil', 'heartMult');
     applyOne(buffs.elixir, 'elixirUntil', null);
     applyOne(buffs.egide, 'egideUntil', null);
     applyOne(buffs.louvor, 'louvorUntil', 'louvorMult');
@@ -3339,6 +3361,7 @@
       game.priestShieldUntil = pred.priestShieldUntil;
       if (pred.egideUntil !== undefined) p.egideUntil = pred.egideUntil;
       if (pred.louvorUntil !== undefined) p.louvorUntil = pred.louvorUntil;
+      if (pred.heartUntil !== undefined) { p.heartUntil = pred.heartUntil; p.heartMult = pred.heartMult; }
     }
     if (Number.isFinite(+msg.skillCdRemainingMs)) game.skillCds[msg.skillIndex] = Math.max(0, +msg.skillCdRemainingMs / 1000);
     applyAuthoritativeVitals(msg);
@@ -3359,7 +3382,7 @@
     if (Number.isFinite(+msg.xp)) p.xp = Math.max(0, +msg.xp);
     correction = null;
     applyBuffSync(msg);
-    if (!msg.buffs) { p.buffUntil = 0; p.xpBuffUntil = 0; p.elixirUntil = 0; p.egideUntil = 0; p.louvorUntil = 0; p.louvorMult = 1; game.priestShieldUntil = 0; }
+    if (!msg.buffs) { p.buffUntil = 0; p.heartUntil = 0; p.heartMult = 1; p.elixirUntil = 0; p.egideUntil = 0; p.louvorUntil = 0; p.louvorMult = 1; game.priestShieldUntil = 0; }
     game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0, 0]; game.attackTimer = 0;
     game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = []; game.skillRectFx = [];
     if (game.dome) { game.dome.inside = false; game.dome.active = false; }
@@ -3445,6 +3468,12 @@
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
       if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       applyBuffSync(msg); // reconexao: buff herdado volta, expirado nao vira fantasma
+      if (game && Array.isArray(msg.skillReadyAt)) {
+        const skew = Number.isFinite(+msg.serverTime) ? Date.now() - +msg.serverTime : 0;
+        game.skillCds = [0, 1, 2, 3].map(i => Math.max(0, (+msg.skillReadyAt[i] || 0) + skew - Date.now()) / 1000);
+        if (game.player) game.player.skillReadyAt = msg.skillReadyAt.map(v => (+v || 0) + skew);
+        if (typeof buildSkills === 'function') buildSkills();
+      }
       if (msg.profile?.guild !== undefined && msg.guild === undefined) applyGuildState(msg.profile.guild);
       if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market, msg.profile.market?.glorys ?? msg.profile.account?.glorys);
       if (msg.party !== undefined) { party = msg.party; partyTarget = party?.target || null; }
@@ -3550,16 +3579,16 @@
             : Number.isFinite(+msg.until) && Number.isFinite(+msg.serverTime) ? Math.max(0, +msg.until - +msg.serverTime)
             : +msg.durationMs || 0;
           if (msg.kind === 'damage') { game.player.buffUntil = Date.now() + remaining; game.player.buffMult = msg.mult; }
-          if (msg.kind === 'xp') { game.player.xpBuffUntil = Date.now() + remaining; game.player.xpBuffMult = msg.mult; }
+          if (msg.kind === 'heart') { game.player.heartUntil = Date.now() + remaining; game.player.heartMult = msg.mult; }
           if (msg.kind === 'louvor') { game.player.louvorUntil = Date.now() + remaining; game.player.louvorMult = msg.mult; }
         }
         const pct = Math.round(((msg.mult || 1) - 1) * 10000) / 100;
         const mins = Math.max(1, Math.round((msg.remainingMs ?? msg.durationMs ?? 0) / 60000));
         toastSafe(msg.kind === 'louvor'
-          ? (msg.keptStronger ? 'Louvor mais forte continua ativo. Recast fraco não rebaixou o buff.' : 'Louvor Divino XP +' + String(pct).replace('.', ',') + '% por ' + mins + ' minutos. Empilha com Luz Sagrada.')
+          ? (msg.keptStronger ? 'Louvor mais forte continua ativo. Recast fraco não rebaixou o buff.' : 'Louvor Divino XP +' + String(pct).replace('.', ',') + '% por ' + mins + ' minutos. ')
           : msg.keptStronger
-          ? (msg.kind === 'damage' ? 'Bênção mais forte continua ativa.' : 'Luz Sagrada mais forte continua ativa.') + ' Recast fraco não rebaixou o buff.'
-          : (msg.kind === 'damage' ? 'Bênção de Dano +' : 'Luz Sagrada XP +') + String(pct).replace('.', ',') + '% por ' + mins + ' minutos.', 5000);
+          ? (msg.kind === 'damage' ? 'Bênção mais forte continua ativa.' : 'Coração Sagrado mais forte continua ativo.') + ' Recast fraco não rebaixou o buff.'
+          : (msg.kind === 'damage' ? 'Bênção de Dano +' : 'Coração Sagrado vida máxima +') + String(pct).replace('.', ',') + '% por ' + mins + ' minutos.', 5000);
         if (typeof updateHud === 'function') updateHud();
       }
     }
@@ -4127,7 +4156,7 @@
   }
   function sendDuelAttack(kind, skillIndex = null, extra = {}) {
     if (!activeDuel) return false;
-    if (!extra.rain && !duelAimOk()) { toastSafe('Mire no duelista para atacar. Sem friendly fire fora do duelo.'); return false; }
+    if (!extra.rain && !extra.pureBuff && !duelAimOk()) { toastSafe('Mire no duelista para atacar. Sem friendly fire fora do duelo.'); return false; }
     return sendGuarded({ type: 'duelAttack', seq: ++seq, duelId: activeDuel.duelId,
       targetId: activeDuel.opponentId, kind, skillIndex, aimAngle: aimAngleNow(),
       x: extra.x, y: extra.y,
@@ -4179,7 +4208,7 @@
       // Predicao com snapshot: skillRejected desfaz mana/cd/cura/escudo
       // e o buff fantasma com o estado autoritativo do servidor.
       const pred = { skillIndex: i, mana: p.mana, hp: p.hp, skillCd: game.skillCds[i] || 0,
-        priestShieldUntil: game.priestShieldUntil || 0, egideUntil: p.egideUntil || 0, louvorUntil: p.louvorUntil || 0, predictedMana: null, predictedHp: null };
+        priestShieldUntil: game.priestShieldUntil || 0, egideUntil: p.egideUntil || 0, louvorUntil: p.louvorUntil || 0, heartUntil: p.heartUntil || 0, heartMult: p.heartMult || 1, predictedMana: null, predictedHp: null };
       pendingSkillPredictions.set(skillSeq, pred);
       if (pendingSkillPredictions.size > 12) pendingSkillPredictions.delete(pendingSkillPredictions.keys().next().value);
       const result = originalUseSkill(i);
@@ -4194,8 +4223,8 @@
     if (game.skillCds[i] > 0) return;
     if (p.mana < skill.mana) return (typeof deniedFeedback==='function'?deniedFeedback('mana','skill'+i):toastSafe('Mana insuficiente.'));
     const isRain = i === 1 && (p.classId === 'archer' || p.classId === 'mage');
-    if (!isRain && !duelAimOk()) { toastSafe('Mire no duelista para usar a habilidade nele.'); return; }
-    p.mana -= skill.mana; game.skillCds[i] = skill.cd;
+    const isPureBuff = (p.classId === 'priest' && (i === 1 || i === 3)) || (p.classId === 'warrior' && i === 1); // Louvor/Coracao/Egide: buff puro, sem mirar oponente
+    if (!isRain && !isPureBuff && !duelAimOk()) { toastSafe('Mire no duelista para usar a habilidade nele.'); return; }
     const ang = aimAngleNow(); p.facing = ang; p.aimAngle = ang;
     game.attackAnim = .42; game.attackKind = 'skill' + i;
     if (typeof markCombat === 'function') markCombat();
@@ -4203,10 +4232,15 @@
     if (typeof showSkillSplash === 'function') showSkillSplash(skill);
     if (typeof spawnSkillFx === 'function') spawnSkillFx(i);
     if (typeof sfx === 'function') sfx('skill_' + p.classId);
+    let sent = false;
     if (isRain) {
       const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
-      sendDuelAttack('skill', i, { rain: true, x: cursor.x, y: cursor.y }); // posicao do circulo; skillRain volta do servidor
-    } else sendDuelAttack('skill', i);
+      sent = sendDuelAttack('skill', i, { rain: true, x: cursor.x, y: cursor.y }); // posicao do circulo; skillRain volta do servidor
+    } else sent = sendDuelAttack('skill', i, { pureBuff: isPureBuff });
+    if (!sent) return; // nao cobra mana/cd de skill que nem saiu
+    p.mana -= skill.mana; game.skillCds[i] = skill.cd;
+    p.skillReadyAt = Array.isArray(p.skillReadyAt) ? p.skillReadyAt : [0, 0, 0, 0];
+    p.skillReadyAt[i] = Date.now() + skill.cd * 1000;
     if (typeof updateHud === 'function') updateHud();
   };
   const originalUsePotion = usePotion;
@@ -4719,6 +4753,7 @@
   }, 16);
 
   document.addEventListener('keydown', e => {
+    if (typeof priestBranchChoicePending === 'function' && priestBranchChoicePending()) return; // modal da vertente: Enter escolhe, nao abre chat
     const input = document.getElementById('mpChatInput');
     const editing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
     if (e.code === 'KeyT' && game && myId && !editing) {

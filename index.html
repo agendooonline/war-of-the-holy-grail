@@ -23,9 +23,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-v
 .small{font-size:13px;color:var(--muted);line-height:1.45}
 .muted{color:var(--muted)}
 /* ===== Botões e campos: produto acabado, estados claros ===== */
-button:not(.classBtn){min-height:40px;border:1px solid #6b4f2a;border-radius:9px;background:linear-gradient(180deg,#3a2c1b,#2a2014);color:var(--text);padding:8px 13px;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 8px rgba(0,0,0,.28);transition:transform .08s,border-color .12s,background .12s,box-shadow .12s}
-button:not(.classBtn):hover:not(:disabled){border-color:var(--amber);background:linear-gradient(180deg,#4a3820,#342716);transform:translateY(-1px)}
-button:not(.classBtn):active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 2px 7px rgba(0,0,0,.45)}
+button:not(.classBtn):not(.priestBranchBtn){min-height:40px;border:1px solid #6b4f2a;border-radius:9px;background:linear-gradient(180deg,#3a2c1b,#2a2014);color:var(--text);padding:8px 13px;font-weight:700;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 3px 8px rgba(0,0,0,.28);transition:transform .08s,border-color .12s,background .12s,box-shadow .12s}
+button:not(.classBtn):not(.priestBranchBtn):hover:not(:disabled){border-color:var(--amber);background:linear-gradient(180deg,#4a3820,#342716);transform:translateY(-1px)}
+button:not(.classBtn):not(.priestBranchBtn):active:not(:disabled){transform:translateY(1px);box-shadow:inset 0 2px 7px rgba(0,0,0,.45)}
 button.action{width:100%;min-height:52px;border:1px solid #f0c96e;border-radius:11px;background:linear-gradient(180deg,#e3b85c,#a97828);color:#241605;font-size:19px;font-weight:900;letter-spacing:.01em}
 button.action:hover:not(:disabled){background:linear-gradient(180deg,#f2cd76,#bb8732);border-color:#ffe2a0}
 button.secondary{background:linear-gradient(180deg,#3a2d1b,#2a2014);color:var(--text);border-color:#7a5c31;margin-top:10px}
@@ -224,9 +224,9 @@ h2{color:var(--amber-2);line-height:1.2}h3{color:#ecd39a;line-height:1.25}
 .card:before,.panel:before{content:"";position:absolute;inset:7px;border:1px solid rgba(242,201,109,.22);border-radius:13px;pointer-events:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.6);background:radial-gradient(circle at 12px 12px,#ffe2a0 0 3px,#8a6a3b 4px 6px,transparent 7px),radial-gradient(circle at calc(100% - 12px) 12px,#ffe2a0 0 3px,#8a6a3b 4px 6px,transparent 7px),radial-gradient(circle at 12px calc(100% - 12px),#ffe2a0 0 3px,#8a6a3b 4px 6px,transparent 7px),radial-gradient(circle at calc(100% - 12px) calc(100% - 12px),#ffe2a0 0 3px,#8a6a3b 4px 6px,transparent 7px)}
 .panelHeader{padding:12px;border:1px solid rgba(217,173,85,.35);border-radius:14px;background:linear-gradient(180deg,rgba(255,236,190,.12),rgba(0,0,0,.22));box-shadow:var(--ui-bevel),0 10px 24px rgba(0,0,0,.35)}
 .panelHeader h2{text-shadow:0 2px 0 #3b2410,0 5px 14px #000}
-button:not(.classBtn){border:1px solid #97743f;border-bottom:4px solid #2b1a08;background:linear-gradient(180deg,#5a4122 0%,#3d2b15 48%,#2a1c0d 100%);box-shadow:var(--ui-bevel),0 7px 14px rgba(0,0,0,.42);text-shadow:0 1px 2px #000}
-button:not(.classBtn):hover:not(:disabled){background:linear-gradient(180deg,#73552b 0%,#4d3719 50%,#342410 100%);box-shadow:var(--ui-bevel),0 10px 20px rgba(0,0,0,.48),0 0 0 1px rgba(242,201,109,.22);transform:translateY(-2px)}
-button:not(.classBtn):active:not(:disabled){border-bottom-width:2px;transform:translateY(2px);box-shadow:inset 0 3px 9px rgba(0,0,0,.65),0 3px 8px rgba(0,0,0,.4)}
+button:not(.classBtn):not(.priestBranchBtn){border:1px solid #97743f;border-bottom:4px solid #2b1a08;background:linear-gradient(180deg,#5a4122 0%,#3d2b15 48%,#2a1c0d 100%);box-shadow:var(--ui-bevel),0 7px 14px rgba(0,0,0,.42);text-shadow:0 1px 2px #000}
+button:not(.classBtn):not(.priestBranchBtn):hover:not(:disabled){background:linear-gradient(180deg,#73552b 0%,#4d3719 50%,#342410 100%);box-shadow:var(--ui-bevel),0 10px 20px rgba(0,0,0,.48),0 0 0 1px rgba(242,201,109,.22);transform:translateY(-2px)}
+button:not(.classBtn):not(.priestBranchBtn):active:not(:disabled){border-bottom-width:2px;transform:translateY(2px);box-shadow:inset 0 3px 9px rgba(0,0,0,.65),0 3px 8px rgba(0,0,0,.4)}
 button.action{border:1px solid #ffe2a0;border-bottom:5px solid #6b4310;background:linear-gradient(180deg,#ffe59a 0%,#e3b85c 42%,#a97828 100%);box-shadow:inset 0 2px 0 #fff8dc,inset 0 -3px 0 rgba(90,52,8,.55),0 10px 22px rgba(0,0,0,.45);text-shadow:0 1px 0 rgba(255,255,255,.45)}
 button.action:hover:not(:disabled){background:linear-gradient(180deg,#fff0b8 0%,#f2cd76 45%,#bb8732 100%)}
 input[type=text],input[type=email],input[type=password],input[type=number],input[type=date],select{border:1px solid #8a6a3b;border-bottom:3px solid #120b05;background:linear-gradient(180deg,#0b0805,#1b130b);box-shadow:inset 0 4px 10px rgba(0,0,0,.75),inset 0 -1px 0 rgba(255,236,190,.14)}
@@ -551,7 +551,7 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 .panel,.card{border-radius:12px}
 .panel h2,.card h2,.panel h3{font-family:Georgia,'Times New Roman',serif;letter-spacing:.01em;color:#ffe2a0;text-shadow:0 2px 3px #000}
 .listCard,.equipRow,.attrRow{border-radius:9px;background:linear-gradient(180deg,rgba(255,236,190,.07),transparent 38%),linear-gradient(180deg,#2b2115,#1b140d);box-shadow:inset 0 1px 0 rgba(255,244,214,.14),inset 0 -2px 0 rgba(0,0,0,.5),0 4px 10px rgba(0,0,0,.28)}
-button:not(.classBtn){border-radius:8px;box-shadow:inset 0 2px 0 rgba(255,244,214,.2),inset 0 -3px 0 rgba(0,0,0,.52),0 4px 10px rgba(0,0,0,.34)}
+button:not(.classBtn):not(.priestBranchBtn){border-radius:8px;box-shadow:inset 0 2px 0 rgba(255,244,214,.2),inset 0 -3px 0 rgba(0,0,0,.52),0 4px 10px rgba(0,0,0,.34)}
 .tabBtn[aria-selected=true]{box-shadow:inset 0 2px 0 rgba(255,244,214,.28),inset 0 -4px 0 var(--amber),0 5px 12px rgba(0,0,0,.36)}
 .barWrap{border-color:#a98243;box-shadow:inset 0 3px 8px #000,0 1px 0 rgba(255,244,214,.18)}
 #hpBar{background:linear-gradient(180deg,#ff9a8a,#e5483a 42%,#8f1d12)}
@@ -753,10 +753,10 @@ button:not(.classBtn){border-radius:8px;box-shadow:inset 0 2px 0 rgba(255,244,21
   radial-gradient(90% 80% at 92% 100%,rgba(88,64,140,.16),transparent 58%),
   linear-gradient(165deg,rgba(48,36,22,.97),rgba(18,13,9,.98) 58%,rgba(10,8,6,.99))!important}
 .panel:before,.card:before{border-radius:inherit!important;inset:7px!important;border-color:var(--leap-edge-soft)!important}
-button:not(.classBtn),.tabBtn,input[type=text],input[type=number],select,kbd,.rewardChip,.hudChip,.rarityTag{
+button:not(.classBtn):not(.priestBranchBtn),.tabBtn,input[type=text],input[type=number],select,kbd,.rewardChip,.hudChip,.rarityTag{
   border-radius:999px!important;box-shadow:var(--leap-shadow-sm)!important}
-button:not(.classBtn):hover:not(:disabled),.tabBtn:hover{transform:translateY(-1px);filter:brightness(1.08)}
-button:not(.classBtn):active:not(:disabled){transform:translateY(1px) scale(.99)}
+button:not(.classBtn):not(.priestBranchBtn):hover:not(:disabled),.tabBtn:hover{transform:translateY(-1px);filter:brightness(1.08)}
+button:not(.classBtn):not(.priestBranchBtn):active:not(:disabled){transform:translateY(1px) scale(.99)}
 .iconBox,.item,.dollSlot,.skill,.socket,.bestiaryPortrait,.petPortrait,.npcPortrait,.charSlot .slotArt,.classBtn .classSpriteWrap{
   border-radius:var(--leap-radius)!important;box-shadow:var(--leap-shadow-sm)!important}
 .item:hover,.dollSlot:hover,.skill:hover{transform:translateY(-2px) scale(1.012)}
@@ -882,14 +882,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,
 #tutorialBox,#domeCountdown{border-radius:var(--vl-r-lg);box-shadow:var(--vl-edge),var(--vl-shadow)}
 
 
-button:not(.classBtn){
+button:not(.classBtn):not(.priestBranchBtn){
   border-radius:var(--vl-r-sm);min-height:44px;
   box-shadow:var(--vl-edge-soft),0 8px 18px rgba(0,0,0,.4);
   transition:transform .14s var(--vl-ease),border-color .14s,box-shadow .14s,filter .14s}
-button:not(.classBtn):hover:not(:disabled){
+button:not(.classBtn):not(.priestBranchBtn):hover:not(:disabled){
   transform:translateY(-2px);border-color:var(--vl-gold-hi);filter:brightness(1.07);
   box-shadow:var(--vl-edge-soft),0 14px 26px rgba(0,0,0,.5),0 0 18px rgba(217,173,85,.25)}
-button:not(.classBtn):active:not(:disabled){
+button:not(.classBtn):not(.priestBranchBtn):active:not(:disabled){
   transform:translateY(1px) scale(.985);
   box-shadow:inset 0 3px 10px rgba(0,0,0,.55),0 3px 8px rgba(0,0,0,.4)}
 button.action{border-radius:var(--vl-r-pill);min-height:56px;
@@ -1598,7 +1598,7 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 #buffBar{display:flex;gap:6px;margin-top:5px;min-height:0;pointer-events:none}
 #buffBar:empty{display:none}
 .buffTile{position:relative;width:46px;height:46px;flex:0 0 46px;padding:0;border:2px solid rgba(246,196,83,.85);border-radius:12px;overflow:hidden;background:radial-gradient(90% 70% at 50% 18%,rgba(255,244,200,.22),transparent 52%),linear-gradient(165deg,#3a2c14,#14100a 78%);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 14px rgba(0,0,0,.5);cursor:pointer;pointer-events:auto}
-.buffTile .splashIcon{position:absolute;inset:0;filter:saturate(1.12) drop-shadow(0 4px 4px rgba(0,0,0,.6))}
+.buffTile .splashIcon,.buffTile .skillArt{position:absolute;inset:0;width:100%;height:100%;filter:saturate(1.12) drop-shadow(0 4px 4px rgba(0,0,0,.6))}
 .buffTile .buffTimer{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:1px 2px;background:linear-gradient(180deg,transparent,rgba(5,4,2,.88) 45%);color:#fff7d6;font:900 11px Georgia;text-align:center;text-shadow:0 1px 2px #000}
 .buffTile .buffPct{position:absolute;top:1px;right:3px;z-index:2;color:#fef08a;font:900 10px Georgia;text-shadow:0 1px 3px #000,0 0 6px rgba(0,0,0,.8)}
 .buffTile:focus-visible{outline:3px solid #ffe9ad;outline-offset:2px}
@@ -1942,7 +1942,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #helpPanel .rewardTile .splashIcon{width:52px;height:52px}
 
 /* ABA_SKILLS_20261216: splash pintada das skills + painel de habilidades */
-.skillSplashIcon{display:block;width:100%;height:100%;min-width:100%;min-height:100%;background-image:url('/assets/skills-splash-atlas.webp?v=6893b4d249235917');background-size:400% 500%;background-repeat:no-repeat;border-radius:inherit}
+.skillSplashIcon{display:block;width:100%;height:100%;min-width:100%;min-height:100%;background-image:url('assets/skills-splash-atlas.webp?v=6893b4d249235917');background-size:400% 500%;background-repeat:no-repeat;border-radius:inherit}
 .skillDetailArt .skillSplashIcon,.skillsClassTabs .tabArt .skillSplashIcon,.skillCard .skillArt .skillSplashIcon,.skill .skillArt .skillSplashIcon{position:relative;inset:auto}
 .skill .skillArt{inset:3px 3px 15px!important;border-radius:12px;overflow:hidden}
 .skillCard .skillArt{width:64px!important;height:64px!important;flex:0 0 64px;border:2px solid #a98243;border-radius:12px;overflow:hidden;background:#171008}
@@ -1993,17 +1993,56 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .characterCreateActions{display:flex;gap:9px;flex-wrap:wrap;margin-top:11px}.characterCreateActions button{min-height:44px}
 @media(max-width:680px){.characterSwitchGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.characterSwitchCard{min-height:218px;padding:10px 7px}.characterSwitchArt{width:86px;height:86px}.characterSwitchArt .spritePreview{width:112px;height:112px}.characterCreateClasses{grid-template-columns:repeat(2,minmax(0,1fr))}.characterSwitchHeadArt{flex-basis:72px;width:72px;height:72px}.characterSwitchHeadArt .spritePreview{width:96px;height:96px}}
 @media(max-width:390px){.characterSwitchGrid{grid-template-columns:1fr}.characterSwitchCard{min-height:0}}
-.priestBranchBox{margin:12px 0;padding:14px;border:2px solid rgba(242,201,109,.65);border-radius:16px;background:radial-gradient(circle at 50% 0,rgba(254,240,138,.18),transparent 55%),linear-gradient(180deg,#33240f,#1b130b);box-shadow:0 12px 28px rgba(0,0,0,.4)}
-.priestBranchBox h3{margin:0 0 4px;color:#ffe2a0}.priestBranchBox p{margin:0 0 11px;color:#e7d8ae}
-.priestBranchGrid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
-.priestBranchBtn{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:118px;padding:14px;text-align:left;border-radius:14px}
-.priestBranchBtn b{font-size:21px;color:#fff3c4}.priestBranchBtn span{color:#e7d8ae;line-height:1.35}.priestBranchBtn strong{color:#ffd978}
-.priestBranchBtn[aria-selected=true]{border-color:#ffe2a0;background:linear-gradient(180deg,#6b4a1d,#3a2a12);box-shadow:inset 0 -4px 0 #f2c96d,0 0 0 2px rgba(242,201,109,.35),0 12px 24px rgba(0,0,0,.45)}
-.priestBranchBtn.healer[aria-selected=true]{background:linear-gradient(180deg,#365314,#1d2d12)}
-.priestBranchBtn.buffer[aria-selected=true]{background:linear-gradient(180deg,#713f12,#33200b)}
-#priestBranchModal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:18px;background:rgba(5,4,2,.78);backdrop-filter:blur(3px)}
-#priestBranchModal.hidden{display:none}.priestBranchModalCard{width:min(720px,96vw);max-height:92dvh;overflow:auto}
-@media(max-width:620px){.priestBranchGrid{grid-template-columns:1fr}.priestBranchBtn{min-height:0}}
+/* Vertente do Sacerdote premium (Marcelo 2026-12-18): arte splash real,
+   sprite real, Healer verde/dourado, Buffer roxo/dourado, sem emoji. */
+.priestBranchBox{position:relative;margin:12px 0;padding:22px 22px 20px;border:1px solid #c9a24e;border-radius:20px;background:radial-gradient(ellipse 70% 46% at 50% -6%,rgba(242,201,109,.22),transparent 62%),linear-gradient(180deg,#211709,#120c06 58%,#0d0905);box-shadow:inset 0 0 0 1px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,236,190,.22),0 24px 54px rgba(0,0,0,.55);overflow:hidden}
+.priestBranchBox:before{content:"";position:absolute;inset:7px;border:1px solid rgba(201,162,78,.34);border-radius:15px;pointer-events:none}
+.priestBranchHead{position:relative;text-align:center;margin:0 0 17px}
+.priestBranchEyebrow{display:flex;align-items:center;justify-content:center;gap:12px;color:#c9a24e;font-size:11px;font-weight:900;letter-spacing:.34em;text-transform:uppercase}
+.priestBranchEyebrow:before,.priestBranchEyebrow:after{content:"";width:64px;height:1px;background:linear-gradient(90deg,transparent,#c9a24e)}
+.priestBranchEyebrow:after{background:linear-gradient(90deg,#c9a24e,transparent)}
+.priestBranchBox h3{margin:7px 0 5px;color:#fff3c4;font-size:clamp(24px,3.4vw,32px);line-height:1.08;letter-spacing:.01em;text-shadow:0 2px 14px rgba(0,0,0,.65)}
+.priestBranchBox .priestBranchSub{margin:0;color:#d8c9a3;font-size:14px}
+.priestBranchGrid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.priestBranchBtn{container-type:inline-size;position:relative;display:flex;flex-direction:column;align-items:center;gap:0;min-height:318px;padding:0 0 18px;overflow:hidden;text-align:center;border:1px solid rgba(201,162,78,.55);border-radius:17px;background:linear-gradient(180deg,#241a0e,#140e07);color:#f3e5bd;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,236,190,.16),0 14px 30px rgba(0,0,0,.45);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,filter .18s ease}
+.priestBranchBtn:hover,.priestBranchBtn:focus-visible{transform:translateY(-4px);outline:none;filter:brightness(1.07)}
+.priestBranchBtn.healer:hover,.priestBranchBtn.healer:focus-visible{border-color:#7ee2a0;box-shadow:0 0 0 1px rgba(126,226,160,.45),0 18px 38px rgba(0,0,0,.5),0 0 34px rgba(52,199,123,.24)}
+.priestBranchBtn.buffer:hover,.priestBranchBtn.buffer:focus-visible{border-color:#c4a1ff;box-shadow:0 0 0 1px rgba(196,161,255,.45),0 18px 38px rgba(0,0,0,.5),0 0 34px rgba(147,92,255,.26)}
+.priestBranchArt{position:relative;width:100%;height:148px;flex:0 0 148px;background-image:url('assets/skills-splash-atlas.webp?v=6893b4d249235917');background-size:400% auto;background-repeat:no-repeat;background-position-y:59%}
+@supports(width:1cqw){.priestBranchArt{background-size:400cqw auto;background-position-y:calc(-300cqw + (148px - 100cqw)*.38)}}
+.priestBranchBtn.healer .priestBranchArt{background-position-x:0%}
+.priestBranchBtn.buffer .priestBranchArt{background-position-x:33.333%}
+.priestBranchArt:before{content:"";position:absolute;inset:0}
+.priestBranchBtn.healer .priestBranchArt:before{background:linear-gradient(180deg,rgba(20,83,45,.08),rgba(18,12,6,.9) 96%),radial-gradient(circle at 50% 34%,rgba(126,226,160,.24),transparent 58%)}
+.priestBranchBtn.buffer .priestBranchArt:before{background:linear-gradient(180deg,rgba(88,28,135,.48),rgba(24,10,44,.94) 96%),radial-gradient(circle at 50% 34%,rgba(196,161,255,.34),transparent 58%)}
+.priestBranchArt:after{content:"";position:absolute;left:8%;right:8%;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(242,201,109,.85),transparent)}
+.priestBranchSprite{position:relative;z-index:2;width:104px;height:104px;margin:-58px auto -8px;display:grid;place-items:center}
+.priestBranchSprite:before{content:"";position:absolute;inset:12px 4px 2px;border-radius:50%;filter:blur(2px)}
+.priestBranchBtn.healer .priestBranchSprite:before{background:radial-gradient(ellipse at 50% 62%,rgba(74,222,128,.42),transparent 68%)}
+.priestBranchBtn.buffer .priestBranchSprite:before{background:radial-gradient(ellipse at 50% 62%,rgba(168,85,247,.46),transparent 68%)}
+.priestBranchSprite .spritePreview{width:118px;height:118px;margin:0;animation:spriteRunCard .72s steps(1,end) infinite}
+.priestBranchBtn:hover .priestBranchSprite .spritePreview{animation-duration:.46s}
+.priestBranchName{position:relative;z-index:2;font-size:29px;line-height:1.05;color:#fff7d6;letter-spacing:.02em;text-shadow:0 2px 12px rgba(0,0,0,.7)}
+.priestBranchMain{position:relative;z-index:2;margin-top:8px;padding:4px 13px;border-radius:999px;font-size:12.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase}
+.priestBranchBtn.healer .priestBranchMain{border:1px solid rgba(126,226,160,.65);background:rgba(20,83,45,.55);color:#bbf7d0}
+.priestBranchBtn.buffer .priestBranchMain{border:1px solid rgba(196,161,255,.65);background:rgba(76,29,149,.55);color:#e9d5ff}
+.priestBranchDesc{position:relative;z-index:2;max-width:270px;margin-top:10px;padding:0 16px;color:#e7d8ae;font-size:14.5px;line-height:1.42}
+.priestBranchTags{position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px;padding:0 12px}
+.priestBranchTags i{font-style:normal;padding:3px 10px;border:1px solid rgba(201,162,78,.45);border-radius:999px;background:rgba(0,0,0,.42);color:#ffe2a0;font-size:11.5px;font-weight:800;letter-spacing:.04em}
+.priestBranchPick{position:absolute;z-index:3;top:12px;right:12px;padding:4px 11px;border:1px solid #f2c96d;border-radius:999px;background:rgba(20,13,5,.82);color:#fff3c4;font-size:10.5px;font-weight:900;letter-spacing:.14em;opacity:0;transform:translateY(-4px);transition:opacity .18s ease,transform .18s ease}
+.priestBranchBtn[aria-selected=true]{transform:translateY(-4px)}
+.priestBranchBtn[aria-selected=true] .priestBranchPick{opacity:1;transform:none}
+.priestBranchBtn.healer[aria-selected=true]{border-color:#7ee2a0;background:linear-gradient(180deg,#1d3a24,#101c11);box-shadow:inset 0 -4px 0 #4ade80,0 0 0 2px rgba(74,222,128,.35),0 18px 38px rgba(0,0,0,.5),0 0 38px rgba(52,199,123,.3)}
+.priestBranchBtn.buffer[aria-selected=true]{border-color:#c4a1ff;background:linear-gradient(180deg,#341a52,#180f2b);box-shadow:inset 0 -4px 0 #a855f7,0 0 0 2px rgba(168,85,247,.38),0 18px 38px rgba(0,0,0,.5),0 0 38px rgba(147,92,255,.32)}
+#priestBranchModal{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:18px;background:radial-gradient(ellipse 80% 70% at 50% 42%,rgba(58,42,18,.42),rgba(3,2,1,.88) 72%);backdrop-filter:blur(4px) saturate(.82)}
+#priestBranchModal.hidden{display:none}.priestBranchModalCard{width:min(780px,96vw);max-height:94dvh;overflow:auto;scrollbar-width:thin;scrollbar-color:#c9a24e rgba(0,0,0,.4)}
+.priestBranchModalCard::-webkit-scrollbar{width:10px}.priestBranchModalCard::-webkit-scrollbar-thumb{background:#c9a24e;border-radius:999px}.priestBranchModalCard::-webkit-scrollbar-track{background:rgba(0,0,0,.4)}
+.priestBranchModalCard .priestBranchBox{margin:0}
+.priestBranchNote{position:relative;margin-top:12px;padding:12px 18px;border:1px solid rgba(201,162,78,.4);border-radius:14px;background:linear-gradient(180deg,rgba(36,26,14,.94),rgba(18,12,6,.96));color:#d8c9a3;text-align:center;font-size:13.5px;line-height:1.45;box-shadow:0 14px 30px rgba(0,0,0,.45)}
+.priestBranchNote b{color:#ffe2a0}
+@media(max-width:620px){#priestBranchModal{padding:10px}.priestBranchBox{padding:13px 11px 11px}.priestBranchHead{margin:0 0 10px}.priestBranchBox h3{font-size:22px;margin:4px 0 3px}.priestBranchBox .priestBranchSub{font-size:12.5px}.priestBranchGrid{grid-template-columns:1fr;gap:10px}.priestBranchBtn{min-height:0;padding-bottom:11px}.priestBranchArt{height:84px;flex-basis:84px;background-position-y:57%}.priestBranchSprite{width:72px;height:72px;margin:-38px auto -6px}.priestBranchSprite .spritePreview{width:84px;height:84px}.priestBranchName{font-size:23px}.priestBranchMain{margin-top:5px;font-size:11.5px}.priestBranchDesc{margin-top:6px;font-size:13px;line-height:1.32}.priestBranchTags{margin-top:7px}.priestBranchNote{margin-top:9px;padding:9px 12px;font-size:12.5px}}
+@media(max-width:620px){@supports(width:1cqw){.priestBranchArt{background-position-y:calc(-300cqw + (84px - 100cqw)*.38)}}}
+@media(prefers-reduced-motion:reduce){.priestBranchBtn,.priestBranchPick{transition:none}.priestBranchSprite .spritePreview{animation:none}}
 
 /* ATRIBUTOS_TELA_UNICA_20261218: tudo visível, sem rolagem */
 #attributesPanel{width:min(1240px,calc(100vw - 12px))!important;max-height:calc(100dvh - 10px)!important;overflow:hidden!important;padding:clamp(7px,1.25dvh,13px) clamp(9px,1.2vw,15px)!important;scrollbar-gutter:auto!important}
@@ -2135,7 +2174,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <button onclick="toggleRanking()" title="Ranking Guild Level Mobs" aria-label="Abrir ranking"><span data-ui-icon="trophy"></span></button>
     <button onclick="window.toggleSocialTab&&toggleSocialTab('friends')" title="Amigos" aria-label="Abrir amigos" style="font-size:20px">👥</button>
     <button onclick="window.toggleSocialTab&&toggleSocialTab('party')" title="PT (party até 10)" aria-label="Abrir PT" style="font-weight:900;font-size:13px;color:#ffd978">PT</button>
-    <button onclick="toggleSkillsPanel()" title="Habilidades (K)" aria-label="Abrir habilidades"><span class="skillSplashIcon" style="background-image:url('/assets/skills-splash-atlas.webp?v=6893b4d249235917');background-size:400% 500%;background-position:33.333% 0"></span></button>
+    <button onclick="toggleSkillsPanel()" title="Habilidades (K)" aria-label="Abrir habilidades"><span class="skillSplashIcon" style="background-image:url('assets/skills-splash-atlas.webp?v=6893b4d249235917');background-size:400% 500%;background-position:33.333% 0"></span></button>
     <button onclick="togglePets()" title="Pets (P)" aria-label="Abrir pets"><span data-ui-icon="pets"></span></button>
     <button onclick="toggleSettings()" title="Configurações (O)" aria-label="Abrir configurações"><span data-ui-icon="settings"></span></button>
     <button onclick="toggleBigMap()" title="Mapa grande dos seis biomas (M)" aria-label="Abrir mapa grande"><span data-ui-icon="map"></span></button>
@@ -2877,13 +2916,13 @@ const PUBLIC_CLASS_IDS=['warrior','archer','mage','priest'];
 // principal Fe (dano do raio/skills + cura). Buffer: principal Devocao
 // (dano do raio/skills + buff de dano/XP). Cura sempre escala com Fe e
 // buffs/XP sempre com Devocao, nas duas vertentes. Escolha uma vez.
-const PRIEST_BRANCHES={healer:{id:'healer',name:'Healer',main:'fe',mainLabel:'Fé',icon:'💚',desc:'Cura forte e dano do raio sagrado escalam com Fé.'},buffer:{id:'buffer',name:'Buffer',main:'devocao',mainLabel:'Devoção',icon:'☀️',desc:'Buff de dano, XP da party e dano do raio sagrado escalam com Devoção. Cura continua com Fé.'}};
+const PRIEST_BRANCHES={healer:{id:'healer',name:'Healer',main:'fe',mainLabel:'Fé',icon:'💚',desc:'Cura, vida máxima e raio sagrado escalam com Fé.'},buffer:{id:'buffer',name:'Buffer',main:'devocao',mainLabel:'Devoção',icon:'☀️',desc:'Buffs, XP e raio sagrado escalam com Devoção.'}};
 function normalizePriestBranch(v){return v==='healer'||v==='buffer'?v:null}
 function priestBranchOf(save){return save?.classId==='priest'?normalizePriestBranch(save.priestBranch):null}
 function priestBranchLabel(save){const b=priestBranchOf(save);return b?PRIEST_BRANCHES[b].name:'pendente'} // pendente: texto nunca fica 'vertente )' quebrado
 function mainAttrFor(save){if(save?.classId==='priest'){const b=priestBranchOf(save);return b?PRIEST_BRANCHES[b].main:'fe'}return CLASSES[save?.classId]?.main||'forca'}
 function classDisplayName(save){const id=characterClassId(save);const branch=id==='priest'?priestBranchLabel(save):'';return CLASSES[id].name+(branch&&branch!=='pendente'?' '+branch:'')}
-function priestBranchCardsHtml(selected,onClickName){return `<div class="priestBranchBox" role="radiogroup" aria-label="Vertente do Sacerdote"><h3>Escolha a vertente do Sacerdote</h3><p>Escolha uma vez. O atributo principal muda o dano do raio e das skills.</p><div class="priestBranchGrid">${Object.values(PRIEST_BRANCHES).map(b=>`<button type="button" class="priestBranchBtn ${b.id}" role="radio" aria-checked="${selected===b.id}" aria-selected="${selected===b.id}" onclick="${onClickName}('${b.id}')"><b>${b.icon} ${b.name}</b><strong>Atributo principal: ${b.mainLabel}</strong><span>${b.desc}</span></button>`).join('')}</div></div>`}
+function priestBranchCardsHtml(selected,onClickName){const tags={healer:['Cura','Vida máxima','Raio sagrado'],buffer:['Buff de dano','XP da party','Raio sagrado']};return `<div class="priestBranchBox" role="radiogroup" aria-label="Vertente do Sacerdote"><div class="priestBranchHead"><div class="priestBranchEyebrow">Sacerdote</div><h3>Escolha a vertente do Sacerdote</h3><p class="priestBranchSub">Escolha uma vez: <b>não dá para trocar depois</b>. Ela define seu atributo principal.</p></div><div class="priestBranchGrid">${Object.values(PRIEST_BRANCHES).map(b=>`<button type="button" class="priestBranchBtn ${b.id}" role="radio" aria-checked="${selected===b.id}" aria-selected="${selected===b.id}" aria-label="${b.name}, atributo principal ${b.mainLabel}. ${b.desc}" onclick="${onClickName}('${b.id}')"><span class="priestBranchArt" aria-hidden="true"></span><span class="priestBranchPick">ESCOLHIDO</span><span class="priestBranchSprite" aria-hidden="true">${typeof classSpriteHtml==='function'?classSpriteHtml('priest','branch'):''}</span><b class="priestBranchName">${b.name}</b><strong class="priestBranchMain">Atributo principal: ${b.mainLabel}</strong><span class="priestBranchDesc">${b.desc}</span><span class="priestBranchTags">${tags[b.id].map(t=>`<i>${t}</i>`).join('')}</span></button>`).join('')}</div></div>`}
 // Identidade de classe do personagem salvo. Aba antiga/profileSaved de
 // antes da classe exclusiva podia mostrar o Espadachim como Guerreiro
 // com icone vazio (fallback). Nome fixo Espadachim e aliases sempre
@@ -2915,10 +2954,10 @@ const SKILLS={
   {name:'Raio em Cadeia',icon:'⚡',mana:22,cd:8,desc:'Salta entre até 4 monstros.'},
   {name:'Nova de Gelo',icon:'🧊',mana:24,cd:11,mult:4.65,desc:'465% do dano base e lentidão ao redor.'}],
  priest:[
-  {name:'Cura em Área',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Cura você e todo mundo da PT no mesmo mapa, mesmo separados dentro dele: 15% do HP +1 por ponto de Fé (+5 a cada 5 de Fé). Limpa maldição. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
-  {name:'Louvor Divino',icon:'🎵',mana:30,cd:60,desc:'XP para você e a party no mesmo mapa ao conjurar, por 10 minutos: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Empilha com a Luz Sagrada. Recast mais fraco não rebaixa buff maior.'},
-  {name:'Bênção de Dano',icon:'☀️',mana:18,cd:14,desc:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.'},
-  {name:'Luz Sagrada',icon:'🌟',mana:26,cd:10,desc:'XP por 10 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.'}],
+  {name:'Manto da Graça',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Cura você e todo mundo da PT no mesmo mapa, mesmo separados dentro dele: 15% do HP máximo de cada um +1 por ponto de Fé (+5 a cada 5 de Fé). No solo, limpa a lentidão de teia/maldição e a maldição do chefe só do Sacerdote; não limpa lentidão da PT nem de duelo. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
+  {name:'Louvor Divino',icon:'🎵',mana:30,cd:60,desc:'XP para você e a party no mesmo mapa ao conjurar, por 10 minutos: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Recast mais fraco não rebaixa buff maior.'},
+  {name:'Bênção de Dano',icon:'☀️',mana:18,cd:14,desc:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Na cidade aplica só o buff, sem causar dano; fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.'},
+  {name:'Coração Sagrado',icon:'❤️',mana:36,cd:60,desc:'Vida máxima sua e da party no mesmo mapa ao conjurar aumenta por 5 minutos: +15% +0,05% por ponto de Fé (+0,25% a cada 5). O HP atual sobe só o delta uma vez; recast igual ou mais fraco não cura de novo. Quem entrar depois não recebe.'}],
  dualblade:[
   {name:'Corte Cruzado',icon:'⚔️',mana:12,cd:5,mult:1.55,desc:'As duas espadas cruzam em arco largo à frente.'},
   {name:'Dança das Lâminas',icon:'🌀',mana:30,cd:16,mult:3.2,desc:'1 hit só de 320% do dano base num retângulo para frente, na direção da mira: 356 de comprimento (dobro do alcance do autoataque) por 190 de largura. Lentidão de 2s em quem acertar.'},
@@ -3016,7 +3055,8 @@ function selectPet(type){
  renderPets();return true;
 }
 function togglePets(){
- const panel=$('petsPanel');if(!panel.classList.contains('hidden'))return closePanels();
+ const panel=$('petsPanel');
+ if(priestBranchChoicePending()){game.paused=true;return}if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderPets();
 }
 function renderPets(){
@@ -3590,23 +3630,23 @@ function derived(p){
  const extra=characterExtraStats(p),attrMult=1+extra.allAttrs/100,a=Object.fromEntries(ATTRS.map(([k])=>[k,(p.attrs[k]||5)*attrMult])),e=equipmentTotals(p),cls=CLASSES[p.classId];
  const mainKey=mainAttrFor(p),mainValue=a[mainKey]+e.main; // Sacerdote: Healer dano com Fe, Buffer dano com Devocao; gema de principal acompanha a vertente
  const efficiency=p.classId==='mage'||p.classId==='priest'?1.45:p.classId==='warrior'?1.4:p.classId==='dualblade'?1.18:1.35;
- const healPct=.15,healFlatBonus=Math.max(0,a.fe)*1,buffMult=1.15+Math.max(0,a.devocao)*.0005,xpBuffMult=1.15+Math.max(0,a.devocao)*.0005,louvorMult=1.15+Math.max(0,a.devocao)*.0005; // Marcelo 18/12: cada skill parte de 15%; Fe +1 cura/ponto, Devocao +0,05%/ponto por cima
+ const healPct=.15,healFlatBonus=Math.max(0,a.fe)*1,buffMult=1.15+Math.max(0,a.devocao)*.0005,heartMult=1.15+Math.max(0,a.fe)*.0005,louvorMult=1.15+Math.max(0,a.devocao)*.0005; // Marcelo 18/12: cada skill parte de 15%; Fe +1 cura/ponto, Devocao +0,05%/ponto por cima
  const damage=(cls.damage+mainValue*efficiency+e.damage)*(p.buffUntil>Date.now()?(p.buffMult||buffMult):1)*(p.elixirUntil>Date.now()?1.3:1);
- const egideOn=p.classId==='warrior'&&(p.egideUntil||0)>Date.now();
+ const egideOn=p.classId==='warrior'&&(p.egideUntil||0)>Date.now(),heartOn=(p.heartUntil||0)>Date.now();
  const dualbladePassive=dualbladePassiveActive(p.classId,p.level,p.accelerated);
  const defense=(a.defesa*.75+e.defense)*(1+extra.defense/100)*(egideOn?1.10:1),crit=clamp(5+a.destreza*.35+e.crit,5,60),attackMult=attackSpeedMultiplier(a.destreza,unlockedMap,dualbladePassive),rate=cls.rate/attackMult;
- const maxHp=Math.round((125+a.vitalidade*13+a.defesa*2+e.hp)*(1+extra.hp/100)*(egideOn?1.15:1)),maxMana=Math.round(62+a.inteligencia*4+a.fe*5+e.mana);
+ const maxHp=Math.round((125+a.vitalidade*13+a.defesa*2+e.hp)*(1+extra.hp/100)*(egideOn?1.15:1)*(heartOn?(p.heartMult||1):1)),maxMana=Math.round(62+a.inteligencia*4+a.fe*5+e.mana);
  const mitigation=(1-100/(100+defense*2.2))*100,attacksPerSecond=1/rate,critDamage=1.75;
  const power=Math.round(damage*attacksPerSecond*4+maxHp*.22+maxMana*.12+defense*3+crit*1.4);
- return{maxHp,maxMana,damage,defense,crit,rate,mainKey,priestBranch:priestBranchOf(p),extraStats:extra,attacksPerSecond,critDamage,mitigation,power,mainValue,healPct,healFlatBonus,buffMult,xpBuffMult,louvorMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,dualbladePassive),dualbladePassive,unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap,dualbladePassive)};
+ return{maxHp,maxMana,damage,defense,crit,rate,mainKey,priestBranch:priestBranchOf(p),extraStats:extra,attacksPerSecond,critDamage,mitigation,power,mainValue,healPct,healFlatBonus,buffMult,heartMult,louvorMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,dualbladePassive),dualbladePassive,unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap,dualbladePassive)};
 }
 function attributeHint(p,key){
  const cls=CLASSES[p.classId],main=key===mainAttrFor(p),d0=derived(p);
  const hints={forca:p.classId==='priest'?`Sem dano para o Sacerdote ${priestBranchLabel(p)||''}. O raio sagrado escala com ${PRIEST_BRANCHES[priestBranchOf(p)]?.mainLabel||'Fé'}.`:p.classId==='dualblade'?'Sem dano para o Espadachim. O dano dele é Destreza.':main?'Próximo ponto: +1,4 de dano do Guerreiro.':'Sem dano para esta classe. Força é dano do Guerreiro.',
  destreza:`200 Destreza = teto em qualquer mapa: 3x no mapa 1, 6x no mapa 2, 9x no mapa 3, sem mais pontos${d0.dualbladePassive?' (3,75x com Ritmo de Batalha)':''}. Ataque ${d0.attackSpeedMult.toFixed(2).replace('.',',')}x/${String(d0.attackSpeedCap).replace('.',',')}x${d0.attackSpeedCapped?' 🔒 teto do mapa':''}${d0.dualbladePassive?' · passiva +25% ativa':p.classId==='dualblade'?' · no nível 20, Ritmo de Batalha dá +25% e teto 3,75x no mapa 1':''} · Movimento +${dexMoveBonus(p.attrs.destreza)*100<10?(dexMoveBonus(p.attrs.destreza)*100).toFixed(1).replace('.',','):Math.round(dexMoveBonus(p.attrs.destreza)*100)}% (${Math.round(moveSpeedForDex(p.attrs.destreza))} px/s, teto 408). Próximo: +0,35% crítico${CLASSES[p.classId].main==='destreza'?', dano':''}`,
  inteligencia:main?'Próximo ponto: +1,45 de dano do Mago e +4 de mana máxima.':'Próximo ponto: +4 de mana máxima. Não dá dano para esta classe.',
- fe:p.classId==='priest'?`Fé é cura nas duas vertentes: 15% do HP +${d0.healFlatBonus} (+1 por Fé, +5 a cada 5), +5 de mana máxima por ponto.${priestBranchOf(p)==='healer'?' Healer: próximo ponto também dá +1,45 de dano do raio e das skills.':' Buffer: Fé não dá dano, seu dano é Devoção.'}`:'Próximo ponto: +5 de mana máxima. Cura com Fé é só do Sacerdote.',
- devocao:p.classId==='priest'?`Devoção é buff nas duas vertentes: dano +${formatPriestPct(d0.buffMult)}% e XP +${formatPriestPct(d0.xpBuffMult)}% (+0,05% por ponto, +0,25% a cada 5).${priestBranchOf(p)==='buffer'?' Buffer: próximo ponto também dá +1,45 de dano do raio e das skills.':' Healer: Devoção não dá dano, seu dano é Fé.'}`:'Sem efeito para esta classe. Devoção só aumenta buff de dano e XP do Sacerdote.',
+ fe:p.classId==='priest'?`Fé é cura e vida máxima nas duas vertentes: Manto da Graça 15% do HP +${d0.healFlatBonus} (+1 por Fé) e Coração Sagrado +${formatPriestPct(d0.heartMult)}% de HP máximo (+0,05% por Fé), +5 de mana máxima por ponto.${priestBranchOf(p)==='healer'?' Healer: próximo ponto também dá +1,45 de dano do raio e das skills.':' Buffer: Fé não dá dano, seu dano é Devoção.'}`:'Próximo ponto: +5 de mana máxima. Cura com Fé é só do Sacerdote.',
+ devocao:p.classId==='priest'?`Devoção é buff nas duas vertentes: dano +${formatPriestPct(d0.buffMult)}% e XP +${formatPriestPct(d0.louvorMult)}% (+0,05% por ponto, +0,25% a cada 5).${priestBranchOf(p)==='buffer'?' Buffer: próximo ponto também dá +1,45 de dano do raio e das skills.':' Healer: Devoção não dá dano, seu dano é Fé.'}`:'Sem efeito para esta classe. Devoção só aumenta buff de dano e XP do Sacerdote.',
  defesa:'Próximo ponto: +0,75 de Defesa e +2 de HP máximo. Defesa reduz o dano recebido.',
  vitalidade:'Próximo ponto: +13 de HP máximo.'};
  return hints[key]||'Próximo ponto melhora o personagem.';
@@ -3651,7 +3691,7 @@ function aimTarget(){
 }
 function newPlayer(name,classId,accelerated,priestBranch=null){
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=5);
- const p={name,classId,accelerated,level:1,xp:0,worldScale170:true,cityScale2:true,xpCurveVersion:XP_CURVE_VERSION,attackSpeedVersion:ATTACK_SPEED_VERSION,priestBuildVersion:classId==='priest'?4:0,priestBranch:classId==='priest'?normalizePriestBranch(priestBranch):null,priestFreeRespec:false,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+360,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
+ const p={name,classId,accelerated,level:1,xp:0,worldScale170:true,cityScale2:true,xpCurveVersion:XP_CURVE_VERSION,attackSpeedVersion:ATTACK_SPEED_VERSION,priestBuildVersion:classId==='priest'?4:0,priestBranch:classId==='priest'?normalizePriestBranch(priestBranch):null,priestFreeRespec:false,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+360,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,skillReadyAt:[0,0,0,0],potReadyAt:{},playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
  const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;return p;
 }
 function makeWorld(){
@@ -3756,6 +3796,8 @@ function normalizePlayer(player){
  p.x=finite(p.x,CITY_CENTER.x);p.y=finite(p.y,CITY_CENTER.y+360);
  p.hp=finite(p.hp,1);p.mana=Math.max(0,finite(p.mana));
  p.createdAt=Number.isFinite(p.createdAt)&&p.createdAt>0?p.createdAt:null;
+ p.skillReadyAt=Array.from({length:4},(_,i)=>{const v=Array.isArray(p.skillReadyAt)?+p.skillReadyAt[i]:0;return Number.isFinite(v)&&v>0?Math.min(v,Date.now()+240000):0}); // cooldown por personagem, igual pocao: troca/reconnect nao zera
+ p.potReadyAt=(p.potReadyAt&&typeof p.potReadyAt==='object'&&!Array.isArray(p.potReadyAt))?{potHp:Math.min(+p.potReadyAt.potHp||0,Date.now()+10000),potMp:Math.min(+p.potReadyAt.potMp||0,Date.now()+10000)}:{};
  p.stats={elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0,...plain(p.stats)};p.stats.bridges=plain(p.stats.bridges);
  for(const k of ['elites','bossKills','rareItems','drops','deaths'])p.stats[k]=Math.max(0,Math.floor(finite(p.stats[k])));
  p.tutorial={step:0,done:!!(p.level>1||p.kills>0),skipped:false,...plain(p.tutorial)};
@@ -3772,10 +3814,11 @@ function normalizePlayer(player){
 }
 function startGame(player){
  resetHeldInput();
+ const staleModal=$('priestBranchModal');if(staleModal){staleModal.classList.add('hidden');staleModal.innerHTML=''} // modal de outro personagem nunca fica orfao
  normalizePlayer(player);
  // Personagem salvo antigo ou fora da cidade volta para a Cidade Central, sem quebrar.
  if(!inCity(player)||!isWalkable(player.x,player.y)){player.x=CITY_CENTER.x;player.y=CITY_CENTER.y+360}
- const chestData=loadChestData();game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:[],projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/CAMERA_ZOOM/2,0,Math.max(0,WORLD.w-innerWidth/CAMERA_ZOOM)),y:clamp(player.y-innerHeight/CAMERA_ZOOM/2,0,Math.max(0,WORLD.h-innerHeight/CAMERA_ZOOM))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:[0,0,0,0],inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
+ const chestData=loadChestData();game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:[],projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/CAMERA_ZOOM/2,0,Math.max(0,WORLD.w-innerWidth/CAMERA_ZOOM)),y:clamp(player.y-innerHeight/CAMERA_ZOOM/2,0,Math.max(0,WORLD.h-innerHeight/CAMERA_ZOOM))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:(player.skillReadyAt||[0,0,0,0]).map(v=>Math.max(0,(+v||0)-Date.now())/1000),inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
  account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},timeOfDay:.30,weatherSeed:Math.floor(Date.now()/90000),weather:'clear',event:null,eventTimer:150,shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,zoneLoading:false,loadedBiomes:{},activeMapId:null,lastBiomeId:biomeAt(player.x,player.y).id};activateMap('city',true);
  $('startScreen').classList.add('hidden');$('deathScreen').classList.add('hidden');
  ['hud','skills','minimapWrap','topInfo'].forEach(id=>$(id).classList.remove('hidden'));
@@ -4429,10 +4472,10 @@ function drawBiomePortal(br,now){
 
 let selectedPriestBranch=null;
 function setSelectedPriestBranch(branch){selectedPriestBranch=normalizePriestBranch(branch);buildClassChoices()}
-function showPriestBranchChoice(){if(!game||game.player.classId!=='priest'||priestBranchOf(game.player))return false;game.paused=true;const modal=$('priestBranchModal');if(!modal)return false;modal.innerHTML=`<div class="priestBranchModalCard">${priestBranchCardsHtml(null,'choosePriestBranchExisting')}<div class="note">Seu Sacerdote já existia antes das vertentes. Escolha agora, uma vez só, para continuar. Healer usa Fé como principal. Buffer usa Devoção como principal.</div></div>`;modal.classList.remove('hidden');const first=modal.querySelector('.priestBranchBtn');if(first)first.focus();return true}
+function showPriestBranchChoice(){if(!game||game.player.classId!=='priest'||priestBranchOf(game.player))return false;game.paused=true;const modal=$('priestBranchModal');if(!modal)return false;modal.innerHTML=`<div class="priestBranchModalCard">${priestBranchCardsHtml(null,'choosePriestBranchExisting')}<div class="priestBranchNote">Seu Sacerdote já existia antes das vertentes. <b>Escolha agora para continuar: é uma vez só e não dá para trocar depois.</b></div></div>`;modal.classList.remove('hidden');const first=modal.querySelector('.priestBranchBtn');if(first)first.focus();return true}
 function choosePriestBranchExisting(branch){const b=normalizePriestBranch(branch);if(!game||game.player.classId!=='priest'||!b||priestBranchOf(game.player))return false;game.player.priestBranch=b;const modal=$('priestBranchModal');if(modal){modal.classList.add('hidden');modal.innerHTML=''}game.paused=false;const d=derived(game.player);game.player.hp=clamp(game.player.hp,1,d.maxHp);game.player.mana=clamp(game.player.mana,0,d.maxMana);saveGame(true);buildSkills();updateHud();if(!$('attributesPanel').classList.contains('hidden'))renderAttributes();toast(`Vertente escolhida: Sacerdote ${PRIEST_BRANCHES[b].name}. Atributo principal: ${PRIEST_BRANCHES[b].mainLabel}.`,6500);return true}
 let characterCreateMode=false;
-function showCharacterCreate(){characterCreateMode=true;buildClassChoices();const el=$('charName');if(el)el.focus()}
+function showCharacterCreate(){characterCreateMode=true;selectedPriestBranch=null;buildClassChoices();const el=$('charName');if(el)el.focus()}
 function showCharacterList(){characterCreateMode=false;buildClassChoices();const b=$('showCreateBtn');if(b&&!b.classList.contains('hidden'))b.focus()}
 const SKILL_SPLASH_ROW={warrior:0,archer:1,mage:2,priest:3,dualblade:4}; // antes do buildClassChoices() do boot
 /* Splash pintada das 16 skills (Marcelo 2026-12-16: splash antiga
@@ -4507,7 +4550,7 @@ $('startBtn').onclick=()=>{if(!requireAuth())return;const name=$('charName').val
  const reservation=nameReservationStatus(name,Date.now(),account.ownerId);
  if(reservation.status==='reserved')return toast('Esse nome está reservado por 2 horas após a morte.');
  if(selectedClass==='priest'&&!selectedPriestBranch)return toast('Escolha a vertente do Sacerdote: Healer (Fé) ou Buffer (Devoção).');
- const player=newPlayer(name,selectedClass,false,selectedPriestBranch);player.slotIndex=index;startGame(player)};
+ const player=newPlayer(name,selectedClass,false,selectedPriestBranch);player.slotIndex=index;selectedPriestBranch=null;startGame(player)};
 $('continueBtn').onclick=()=>{if(!requireAuth())return;const s=loadCharacters().find(Boolean);if(s)startGame(s)};
 $('deleteSaveBtn').onclick=()=>{if(!requireAuth())return;localStorage.removeItem(profileKey(SAVE_KEY));saveCharacters([null,null,null]);buildClassChoices();toast('Personagens apagados. Baú continua.')};
 $('newCharBtn').onclick=()=>{$('deathScreen').classList.add('hidden');$('startScreen').classList.remove('hidden');buildClassChoices()};
@@ -4538,7 +4581,9 @@ addEventListener('keydown',e=>{
  if(uxEditing){if(e.code==='Escape')e.target.blur();return}
  if(typeof priestBranchChoicePending==='function'&&priestBranchChoicePending()){
    if(game)game.paused=true;
-   if(['Tab','Enter','Space'].includes(e.code))return; // so navegar/confirmar a escolha
+   const branchBtns=[...document.querySelectorAll('#priestBranchModal .priestBranchBtn')];
+   if(e.code==='Tab'){e.preventDefault();const cur=branchBtns.indexOf(document.activeElement);const next=branchBtns[(cur+(e.shiftKey?-1:1)+branchBtns.length)%branchBtns.length]||branchBtns[0];if(next)next.focus();return} // focus trap nos 2 botoes
+   if(e.code==='Enter'||e.code==='Space'||e.code==='NumpadEnter'){if(!branchBtns.includes(document.activeElement)){e.preventDefault();if(branchBtns[0])branchBtns[0].focus()}return} // Enter confirma o botao focado, nunca abre chat
    e.preventDefault();return; // Esc/C/movimento/skill nao jogam sem escolher vertente
  }
  if((e.code==='Space'||e.code==='Enter')&&e.target&&e.target.closest&&e.target.closest('.skill'))return; // slot focado trata a propria tecla, sem dash junto
@@ -4596,10 +4641,10 @@ function skillDescFor(p,i){
  const skill=SKILLS[p.classId][i];
  if(p.classId!=='priest')return skill.desc;
  const d=derived(p);
- if(i===0)return `Cura agora você e todo mundo da PT no mesmo mapa, mesmo separados dentro dele, por 15% do HP +${d.healFlatBonus} (Fé ${p.attrs.fe}: +1 por ponto, +5 a cada 5), limpa maldição e dá escudo de -25% de dano por 4,2s só no Sacerdote. Na cidade cura sem causar dano.`;
- if(i===1)return `XP agora +${formatPriestPct(d.louvorMult)}% por 10 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: base 15% +0,05% por ponto, +0,25% a cada 5). Empilha com Luz Sagrada. Quem entrar depois não recebe. Recast mais fraco não rebaixa buff maior.`;
- if(i===2)return `Buff agora +${formatPriestPct(d.buffMult)}% de dano físico e mágico por 5 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.`;
- if(i===3)return `XP agora +${formatPriestPct(d.xpBuffMult)}% por 10 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Fora da cidade também causa grande dano de luz no cursor. Na cidade entra só o buff de XP. Recast mais fraco não rebaixa buff maior.`;
+ if(i===0)return `Cura agora você e todo mundo da PT no mesmo mapa, mesmo separados dentro dele, por 15% do HP máximo de cada um +${d.healFlatBonus} (Fé ${p.attrs.fe}: +1 por ponto, +5 a cada 5), no solo limpa a lentidão de teia/maldição e a maldição do chefe só do Sacerdote (não limpa lentidão da PT nem de duelo) e dá escudo de -25% de dano por 4,2s só no Sacerdote. Na cidade cura sem causar dano.`;
+ if(i===1)return `XP agora +${formatPriestPct(d.louvorMult)}% por 10 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: base 15% +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Recast mais fraco não rebaixa buff maior.`;
+ if(i===2)return `Buff agora +${formatPriestPct(d.buffMult)}% de dano físico e mágico por 5 minutos, para você e party no mesmo mapa no momento da conjuração (Devoção ${p.attrs.devocao}: +0,05% por ponto, +0,25% a cada 5). Quem entrar depois não recebe. Na cidade aplica só o buff, sem causar dano; fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.`;
+ if(i===3)return `Vida máxima agora +${formatPriestPct(d.heartMult)}% por 5 minutos, para você e party no mesmo mapa no momento da conjuração (Fé ${p.attrs.fe}: base 15% +0,05% por ponto, +0,25% a cada 5). HP atual sobe só o delta uma vez. Quem entrar depois não recebe. Recast mais fraco não rebaixa buff maior.`;
  return skill.desc;
 }
 function buildSkills(){
@@ -4639,11 +4684,11 @@ function hudSetHidden(el,hidden){if(el&&el.classList.contains('hidden')!==hidden
 function buffBarEntries(now=Date.now()){
  if(!game)return[];const p=game.player,out=[];
  const fmt=ms=>{const sec=Math.max(0,Math.ceil(ms/1000));return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')};
- if(p.buffUntil>now)out.push({id:'damage',art:'holy',pct:'+'+formatPriestPct(p.buffMult||1)+'%',timer:fmt(p.buffUntil-now),label:'Bênção de Dano +'+formatPriestPct(p.buffMult||1)+'% de dano físico e mágico. Restam '+fmt(p.buffUntil-now)+'.'});
- if(p.xpBuffUntil>now)out.push({id:'xp',art:'sun',pct:'+'+formatPriestPct(p.xpBuffMult||1)+'%',timer:fmt(p.xpBuffUntil-now),label:'Luz Sagrada +'+formatPriestPct(p.xpBuffMult||1)+'% de XP. Restam '+fmt(p.xpBuffUntil-now)+'.'});
+ if(p.buffUntil>now)out.push({id:'damage',art:'holy',skill:['priest',2],pct:'+'+formatPriestPct(p.buffMult||1)+'%',timer:fmt(p.buffUntil-now),label:'Bênção de Dano +'+formatPriestPct(p.buffMult||1)+'% de dano físico e mágico. Restam '+fmt(p.buffUntil-now)+'.'});
+ if(p.heartUntil>now)out.push({id:'heart',art:'holy',skill:['priest',3],pct:'+'+formatPriestPct(p.heartMult||1)+'%',timer:fmt(p.heartUntil-now),label:'Coração Sagrado +'+formatPriestPct(p.heartMult||1)+'% de vida máxima. Restam '+fmt(p.heartUntil-now)+'.'});
  if(p.elixirUntil>now)out.push({id:'elixir',art:'elixir',pct:'+30%',timer:fmt(p.elixirUntil-now),label:'Elixir de Dano: dano de todas as fontes +30%. Restam '+fmt(p.elixirUntil-now)+'. Pet não recebe.'});
  if(p.egideUntil>now)out.push({id:'egide',art:'sun',pct:'+15%',timer:fmt(p.egideUntil-now),label:'Égide Solar: +10% de defesa e +15% de HP máximo. Restam '+fmt(p.egideUntil-now)+'.'});
- if(p.louvorUntil>now)out.push({id:'louvor',art:'holy',pct:'+'+formatPriestPct(p.louvorMult||1.15)+'%',timer:fmt(p.louvorUntil-now),label:'Louvor Divino: +'+formatPriestPct(p.louvorMult||1.15)+'% de XP, empilha com Luz Sagrada. Restam '+fmt(p.louvorUntil-now)+'.'});
+ if(p.louvorUntil>now)out.push({id:'louvor',art:'holy',skill:['priest',1],pct:'+'+formatPriestPct(p.louvorMult||1.15)+'%',timer:fmt(p.louvorUntil-now),label:'Louvor Divino: +'+formatPriestPct(p.louvorMult||1.15)+'% de XP. Restam '+fmt(p.louvorUntil-now)+'.'});
  if(game.priestShieldUntil>now)out.push({id:'shield',art:'relic',pct:'-25%',timer:fmt(game.priestShieldUntil-now),label:'Escudo do Sacerdote: -25% de dano recebido só nele. Restam '+fmt(game.priestShieldUntil-now)+'.'});
  return out;
 }
@@ -4652,7 +4697,7 @@ function updateBuffBar(){
  const entries=buffBarEntries();
  const sig=entries.map(e=>e.id+e.pct+e.timer).join('|');
  if(bar.dataset.sig===sig)return;bar.dataset.sig=sig;
- bar.innerHTML=entries.map(e=>`<button type="button" class="buffTile" title="${escapeHtml(e.label)}" aria-label="${escapeHtml(e.label)}" onclick="toast('${e.label.replace(/'/g,'')}')">${splashArtHtml(e.art)}<span class="buffPct">${e.pct}</span><span class="buffTimer">${e.timer}</span></button>`).join('');
+ bar.innerHTML=entries.map(e=>`<button type="button" class="buffTile" title="${escapeHtml(e.label)}" aria-label="${escapeHtml(e.label)}" onclick="toast('${e.label.replace(/'/g,'')}')">${e.skill?skillArtHtml(e.skill[0],e.skill[1]):splashArtHtml(e.art)}<span class="buffPct">${e.pct}</span><span class="buffTimer">${e.timer}</span></button>`).join('');
 }
 function updateHud(){
  if(!game)return;const p=game.player,d=derived(p);p.hp=clamp(p.hp,0,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);
@@ -4754,8 +4799,8 @@ function die(source,serverDeathLog){
   p.x=CITY_CENTER.x;p.y=CITY_CENTER.y+360;p.hp=d.maxHp;p.mana=d.maxMana;
   // Morte limpa buffs igual ao online (respawnInCity): dano, XP, elixir,
   // escudo e tank nao atravessam a morte no solo.
-  p.buffUntil=0;p.buffMult=1;p.xpBuffUntil=0;p.xpBuffMult=1;p.elixirUntil=0;p.egideUntil=0;p.louvorUntil=0;p.louvorMult=1;game.priestShieldUntil=0;game.tankStanceUntil=0;
-  game.dashCd=0;game.dashTime=0;game.skillCds=[0,0,0,0];game.attackTimer=0;
+  p.buffUntil=0;p.buffMult=1;p.heartUntil=0;p.heartMult=1;p.elixirUntil=0;p.egideUntil=0;p.louvorUntil=0;p.louvorMult=1;game.priestShieldUntil=0;game.tankStanceUntil=0;
+  game.dashCd=0;game.dashTime=0;game.skillCds=[0,0,0,0];if(game.player)game.player.skillReadyAt=[0,0,0,0];game.attackTimer=0;
   if(game.dome){game.dome.inside=false;game.dome.active=false;game.dome.countdown=BOSS_DOME.countdownSeconds;game.dome.event='outside'}
   game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];game.skillRectFx=[];
   for(const m of game.monsters){if(m.state==='chase'||m.state==='alert'){m.state='return';m.pendingAttack=null}}
@@ -4780,7 +4825,7 @@ function die(source,serverDeathLog){
  resetHeldInput();game=null;['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));closePanels();$('deathScreen').classList.remove('hidden');
 }
 function gainXp(amount,opts={}){
- const p=game.player;if(p.level>=MAX_LEVEL||amount<=0)return;const priestXpMult=!opts.serverAuthoritative&&Date.now()<(p.xpBuffUntil||0)?(p.xpBuffMult||1):1;const louvorMult=!opts.serverAuthoritative&&Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1;const itemXpMult=!opts.serverAuthoritative?1+characterExtraStats(p).xp/100:1;const boosted=applyPetXp(amount*priestXpMult*louvorMult*itemXpMult,game.account);p.xp+=boosted;const shown=Math.round(boosted*10)/10;addText(p.x,p.y-58,'+'+(Number.isInteger(shown)?shown:shown.toFixed(1))+' XP','#ffffff');
+ const p=game.player;if(p.level>=MAX_LEVEL||amount<=0)return;const priestXpMult=1;const louvorMult=!opts.serverAuthoritative&&Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1;const itemXpMult=!opts.serverAuthoritative?1+characterExtraStats(p).xp/100:1;const boosted=applyPetXp(amount*priestXpMult*louvorMult*itemXpMult,game.account);p.xp+=boosted;const shown=Math.round(boosted*10)/10;addText(p.x,p.y-58,'+'+(Number.isInteger(shown)?shown:shown.toFixed(1))+' XP','#ffffff');
  while(p.level<MAX_LEVEL&&p.xp>=xpForLevel(p.level)){p.xp-=xpForLevel(p.level);p.level++;p.points+=5;const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;burst(p.x,p.y,'#ffd978',90);ringFx(p.x,p.y,'#facc15',150);ringFx(p.x,p.y,(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,105);for(let i=0;i<34;i++)game.particles.push({x:p.x+rand(-46,46),y:p.y+34,vx:rand(-22,22),vy:rand(-250,-120),life:rand(.65,1.15),color:i%3?'#fde047':(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,r:rand(2.5,5.5),fx:'spark',angle:-Math.PI/2});addText(p.x,p.y-104,'LEVEL UP!','#fde047',25,1.7);sfx('levelup');if(p.level%MAP_LEVEL_CAP_STEP===0)setTimeout(()=>sfx('auraGain'),260);game.shake=Math.max(game.shake,.14);toast(p.level%MAP_LEVEL_CAP_STEP===0?`✦ Nível ${p.level}! Máximo deste mapa: aura no pé liberada.`:`Nível ${p.level}!`,3600);
  if(p.level>=2)unlockAchievement('first_level');if(p.level>=10)unlockAchievement('level_10');if(p.level>=25)unlockAchievement('level_25');if(p.level>=50)unlockAchievement('level_50')}
  if(p.level>=MAX_LEVEL)p.xp=0;
@@ -4939,7 +4984,7 @@ function useSkill(i){
  if(p.level<unlock)return toast(`${skill.name} libera no nível ${unlock}${p.accelerated?' no teste acelerado':' na regra final'}.`);
  if(skill.passive)return toast(`${skill.name} é passiva: já está ativa, sem mana nem cooldown.`);
  if(game.skillCds[i]>0)return;if(p.mana<skill.mana)return deniedFeedback('mana','skill'+i);
- p.mana-=skill.mana;game.skillCds[i]=skill.cd;const target=screenToWorld(),ang=aimAngleFromCursor(p,target),near=game.monsters.filter(m=>!m.dead);p.facing=ang;p.aimAngle=ang;ringFx(p.x,p.y,CLASSES[p.classId].color,86+i*22);game.attackAnim=.36;game.attackTimer=Math.max(game.attackTimer||0,.18);game.attackKind='skill'+i;markCombat();showSkillSplash(skill);spawnSkillFx(i);sfx('skill_'+p.classId);
+ p.mana-=skill.mana;game.skillCds[i]=skill.cd;p.skillReadyAt=Array.isArray(p.skillReadyAt)?p.skillReadyAt:[0,0,0,0];p.skillReadyAt[i]=Date.now()+skill.cd*1000;const target=screenToWorld(),ang=aimAngleFromCursor(p,target),near=game.monsters.filter(m=>!m.dead);p.facing=ang;p.aimAngle=ang;ringFx(p.x,p.y,CLASSES[p.classId].color,86+i*22);game.attackAnim=.36;game.attackTimer=Math.max(game.attackTimer||0,.18);game.attackKind='skill'+i;markCombat();showSkillSplash(skill);spawnSkillFx(i);sfx('skill_'+p.classId);
  const hit=(m,mult,slow=0)=>{const r=rollDamage(mult);if(slow&&m.state!=='return')m.slowUntil=Date.now()+slow*1000;applyClassStatus(m,p.classId,i,r.amount);damageMonster(m,r.amount,r.crit,{skill:true,skillIndex:i})};
  if(p.classId==='warrior'){
    if(i===0)near.filter(m=>dist(m,p)<150+m.radius&&Math.abs(((angleTo(p,m)-ang+Math.PI*3)%(Math.PI*2))-Math.PI)<1.35).forEach(m=>hit(m,1.65));
@@ -4963,14 +5008,14 @@ function useSkill(i){
    const d=derived(p);
    if(i===0){p.hp=clamp(p.hp+d.maxHp*d.healPct+d.healFlatBonus,0,d.maxHp);game.webSlowUntil=0;game.raidCurseUntil=0;game.priestShieldUntil=Date.now()+4200;if(!citySafe)near.filter(m=>dist(m,p)<230).forEach(m=>hit(m,1.05));burst(p.x,p.y,'#4ade80',fxCount(20,8));addText(p.x,p.y-72,'💚 CURA E LIMPEZA','#4ade80',18,1.4)}
    if(i===2){const merged=mergeBuff(p.buffUntil||0,p.buffMult||1,d.buffMult,5*60*1000);p.buffUntil=merged.until;p.buffMult=merged.mult;if(!citySafe)near.filter(m=>dist(m,p)<240).forEach(m=>hit(m,.9));if(!isOnlineMode())toast(merged.keptStronger?'Bênção mais forte continua ativa. Recast fraco não rebaixou o buff.':'Bênção de Dano +'+formatPriestPct(d.buffMult)+'% ativa por 5 minutos para a party no mesmo mapa.')} // online o toast e o priestBuff do servidor; predicao nao duplica
-   if(i===3){const merged=mergeBuff(p.xpBuffUntil||0,p.xpBuffMult||1,d.xpBuffMult,10*60*1000);p.xpBuffUntil=merged.until;p.xpBuffMult=merged.mult;const td=dist(target,p),tc=td>860?860/td:1,tx=p.x+(target.x-p.x)*tc,ty=p.y+(target.y-p.y)*tc;game.telegraphs.push({x:tx,y:ty,r:150,timer:.45,duration:.45,friendly:true,damage:rollDamage(2.25).amount,color:'250,204,21'});burst(tx,ty,'#fde047',20);if(!isOnlineMode())toast(merged.keptStronger?'Luz Sagrada mais forte continua ativa. Recast fraco não rebaixou o buff de XP.':'Luz Sagrada: XP +'+formatPriestPct(d.xpBuffMult)+'% por 10 minutos para a party no mesmo mapa.')} // online o toast e o priestBuff do servidor; predicao nao duplica
+   if(i===3){const oldMax=derived(p).maxHp,merged=mergeBuff(p.heartUntil||0,p.heartMult||1,d.heartMult,5*60*1000);p.heartUntil=merged.until;p.heartMult=merged.mult;const newMax=derived(p).maxHp;if(!merged.keptStronger&&newMax>oldMax)p.hp=Math.min(newMax,p.hp+(newMax-oldMax));burst(p.x,p.y,'#fda4af',fxCount(26,10));ringFx(p.x,p.y,'#fb7185',120);addText(p.x,p.y-72,'CORAÇÃO SAGRADO +'+formatPriestPct(merged.mult)+'% HP','#fda4af',18,1.4);if(!isOnlineMode())toast(merged.keptStronger?'Coração Sagrado mais forte continua ativo. Recast fraco não rebaixou o buff.':'Coração Sagrado: vida máxima +'+formatPriestPct(d.heartMult)+'% por 5 minutos para você e a party no mesmo mapa.')} // online o toast e o priestBuff do servidor; predicao nao duplica
  }
  if(p.classId==='dualblade'){
    if(i===0)near.filter(m=>dist(m,p)<165+m.radius&&Math.abs(((angleTo(p,m)-ang+Math.PI*3)%(Math.PI*2))-Math.PI)<1.5).forEach(m=>hit(m,1.55));
    if(i===1&&!isOnlineMode())near.filter(m=>bladeDanceHits(p,m,ang)).forEach(m=>hit(m,3.2,2))
    if(i===3){near.filter(m=>dist(m,p)<260+m.radius).forEach(m=>hit(m,2.1,2.5));ringFx(p.x,p.y,'#facc15',260);burst(p.x,p.y,'#fde047',36)}
  }
- if(p.classId==='priest'&&i===1){const merged=mergeBuff(p.louvorUntil||0,p.louvorMult||1,d.louvorMult,10*60*1000);p.louvorUntil=merged.until;p.louvorMult=merged.mult;burst(p.x,p.y,'#fde047',fxCount(24,10));addText(p.x,p.y-72,'🎵 LOUVOR DIVINO +'+formatPriestPct(merged.mult)+'% XP','#fde047',18,1.4);if(!isOnlineMode())toast(merged.keptStronger?'Louvor mais forte continua ativo. Recast fraco não rebaixou o buff.':'Louvor Divino: +'+formatPriestPct(d.louvorMult)+'% de XP por 10 minutos para você e a party no mesmo mapa. Empilha com Luz Sagrada.')}
+ if(p.classId==='priest'&&i===1){const merged=mergeBuff(p.louvorUntil||0,p.louvorMult||1,d.louvorMult,10*60*1000);p.louvorUntil=merged.until;p.louvorMult=merged.mult;burst(p.x,p.y,'#fde047',fxCount(24,10));addText(p.x,p.y-72,'🎵 LOUVOR DIVINO +'+formatPriestPct(merged.mult)+'% XP','#fde047',18,1.4);if(!isOnlineMode())toast(merged.keptStronger?'Louvor mais forte continua ativo. Recast fraco não rebaixou o buff.':'Louvor Divino: +'+formatPriestPct(d.louvorMult)+'% de XP por 10 minutos para você e a party no mesmo mapa. ')}
  // Fora do caminho do input: HUD completo e save vao para o tick (20Hz / saveTimer).
   game.hudTimer=Math.min(game.hudTimer||0,.016);game.saveTimer=Math.min(game.saveTimer||0,1.2);buildSkills();
 }
@@ -7911,7 +7956,7 @@ function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e
  if(item.fortify)parts.push(`Fortificação +${item.fortify} (+${item.fortify*8}% nos atributos base)`);
  const gems=itemGemTotals(item);if(Object.values(gems).some(v=>v>0))parts.push('Gemas já somadas acima');
  return (parts.join(' • ')||'Sem bônus')+'<br>'+socketText(item)}
-function toggleTopMenu(force){const box=$('topInfo');if(!box)return false;const open=force===undefined?!box.classList.contains('open'):!!force;box.classList.toggle('open',open);const btn=$('menuToggle');if(btn)btn.setAttribute('aria-expanded',String(open));return open}
+function toggleTopMenu(force){if(priestBranchChoicePending()&&force!==false){if(game)game.paused=true;return false}const box=$('topInfo');if(!box)return false;const open=force===undefined?!box.classList.contains('open'):!!force;box.classList.toggle('open',open);const btn=$('menuToggle');if(btn)btn.setAttribute('aria-expanded',String(open));return open}
 function priestBranchChoicePending(){return !!(game&&game.player&&game.player.classId==='priest'&&!priestBranchOf(game.player)&&!$('priestBranchModal')?.classList.contains('hidden'))}
 function closePanels(){if(game&&game.player){try{saveGame(true)}catch{}}['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel','characterSwitchPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=priestBranchChoicePending()} // fechar painel faz flush; vertente pendente mantem pausa (modal bloqueante)
 function togglePanel(kind){
@@ -8398,7 +8443,7 @@ function renderAttributes(){
  <div class="statTile"><span>Dano crítico</span><b>${Math.round(d.critDamage*100)}%</b><small>chance ${d.crit.toFixed(1)}%</small></div>
  <div class="statTile"><span>Redução de dano</span><b>${d.mitigation.toFixed(1)}%</b><small>antes da parede de nível</small></div>
  <div class="statTile"><span>Poder do personagem</span><b>${d.power}</b><small>resumo para comparar build</small></div>
- ${p.classId==='priest'?`<div class="statTile"><span>Cura em Área (Fé)</span><b>15% do HP +${d.healFlatBonus}</b><small>+1 por Fé</small></div><div class="statTile"><span>Bênção de Dano (Devoção)</span><b>+${formatPriestPct(d.buffMult)}%</b><small>5 min, party no mapa, +0,05% por Devoção</small></div><div class="statTile"><span>Louvor Divino XP (Devoção)</span><b>+${formatPriestPct(d.louvorMult)}%</b><small>10 min, party no mapa, base 15% +0,05% por Devoção</small></div><div class="statTile"><span>Luz Sagrada XP (Devoção)</span><b>+${formatPriestPct(d.xpBuffMult)}%</b><small>10 min, party no mapa, +0,05% por Devoção</small></div>`:''}
+ ${p.classId==='priest'?`<div class="statTile"><span>Manto da Graça (Fé)</span><b>15% do HP +${d.healFlatBonus}</b><small>+1 por Fé</small></div><div class="statTile"><span>Bênção de Dano (Devoção)</span><b>+${formatPriestPct(d.buffMult)}%</b><small>5 min, party no mapa, +0,05% por Devoção</small></div><div class="statTile"><span>Louvor Divino XP (Devoção)</span><b>+${formatPriestPct(d.louvorMult)}%</b><small>10 min, party no mapa, base 15% +0,05% por Devoção</small></div><div class="statTile"><span>Coração Sagrado HP (Fé)</span><b>+${formatPriestPct(d.heartMult)}%</b><small>5 min, party no mapa, base 15% +0,05% por Fé</small></div>`:''}
  <div class="statTile"><span>Próxima habilidade</span><b>${p.level>=40?'Completa no mapa':('Nv '+(p.level<20?20:40))}</b><small>regra final 1, 20 e 40</small></div>
  <div class="statTile"><span>XP para o próximo nível</span><b>${p.level>=MAX_LEVEL?'Máximo':Math.max(0,xpForLevel(p.level)-p.xp)}</b><div class="progressTrack"><div class="progressFill" style="width:${p.level>=MAX_LEVEL?100:clamp(p.xp/xpForLevel(p.level)*100,0,100)}%"></div></div></div><div class="statTile"><span>Sockets equipados</span><b>${Object.values(p.equipment).reduce((a,i)=>a+((i&&i.sockets)||[]).filter(Boolean).length,0)}/${totalSocketCapacity()}</b></div>
  <div class="statTile"><span>Tempo jogado</span><b>${formatPlayTime(p.playSeconds)}</b></div><div class="statTile"><span>Abates</span><b>${p.kills}</b></div></div>
@@ -8406,7 +8451,7 @@ function renderAttributes(){
  requestAnimationFrame(()=>fitAttributesPanel());setTimeout(()=>fitAttributesPanel(),60);
 }
 function addAttr(k){const p=game.player;if(!ATTRS.some(([key])=>key===k))return;syncFreePoints(p);if(p.points<=0){renderAttributes();return}p.attrs[k]++;syncFreePoints(p);const d=derived(p);p.hp=clamp(p.hp,0,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(true);renderAttributes();updateHud()} // save na hora: throttle de 1,5s com painel pausado perdia cliques rapidos; ponto nao cura, so clamp
-function usePriestFreeRespec(){const p=game.player;if(!p.priestFreeRespec)return;ATTRS.forEach(([k])=>p.attrs[k]=5);p.points=5+(p.level-1)*5;p.priestFreeRespec=false;p.priestBuildVersion=4;const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(true);renderAttributes();updateHud();toast(`Pontos de volta. Sacerdote ${priestBranchLabel(p)}: principal ${PRIEST_BRANCHES[priestBranchOf(p)]?.mainLabel||'Fé'}. Cura é Fé, buff e XP são Devoção.`,6000)}
+function usePriestFreeRespec(){const p=game.player;if(!p.priestFreeRespec)return;ATTRS.forEach(([k])=>p.attrs[k]=5);p.points=5+(p.level-1)*5;p.priestFreeRespec=false;p.priestBuildVersion=4;const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(true);renderAttributes();updateHud();toast(`Pontos de volta. Sacerdote ${priestBranchLabel(p)}: principal ${PRIEST_BRANCHES[priestBranchOf(p)]?.mainLabel||'Fé'}. Manto da Graça e Coração Sagrado escalam com Fé; Louvor Divino e Bênção de Dano, com Devoção.`,6000)}
 
 
 // ===== Cidade: somente Baú, Ferreiro, Mestre das Guildas e Vendedor =====
@@ -9718,7 +9763,8 @@ function doAcceptOwnBySimulated(id){
  refreshService('vendor');
 }
 function toggleBigMap(){
- const panel=$('bigMapPanel');if(!panel.classList.contains('hidden'))return closePanels();
+ const panel=$('bigMapPanel');
+ if(priestBranchChoicePending()){game.paused=true;return}if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderBigMap();
 }
 function renderBigMap(){
@@ -9777,10 +9823,10 @@ const SKILL_DETAILS={
   {mult:1.65,damage:'165% no 1º alvo, 147% no 2º, 129% no 3º e 111% no 4º: até 551% somando os 4',effect:'Salta entre até 4 monstros mais perto de você, alcance 560.'},
   {mult:4.65,damage:'465% do dano base em cada monstro atingido',effect:'Nova ao redor de você, raio 220. Lentidão de 3s: monstro anda a 45% da velocidade.'}],
  priest:[
-  {mult:1.05,damage:'105% do dano base em monstros a até 230 de você, fora da cidade',effect:'Cura você e todo mundo da PT no mesmo mapa, sem limite de distância dentro dele. Outro mapa não cura: 15% do HP máximo de cada um +1 por ponto de Fé do Sacerdote. Limpa maldição. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
-  {mult:0,damage:'Sem dano. É buff de XP',effect:'XP por 10 minutos para você e a party no mesmo mapa no momento da conjuração: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Empilha multiplicando com a Luz Sagrada. Recast mais fraco não rebaixa buff maior. Pode conjurar na cidade.'},
-  {mult:.9,damage:'90% do dano base em monstros a até 240 de você, fora da cidade',effect:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Quem entrar depois não recebe. Recast mais fraco não rebaixa buff maior.'},
-  {mult:2.25,damage:'225% do dano base em cada monstro na área',effect:'Luz no cursor com aviso de 0,45s e raio 150: sair da área desvia. XP por 10 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Na cidade entra só o buff de XP.'}],
+  {mult:1.05,damage:'105% do dano base em monstros a até 230 de você, fora da cidade',effect:'Cura você e todo mundo da PT no mesmo mapa, sem limite de distância dentro dele. Outro mapa não cura: 15% do HP máximo de cada um +1 por ponto de Fé do Sacerdote. No solo, limpa a lentidão de teia/maldição e a maldição do chefe só do Sacerdote; não limpa lentidão da PT nem de duelo. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
+  {mult:0,damage:'Sem dano. É buff de XP',effect:'XP por 10 minutos para você e a party no mesmo mapa no momento da conjuração: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Recast mais fraco não rebaixa buff maior. Pode conjurar na cidade.'},
+  {mult:.9,damage:'90% do dano base em monstros a até 240 de você, fora da cidade',effect:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Quem entrar depois não recebe. Na cidade aplica só o buff, sem causar dano; fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.'},
+  {mult:0,damage:'Sem dano. É buff de vida máxima',effect:'Vida máxima sua e da party no mesmo mapa ao conjurar aumenta por 5 minutos: +15% +0,05% por ponto de Fé (+0,25% a cada 5). HP atual sobe só o delta uma vez; recast igual ou mais fraco não cura de novo e não rebaixa buff maior. Quem entrar depois não recebe. Pode conjurar na cidade.'}],
  dualblade:[
   {mult:1.55,damage:'155% do dano base em cada monstro atingido',effect:'Arco largo à frente, alcance 165. Mira com o mouse: quem estiver fora do arco não toma.'},
   {mult:3.2,damage:'320% do dano base num hit só, em cada monstro dentro do retângulo',effect:'Retângulo para frente na direção da mira: 356 de comprimento, o dobro do alcance 178 do autoataque, por 190 de largura. Quem estiver atrás ou fora das laterais não toma. Lentidão de 2s: monstro anda a 45% da velocidade.'},
@@ -9820,18 +9866,20 @@ function renderSkillsPanel(){
    </div></article>`;
  }).join('');
  panel.innerHTML=`${panelHeader('holy','Habilidades','Tecla K abre e fecha. Valores reais do servidor, iguais no solo.')}
- <div class="note"><b>Como o dano é calculado:</b> dano base = dano da classe + atributo principal x eficiência + dano do equipamento. Skill = dano base x multiplicador da skill x variação de 90% a 112%. Crítico multiplica por 1,75. Depois entram a defesa do monstro, a parede de nível, a Bênção de Dano e o Elixir de Dano (+30% de todas as fontes).<br><b>${cls.name}:</b> atributo principal ${mainLabel}, eficiência x${String(SKILL_CLASS_EFF[classId]).replace('.',',')} por ponto, dano base da classe ${cls.damage}.${classId==='priest'?' Autoataque: raio sagrado instantâneo, alcance 420 (2,5x o Guerreiro), dano escala com o atributo principal da vertente: Healer Fé, Buffer Devoção. Cura sempre com Fé. Buff de dano e XP sempre com Devoção.':''}</div>
+ <div class="note"><b>Como o dano é calculado:</b> dano base = dano da classe + atributo principal x eficiência + dano do equipamento. Skill = dano base x multiplicador da skill x variação de 90% a 112%. Crítico multiplica por 1,75. Depois entram a defesa do monstro, a parede de nível, a Bênção de Dano e o Elixir de Dano (+30% de todas as fontes).<br><b>${cls.name}:</b> atributo principal ${mainLabel}, eficiência x${String(SKILL_CLASS_EFF[classId]).replace('.',',')} por ponto, dano base da classe ${cls.damage}.${classId==='priest'?' Autoataque: raio sagrado instantâneo, alcance 420 (2,5x o Guerreiro), dano escala com o atributo principal da vertente: Healer Fé, Buffer Devoção. Manto da Graça e Coração Sagrado escalam com Fé. Louvor Divino e Bênção de Dano escalam com Devoção.':''}</div>
  <div class="skillsClassTabs" role="tablist" aria-label="Classes">${tabs}</div>
  <div class="skillDetailGrid">${cards}</div>`;
 }
 function setSkillsPanelClass(classId){skillsPanelClass=classId;renderSkillsPanel();const p=$('skillsPanel');if(p)p.scrollTop=0}
 function toggleSkillsPanel(){
  const panel=$('skillsPanel');if(!panel)return;
+ if(priestBranchChoicePending()){game.paused=true;return}
  if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;renderSkillsPanel();
 }
 function toggleHelp(){
  const panel=$('helpPanel');
+ if(priestBranchChoicePending()){game.paused=true;return}
  if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;
  const npcCard=(id,name,desc)=>`<div class="listCard"><div class="listMain">${npcPortraitSvg(id)}<div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`; // retrato do atlas publicado ext-NPC_SPRITE_DATA
@@ -9842,7 +9890,7 @@ function toggleHelp(){
  <h3>Controles</h3>
  <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel<br>No menu lateral da direita, o retrato com ⇄ troca de personagem sem sair da conta</div></div>
  <h3>Habilidades nível 10</h3>
- <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Flecha de Gelo, última skill: 465%.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Nova de Gelo, última skill: 465%.<br><b>Sacerdote ranged:</b> autoataque é um raio sagrado instantâneo, alcance 420 (2,5x os 168 do Guerreiro), mira manual no mouse. Na criação escolha a vertente: <b>Healer</b>, principal Fé, cura e dano; <b>Buffer</b>, principal Devoção, buffs, XP e dano. Cura sempre com Fé, buffs sempre com Devoção. Sacerdote antigo escolhe uma vez ao entrar.<br><b>Sacerdote, Louvor Divino:</b> +15% de XP +0,05% por Devoção para ela e a PT no mesmo mapa ao conjurar, por 10 minutos.<br><b>Espadachim (exclusivo), Dança das Lâminas:</b> 1 hit só de 320% num retângulo para frente de 356 por 190, o dobro do alcance do autoataque, com lentidão de 2s.</div></div>
+ <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Flecha de Gelo, última skill: 465%.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Nova de Gelo, última skill: 465%.<br><b>Sacerdote ranged:</b> autoataque é um raio sagrado instantâneo, alcance 420 (2,5x os 168 do Guerreiro), mira manual no mouse. Na criação escolha a vertente: <b>Healer</b>, principal Fé, cura e dano; <b>Buffer</b>, principal Devoção, buffs, XP e dano. Fé: Manto da Graça e Coração Sagrado. Devoção: Louvor Divino e Bênção de Dano. Sacerdote antigo escolhe uma vez ao entrar.<br><b>Sacerdote, Manto da Graça (Fé):</b> cura ela e a PT no mesmo mapa por 15% do HP máximo de cada um +1 por Fé; escudo de -25% de dano por 4,2s só no Sacerdote. No solo limpa a lentidão de teia/maldição e a maldição do chefe só dele; não limpa lentidão da PT nem de duelo. Na cidade cura sem causar dano.<br><b>Sacerdote, Louvor Divino (Devoção):</b> +15% de XP +0,05% por Devoção para ela e a PT no mesmo mapa ao conjurar, por 10 minutos.<br><b>Sacerdote, Bênção de Dano (Devoção):</b> +15% de dano físico e mágico +0,05% por Devoção para ela e a PT no mesmo mapa ao conjurar, por 5 minutos. Na cidade aplica só o buff, sem causar dano.<br><b>Sacerdote, Coração Sagrado (Fé):</b> +15% de vida máxima +0,05% por Fé para ela e a PT no mesmo mapa ao conjurar, por 5 minutos; o HP atual sobe só o delta uma vez.<br><b>Espadachim (exclusivo), Dança das Lâminas:</b> 1 hit só de 320% num retângulo para frente de 356 por 190, o dobro do alcance do autoataque, com lentidão de 2s.</div></div>
  <h3>Passiva do Espadachim nível 20</h3>
  <div class="listCard"><div class="listText"><b>Espadachim, Ritmo de Batalha (tecla 3, nível 20):</b> passiva sempre ativa, sem mana nem cooldown. <b>+25% de velocidade de ataque de todas as fontes</b> e o <b>teto do mapa sobe 25%</b>: mapa 1 vai de 3x para <b>3,75x</b>, mapa 2 para 7,5x e mapa 3 para 11,25x. Com os mesmos 200 de Destreza, o Espadachim nível 20 bate a 3,75x no mapa 1, 7,5x no mapa 2 e 11,25x no mapa 3, sem precisar de mais pontos.</div></div>
  <h3>Cidade e NPCs</h3>
@@ -9881,7 +9929,8 @@ function renderTutorial(){
 }
 function doSkipTutorial(){if(game){skipTutorial(game.player);saveGame();renderTutorial()}}
 function toggleAchievements(){
- const panel=$('achievementsPanel');if(!panel.classList.contains('hidden'))return closePanels();
+ const panel=$('achievementsPanel');
+ if(priestBranchChoicePending()){game.paused=true;return}if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderAchievements();
 }
 function renderAchievements(){
@@ -9895,7 +9944,7 @@ function renderAchievements(){
 }
 let rankingTab='level',rankingData=null;
 function setRankingTab(tab){rankingTab=['guild','level','kills'].includes(tab)?tab:'level';renderRanking()}
-function toggleRanking(){const panel=$('rankingPanel');if(!panel.classList.contains('hidden'))return closePanels();closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderRanking();fetch('/api/ranking').then(r=>r.json()).then(d=>{rankingData=d.ranking;renderRanking()}).catch(()=>{})}
+function toggleRanking(){if(priestBranchChoicePending()){game.paused=true;return}const panel=$('rankingPanel');if(!panel.classList.contains('hidden'))return closePanels();closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderRanking();fetch('/api/ranking').then(r=>r.json()).then(d=>{rankingData=d.ranking;renderRanking()}).catch(()=>{})}
 function renderRanking(){
  const medal=i=>i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)+'º';
  const cls=id=>CLASSES[id]?.name||id;
@@ -9975,11 +10024,13 @@ function renderCharacterSwitch(){
 }
 function toggleCharacterSwitch(){
  const panel=$('characterSwitchPanel');if(!panel||!game)return;
+ if(priestBranchChoicePending()){game.paused=true;return}
  if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;renderCharacterSwitch();
 }
 function showCharacterSwitchCreate(){
- characterSwitchCreateOpen=true;renderCharacterSwitch();
+ if(priestBranchChoicePending()){game.paused=true;return}
+ characterSwitchCreateOpen=true;characterSwitchPriestBranch=null;renderCharacterSwitch();
  const input=$('characterSwitchName');if(input){input.focus();if(input.scrollIntoView)input.scrollIntoView({behavior:'smooth',block:'center'})}
 }
 function hideCharacterSwitchCreate(){characterSwitchCreateOpen=false;renderCharacterSwitch()}
@@ -9997,6 +10048,7 @@ async function prepareCharacterSwitch(){
  try{return await hook()}catch{return{ok:false,reason:'Não consegui salvar a conta no servidor. Troca cancelada para não perder progresso.'}}
 }
 async function switchCharacter(index){
+ if(priestBranchChoicePending()){game.paused=true;return false}
  if(characterSwitchBusy||!game||!requireAuth())return false;
  const slotsBefore=loadCharacters(),currentIndex=characterSwitchCurrentIndex(slotsBefore);
  if(index===currentIndex)return false;
@@ -10013,6 +10065,7 @@ async function switchCharacter(index){
  return true;
 }
 async function createCharacterFromSwitch(){
+ if(priestBranchChoicePending()){game.paused=true;return false}
  if(characterSwitchBusy||!game||!requireAuth())return false;
  const input=$('characterSwitchName');if(input)characterSwitchName=input.value;
  const name=String(characterSwitchName||'').trim();
@@ -10030,13 +10083,14 @@ async function createCharacterFromSwitch(){
  if(!visibleClassIds().includes(characterSwitchClass)){characterSwitchBusy=false;toast('Espadachim é classe exclusiva da conta do Marcelo.');renderCharacterSwitch();return false}
  if(characterSwitchClass==='priest'&&!characterSwitchPriestBranch){characterSwitchBusy=false;toast('Escolha a vertente do Sacerdote: Healer (Fé) ou Buffer (Devoção).');renderCharacterSwitch();return false}
  const player=newPlayer(name,characterSwitchClass,false,characterSwitchPriestBranch);player.slotIndex=index;
- characterSwitchBusy=false;characterSwitchCreateOpen=false;characterSwitchName='';
+ characterSwitchBusy=false;characterSwitchCreateOpen=false;characterSwitchName='';characterSwitchPriestBranch=null;
  closePanels();startGame(player);
  toast(`Personagem criado: ${player.name}, ${classDisplayName(player)} nível 1.`);
  return true;
 }
 function toggleSettings(){
- const panel=$('settingsPanel');if(!panel.classList.contains('hidden'))return closePanels();
+ const panel=$('settingsPanel');
+ if(priestBranchChoicePending()){game.paused=true;return}if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderSettings();
 }
 function renderSettings(){
@@ -12209,6 +12263,6 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-sistema-intensivo-duelo-manto-vertente"></script>
+<script src="multiplayer-client.js?v=20261218-sistema-intensivo-vertente-coracao"></script>
 </body>
 </html>

@@ -366,7 +366,7 @@ const SKILLS = {
   warrior: [{ name: 'Corte em Arco', mana: 12, cd: 5, mult: 1.65, range: 150, cone: 1.35 }, { name: 'Égide Solar', mana: 80, cd: 240, mult: 0, range: 0, egide: true }, { name: 'Investida', mana: 16, cd: 8, mult: 1.45, range: 170, radius: 105, charge: 230, slow: 2 }, { name: 'Grito de Provocação', mana: 20, cd: 12, mult: 0.75, range: 340, radius: 340, radiusExact: true, tank: true }],
   archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700, projectile: { speed: 980, r: 8, life: 1.2, pierce: true } }, { name: 'Chuva de Flechas', mana: 34, cd: 18, mult: 1.7, range: 800, rain: { hits: 5, intervalMs: 750, telegraphMs: 450, radius: 170, kind: 'arrows' } }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700, fan: 5, projectile: { speed: 820, r: 7, life: 1.1 } }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 4.65, range: 700, slow: 3.5, projectile: { speed: 900, r: 9, life: 1.1 } }],
   mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120, projectile: { speed: 650, r: 14, life: 1.4 } }, { name: 'Fúria Arcana', mana: 38, cd: 18, mult: 1.7, range: 800, rain: { hits: 5, intervalMs: 750, telegraphMs: 450, radius: 170, kind: 'arcane' } }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 560, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 4.65, range: 260, radius: 220, slow: 3 }],
-  priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.15 }, { name: 'Louvor Divino', mana: 30, cd: 60, mult: 0, range: 0, louvor: true }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150, delayMs: 450, xpBuff: true }],
+  priest: [{ name: 'Manto da Graça', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.15 }, { name: 'Louvor Divino', mana: 30, cd: 60, mult: 0, range: 0, louvor: true }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Coração Sagrado', mana: 36, cd: 60, mult: 0, range: 0, heart: true }],
   dualblade: [{ name: 'Corte Cruzado', mana: 12, cd: 5, mult: 1.55, range: 165, cone: 1.5 }, { name: 'Dança das Lâminas', mana: 30, cd: 16, mult: 3.2, range: 356, slow: 2, rect: { length: 356, width: 190 } }, { name: 'Ritmo de Batalha', mana: 0, cd: 0, mult: 0, range: 0, passive: true, attackSpeedMult: DUALBLADE_PASSIVE_ATTACK_SPEED_MULT }, { name: 'Juramento do Cálice', mana: 42, cd: 24, mult: 2.1, range: 260, radius: 260, slow: 2.5 }],
 };
 // Dança das Lâminas: retângulo orientado a partir do conjurador, centro do
@@ -1262,13 +1262,13 @@ function derived(char, unlockedMap = 1) {
   const healPct = 0.15;
   const healFlatBonus = Math.max(0, a.fe) * 1;
   const buffMult = 1.15 + Math.max(0, a.devocao) * 0.0005;
-  const xpBuffMult = 1.15 + Math.max(0, a.devocao) * 0.0005;
+  const heartMult = 1.15 + Math.max(0, a.fe) * 0.0005; // Coração Sagrado: +15% HP maximo +0,05%/ponto de Fe
   const louvorMult = LOUVOR_XP_BASE_MULT + Math.max(0, a.devocao) * 0.0005;
   const dualbladePassive = dualbladePassiveActive(char.classId, char.level, char.accelerated);
   return {
     maxHp: Math.round((125 + a.vitalidade * 13 + a.defesa * 2 + e.hp) * (1 + extra.hp / 100)), extraStats: extra,
     maxMana: Math.round(62 + a.inteligencia * 4 + a.fe * 5 + e.mana),
-    damage: cls.damage + mainValue * cls.eff + e.damage, mainKey, priestBranch: priestBranchOf(char), healPct, healFlatBonus, buffMult, xpBuffMult, louvorMult,
+    damage: cls.damage + mainValue * cls.eff + e.damage, mainKey, priestBranch: priestBranchOf(char), healPct, healFlatBonus, buffMult, heartMult, louvorMult,
     defense: (a.defesa * 0.75 + e.defense) * (1 + extra.defense / 100),
     crit: clamp(5 + a.destreza * 0.35 + e.crit, 5, 60),
     rate: cls.rate / attackSpeedMultiplier(a.destreza, unlockedMap, dualbladePassive),
@@ -1740,6 +1740,8 @@ function normalizeCharacter(raw, slotIndex) {
     x: clamp(num(raw.x, CITY_CENTER.x), 30, WORLD.w - 30), y: clamp(num(raw.y, CITY_CENTER.y + 360), 30, WORLD.h - 30),
     radius: 23, hp: clamp(num(raw.hp, 1), 0, 10_000_000), mana: clamp(num(raw.mana, 0), 0, 10_000_000),
     potHp: int(raw.potHp, 0, 100000, 0), potMp: int(raw.potMp, 0, 100000, 0),
+    skillReadyAt: Array.from({ length: 4 }, (_, i) => { const v = Array.isArray(raw.skillReadyAt) ? +raw.skillReadyAt[i] : 0; return Number.isFinite(v) && v > 0 ? Math.min(v, Date.now() + 240000) : 0; }),
+    potReadyAt: isObj(raw.potReadyAt) ? { potHp: Math.min(Math.max(0, +raw.potReadyAt.potHp || 0), Date.now() + 10000), potMp: Math.min(Math.max(0, +raw.potReadyAt.potMp || 0), Date.now() + 10000) } : {},
     inventory, equipment,
     createdAt: int(raw.createdAt, 0, Date.now() + 86400000, 0) || Date.now(),
     kills: int(raw.kills, 0, 100_000_000, 0),
@@ -2546,7 +2548,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-sistema-intensivo-duelo-manto-vertente');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-sistema-intensivo-vertente-coracao');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2602,7 +2604,7 @@ export function createGameServer(options = {}) {
   // provar expiracao sem esperar minutos. Jogador nao alcanca isso.
   const testBuffMs = process.env.WOHG_ALLOW_TEST_HOOKS === '1' ? num(process.env.WOHG_TEST_BUFF_MS, 0) : 0;
   const PRIEST_DAMAGE_BUFF_MS = options.priestDamageBuffMs ?? (testBuffMs > 0 ? testBuffMs : 5 * 60 * 1000);
-  const PRIEST_XP_BUFF_MS = options.priestXpBuffMs ?? (testBuffMs > 0 ? testBuffMs : 10 * 60 * 1000);
+  const PRIEST_HEART_BUFF_MS = options.priestHeartBuffMs ?? (testBuffMs > 0 ? testBuffMs : 5 * 60 * 1000);
   const ELIXIR_MS = options.elixirMs ?? (testBuffMs > 0 ? testBuffMs : 30 * 60 * 1000);
   const ELIXIR_MULT = 1.3;
   const tickMs = options.tickMs ?? 100;
@@ -3740,6 +3742,7 @@ export function createGameServer(options = {}) {
         c.potHp = Math.max(c.potHp || 0, Math.min((lc.potHp || 0) - (excludedPots.potHp || 0), provenPotionQty[slot + ':potHp'] || 0));
         c.potMp = Math.max(c.potMp || 0, Math.min((lc.potMp || 0) - (excludedPots.potMp || 0), provenPotionQty[slot + ':potMp'] || 0));
         c.playSeconds = Math.max(c.playSeconds || 0, lc.playSeconds || 0);
+        c.skillReadyAt = [0, 1, 2, 3].map(i => Math.max(c.skillReadyAt?.[i] || 0, lc.skillReadyAt?.[i] || 0)); // cooldown nao zera no merge CAS
         c.stats = c.stats || {};
         for (const k of ['elites', 'bossKills', 'rareItems', 'drops']) c.stats[k] = Math.max(c.stats[k] || 0, lc.stats?.[k] || 0);
       }
@@ -3782,6 +3785,29 @@ export function createGameServer(options = {}) {
             if (ex.stackable && stackKeyOf(ex) === k && (ex.count || 1) < stackCapOf(ex)) { const add = Math.min(stackCapOf(ex) - (ex.count || 1), missing); ex.count = (ex.count || 1) + add; missing -= add; freshStacks[k] = (freshStacks[k] || 0) + add; }
           }
           while (missing > 0) { const chunk = Math.min(stackCapOf(item), missing); p.chest.items.push({ ...clone(item), id: newId('item'), count: chunk }); missing -= chunk; freshStacks[k] = (freshStacks[k] || 0) + chunk; }
+        }
+      }
+      // Buffs por slot no merge CAS: prazo mais tarde vence por tipo,
+      // so com a mesma identidade (createdAt) viva dos dois lados.
+      // Personagem apagado/morto ou slot reusado nao herda buff.
+      if (isObj(la.server?.buffsBySlot)) {
+        if (!isObj(a.server.buffsBySlot)) a.server.buffsBySlot = {};
+        for (const [slotKey, localBuff] of Object.entries(la.server.buffsBySlot)) {
+          const slot = Number(slotKey);
+          const freshChar = p.characters?.[slot], localChar = lp.characters?.[slot];
+          if (!freshChar || !localChar || freshChar.createdAt !== localChar.createdAt) continue;
+          if (localBuff?.charCreatedAt != null && localBuff.charCreatedAt !== freshChar.createdAt) continue;
+          const cur = isObj(a.server.buffsBySlot[slot]) ? a.server.buffsBySlot[slot] : {};
+          if (cur.charCreatedAt != null && cur.charCreatedAt !== freshChar.createdAt) continue;
+          const mergedBuff = { ...cur, charCreatedAt: freshChar.createdAt ?? null };
+          for (const [untilKey, multKey] of [['buffUntil', 'buffMult'], ['heartUntil', 'heartMult'], ['louvorUntil', 'louvorMult']]) {
+            if ((localBuff[untilKey] || 0) > (mergedBuff[untilKey] || 0)) {
+              mergedBuff[untilKey] = localBuff[untilKey]; mergedBuff[multKey] = localBuff[multKey] || 1;
+            }
+          }
+          for (const untilKey of ['elixirUntil', 'shieldUntil', 'tankUntil', 'egideUntil'])
+            mergedBuff[untilKey] = Math.max(mergedBuff[untilKey] || 0, localBuff[untilKey] || 0);
+          a.server.buffsBySlot[slot] = mergedBuff;
         }
       }
       // Guardas de loot das duas instancias se unem (sem evictar as novas).
@@ -5038,12 +5064,14 @@ export function createGameServer(options = {}) {
         : null;
     };
     const recordManualDeletion = (old, slot) => {
+      if (isObj(account.server?.buffsBySlot)) delete account.server.buffsBySlot[slot]; // exclusao manual nao deixa buff p/ proximo do slot
       if (!store.tombstones.some(t => t.reason === 'deleted' && t.accountKey === accountKey &&
           t.slotIndex === slot && characterIdentityMatches(t, old) &&
           !(Number.isFinite(old.createdAt) && Number.isFinite(Date.parse(t.at)) && old.createdAt > Date.parse(t.at))))
         store.tombstones.push({ id: newId('tombstone'), accountKey, accountId: account.id, name: old.name, classId: old.classId, level: old.level, cause: 'excluido pelo jogador', seconds: old.playSeconds || 0, at: new Date().toISOString(), reservedUntil: Date.now() + 2 * 60 * 60 * 1000, createdAt: old.createdAt, slotIndex: slot, reason: 'deleted' });
     };
     const recordDeathDeletion = (old, slot, mark) => {
+      if (isObj(account.server?.buffsBySlot)) delete account.server.buffsBySlot[slot];
       const atMs = Number.isFinite(deletionEntryAt(mark)) ? deletionEntryAt(mark) : Date.now();
       const already = store.memorial.some(m => m.accountKey === accountKey &&
         characterIdentityMatches(m, old) &&
@@ -5128,11 +5156,11 @@ export function createGameServer(options = {}) {
           corr('criacao recusada: Espadachim e classe exclusiva da conta do Marcelo');
           continue;
         }
-        if (inc.classId === 'priest' && !priestBranchOf(inc)) {
+        if (inc.classId === 'priest' && !priestBranchOf(inc) && !legacyMigrationAccepted) {
           incoming.characters[slot] = null;
           corr('criacao recusada: Sacerdote precisa escolher a vertente Healer (Fe) ou Buffer (Devocao) na criacao');
           continue;
-        }
+        } // migracao legacy: Sacerdote antigo sem vertente entra e escolhe no modal, nao e apagado
         const tomb = store.tombstones.find(t => tombstoneMatchesCharacter(t, accountKey, inc, slot));
         if (tomb) { incoming.characters[slot] = null; corr(`personagem morto/excluido nao ressuscita (slot ${slot})`); continue; }
         if (nameReservedByOther(inc.name, accountKey)) { incoming.characters[slot] = null; corr(`nome ${inc.name} reservado por 2h apos morte de outro jogador`); continue; }
@@ -5143,14 +5171,15 @@ export function createGameServer(options = {}) {
         if (nameTaken) { incoming.characters[slot] = null; corr(`nome ${inc.name} ja usado por outro personagem vivo`); continue; }
         // Personagem novo nasce zerado sempre: fresh nao olhava stats/
         // bestiary/playSeconds/bridges e contador forjado ia pro ranking.
-        inc.stats = { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 };
-        inc.bestiary = {}; inc.playSeconds = 0; inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 360;
-        if (!fresh) {
+        if (!legacyMigrationAccepted) { inc.stats = { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 };
+        inc.bestiary = {}; inc.playSeconds = 0; }
+        inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 360;
+        if (!fresh && !legacyMigrationAccepted) {
           corr(`personagem novo no slot ${slot} resetado para nivel 1: progressao so com credito do servidor`);
           const d = derived({ ...inc, level: 1, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), equipment: {} });
           incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 360, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
         }
-        const createdChar = incoming.characters[slot]; if (createdChar) { createdChar.priestFreeRespec = false; createdChar.priestBuildVersion = createdChar.classId === 'priest' ? 4 : 0; createdChar.accelerated = false; createdChar.friendCode = null; createdChar.friends = []; createdChar.worldScale170 = true; createdChar.cityScale2 = true; } // codigo de amigo e do servidor (ensureFriendCodes), amigo so por comando
+        const createdChar = incoming.characters[slot]; if (createdChar) { createdChar.priestFreeRespec = legacyMigrationAccepted && createdChar.classId === 'priest' && !priestBranchOf(createdChar); createdChar.priestBuildVersion = createdChar.classId === 'priest' ? 4 : 0; createdChar.accelerated = false; if (!legacyMigrationAccepted) { createdChar.friendCode = null; createdChar.friends = []; } createdChar.worldScale170 = true; createdChar.cityScale2 = true; } // codigo de amigo e do servidor (ensureFriendCodes), amigo so por comando
         normalCharactersCreated++;
         continue;
       }
@@ -5217,6 +5246,10 @@ export function createGameServer(options = {}) {
         if (oldBranch) { if (incBranch !== oldBranch) corr(`vertente do Sacerdote do slot ${slot} mantida (${oldBranch}): escolha e uma vez so`); inc.priestBranch = oldBranch; }
         else inc.priestBranch = incBranch; // null = ainda nao escolheu, modal ao entrar
       } else inc.priestBranch = null;
+      // Cooldown e do servidor: snapshot velho/forjado nao zera skill nem pocao.
+      inc.skillReadyAt = [0, 1, 2, 3].map(i => Math.max(old.skillReadyAt?.[i] || 0, inc.skillReadyAt?.[i] || 0));
+      inc.potReadyAt = { potHp: Math.max(old.potReadyAt?.potHp || 0, inc.potReadyAt?.potHp || 0),
+        potMp: Math.max(old.potReadyAt?.potMp || 0, inc.potReadyAt?.potMp || 0) };
       // identidade imutavel
       if (inc.name !== old.name || inc.classId !== old.classId || inc.createdAt !== old.createdAt) {
         corr(`identidade do slot ${slot} restaurada (${old.name}/${old.classId})`);
@@ -6980,7 +7013,7 @@ export function createGameServer(options = {}) {
     const one = (until, mult) => until > now ? { mult, remainingMs: Math.round(until - now), until } : null;
     return {
       damage: one(c.buffUntil || 0, c.buffMult || 1),
-      xp: one(c.xpBuffUntil || 0, c.xpBuffMult || 1),
+      heart: one(c.heartUntil || 0, c.heartMult || 1),
       elixir: one(c.elixirUntil || 0, ELIXIR_MULT),
       shield: one(c.shieldUntil || 0, 0.75),
       egide: one(c.egideUntil || 0, EGIDE_HP_MULT),
@@ -6990,8 +7023,8 @@ export function createGameServer(options = {}) {
   // Recast mais fraco nunca rebaixa: mantem o multiplicador maior ate
   // expirar. Recast igual ou mais forte renova o prazo inteiro.
   function applyTimedBuff(c, kind, mult, durationMs, now = Date.now()) {
-    const untilKey = kind === 'damage' ? 'buffUntil' : 'xpBuffUntil';
-    const multKey = kind === 'damage' ? 'buffMult' : 'xpBuffMult';
+    const untilKey = kind === 'damage' ? 'buffUntil' : 'heartUntil';
+    const multKey = kind === 'damage' ? 'buffMult' : 'heartMult';
     if ((c[untilKey] || 0) > now && (c[multKey] || 1) > mult) {
       return { mult: c[multKey], until: c[untilKey], remainingMs: Math.round(c[untilKey] - now), keptStronger: true };
     }
@@ -7003,7 +7036,7 @@ export function createGameServer(options = {}) {
   // clampa o HP atual no maximo base, sem matar.
   function effectiveMaxHp(c, char) {
     const base = derived(char, store.world?.unlockedMap || 1).maxHp;
-    return Date.now() < (c.egideUntil || 0) ? Math.round(base * EGIDE_HP_MULT) : base;
+    const now = Date.now(); return Math.round(base * (now < (c.egideUntil || 0) ? EGIDE_HP_MULT : 1) * (now < (c.heartUntil || 0) ? (c.heartMult || 1) : 1));
   }
   function syncEgideVitals(c) {
     const char = storedChar(c); if (!char || !c.player) return;
@@ -7024,8 +7057,9 @@ export function createGameServer(options = {}) {
     if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
     if (!isObj(account.server.buffsBySlot)) account.server.buffsBySlot = {};
     account.server.buffsBySlot[c.slotIndex] = {
+      charCreatedAt: storedChar(c)?.createdAt ?? null, // buff amarrado a identidade: slot reusado nao herda
       buffUntil: c.buffUntil || 0, buffMult: c.buffMult || 1,
-      xpBuffUntil: c.xpBuffUntil || 0, xpBuffMult: c.xpBuffMult || 1,
+      heartUntil: c.heartUntil || 0, heartMult: c.heartMult || 1,
       elixirUntil: c.elixirUntil || 0, shieldUntil: c.shieldUntil || 0, tankUntil: c.tankUntil || 0,
       egideUntil: c.egideUntil || 0, louvorUntil: c.louvorUntil || 0, louvorMult: c.louvorMult || 1,
     };
@@ -7104,7 +7138,8 @@ export function createGameServer(options = {}) {
     c.attackReadyAt = 0; c.skillReadyAt = [0, 0, 0, 0]; c.petReadyAt = 0;
     c.dashReadyAt = 0; c.dashStartAt = 0; c.dashUntil = 0;
     c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0; c.lastMoveAt = now;
-    c.buffUntil = 0; c.xpBuffUntil = 0; c.elixirUntil = 0; c.shieldUntil = 0; c.tankUntil = 0; c.egideUntil = 0; c.louvorUntil = 0; c.louvorMult = 1;
+    c.buffUntil = 0; c.heartUntil = 0; c.heartMult = 1; c.elixirUntil = 0; c.shieldUntil = 0; c.tankUntil = 0; c.egideUntil = 0; c.louvorUntil = 0; c.louvorMult = 1;
+    char.skillReadyAt = [0, 0, 0, 0];
     rememberBuffState(c); // respawn limpa tambem o estado salvo, sem fantasma
     c.dead = false; c.ghostUntil = 0; c.lastCombatAt = 0; c.lastPartyXpHitAt = 0; c.lastPartyXpHitMapId = null; c.recentHits = []; c.deathLogKey = null;
     c.player.x = CITY_RESPAWN.x; c.player.y = CITY_RESPAWN.y;
@@ -7181,6 +7216,7 @@ export function createGameServer(options = {}) {
     store.tombstones.push({ ...tombstone, reason: 'death' });
     if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
     account.server.deaths = (account.server.deaths || 0) + 1;
+    if (isObj(account.server?.buffsBySlot)) delete account.server.buffsBySlot[c.slotIndex]; // morte permadeath nao deixa buff p/ proximo do slot
     account.profile.characters[c.slotIndex] = null; // permadeath: so o personagem apaga
     const boss = bossMonster;
     if (boss?.participants.has(c.accountKey)) { applyBossHeat(boss, 12); boss.participants.get(c.accountKey).alive = false; }
@@ -7191,7 +7227,7 @@ export function createGameServer(options = {}) {
     c.attackReadyAt = 0; c.skillReadyAt = [0, 0, 0, 0]; c.petReadyAt = 0;
     c.dashReadyAt = 0; c.dashStartAt = 0; c.dashUntil = 0;
     c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0; c.lastMoveAt = now;
-    c.buffUntil = 0; c.xpBuffUntil = 0; c.elixirUntil = 0; c.shieldUntil = 0; c.tankUntil = 0; c.egideUntil = 0; c.louvorUntil = 0; c.louvorMult = 1;
+    c.buffUntil = 0; c.heartUntil = 0; c.heartMult = 1; c.elixirUntil = 0; c.shieldUntil = 0; c.tankUntil = 0; c.egideUntil = 0; c.louvorUntil = 0; c.louvorMult = 1;
     c.player = null; c.dead = true; c.ghostUntil = 0;
     bossState.domeEnteredAt.delete(c.accountKey);
     bumpRevision(c.accountKey, 'death');
@@ -7304,9 +7340,9 @@ export function createGameServer(options = {}) {
       // matador para todo mundo (low level nao farma mob alto sem penalidade,
       // high level nao recebe como se fosse do nivel do matador).
       const memberBaseXp = Math.max(1, Math.round(m.xp * levelDiffModifiers(m.level - member.player.level).xp));
-      const priestXpMult = now < (member.xpBuffUntil || 0) ? (member.xpBuffMult || 1) : 1;
+      const priestXpMult = 1; // Luz Sagrada removida: XP do Sacerdote e so Louvor Divino
       const louvorMult = now < (member.louvorUntil || 0) ? (member.louvorMult || LOUVOR_XP_BASE_MULT) : 1;
-      const amount = ((party && activeMembers.length >= 2) ? memberBaseXp * 1.1 : memberBaseXp) * priestXpMult * louvorMult; // Louvor Divino empilha multiplicando com Luz Sagrada
+      const amount = ((party && activeMembers.length >= 2) ? memberBaseXp * 1.1 : memberBaseXp) * priestXpMult * louvorMult; // Louvor Divino sem empilhar com outro buff de XP
       xpById[member.id] = Math.round(amount * 10) / 10;
       grantXp(member, amount, m);
     }
@@ -7562,7 +7598,7 @@ export function createGameServer(options = {}) {
         c.pendingSkillPoints.delete(timer);
         const liveDuel = duels.get(duel.id);
         if (!liveDuel || c.duelId !== duel.id || target.duelId !== duel.id) return;
-        if (!c.player || !target.player || c.superseded || target.superseded || c.dead || target.dead) return;
+        if (!c.player || !target.player || c.superseded || target.superseded || c.dead || target.dead || c.ghostUntil || target.ghostUntil) return;
         if (clients.get(c.id) !== c || clients.get(target.id) !== target) return;
         if (clientMapId(c) !== rainMap || clientMapId(target) !== rainMap) return;
         if (inCity(c.player) || inCity(target.player)) return;
@@ -7577,7 +7613,7 @@ export function createGameServer(options = {}) {
   }
   function handleAttack(c, msg) {
     const now = Date.now();
-    const char = storedChar(c); if (!char) return;
+    const char = storedChar(c); if (!char || !c.player || c.dead || c.ghostUntil || c.superseded || c.player.hp <= 0) return; // morto/ghost nao ataca nem conjura
     const pet = !!msg.pet || msg.kind === 'pet';
     const skillIndex = pet ? -1 : (Number.isInteger(msg.skillIndex) ? msg.skillIndex : Number.isInteger(msg.index) ? msg.index : msg.kind === 'skill' ? 0 : -1); // pet nunca dispara skill gratis
     // Skill em monstro so pelo caminho da skill (projetil, area, telegrafo,
@@ -7600,6 +7636,31 @@ export function createGameServer(options = {}) {
         if (pet) return;
       }
     }
+    if (playerTargetId && skillIndex >= 0) {
+      // Rota de duelo valida tudo antes do gate: alvo/duelo/mapa/cidade/
+      // alcance/mira. Skill recusada aqui nao cobra mana nem cooldown.
+      const target = clients.get(playerTargetId);
+      const duelSkill = SKILLS[char.classId][skillIndex];
+      if (!duelSkill) return rejectSkill(c, skillIndex, msg.seq, 'Skill inválida.');
+      if (!target?.player || target.id === c.id || target.dead || target.ghostUntil || target.superseded || target.player.hp <= 0)
+        return rejectSkill(c, skillIndex, msg.seq, 'Alvo não encontrado.');
+      const duel = duels.get(c.duelId);
+      if (!duel || (duel.a !== target.id && duel.b !== target.id)) return rejectSkill(c, skillIndex, msg.seq, 'PvP só em duelo aceito pelos dois lados.');
+      if (clientMapId(c) !== clientMapId(target)) return rejectSkill(c, skillIndex, msg.seq, 'Alvo em outro mapa.');
+      if (inCity(c.player) || inCity(target.player)) return rejectSkill(c, skillIndex, msg.seq, 'Duelo fora da cidade.');
+      const pureBuff = duelSkill.heart || duelSkill.louvor || duelSkill.egide;
+      if (!pureBuff && !duelSkill.rain) {
+        const duelAim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : (c.player.aimAngle || c.player.facing || 0);
+        const range = duelSkill.range + (duelSkill.rect ? 0 : 90);
+        if (Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > range)
+          return rejectSkill(c, skillIndex, msg.seq, 'Alvo fora de alcance.');
+        if (duelSkill.rect && !pointInSkillRect(c.player, target.player, duelAim, duelSkill.rect))
+          return rejectSkill(c, skillIndex, msg.seq, 'Alvo fora do retângulo da Dança das Lâminas.');
+        if (Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > 80
+          && angleDiff(duelAim, Math.atan2(target.player.y - c.player.y, target.player.x - c.player.x)) > 0.8)
+          return rejectSkill(c, skillIndex, msg.seq, 'Mira fora do alvo.');
+      }
+    }
     if (pet) {
       if (!store.accounts[c.accountKey].server.pets.active) return send(c, { type: 'error', message: 'Sem pet ativo desbloqueado.' });
       if (now < (c.petReadyAt || 0)) return;
@@ -7617,7 +7678,7 @@ export function createGameServer(options = {}) {
           if (!c.pendingBasic) {
             const fire = () => {
               const pend = c.pendingBasic; c.pendingBasic = null;
-              if (!pend || !c.player || c.superseded) return;
+              if (!pend || !c.player || c.superseded || c.dead || c.ghostUntil || c.player.hp <= 0) return;
               handleAttack(c, pend.msg);
               if (c.pendingBasic) { c.pendingBasic.count += pend.count; return; } // timer adiantou 1ms e re-enfileirou
               if (pend.count > 0 && c.player) {
@@ -7655,6 +7716,7 @@ export function createGameServer(options = {}) {
       c.player.aimAngle = duelAim; c.player.facing = duelAim;
       // Chuva/Furia: circulo no chao, sem hitscan no oponente e sem exigir
       // mira nele; oponente fora do circulo em cada hit desvia.
+      if (duelSkill?.heart || duelSkill?.louvor || duelSkill?.egide) { c.lastCombatAt = now; c.lastAttackAt = now; applySkillEffects(c, skillIndex); broadcastState(c, true); return; } // buff puro em duelo, sem exigir alcance no oponente
       if (duelSkill?.rain) {
         c.lastCombatAt = now; c.lastAttackAt = now;
         scheduleDuelRain(c, target, duel, duelSkill, skillIndex, msg);
@@ -7824,6 +7886,8 @@ export function createGameServer(options = {}) {
     c.player.mana -= skill.mana;
     c.lastCombatAt = now;
     c.skillReadyAt[skillIndex] = now + skill.cd * 1000;
+    char.skillReadyAt = Array.isArray(char.skillReadyAt) ? char.skillReadyAt : [0, 0, 0, 0];
+    char.skillReadyAt[skillIndex] = c.skillReadyAt[skillIndex]; saveSoon(true); // cooldown persiste igual pocao
     c.attackReadyAt = Math.max(c.attackReadyAt || 0, now + 180); // lockout do basico apos skill, igual ao cliente
     c.attackAnimUntil = now + 420;
     send(c, { type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana });
@@ -7848,24 +7912,28 @@ export function createGameServer(options = {}) {
       c.lastSupportPartyId = party.id;
       c.lastSupportTargetAccounts = new Set(others);
     };
-    if (skill.buff || skill.xpBuff) {
+    if (skill.buff || skill.heart) {
       // Marcelo 16/12: dano 5 min, XP 10 min, party no mesmo mapa no
       // momento da conjuracao. Entrada tardia na party/mapa nao recebe.
       const d = derived(char, store.world?.unlockedMap || 1);
       const casterMap = mapIdAt(c.player.x, c.player.y);
       const party = partyOf(c);
-      const targets = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && mapIdAt(o.player.x, o.player.y) === casterMap && inDome(o.player) === inDome(c.player)) : [c];
-      if (!targets.includes(c)) targets.push(c);
-      const durationMs = skill.buff ? PRIEST_DAMAGE_BUFF_MS : PRIEST_XP_BUFF_MS;
-      const mult = skill.buff ? d.buffMult : d.xpBuffMult;
+      const targets = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && o.player.hp > 0 && mapIdAt(o.player.x, o.player.y) === casterMap && inDome(o.player) === inDome(c.player)) : [c];
+      if (!targets.includes(c) && !c.dead && !c.ghostUntil && !c.superseded && c.player.hp > 0) targets.push(c);
+      const durationMs = skill.buff ? PRIEST_DAMAGE_BUFF_MS : PRIEST_HEART_BUFF_MS;
+      const mult = skill.buff ? d.buffMult : d.heartMult;
       const effectiveTargets = [];
       for (const t of targets) {
-        const applied = applyTimedBuff(t, skill.buff ? 'damage' : 'xp', mult, durationMs, now);
+        const oldMaxHp = t.player.maxHp;
+        const applied = applyTimedBuff(t, skill.buff ? 'damage' : 'heart', mult, durationMs, now);
+        if (skill.heart) { const tChar = storedChar(t); const newMaxHp = tChar ? effectiveMaxHp(t, tChar) : oldMaxHp; if (!applied.keptStronger && newMaxHp > oldMaxHp) t.player.hp = Math.min(newMaxHp, t.player.hp + (newMaxHp - oldMaxHp)); t.player.maxHp = newMaxHp; }
+        if (skill.heart) persistLiveChar(t); // delta de HP gravado ja: restart rapido nao perde o delta
         rememberBuffState(t); // persiste na conjuracao: crash/restart antes do disconnect nao apaga o buff
         if (!applied.keptStronger) effectiveTargets.push(t); // recast fraco nao vira suporte efetivo p/ XP
-        send(t, { type: 'priestBuff', kind: skill.buff ? 'damage' : 'xp', mult: applied.mult, until: applied.until,
+        send(t, { type: 'priestBuff', kind: skill.buff ? 'damage' : 'heart', mult: applied.mult, until: applied.until,
           durationMs: applied.remainingMs, remainingMs: applied.remainingMs, keptStronger: applied.keptStronger,
           serverTime: now, buffs: buffStateFor(t, now), fromName: c.player.name });
+        if (skill.heart) { send(t, { type: 'vitals', hp: Math.round(t.player.hp), maxHp: t.player.maxHp, mana: Math.round(t.player.mana), maxMana: t.player.maxMana, serverTime: now, buffs: buffStateFor(t, now) }); broadcastState(t, true); }
       }
       recordEffectiveSupport(effectiveTargets);
       saveSoon(true); // grava ja o buff de todos os alvos, nao so na desconexao
@@ -7876,17 +7944,18 @@ export function createGameServer(options = {}) {
       const maxHp = effectiveMaxHp(c, char);
       if (!wasActive) c.player.hp = Math.min(maxHp, c.player.hp + (maxHp - c.player.maxHp)); // delta uma vez so
       c.player.maxHp = maxHp;
+      persistLiveChar(c); // delta de HP da Egide gravado ja, igual Coracao
       rememberBuffState(c); saveSoon(true);
       send(c, { type: 'vitals', hp: Math.round(c.player.hp), maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, serverTime: now, buffs: buffStateFor(c, now) });
       broadcastState(c, true);
     }
     if (skill.louvor) {
       // +15% base de XP +0,05% por Devocao dela e da PT no mesmo mapa,
-      // regra dos outros buffs do Sacerdote. Empilha com Luz Sagrada.
+      // regra dos outros buffs do Sacerdote. 
       const casterMap = mapIdAt(c.player.x, c.player.y);
       const party = partyOf(c);
-      const targets = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && mapIdAt(o.player.x, o.player.y) === casterMap && inDome(o.player) === inDome(c.player)) : [c];
-      if (!targets.includes(c)) targets.push(c);
+      const targets = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && o.player.hp > 0 && mapIdAt(o.player.x, o.player.y) === casterMap && inDome(o.player) === inDome(c.player)) : [c];
+      if (!targets.includes(c) && !c.dead && !c.ghostUntil && !c.superseded && c.player.hp > 0) targets.push(c);
       const louvorMult = derived(char, store.world?.unlockedMap || 1).louvorMult;
       const effectiveTargets = [];
       for (const t of targets) {
@@ -7942,14 +8011,14 @@ export function createGameServer(options = {}) {
     }
   }
   function handleSkill(c, msg) {
-    const char = storedChar(c); if (!char || !c.player) return;
+    const char = storedChar(c); if (!char || !c.player || c.dead || c.ghostUntil || c.superseded || c.player.hp <= 0) return; // morto/ghost nao conjura
     const skillIndex = int(msg.skillIndex ?? msg.index, 0, 3, -1);
     if (skillIndex < 0) return;
     const skill = SKILLS[char.classId][skillIndex];
     // Cidade segura igual ao basico: skill de dano nao sai nem gasta
     // mana/cd. Cura e bencao do Sacerdote funcionam (sem dano em mob).
     const citySafe = inCity(c.player);
-    if (citySafe && !skill.heal && !skill.buff && !skill.xpBuff && !skill.egide && !skill.louvor) return rejectSkill(c, skillIndex, msg.seq, 'Cidade segura.'); // cura e buffs conjuram na cidade, sem dano em mob
+    if (citySafe && !skill.heal && !skill.buff && !skill.heart && !skill.egide && !skill.louvor) return rejectSkill(c, skillIndex, msg.seq, 'Cidade segura.'); // cura e buffs conjuram na cidade, sem dano em mob
     // Apertada ate 250ms antes do cd acabar (cliente libera no relogio
     // dele, servidor comecou o cd no recebimento): entra na fila e sai no
     // instante exato, igual ao basico. Antes era descartada em silencio e
@@ -7960,7 +8029,7 @@ export function createGameServer(options = {}) {
       if (!c.pendingSkills[skillIndex]) {
         c.pendingSkills[skillIndex] = setTimeout(() => {
           c.pendingSkills[skillIndex] = null;
-          if (c.player && clients.get(c.id) === c) handleSkill(c, msg);
+          if (c.player && clients.get(c.id) === c && !c.dead && !c.ghostUntil && !c.superseded && c.player.hp > 0) handleSkill(c, msg); // fila nao conjura ghost/morto
         }, readyAt - nowQueue);
         if (c.pendingSkills[skillIndex].unref) c.pendingSkills[skillIndex].unref();
       }
@@ -7975,7 +8044,7 @@ export function createGameServer(options = {}) {
     // nao da origem pre-charge, senao a Investida passava pelo mob sem bater.
     if (skill.charge) { for (let step = 0; step < 10; step++) { tryMoveEntity(c.player, Math.cos(aim) * 23, Math.sin(aim) * 23); collideAllSolids(c); } origin = { x: c.player.x, y: c.player.y }; }
     applySkillEffects(c, skillIndex);
-    if (skill.egide || skill.louvor) { broadcastState(c, true); return; } // buff puro, sem dano
+    if (skill.egide || skill.louvor || skill.heart) { broadcastState(c, true); return; } // buff puro, sem dano
     if (skill.rain) {
       // Chuva de Flechas / Furia Arcana: circulo no chao no cursor
       // (clampado ao alcance), 5 hits a cada 0,75s em quem estiver
@@ -7993,7 +8062,7 @@ export function createGameServer(options = {}) {
       for (let hitIndex = 0; hitIndex < rain.hits; hitIndex++) {
         const timer = setTimeout(() => {
           c.pendingSkillPoints.delete(timer);
-          if (!c.player || c.superseded || c.dead || clients.get(c.id) !== c) return;
+          if (!c.player || c.superseded || c.dead || c.ghostUntil || c.player.hp <= 0 || clients.get(c.id) !== c) return;
           if (clientMapId(c) !== rainMap) return; // trocou de mapa: chuva nao atravessa
           for (const m of monsters.values()) {
             if (Date.now() < m.deadUntil || monsterMapId(m) !== rainMap) continue;
@@ -8087,10 +8156,10 @@ export function createGameServer(options = {}) {
       if (!hit && !skill.heal && !skill.buff && !skill.tank) send(c, { type: 'error', message: 'Skill não acertou nenhum alvo.' });
       broadcastState(c, true);
     };
-    // Luz Sagrada: telegrafo de 450ms igual ao solo (mob sai da area desvia)
+    // Skill com telegrafo: aviso de 450ms igual ao solo (mob sai da area desvia)
     if (skill.delayMs) {
       c.pendingSkillPoints = c.pendingSkillPoints || new Set();
-      const timer = setTimeout(() => { c.pendingSkillPoints.delete(timer); applyTargets(); }, skill.delayMs);
+      const timer = setTimeout(() => { c.pendingSkillPoints.delete(timer); if (!c.player || c.dead || c.ghostUntil || c.superseded || c.player.hp <= 0) return; applyTargets(); }, skill.delayMs);
       if (timer.unref) timer.unref();
       c.pendingSkillPoints.add(timer);
       broadcastState(c, true);
@@ -8146,9 +8215,13 @@ export function createGameServer(options = {}) {
         const take = Math.min(item.count || 1, need); plan.push([i, take, item]); need -= take;
       }
       if (need > 0) return false;
-      for (const [i, take, item] of plan.reverse()) {
+      // Remocao por identidade: plan vem ordenado comum antes de ptDrop,
+      // nao por indice decrescente. Splice pelo indice velho duplicava
+      // gema e destruia item alheio (espada/elmo) entre os stacks.
+      for (const [, take, item] of plan) {
         lowerLootGuardsForStack(c.accountKey, item, take);
-        if ((item.count || 1) > take) item.count -= take; else char.inventory.splice(i, 1);
+        if ((item.count || 1) > take) item.count -= take;
+        else { const at = char.inventory.indexOf(item); if (at >= 0) char.inventory.splice(at, 1); }
       }
       return true;
     };
@@ -8296,7 +8369,7 @@ export function createGameServer(options = {}) {
         if (other.slotIndex === slot) inherited = { x: other.player.x, y: other.player.y, hp: other.player.hp, mana: other.player.mana, lastCombatAt: other.lastCombatAt || 0, partyId: other.partyId,
           attackReadyAt: other.attackReadyAt || 0, skillReadyAt: other.skillReadyAt ? [...other.skillReadyAt] : [0, 0, 0, 0],
           dashReadyAt: other.dashReadyAt || 0, dashStartAt: other.dashStartAt || 0, dashUntil: other.dashUntil || 0, dashAngle: other.dashAngle || 0,
-          petReadyAt: other.petReadyAt || 0, buffUntil: other.buffUntil || 0, buffMult: other.buffMult || 1, xpBuffUntil: other.xpBuffUntil || 0, xpBuffMult: other.xpBuffMult || 1, elixirUntil: other.elixirUntil || 0, shieldUntil: other.shieldUntil || 0, tankUntil: other.tankUntil || 0, egideUntil: other.egideUntil || 0, louvorUntil: other.louvorUntil || 0, louvorMult: other.louvorMult || 1 };
+          petReadyAt: other.petReadyAt || 0, buffUntil: other.buffUntil || 0, buffMult: other.buffMult || 1, heartUntil: other.heartUntil || 0, heartMult: other.heartMult || 1, elixirUntil: other.elixirUntil || 0, shieldUntil: other.shieldUntil || 0, tankUntil: other.tankUntil || 0, egideUntil: other.egideUntil || 0, louvorUntil: other.louvorUntil || 0, louvorMult: other.louvorMult || 1 };
         if (other.duelId) { const duel = duels.get(other.duelId); if (duel) endDuel(duel, duel.a === other.id ? duel.b : duel.a, 'desconectou'); }
         const sameSlotParty = other.slotIndex === slot ? partyOf(other) : null;
         if (sameSlotParty) { // reconectar mantem party e lideranca: transfere a vaga pro id novo
@@ -8329,14 +8402,16 @@ export function createGameServer(options = {}) {
       c.attackReadyAt = inherited.attackReadyAt; c.skillReadyAt = inherited.skillReadyAt;
       c.dashReadyAt = inherited.dashReadyAt; c.dashStartAt = inherited.dashStartAt;
       c.dashUntil = inherited.dashUntil; c.dashAngle = inherited.dashAngle;
-      c.petReadyAt = inherited.petReadyAt; c.buffUntil = inherited.buffUntil; c.buffMult = inherited.buffMult; c.xpBuffUntil = inherited.xpBuffUntil; c.xpBuffMult = inherited.xpBuffMult; c.elixirUntil = inherited.elixirUntil || 0;
+      c.petReadyAt = inherited.petReadyAt; c.buffUntil = inherited.buffUntil; c.buffMult = inherited.buffMult; c.heartUntil = inherited.heartUntil; c.heartMult = inherited.heartMult; c.elixirUntil = inherited.elixirUntil || 0;
       c.shieldUntil = inherited.shieldUntil; c.tankUntil = inherited.tankUntil; c.egideUntil = inherited.egideUntil || 0; c.louvorUntil = inherited.louvorUntil || 0; c.louvorMult = inherited.louvorMult || 1;
     } else {
-      const saved = account.server?.buffsBySlot?.[slot];
+      const savedRaw = account.server?.buffsBySlot?.[slot];
+      const saved = savedRaw && (savedRaw.charCreatedAt == null || savedRaw.charCreatedAt === (char.createdAt ?? null)) ? savedRaw : null;
+      if (savedRaw && !saved) delete account.server.buffsBySlot[slot]; // buff de outro personagem do slot nao herda
       if (saved) {
         const nowJoin = Date.now();
         c.buffUntil = saved.buffUntil > nowJoin ? saved.buffUntil : 0; c.buffMult = saved.buffMult || 1;
-        c.xpBuffUntil = saved.xpBuffUntil > nowJoin ? saved.xpBuffUntil : 0; c.xpBuffMult = saved.xpBuffMult || 1;
+        c.heartUntil = saved.heartUntil > nowJoin ? saved.heartUntil : 0; c.heartMult = c.heartUntil ? (saved.heartMult || 1) : 1;
         c.elixirUntil = saved.elixirUntil > nowJoin ? saved.elixirUntil : 0;
         c.shieldUntil = saved.shieldUntil > nowJoin ? saved.shieldUntil : 0;
         c.tankUntil = saved.tankUntil > nowJoin ? saved.tankUntil : 0;
@@ -8344,6 +8419,9 @@ export function createGameServer(options = {}) {
         c.louvorUntil = saved.louvorUntil > nowJoin ? saved.louvorUntil : 0; c.louvorMult = c.louvorUntil ? (saved.louvorMult || LOUVOR_XP_BASE_MULT) : 1;
       }
     }
+    // Cooldown de skill sobrevive reconnect limpo/troca: gravado no
+    // personagem (igual pocao); herdado da sessao anterior vence se maior.
+    c.skillReadyAt = [0, 1, 2, 3].map(i => Math.max(inherited?.skillReadyAt?.[i] || 0, char.skillReadyAt?.[i] || 0));
     c.player = {
       account: account.login, name: char.name, classId: char.classId, priestBranch: priestBranchOf(char), level: char.level,
       x: inherited ? inherited.x : CITY_CENTER.x + (slot - 1) * 140,
@@ -8377,7 +8455,7 @@ export function createGameServer(options = {}) {
       market: marketStateFor(accountKey),
       chat: chatHistory.slice(-CHAT_HISTORY_LIMIT),
       memorial: store.memorial.slice(-50).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, at: m.at })),
-      profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), buffs: buffStateFor(c),
+      profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), buffs: buffStateFor(c), skillReadyAt: [...(c.skillReadyAt || [0, 0, 0, 0])],
     });
     c.mapId = clientMapId(c); broadcastMap(c.mapId, { type: 'playerJoined', player: publicPlayer(c), mapId: c.mapId, onlineCount: onlineCount() }, c.id);
     sendFriends(c); notifyFriendsOf(c);
@@ -9063,6 +9141,7 @@ export function createGameServer(options = {}) {
     for (const c of players) {
       if (c.superseded) continue;
       if (c.egideUntil && now >= c.egideUntil) { c.egideUntil = 0; syncEgideVitals(c); rememberBuffState(c); }
+      if (c.heartUntil && now >= c.heartUntil) { c.heartUntil = 0; c.heartMult = 1; syncEgideVitals(c); rememberBuffState(c); }
       if (now - (c.lastCombatAt || 0) > 7000 || inCity(c.player)) {
         const mult = inCity(c.player) ? 5 : 1;
         const hpBefore = c.player.hp, manaBefore = c.player.mana;
@@ -10558,8 +10637,7 @@ export function createGameServer(options = {}) {
       char.points = 5 + 5 * (clamp(char.level, 1, MAX_LEVEL) - 1);
       char.attrResetId = newId('attrreset');
       const d = derived(char, store.world?.unlockedMap || 1);
-      const maxHp = online && Date.now() < (online.egideUntil || 0)
-        ? Math.round(d.maxHp * EGIDE_HP_MULT) : d.maxHp;
+      const maxHp = online ? effectiveMaxHp(online, char) : d.maxHp;
       char.hp = clamp(hpBefore || maxHp, 1, maxHp);
       char.mana = clamp(manaBefore || 0, 0, d.maxMana);
       if (!isObj(account.server)) account.server = {};
@@ -11271,7 +11349,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
