@@ -38,6 +38,14 @@
     // do servidor corrige em ate 1s).
     for (const [id, p] of [...remotes]) if (p.mapId && next && p.mapId !== next) remotes.delete(id);
   };
+  // Corpos remotos para o visual do projetil parar no primeiro player/pet,
+  // igual ao servidor. Posicao interpolada (tx/ty e petRx/petRy).
+  if (typeof window !== 'undefined') window.__remoteBodiesForProjectiles = () =>
+    [...remotes.values()].filter(p => !p.ghost).map(p => ({
+      id: p.id, x: p.tx ?? p.x, y: p.ty ?? p.y, mapId: p.mapId || null,
+      petType: p.petType || null, petX: p.petRx ?? p.petX, petY: p.petRy ?? p.petY,
+      petDown: !!p.petDown,
+    }));
   if (typeof window !== 'undefined') window.__remotePlayersForMinimap = () => {
     const partyIds = new Set((party?.members || []).map(m => m.id));
     const friendIds = new Set((friendsState.friends || []).map(f => f.playerId).filter(Boolean));
@@ -377,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-pet-vda-teto-100';
+  const BUILD_ID = '20261218-projeteis-sem-atravessar';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3657,8 +3665,9 @@
         if (msg.ranged && Array.isArray(game.projectiles)) {
           const a = Math.atan2(msg.ty - msg.y, msg.tx - msg.x), speed = msg.skill ? 620 : 520;
           game.projectiles.push({ x: msg.x, y: msg.y - 14, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
-            damage: 0, crit: false, r: msg.skill ? 8 : 6, life: .75, pierce: false, explode: 0, slow: 0,
-            color: def?.color || '#facc15', kind: 'petVisual', visualOnly: true, hit: new Set() });
+            damage: 0, crit: false, r: msg.skill ? 8 : 6, life: 1.05, explode: 0, slow: 0,
+            color: def?.color || '#facc15', kind: 'petVisual', visualOnly: true,
+            ownerId: msg.ownerId, ownerIsMe: msg.ownerId === myId, hit: new Set() });
         }
         if (typeof sfx === 'function') sfx('petAttack', .25, msg.skill ? 1 : .75);
       }
@@ -3765,7 +3774,7 @@
       if (game) { game.duelSlowUntil = Date.now() + (msg.durationMs || 0); game.duelSlowFactor = msg.factor || 0.45; }
     }
     else if (msg.type === 'duelProjectile') {
-      if (game && Array.isArray(game.projectiles)) game.projectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, damage: 0, crit: false, r: msg.r || 7, life: (msg.lifeMs || 1100) / 1000, pierce: false, explode: 0, slow: 0, color: '#d9f99d', kind: 'duel', skill: true, visualOnly: true, hit: new Set() });
+      if (game && Array.isArray(game.projectiles)) game.projectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, damage: 0, crit: false, r: msg.r || 7, life: (msg.lifeMs || 1100) / 1000, explode: msg.explode || 0, slow: 0, color: msg.explode ? '#fb923c' : '#d9f99d', kind: 'duel', skill: true, visualOnly: true, casterId: msg.casterId, ownerIsMe: msg.casterId === myId, hit: new Set() });
     }
     else if (msg.type === 'skillRect') {
       if (game && msg.casterId !== myId && typeof spawnBladeDanceFx === 'function')
@@ -4038,7 +4047,7 @@
       }
     }
     else if (msg.type === 'enemyProjectile') {
-      if (game && Array.isArray(game.enemyProjectiles)) game.enemyProjectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, r: msg.r || 10, life: (msg.lifeMs || 1600) / 1000, damage: 0, visualOnly: true, color: '#c084fc' });
+      if (game && Array.isArray(game.enemyProjectiles)) game.enemyProjectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, r: msg.r || 10, life: (msg.lifeMs || 1600) / 1000, damage: 0, visualOnly: true, sourceMonsterId: msg.sourceMonsterId || null, color: '#c084fc' });
     }
     else if (msg.type === 'monsterHp' || msg.type === 'monsterState') {
       const m = monsterByNetId(msg.netId);
