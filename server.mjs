@@ -479,8 +479,8 @@ const SPECIAL_DAMAGE_MULT = 1.25;
 // dessa defesa (1,5 x 1,1 = 1,65). Elite, mini e Kaito nao.
 const BIOME_BOSS_HP_MULT = 6;
 const BIOME_BOSS_DEFENSE_MULT = 1.65;
-// Marcelo 2026-12-18 (corrigido): Kaito HP +5000% (x51) e defesa +1000% (x11) sobre o atual; XP normal, dano intacto.
-const KAITO_HP_MULT = 51, KAITO_DEFENSE_MULT = 11, KAITO_RESPAWN_MS = 60 * 1000;
+// Marcelo 2026-12-18: Kaito HP +5000% (x51); defesa +1000% (x11) e depois -65% = x3,85 sobre a base; XP normal, dano intacto.
+const KAITO_HP_MULT = 51, KAITO_DEFENSE_MULT = 3.85, KAITO_RESPAWN_MS = 60 * 1000;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;
@@ -2485,7 +2485,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-kaito-hp51-def11');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-kaito-defesa-menos65');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
