@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-nivel-maximo-50';
+  const BUILD_ID = '20261218-pet-multiplayer';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3457,6 +3457,8 @@
     const merged = { ...old, ...p, tx: p.x, ty: p.y, x: old ? old.x : p.x, y: old ? old.y : p.y, hpKnown: (p.maxHp ?? old?.maxHp) > 1 };
     // Pet remoto com o mesmo buffer do dono: antes desenhava a coordenada
     // crua do snapshot (salto a cada playerState, rollback na tela alheia).
+    if (p.petType && typeof PET_DEFS !== 'undefined' && PET_DEFS[p.petType] && typeof ensurePetSprite === 'function') ensurePetSprite(PET_DEFS[p.petType]); // folha do pet alheio carrega mesmo fora do bioma dele
+    if (!p.petType) { merged.petSnapBuf = null; merged.petRx = undefined; merged.petRy = undefined; }
     if (p.petType && Number.isFinite(p.petX) && Number.isFinite(p.petY)) {
       if (old?.petSnapBuf) { merged.petSnapBuf = old.petSnapBuf; merged.petTeleportSeq = old.petTeleportSeq; }
       if (typeof petPushSnapshot === 'function'
@@ -4797,11 +4799,14 @@
         petFake.moving = petPos ? petPos.moving : !!p.petMoving;
         petFake.attackAnimUntil = p._petAttackAnimUntil || 0;
         petFake.down = !!p.petDown; petFake.level = p.petLevel || 1;
-        drawPet(petFake, fake);
+        petFake.hp = p.petHp || 0; petFake.maxHp = p.petMaxHp || 0;
+        petFake.remote = true;
+        if (petFake.y <= fake.y) drawPet(petFake, fake);
       }
       // Aura de nível máximo é pública no mapa: todo remoto na tela passa por
       // drawPlayer, esteja ou não na party/guild.
       drawPlayer(fake);
+      if (p.petType && p._petDrawFake && p._petDrawFake.y > fake.y) drawPet(p._petDrawFake, fake); // pet na frente do dono nao some atras do sprite
       if (p.guildName) {
         ctx.save(); ctx.font = 'bold 11px Georgia'; ctx.textAlign = 'center'; ctx.fillStyle = '#bfdbfe';
         ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText('🛡️ ' + p.guildName, p.x, p.y - 62); ctx.restore();
