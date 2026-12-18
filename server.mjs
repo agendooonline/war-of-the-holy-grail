@@ -479,8 +479,8 @@ const SPECIAL_DAMAGE_MULT = 1.25;
 // dessa defesa (1,5 x 1,1 = 1,65). Elite, mini e Kaito nao.
 const BIOME_BOSS_HP_MULT = 6;
 const BIOME_BOSS_DEFENSE_MULT = 1.65;
-// Marcelo 2026-12-18: Kaito XP +5000% (x51) e defesa +1000% (x11) sobre o atual; HP/dano intactos (HP usa baseDefense).
-const KAITO_XP_MULT = 51, KAITO_DEFENSE_MULT = 11, KAITO_RESPAWN_MS = 60 * 1000;
+// Marcelo 2026-12-18 (corrigido): Kaito HP +5000% (x51) e defesa +1000% (x11) sobre o atual; XP normal, dano intacto.
+const KAITO_HP_MULT = 51, KAITO_DEFENSE_MULT = 11, KAITO_RESPAWN_MS = 60 * 1000;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;
@@ -500,12 +500,13 @@ function monsterStats(type, level, categoryOrElite = false) {
   // No boss de bioma o expectedHit usa a defesa anterior de proposito: o HP
   // final e exatamente 6x o atual, e a defesa nova reduz o dano por cima.
   const expectedHit = referenceHitDamage(l) * referenceGearFactor(l) * referenceCritFactor(l) * 0.96 * (100 / (100 + baseDefense));
-  const hp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_HP_MULT * SPECIAL_EXTRA_HP_MULT : 1) * (category === 'boss' ? BIOME_BOSS_HP_MULT : 1));
+  const baseHp = Math.round((MONSTER_HIT_TARGET[type] || 13.5) * expectedHit * cat.hp * MONSTER_HP_MULT * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_HP_MULT * SPECIAL_EXTRA_HP_MULT : 1) * (category === 'boss' ? BIOME_BOSS_HP_MULT : 1));
+  const hp = category === 'mapBoss' ? baseHp * KAITO_HP_MULT : baseHp;
   // Dano do mob: escala 16% por nivel acompanhando HP e defesa do jogador,
   // com base 20% menor porque a luta agora dura mais hits. O custo total de
   // HP por abate sobe, sem cada mob comum custar metade da vida jogando bem.
   const damage = base.damage * 0.76 * (1 + (l - 1) * 0.16) * cat.damage * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_DAMAGE_MULT : 1);
-  const xp = Math.round(base.xp * (1 + (l - 1) * 0.45) * cat.xp * (category === 'mapBoss' ? KAITO_XP_MULT : 1));
+  const xp = Math.round(base.xp * (1 + (l - 1) * 0.45) * cat.xp);
   return { hp, damage, xp, defense };
 }
 function levelDiffModifiers(diff) {
@@ -2484,7 +2485,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-kaito-inspecionar-personagem');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-kaito-hp51-def11');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
