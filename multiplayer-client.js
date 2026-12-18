@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-itens-raridade-bioma';
+  const BUILD_ID = '20261218-pet-pontos-aba-limpa';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -609,6 +609,8 @@
       if (service && !service.classList.contains('hidden') && game?.serviceId && typeof renderService === 'function') renderService(game.serviceId);
       const attrsPanel = document.getElementById('attributesPanel');
       if (attrsPanel && !attrsPanel.classList.contains('hidden') && game?.player && typeof renderAttributes === 'function') renderAttributes();
+      const petsPanel = document.getElementById('petsPanel');
+      if (petsPanel && !petsPanel.classList.contains('hidden') && typeof renderPets === 'function') renderPets();
     } catch {}
   }
   // Anuncio do servidor vive so na memoria da sessao: nao entra no
@@ -3514,7 +3516,7 @@
     pet.skillReadyAt = Date.now() + Math.max(0, num(msg.skillReadyInMs, 0));
     pet.targetId = msg.targetNetId || null;
     if (typeof updatePetHud === 'function') updatePetHud();
-    if (typeof renderPets === 'function' && game.serviceId === 'pets') renderPets();
+    if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
   }
   function onMessage(msg, socketScope = null) {
     const profileScope = socketScope || captureAuthScope();
@@ -3625,7 +3627,7 @@
             if (msg.petXp.levelsGained > 0) toastSafe('Pet subiu para o nível ' + msg.petXp.level + '! +' + (msg.petXp.levelsGained * 3) + ' pontos de atributo.', 5200);
             if (typeof saveAccount === 'function') saveAccount(game.account);
             if (typeof updatePetHud === 'function') updatePetHud();
-            if (typeof renderPets === 'function' && game.serviceId === 'pets') renderPets();
+            if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
           }
         }
         if (msg.contribution) applyContribution(msg.contribution);
@@ -3662,7 +3664,7 @@
         const pets = typeof normalizePetProgress === 'function' ? normalizePetProgress(game.account) : null;
         if (pets && !pets.unlocked[msg.petType]) { pets.unlocked[msg.petType] = true; game._petTypeCache = null; }
         toastSafe('🐾 Pet desbloqueado! Bônus total de XP: +' + Math.round((msg.xpBonus || 0) * 100) + '%.', 7000);
-        if (typeof renderPets === 'function' && game.serviceId === 'pets') renderPets();
+        if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
       }
     }
     else if (msg.type === 'characterRequired') {
@@ -3740,7 +3742,7 @@
       if (typeof saveGame === 'function') saveGame(true);
       if (typeof updateHud === 'function') updateHud();
       refreshInventoryPanels();
-      if (typeof renderPets === 'function' && game?.serviceId === 'pets') renderPets();
+      if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
     }
     else if (msg.type === 'skillRain') {
       // PvE: conjurador ja previu o circulo. Duelo: servidor manda e os
@@ -4415,7 +4417,10 @@
     return true;
   }
   globalThis.__MP_PET_ACTION__ = function (action, fields = {}) {
-    if (serverProtocol >= 2 && isOnline()) return sendItemAction(action, fields);
+    // Online a acao e do servidor sempre: se ja tem uma em voo ou a
+    // conexao caiu, NAO cai no caminho local (alocava ponto local que o
+    // perfil do servidor desfazia depois, parecia que o + nao funcionava).
+    if (serverProtocol >= 2 && isOnline()) { sendItemAction(action, fields); return true; }
     if (isOnline()) { toastSafe('Conecte ao servidor para mexer no pet.'); return true; }
     return false;
   };
