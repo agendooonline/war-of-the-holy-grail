@@ -203,6 +203,8 @@
   #mpInspect .mpInspectSprite .spritePreview{width:78px;height:78px;position:relative;z-index:1}
   #mpInspect .mpInspectWear{position:absolute;left:8%;top:2%;width:84%;height:84%;z-index:0;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 6px 8px rgba(0,0,0,.55))}
   #mpInspect .mpInspectWear.crown{left:29%;top:-2%;width:42%;height:42%;z-index:2}
+  #mpInspect .waterRings{width:83px;height:52px;top:50%}
+  #mpInspect .waterRings i{border-width:2px}
   #mpInspect .mpInspectMeta{font-size:13px;line-height:1.45;opacity:.96}
   #mpInspect .mpInspectWho{min-width:0;flex:1}#mpInspect .mpInspectBtns{margin-left:auto;display:flex;gap:6px;align-self:flex-start;flex:0 0 auto}
   #mpInspect button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 11px;min-height:38px;cursor:pointer;font-family:Georgia,serif}
@@ -376,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-manto-cosmetico-tecido';
+  const BUILD_ID = '20261218-sistema-intensivo-duelo-manto-vertente';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -972,6 +974,11 @@
       const adminAttrReset = !!(sc.attrResetId && sc.attrResetId !== lc.attrResetId);
       if (!adminAttrReset && (sum(lc) > sum(sc) || resetIntent || freeRespecIntent)) merged.attrs = clone(lc.attrs);
       merged.attrResetId = sc.attrResetId || null;
+      // Vertente escolhida local e ainda nao confirmada: servidor null
+      // (snapshot atrasado) nao apaga a escolha; servidor com vertente manda.
+      if (sc.classId === 'priest' && lc.classId === 'priest' && !sc.priestBranch
+        && (lc.priestBranch === 'healer' || lc.priestBranch === 'buffer'))
+        merged.priestBranch = lc.priestBranch;
       merged.priestFreeRespec = freeRespecIntent ? false : sc.priestFreeRespec;
       merged.inventory = clone(sc.inventory || []);
       // Equip/desequip local: mesmo conjunto de itens na mochila+corpo,
@@ -1059,7 +1066,7 @@
         while (missing > 0) {
           const chunk = Math.min(['material_tear','material_sun'].includes(item.kind) ? 50 : 100, missing);
           const copy = { ...clone(item), count: chunk };
-          if (row.slot !== null && out.characters[row.slot] && out.characters[row.slot].inventory.length < 40) out.characters[row.slot].inventory.push(copy);
+          if (row.slot !== null && out.characters[row.slot] && out.characters[row.slot].inventory.filter(i => i.kind !== 'visual_boss').length < 40) out.characters[row.slot].inventory.push(copy); // visual nao ocupa capacidade
           else out.chest.items.push(copy);
           mergedStackQty[key] += chunk; missing -= chunk;
         }
@@ -1813,7 +1820,7 @@
     // nenhum dos dois mas cabe somando, entrega em vez de perder.
     if (game && copy.stackable && typeof addStackToList === 'function' && typeof stackKey === 'function') {
       const packCap = typeof stackCapOf === 'function' ? stackCapOf(copy) : 100;
-      const roomIn = (list, cap) => list.filter(i => typeof stackMergeCompatible === 'function' ? stackMergeCompatible(i, copy) : stackKey(i) === stackKey(copy) && !!i.locked === !!copy.locked).reduce((n, i) => n + Math.max(0, packCap - (i.count || 1)), 0) + Math.max(0, cap - list.length) * packCap;
+      const roomIn = (list, cap) => list.filter(i => typeof stackMergeCompatible === 'function' ? stackMergeCompatible(i, copy) : stackKey(i) === stackKey(copy) && !!i.locked === !!copy.locked).reduce((n, i) => n + Math.max(0, packCap - (i.count || 1)), 0) + Math.max(0, cap - list.filter(i => i.kind !== 'visual_boss').length) * packCap; // visual nao ocupa capacidade fisica
       const invRoom = roomIn(game.player.inventory, 40), chestRoom = roomIn(chest.items, chest.capacity), qty = copy.count || 1;
       if (invRoom > 0 && chestRoom > 0 && invRoom + chestRoom >= qty) {
         addStackToList(game.player.inventory, { ...copy, count: invRoom }, 40);
@@ -2517,10 +2524,10 @@
       inspectPanel.innerHTML='<div class="mpInspectHead"><div class="mpInspectWho"><h3>'+esc(inspectState.label||'Personagem')+'</h3><div class="mpInspectMeta">Buscando itens...</div></div>'+
         '<span class="mpInspectBtns"><button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button></span></div>';
     }else{
-      const className=(typeof CLASSES!=='undefined'&&CLASSES[d.classId]?.name)||d.classId||'';
+      const className=((typeof CLASSES!=='undefined'&&CLASSES[d.classId]?.name)||d.classId||'')+(d.classId==='priest'&&d.priestBranch?' '+(d.priestBranch==='healer'?'Healer':d.priestBranch==='buffer'?'Buffer':''):'');
       const visualWorn=d.equipment?.visual||null;
-      const visualWear=visualWorn&&typeof visualTypeOf==='function'?'<span class="mpInspectWear '+(visualTypeOf(visualWorn)==='crown'?'crown':'guardianMantle')+'" style="background-image:url(\''+(visualTypeOf(visualWorn)==='crown'?'assets/visual-crown.webp?v=0888b4cc1836c8d7':'assets/visual-guardian-mantle.webp?v=6da81ff2ed4fab9d')+'\')"></span>':'';
-      const sprite=visualWear+(typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'card'):'');
+      const visualWear=visualWorn&&typeof visualTypeOf==='function'?'<span class="mpInspectWear '+(visualTypeOf(visualWorn)==='crown'?'crown':'guardianMantle')+'" style="background-image:url(\''+(visualTypeOf(visualWorn)==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae')+'\')"></span>':'';
+      const sprite=visualWear+(visualWorn&&typeof visualTypeOf==='function'&&visualTypeOf(visualWorn)==='guardianMantle'&&typeof waterRingsHtml==='function'?waterRingsHtml():'')+(typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'card'):'');
       const relation=d.relation==='party'?'na sua PT':d.relation==='friend'?'seu amigo':'no mesmo mapa';
       const status=d.online?(d.sameMap?'online aqui':'online em outro mapa'):'offline';
       const equip=INSPECT_SLOTS.map(([slot])=>inspectTile(d.equipment?.[slot]||null,slot)).join('');
@@ -2562,7 +2569,7 @@
     if(!inspectState)return;
     if(!msg.ok){closeInspect(msg.message||'Não deu para ver os itens desse personagem.');return;}
     const d=msg.inspect||null;if(!d){closeInspect('Não deu para ver os itens desse personagem.');return;}
-    const sig=JSON.stringify([d.name,d.classId,d.level,d.guildName,d.online,d.sameMap,d.equipment,d.inventory,d.potHp,d.potMp]);
+    const sig=JSON.stringify([d.name,d.classId,d.priestBranch,d.level,d.guildName,d.online,d.sameMap,d.equipment,d.inventory,d.potHp,d.potMp]);
     inspectState.loading=false;inspectState.label=d.name;
     if(sig===inspectState.sig&&inspectState.data)return; // refresh igual nao mexe scroll/tooltip
     inspectState.data=d;inspectState.sig=sig;renderInspect();
@@ -3314,7 +3321,7 @@
     applyOne(buffs.xp, 'xpBuffUntil', 'xpBuffMult');
     applyOne(buffs.elixir, 'elixirUntil', null);
     applyOne(buffs.egide, 'egideUntil', null);
-    applyOne(buffs.louvor, 'louvorUntil', null);
+    applyOne(buffs.louvor, 'louvorUntil', 'louvorMult');
     if (buffs.shield && +buffs.shield.remainingMs > 0) game.priestShieldUntil = now + +buffs.shield.remainingMs;
     else game.priestShieldUntil = 0;
     if (typeof updateHud === 'function') updateHud();
@@ -3352,7 +3359,7 @@
     if (Number.isFinite(+msg.xp)) p.xp = Math.max(0, +msg.xp);
     correction = null;
     applyBuffSync(msg);
-    if (!msg.buffs) { p.buffUntil = 0; p.xpBuffUntil = 0; p.elixirUntil = 0; p.egideUntil = 0; p.louvorUntil = 0; game.priestShieldUntil = 0; }
+    if (!msg.buffs) { p.buffUntil = 0; p.xpBuffUntil = 0; p.elixirUntil = 0; p.egideUntil = 0; p.louvorUntil = 0; p.louvorMult = 1; game.priestShieldUntil = 0; }
     game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0, 0]; game.attackTimer = 0;
     game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = []; game.skillRectFx = [];
     if (game.dome) { game.dome.inside = false; game.dome.active = false; }
@@ -3534,6 +3541,7 @@
       try { ws?.close(); } catch {}
       renderPanel(true);
     }
+    else if (msg.type === 'priestBolt') { if (typeof spawnPriestBolt === 'function' && msg.casterId !== myId) spawnPriestBolt(msg.x, msg.y - 18, msg.tx, msg.ty - 10, msg.hit); } // dedupe por autor/id: proprio ja previu (PvE e duelo), outro Sacerdote perto aparece
     else if (msg.type === 'priestBuff') {
       if (game && game.player) {
         if (msg.buffs) applyBuffSync(msg);
@@ -3543,12 +3551,12 @@
             : +msg.durationMs || 0;
           if (msg.kind === 'damage') { game.player.buffUntil = Date.now() + remaining; game.player.buffMult = msg.mult; }
           if (msg.kind === 'xp') { game.player.xpBuffUntil = Date.now() + remaining; game.player.xpBuffMult = msg.mult; }
-          if (msg.kind === 'louvor') { game.player.louvorUntil = Date.now() + remaining; }
+          if (msg.kind === 'louvor') { game.player.louvorUntil = Date.now() + remaining; game.player.louvorMult = msg.mult; }
         }
         const pct = Math.round(((msg.mult || 1) - 1) * 10000) / 100;
         const mins = Math.max(1, Math.round((msg.remainingMs ?? msg.durationMs ?? 0) / 60000));
         toastSafe(msg.kind === 'louvor'
-          ? 'Louvor Divino XP +10% por ' + mins + ' minutos. Empilha com Luz Sagrada.'
+          ? (msg.keptStronger ? 'Louvor mais forte continua ativo. Recast fraco não rebaixou o buff.' : 'Louvor Divino XP +' + String(pct).replace('.', ',') + '% por ' + mins + ' minutos. Empilha com Luz Sagrada.')
           : msg.keptStronger
           ? (msg.kind === 'damage' ? 'Bênção mais forte continua ativa.' : 'Luz Sagrada mais forte continua ativa.') + ' Recast fraco não rebaixou o buff.'
           : (msg.kind === 'damage' ? 'Bênção de Dano +' : 'Luz Sagrada XP +') + String(pct).replace('.', ',') + '% por ' + mins + ' minutos.', 5000);
@@ -3598,10 +3606,19 @@
       refreshInventoryPanels();
     }
     else if (msg.type === 'skillRain') {
-      if (game && msg.casterId !== myId) {
+      // PvE: conjurador ja previu o circulo. Duelo: servidor manda e os
+      // dois veem (conjurador nao previu circulo no caminho de duelo).
+      if (game && (msg.duel || msg.casterId !== myId)) {
+        const telegraph = (msg.telegraphMs || 450) / 1000;
         for (let h = 0; h < (msg.hits || 5); h++)
-          game.telegraphs.push({ x: msg.x, y: msg.y, r: msg.r || 170, timer: .45 + h * ((msg.intervalMs || 750) / 1000), duration: .45 + h * ((msg.intervalMs || 750) / 1000), friendly: true, rain: msg.kind, damage: 0, color: msg.kind === 'arrows' ? '132,204,22' : '192,132,252' });
+          game.telegraphs.push({ x: msg.x, y: msg.y, r: msg.r || 170, timer: telegraph + h * ((msg.intervalMs || 750) / 1000), duration: telegraph + h * ((msg.intervalMs || 750) / 1000), friendly: true, rain: msg.kind, damage: 0, color: msg.kind === 'arrows' ? '132,204,22' : '192,132,252' });
       }
+    }
+    else if (msg.type === 'playerSlow') {
+      if (game) { game.duelSlowUntil = Date.now() + (msg.durationMs || 0); game.duelSlowFactor = msg.factor || 0.45; }
+    }
+    else if (msg.type === 'duelProjectile') {
+      if (game && Array.isArray(game.projectiles)) game.projectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, damage: 0, crit: false, r: msg.r || 7, life: (msg.lifeMs || 1100) / 1000, pierce: false, explode: 0, slow: 0, color: '#d9f99d', kind: 'duel', skill: true, visualOnly: true, hit: new Set() });
     }
     else if (msg.type === 'skillRect') {
       if (game && msg.casterId !== myId && typeof spawnBladeDanceFx === 'function')
@@ -4105,14 +4122,15 @@
     const p = game.player, ang = aimAngleNow();
     const toOpponent = Math.atan2(opponent.y - p.y, opponent.x - p.x);
     const diff = Math.abs(((toOpponent - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const range = (p.classId === 'warrior' || p.classId === 'priest') ? 240 : 680;
+    const range = p.classId === 'warrior' ? 240 : p.classId === 'priest' ? 420 : 680;
     return Math.hypot(opponent.x - p.x, opponent.y - p.y) <= range && diff < .55;
   }
-  function sendDuelAttack(kind, skillIndex = null) {
+  function sendDuelAttack(kind, skillIndex = null, extra = {}) {
     if (!activeDuel) return false;
-    if (!duelAimOk()) { toastSafe('Mire no duelista para atacar. Sem friendly fire fora do duelo.'); return false; }
+    if (!extra.rain && !duelAimOk()) { toastSafe('Mire no duelista para atacar. Sem friendly fire fora do duelo.'); return false; }
     return sendGuarded({ type: 'duelAttack', seq: ++seq, duelId: activeDuel.duelId,
       targetId: activeDuel.opponentId, kind, skillIndex, aimAngle: aimAngleNow(),
+      x: extra.x, y: extra.y,
       predicted: { x: game.player.x, y: game.player.y } });
   }
   const originalBasicAttack = basicAttack;
@@ -4121,7 +4139,7 @@
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const sent = send({ type: 'attack', seq: ++seq, netId: target?.netId || null, targetId: target?.netId || null,
         kind: 'basic', aimAngle: aimAngleNow(), target: target ? { x: target.x, y: target.y } : null, predicted: { x: game.player.x, y: game.player.y } });
-      if (sent) { const win = (game.player.classId === 'warrior' || game.player.classId === 'priest') ? 400 : 1150; suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + win; suppressMonsterIntentUntilByKind.basic = Date.now() + win; }
+      if (sent) { const win = game.player.classId === 'warrior' ? 400 : game.player.classId === 'priest' ? 500 : 1150; suppressMonsterIntentKind = 'basic'; suppressMonsterIntentUntil = Date.now() + win; suppressMonsterIntentUntilByKind.basic = Date.now() + win; }
       return originalBasicAttack();
     }
     if (!activeDuel) return originalBasicAttack();
@@ -4131,6 +4149,10 @@
     p.facing = ang; p.aimAngle = ang;
     if (typeof markCombat === 'function') markCombat();
     if (typeof spawnAttackFx === 'function') spawnAttackFx(ang);
+    if (p.classId === 'priest' && typeof spawnPriestBolt === 'function') {
+      const opponent = remotes.get(activeDuel.opponentId);
+      if (opponent) spawnPriestBolt(p.x, p.y - 18, opponent.x, opponent.y - 10, true);
+    }
     if (typeof sfx === 'function') sfx('attack_' + p.classId);
     sendDuelAttack('basic');
   };
@@ -4171,7 +4193,8 @@
     if (p.level < unlock) return toastSafe(skill.name + ' libera no nível ' + unlock + '.');
     if (game.skillCds[i] > 0) return;
     if (p.mana < skill.mana) return (typeof deniedFeedback==='function'?deniedFeedback('mana','skill'+i):toastSafe('Mana insuficiente.'));
-    if (!duelAimOk()) { toastSafe('Mire no duelista para usar a habilidade nele.'); return; }
+    const isRain = i === 1 && (p.classId === 'archer' || p.classId === 'mage');
+    if (!isRain && !duelAimOk()) { toastSafe('Mire no duelista para usar a habilidade nele.'); return; }
     p.mana -= skill.mana; game.skillCds[i] = skill.cd;
     const ang = aimAngleNow(); p.facing = ang; p.aimAngle = ang;
     game.attackAnim = .42; game.attackKind = 'skill' + i;
@@ -4180,7 +4203,10 @@
     if (typeof showSkillSplash === 'function') showSkillSplash(skill);
     if (typeof spawnSkillFx === 'function') spawnSkillFx(i);
     if (typeof sfx === 'function') sfx('skill_' + p.classId);
-    sendDuelAttack('skill', i);
+    if (isRain) {
+      const cursor = typeof screenToWorld === 'function' ? screenToWorld() : { x: p.x, y: p.y };
+      sendDuelAttack('skill', i, { rain: true, x: cursor.x, y: cursor.y }); // posicao do circulo; skillRain volta do servidor
+    } else sendDuelAttack('skill', i);
     if (typeof updateHud === 'function') updateHud();
   };
   const originalUsePotion = usePotion;
