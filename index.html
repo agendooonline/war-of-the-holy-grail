@@ -642,42 +642,44 @@ button:not(.classBtn):not(.priestBranchBtn){border-radius:8px;box-shadow:inset 0
 #hud[data-quality="low"]:before,#hud[data-quality="low"]:after{filter:none}
 #hud[data-quality="low"] .hudPortrait{box-shadow:0 0 0 4px #4c1d95,0 0 0 7px #d9ad55}
 #hud[data-quality="low"] .spritePreview.hudSprite{animation:none}
-/* Pet abaixo do jogador: HUD secundario, compacto e proporcional (Marcelo 2026-12-18) */
-#petHud{position:absolute;left:98px;top:106px;z-index:4;width:min(318px,calc(100vw - 122px));display:flex;gap:7px;align-items:center;
- padding:5px 7px 5px 5px;pointer-events:auto;color:#fff7d6;
- background:linear-gradient(135deg,rgba(46,16,101,.92),rgba(20,12,8,.90) 58%,rgba(69,26,3,.90));
- border:1.5px solid rgba(242,201,109,.72);border-radius:14px 24px 24px 14px;
- box-shadow:0 8px 20px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,244,214,.32)}
+/* Pet: clone literal do HUD do player, mesma estrutura e estilo,
+   escala .62, colado embaixo dele (Marcelo 2026-12-18).
+   left:23px alinha a joia vermelha do pet na mesma coluna x da joia
+   do player: player 14+47=61; pet 23+(14+47)*.62=60.8 (Marcelo 12:36) */
+#petHud{position:absolute;left:23px;top:136px;z-index:4;width:560px;min-height:104px;
+ padding:12px 40px 12px 14px;display:flex;align-items:center;gap:0;pointer-events:auto;color:#fff7d6;
+ transform:scale(.62);transform-origin:top left}
+#petHud:before{content:"";position:absolute;inset:8px 0 10px 40px;z-index:-2;
+ border:2px solid rgba(255,233,173,.85);border-radius:52px 999px 999px 52px;
+ background:linear-gradient(180deg,rgba(255,240,200,.30),transparent 34%),linear-gradient(180deg,#7c3aed 0,#5b21b6 42%,#3b1478 76%,#2e1065 100%);
+ box-shadow:inset 0 2px 0 rgba(255,244,214,.65),inset 0 -16px 26px rgba(0,0,0,.55),0 18px 36px rgba(0,0,0,.55),0 0 28px rgba(124,58,237,.35)}
+#petHud:after{content:"";position:absolute;inset:16px 9px 18px 50px;z-index:-1;border-radius:44px 999px 999px 44px;
+ background:linear-gradient(180deg,rgba(20,10,40,.55),rgba(10,5,26,.78));
+ box-shadow:inset 0 3px 12px rgba(0,0,0,.75),inset 0 -1px 0 rgba(255,244,214,.28)}
 #petHud.hidden{display:none}
-body.petHudOn #topInfo{top:176px}
-.petHudPortrait{position:relative;flex:0 0 42px;width:42px;height:42px;border:2px solid #f2c96d;border-radius:50%;overflow:hidden;
- display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,rgba(217,249,157,.55),rgba(20,83,45,.72) 58%,rgba(5,20,10,.96));
- box-shadow:0 0 0 2px #4c1d95,0 5px 13px rgba(0,0,0,.52),inset 0 0 14px rgba(0,0,0,.5)}
-.petHudPortrait .mobSpritePreview{width:46px;height:46px}
-.petHudPortrait em{position:absolute;right:0;bottom:0;padding:0 4px;border-radius:999px;background:linear-gradient(180deg,#f6c453,#b9822e);
- color:#2a1804;font-style:normal;font-size:8px;font-weight:900;line-height:1.35}
-#petHud.down .petHudPortrait{filter:grayscale(.9);opacity:.62}
-.petHudMain{flex:1;min-width:0}
-.petHudName{display:flex;align-items:baseline;gap:6px;white-space:nowrap;overflow:hidden;font-family:Georgia,serif;font-weight:900;text-shadow:0 2px 3px #000}
-.petHudName b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
-.petHudName span{display:none} /* modo ja esta nos botoes; nome inteiro sem corte */
-.petHudBar{position:relative;height:11px;margin-top:3px;overflow:hidden;border:1px solid rgba(255,240,200,.82);border-radius:3px 9px 9px 3px;
- background:linear-gradient(180deg,#1f2937,#030712);box-shadow:inset 0 3px 7px #000}
-.petHudBar.mana{height:9px;margin-right:18px}
-.petHudBar i{display:block;height:100%;transition:width .16s ease-out;box-shadow:inset 0 2px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.34)}
+body.petHudOn #topInfo{top:234px}
+.petIdentity{position:relative;z-index:2;flex:0 0 auto;margin:0}
+.petIdentity:before{content:"";position:absolute;left:47px;top:-4px;z-index:4;width:15px;height:15px;
+ transform:translateX(-50%) rotate(45deg);border-radius:4px;
+ background:radial-gradient(circle at 35% 30%,#fff,#f43f5e 45%,#881337);
+ border:2px solid #ffe9ad;box-shadow:0 0 14px rgba(244,63,94,.8)}
+#petHud .hudPortrait{background:radial-gradient(circle at 50% 30%,#d9f99d,#4d7c0f 58%,#1a2e05)}
+#petHud .hudPortraitClip{display:grid;place-items:center}
+#petHud .mobSpritePreview{width:104px;height:104px;margin:0}
+#petHud.down .hudPortrait{filter:grayscale(.9);opacity:.62}
+#petHud .hudBars{padding-right:122px}
 #petHpBar{background:linear-gradient(180deg,#fecaca,#ef4444 38%,#991b1b)}
 #petMpBar{background:linear-gradient(180deg,#bfdbfe,#3b82f6 42%,#1e3a8a)}
-.petHudBar span{position:absolute;inset:0;padding-left:7px;font-size:9px;line-height:10px;font-weight:900;color:#fff;text-shadow:0 2px 3px #000}
-.petHudBar.mana span{font-size:8.5px;line-height:8px}
-.petHudActions{display:flex;flex-direction:column;gap:4px;justify-content:center}
-.petModeBtns{display:flex;flex-direction:column;gap:4px}
-.petModeBtns button{min-width:68px;min-height:21px;padding:2px 8px;border:1.5px solid rgba(242,201,109,.62);border-radius:999px;
- background:linear-gradient(180deg,rgba(68,45,20,.96),rgba(24,15,7,.96));color:#fde68a;font-weight:900;font-size:10.5px;cursor:pointer;
+#petXpBar{background:linear-gradient(180deg,#ffffff,#e7e5e4 58%,#a8a29e)}
+.petHudActions{position:absolute;right:22px;top:50%;transform:translateY(-50%);z-index:3}
+.petModeBtns{display:flex;flex-direction:column;gap:6px}
+#petHud .petModeBtns button{min-width:92px;width:92px;min-height:28px!important;height:28px;padding:0 8px;line-height:1;
+ border:1.5px solid rgba(242,201,109,.62);border-radius:999px;
+ background:linear-gradient(180deg,rgba(68,45,20,.96),rgba(24,15,7,.96));color:#fde68a;font-weight:900;font-size:14px;cursor:pointer;
  box-shadow:inset 0 1px 0 rgba(255,244,214,.28),0 4px 10px rgba(0,0,0,.42)}
 .petModeBtns button.active{background:linear-gradient(180deg,#f6c453,#b9822e);color:#2a1804;border-color:#fff3c4;
  box-shadow:0 0 0 2px rgba(250,204,21,.35),0 5px 14px rgba(0,0,0,.5)}
-@media(max-width:900px){#petHud{left:86px;top:98px;width:min(300px,calc(100vw - 104px))}body.petHudOn #topInfo{top:164px}}
-@media(max-width:680px){#petHud{left:78px;width:min(292px,calc(100vw - 92px))}.petHudName span{display:none}.petModeBtns button{min-width:62px;padding:2px 6px}}
+@media(max-width:900px){body.petHudOn #topInfo{top:210px}}
 @media(max-width:1100px){
  #hud{width:min(470px,58vw)}
  #targetHud,#bossHud{left:64%;width:min(360px,32vw)}
@@ -2347,27 +2349,35 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .rankStage .spritePreview{width:110px!important;height:110px!important;margin:0!important;position:relative;z-index:2;filter:drop-shadow(0 6px 8px rgba(0,0,0,.55))}
 .rankPodiumCard.place0 .rankStage{height:152px}.rankPodiumCard.place0 .spritePreview{width:138px!important;height:138px!important}
 
-/* RANKING_PODIO_EFEITOS_20261218: aura nivel maximo + skin equipada no top 3 */
-.rankStage .rankMaxAura{position:absolute;left:50%;bottom:4px;width:150px;height:150px;transform:translateX(-50%);z-index:0;pointer-events:none;border-radius:50%;background:radial-gradient(circle,rgba(255,247,214,.34) 0,rgba(250,204,21,.24) 34%,rgba(250,204,21,.10) 58%,transparent 72%);filter:drop-shadow(0 0 18px rgba(250,204,21,.55));animation:rankAuraPulse 2.4s ease-in-out infinite}
-.rankStage .rankMaxAura:before,.rankStage .rankMaxAura:after{content:"";position:absolute;left:50%;bottom:8px;transform:translateX(-50%);border-radius:50%;border:3px solid rgba(250,204,21,.82);box-shadow:0 0 16px rgba(250,204,21,.75),inset 0 0 12px rgba(255,247,214,.45)}
-.rankStage .rankMaxAura:before{width:118px;height:34px;animation:rankAuraRing 2.4s ease-in-out infinite}
-.rankStage .rankMaxAura:after{width:88px;height:24px;border-style:dashed;border-color:rgba(255,247,214,.9);animation:rankAuraRing 2.4s ease-in-out infinite reverse}
-.rankStage .rankMaxAura i{position:absolute;left:50%;bottom:18px;width:5px;height:5px;border-radius:50%;background:#fff7d6;box-shadow:0 0 10px #facc15,0 0 18px rgba(250,204,21,.8);animation:rankAuraSpark 2.8s ease-in-out infinite}
-.rankStage .rankMaxAura i:nth-child(1){--x:-58px;animation-delay:-.2s}.rankStage .rankMaxAura i:nth-child(2){--x:-34px;animation-delay:-1.1s}.rankStage .rankMaxAura i:nth-child(3){--x:-8px;animation-delay:-1.8s}.rankStage .rankMaxAura i:nth-child(4){--x:22px;animation-delay:-.7s}.rankStage .rankMaxAura i:nth-child(5){--x:52px;animation-delay:-2.2s}
-@keyframes rankAuraPulse{0%,100%{opacity:.78;transform:translateX(-50%) scale(.96)}50%{opacity:1;transform:translateX(-50%) scale(1.05)}}
-@keyframes rankAuraRing{0%,100%{transform:translateX(-50%) scale(.94);opacity:.72}50%{transform:translateX(-50%) scale(1.06);opacity:1}}
-@keyframes rankAuraSpark{0%{transform:translate(var(--x),0) scale(.6);opacity:0}25%{opacity:1}100%{transform:translate(var(--x),-118px) scale(1.15);opacity:0}}
-.rankStage .rankSkinWear{position:absolute;left:50%;bottom:2px;width:150px;height:150px;transform:translateX(-58%);z-index:1;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 0 18px rgba(96,165,250,.75)) drop-shadow(0 12px 14px rgba(0,0,0,.58));animation:rankSkinSway 3.4s ease-in-out infinite}
-.rankPodiumCard.place0 .rankStage .rankMaxAura{width:178px;height:178px}.rankPodiumCard.place0 .rankStage .rankSkinWear{width:184px;height:184px}
-.rankStage .rankSkinWear.crown{left:50%;bottom:auto;top:16px;width:58px;height:58px;transform:translateX(-50%) rotate(-5deg);z-index:3;filter:drop-shadow(0 0 13px rgba(244,114,182,.8)) drop-shadow(0 5px 6px rgba(0,0,0,.6));animation:rankSkinCrown 2.6s ease-in-out infinite}
-.rankPodiumCard.place0 .rankStage .rankSkinWear.crown{top:34px;width:68px;height:68px}
-@keyframes rankSkinSway{0%,100%{transform:translateX(-58%) rotate(-2deg)}50%{transform:translateX(-54%) rotate(2.2deg) translateY(-4px)}}
-@keyframes rankSkinCrown{0%,100%{transform:translateX(-50%) rotate(-5deg) translateY(0)}50%{transform:translateX(-50%) rotate(-2deg) translateY(-3px)}}
-.rankStage .waterRings{width:150px;height:96px;top:auto;bottom:12px}
-.rankPodiumCard.place0 .rankStage .waterRings{width:182px;height:116px}
-@media(max-width:720px){.rankStage .rankMaxAura{width:104px;height:104px}.rankStage .rankSkinWear{width:104px;height:104px}.rankPodiumCard.place0 .rankStage .rankMaxAura{width:128px;height:128px}.rankPodiumCard.place0 .rankStage .rankSkinWear{width:130px;height:130px}.rankStage .waterRings{width:104px;height:66px}.rankPodiumCard.place0 .rankStage .waterRings{width:128px;height:82px}.rankStage .rankSkinWear.crown{top:8px;width:42px;height:42px}.rankPodiumCard.place0 .rankStage .rankSkinWear.crown{top:22px;width:50px;height:50px}}
-@media(prefers-reduced-motion:reduce){.rankStage .rankMaxAura,.rankStage .rankMaxAura:before,.rankStage .rankMaxAura:after,.rankStage .rankMaxAura i,.rankStage .rankSkinWear{animation:none}}
-.rankCrown{position:absolute;left:50%;top:-16px;width:100px;height:100px;transform:translateX(-50%) rotate(-7deg);z-index:4;filter:drop-shadow(0 0 16px rgba(255,205,80,.95)) drop-shadow(0 5px 5px rgba(0,0,0,.6));animation:rankCrownGlow 2.2s ease-in-out infinite}
+/* RANKING_PODIO_EFEITOS_20261218 v2: aura EXATA do mapa (drawMapCapAura tier 50:
+   glow eliptico no pe, anel 42x15 borda 4, tracejado 55x20, 12 ticks, faiscas subindo)
+   e cosmeticos nas proporcoes do mundo/inventario. Sprite podio 110 (1o 138). */
+.rankStage .rankMaxAura{position:absolute;left:50%;bottom:-4px;width:136px;height:62px;transform:translateX(-50%);z-index:0;pointer-events:none;animation:rankAuraPulse 2.26s ease-in-out infinite}
+.rankStage .rankMaxAura svg{width:100%;height:100%;overflow:visible;display:block}
+.rankStage .rankMaxAura .auraDash{animation:rankAuraDash 3.5s linear infinite}
+@keyframes rankAuraDash{to{stroke-dashoffset:-95}}
+.rankStage .rankMaxAura i{position:absolute;left:50%;bottom:16px;width:4px;height:4px;border-radius:50%;background:#facc15;box-shadow:0 0 8px #facc15;animation:rankAuraSpark 2.6s ease-in infinite}
+.rankStage .rankMaxAura i:nth-child(2){--x:-38px;animation-delay:-.3s}.rankStage .rankMaxAura i:nth-child(3){--x:-18px;animation-delay:-1.4s;background:#fff7d6}.rankStage .rankMaxAura i:nth-child(4){--x:2px;animation-delay:-2s}.rankStage .rankMaxAura i:nth-child(5){--x:22px;animation-delay:-.9s;background:#fff7d6}.rankStage .rankMaxAura i:nth-child(6){--x:40px;animation-delay:-1.8s}
+@keyframes rankAuraPulse{0%,100%{transform:translateX(-50%) scale(.955)}50%{transform:translateX(-50%) scale(1.045)}}
+@keyframes rankAuraSpark{0%{transform:translate(var(--x),0);opacity:0}18%{opacity:1}100%{transform:translate(var(--x),-54px);opacity:0}}
+/* Manto atras do corpo, centrado, sem balanco que desloca: 152px p/ sprite 110, pontas dos lados */
+.rankStage .rankSkinWear{position:absolute;left:50%;bottom:0;width:152px;height:124px;transform:translateX(-50%);z-index:1;pointer-events:none;background-size:152px 152px;background-repeat:no-repeat;background-position:center bottom;filter:drop-shadow(0 8px 10px rgba(0,0,0,.55))}
+/* Coroa skin na cabeca: mundo usa 58px p/ sprite 112, sem flutuar */
+.rankStage .rankSkinWear.crown{bottom:auto;top:4px;width:56px;height:56px;z-index:4;background-position:center;filter:drop-shadow(0 4px 5px rgba(0,0,0,.6))}
+/* Aneis de agua finos orbitando a cintura, mesmo centro frente/tras (inventario corrigido) */
+.rankStage .waterRings{width:112px;height:68px;top:auto;bottom:18px;left:50%}
+.rankStage .waterRings.back{transform:translateX(-50%);z-index:1}
+.rankStage .waterRings.front{transform:translateX(-50%);z-index:3;clip-path:inset(50% 0 0 0)}
+.rankStage .waterRings i{border-width:2.5px;outline:none;box-shadow:0 0 8px 1px rgba(125,211,252,.45),inset 0 0 0 1px rgba(186,230,253,.5)}
+.rankStage .waterRings i:first-child{animation:invRingA 3.6s ease-in-out infinite}
+.rankStage .waterRings i:last-child{animation:invRingB 3.6s ease-in-out infinite}
+.rankPodiumCard.place0 .rankStage .rankMaxAura{width:170px;height:78px;bottom:-6px}
+.rankPodiumCard.place0 .rankStage .rankSkinWear{width:190px;height:152px;background-size:190px 190px}
+.rankPodiumCard.place0 .rankStage .rankSkinWear.crown{top:6px;width:70px;height:70px}
+.rankPodiumCard.place0 .rankStage .waterRings{width:140px;height:85px;bottom:22px}
+@media(max-width:720px){.rankStage .rankMaxAura{width:96px;height:44px}.rankPodiumCard.place0 .rankStage .rankMaxAura{width:120px;height:55px}.rankStage .rankSkinWear{width:108px;height:88px;background-size:108px 108px}.rankPodiumCard.place0 .rankStage .rankSkinWear{width:134px;height:108px;background-size:134px 134px}.rankStage .rankSkinWear.crown{top:0;width:40px;height:40px}.rankPodiumCard.place0 .rankStage .rankSkinWear.crown{top:2px;width:50px;height:50px}.rankStage .waterRings{width:80px;height:48px;bottom:12px}.rankPodiumCard.place0 .rankStage .waterRings{width:100px;height:60px;bottom:16px}}
+@media(prefers-reduced-motion:reduce){.rankStage .rankMaxAura,.rankStage .rankMaxAura i,.rankStage .waterRings i{animation:none}}
+.rankCrown{position:absolute;left:50%;top:-30px;width:62px;height:62px;transform:translateX(-50%) rotate(-7deg);z-index:4;filter:drop-shadow(0 0 16px rgba(255,205,80,.95)) drop-shadow(0 5px 5px rgba(0,0,0,.6));animation:rankCrownGlow 2.2s ease-in-out infinite}
 @keyframes rankCrownGlow{0%,100%{filter:drop-shadow(0 0 10px rgba(255,205,80,.7)) drop-shadow(0 5px 5px rgba(0,0,0,.6))}50%{filter:drop-shadow(0 0 26px rgba(255,228,140,1)) drop-shadow(0 5px 5px rgba(0,0,0,.6))}}
 .rankPodiumName{font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;font-size:22px;font-weight:950;letter-spacing:.02em;color:#fff3cf;text-shadow:0 2px 10px rgba(0,0,0,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;z-index:2}
 .rankPodiumCard.place0 .rankPodiumName{font-size:27px;background:linear-gradient(180deg,#fff8dc,#ffd978 60%,#c9972f);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 3px rgba(0,0,0,.75))}
@@ -2471,6 +2481,119 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .achSummary{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.achSummary div{padding:8px;border-radius:14px;background:rgba(0,0,0,.26);border:1px solid rgba(201,164,92,.24);text-align:center}.achSummary span{display:block;font-size:10px;color:#bfae8b;text-transform:uppercase;letter-spacing:.06em}.achSummary b{font-size:17px;color:#ffe9b8}.achTribNote{margin-top:8px;padding:9px 11px;border-radius:14px;background:radial-gradient(circle at 50% 0,rgba(242,201,109,.18),rgba(0,0,0,.24));border:1px solid rgba(242,201,109,.3);color:#d8c69c;font-size:11.5px;line-height:1.4;text-align:center}@media(max-width:1180px){.achChips{display:none}}@media(max-height:720px){.achHeadIcon{width:44px;height:44px;flex-basis:44px}.achHeadIcon .sideMenuIcon{width:38px!important;height:38px!important}.achHead h2{font-size:24px}.achGrid{height:calc(100% - 108px)}.achRow{padding-top:3px;padding-bottom:3px}.achRow .iconBox{width:25px;height:25px;flex-basis:25px}.achBestPortrait{width:34px;height:34px}.achBestPortrait .mobSpritePreview{width:32px;height:32px}.achBestCard b{min-height:20px;font-size:10px}}
 @media(max-width:980px){#achievementsPanel{overflow:auto!important;height:auto}.achHead{padding-right:104px}.achChips{display:none}.achGrid{grid-template-columns:1fr;height:auto}.achBestGrid{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none}.achBestCard{min-height:112px}}
 @media(max-width:560px){.achHead h2{font-size:22px}.achHead p{display:none}.achBestGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.achDate{display:none}}
+
+/* Marcelo 2026-12-18 12:35: circulos do inventario. Aneis orbitam o corpo
+   inteiro (nao so o peito), frente e tras no MESMO centro (o deslocamento
+   antigo cortava a elipse), e o chao tem UMA sombra macia: sem a elipse
+   dourada do palco nem o anel interno do pedestal empilhados. */
+#inventoryPanel .dollStage:after{display:none!important}
+#inventoryPanel .dollPedestal{width:198px;height:34px;bottom:68px!important;border:0!important;
+ background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,.62),rgba(0,0,0,.34) 55%,transparent 74%)!important;
+ box-shadow:none!important;filter:none!important}
+#inventoryPanel .dollPedestal:after{display:none!important}
+#inventoryPanel .dollFigure{overflow:visible}
+#inventoryPanel .dollStage .dollVisualWear.guardianMantle{left:4%;top:2%;width:92%;height:92%}
+#inventoryPanel .dollStage .waterRings{width:198px;height:118px;top:68%}
+#inventoryPanel .cosmeticStage .waterRings{width:232px;height:138px;top:66%}
+#inventoryPanel .waterRings.back,#inventoryPanel .waterRings.front{transform:translate(-50%,-50%)}
+#inventoryPanel .waterRings.front{clip-path:inset(50% 0 0 0)}
+#inventoryPanel .waterRings i{border-width:2.5px;outline:none;
+ box-shadow:0 0 8px 1px rgba(125,211,252,.45),inset 0 0 0 1px rgba(186,230,253,.5)}
+#inventoryPanel .waterRings i:first-child{animation:invRingA 3.6s ease-in-out infinite}
+#inventoryPanel .waterRings i:last-child{animation:invRingB 3.6s ease-in-out infinite}
+@keyframes invRingA{0%,100%{transform:rotate(24deg) scaleY(.38)}50%{transform:rotate(38deg) scaleY(.44)}}
+@keyframes invRingB{0%,100%{transform:rotate(-38deg) scaleY(.44)}50%{transform:rotate(-24deg) scaleY(.38)}}
+@media(max-width:760px){#inventoryPanel .dollStage .waterRings{width:172px;height:104px}
+ #inventoryPanel .dollPedestal{width:172px}}
+@media(max-width:520px){#inventoryPanel .dollStage .waterRings{width:146px;height:88px}
+ #inventoryPanel .dollPedestal{width:146px}}
+@media(max-height:700px){#inventoryPanel .dollStage .waterRings{width:166px;height:100px}}
+@media(prefers-reduced-motion:reduce){#inventoryPanel .waterRings i{animation:none}}
+
+/* ===== INTENSIVO_RANKING_AURA_20261218 (corretor final, 15 frentes) =====
+   Podio: aura ancorada nos pes igual ao mapa, manto/aneis proporcionais,
+   coroa decorativa proporcional e nunca dupla com a Coroa Carmesim.
+   Inventario: mesma geometria corrigida em Cosméticos e Ferreiro. */
+/* sombra do palco abaixo da aura (antes cobria o glow) */
+.rankStage:after{z-index:0}
+.rankStage .rankMaxAura{z-index:1;bottom:-17px} /* centro da elipse ~3px dos pes */
+.rankPodiumCard.place0 .rankStage .rankMaxAura{bottom:-24px}
+.rankStage .rankMaxAura .auraTicks{animation:rankAuraTicks 9.11s linear infinite}
+@keyframes rankAuraTicks{to{stroke-dashoffset:-320}} /* 12 ticks, volta 9.11s = mapa */
+.rankStage .rankMaxAura .auraDash{animation:rankAuraDash 7.98s linear infinite}
+@keyframes rankAuraDash{to{stroke-dashoffset:-190}} /* 190px/7.98s = 23.8px/s = mapa */
+.rankStage .rankMaxAura .auraSparks{position:absolute;left:50%;bottom:20px;width:0;height:0;pointer-events:none}
+.rankPodiumCard.place0 .rankStage .rankMaxAura .auraSparks{bottom:27px;transform:scale(1.25)}
+.rankStage .rankMaxAura .auraSparks i{position:absolute;left:0;bottom:0;margin-left:-2px;border-radius:50%;box-shadow:0 0 8px #facc15;animation:rankAuraSpark .52s linear infinite}
+@keyframes rankAuraSpark{0%{transform:translate(var(--x0),var(--y0));opacity:0}15%{opacity:1}85%{opacity:1}100%{transform:translate(var(--x1),var(--y1));opacity:0}}
+/* figura unica balancando: sprite, skin, coroa e aneis no mesmo bob */
+.rankFigure{position:relative;z-index:2;display:flex;align-items:flex-end;justify-content:center;animation:spriteIdleBob 1.15s ease-in-out infinite}
+.rankFigure .spritePreview{animation:none}
+.rankFigure .rankSkinWear.crown{top:-10px}
+.rankPodiumCard.place0 .rankFigure .rankSkinWear.crown{top:-8px}
+.rankFigure .rankCrown{top:-44px;z-index:5}
+/* manto do podio ~1.07x o sprite (era splash 190px p/ sprite 138) */
+.rankStage .rankSkinWear{width:118px;height:104px;background-size:118px 118px}
+.rankPodiumCard.place0 .rankStage .rankSkinWear{width:148px;height:130px;background-size:148px 148px}
+.rankStage .rankSkinWear.crown{width:56px;height:56px;background-size:contain}
+.rankPodiumCard.place0 .rankStage .rankSkinWear.crown{width:70px;height:70px}
+/* aneis do podio: diametro do mundo (104 p/ sprite 112), finos, frente nas pernas */
+.rankStage .waterRings{width:104px;height:62px;bottom:20px;top:auto}
+.rankPodiumCard.place0 .rankStage .waterRings{width:130px;height:78px;bottom:24px}
+.rankStage .waterRings.back{transform:translateX(-50%);z-index:1}
+.rankStage .waterRings.front{transform:translateX(-50%);z-index:3;clip-path:inset(50% 0 0 0)}
+/* inclinacao dos aneis no teto do mundo (~30deg, era 38deg) */
+@keyframes invRingA{0%,100%{transform:rotate(18deg) scaleY(.36)}50%{transform:rotate(30deg) scaleY(.42)}}
+@keyframes invRingB{0%,100%{transform:rotate(-30deg) scaleY(.42)}50%{transform:rotate(-18deg) scaleY(.36)}}
+/* Herói: centro/escala p/ ponta inferior do anel nao sumir atras da placa */
+#inventoryPanel .dollStage .waterRings{width:188px;height:110px;top:63%}
+/* Cosméticos: manto centrado (era translateX(-58%) cortado), coroa sem
+   herdar o deslocamento, sem elipse cosmeticGlow extra, aneis corrigidos */
+.cosmeticStage .cosmeticGlow{display:none}
+#inventoryPanel .cosmeticStage .dollVisualWear.guardianMantle{left:50%;top:50%;width:282px;height:282px;transform:translate(-50%,-52%);animation:none}
+#inventoryPanel .cosmeticStage .dollVisualWear.crown{left:50%;top:5%;width:124px;height:124px;transform:translateX(-50%);animation:none}
+#inventoryPanel .cosmeticStage .waterRings{width:225px;height:134px;top:68%}
+#inventoryPanel .cosmeticStage .dollName{bottom:14px!important}
+/* Ferreiro: mesma geometria do Herói (era waterRings generico 133x84
+   com frente deslocada -38% e manto generico) */
+.smithDoll .dollVisualWear.guardianMantle{left:4%;top:2%;width:92%;height:92%}
+.smithDoll .waterRings{width:134px;height:80px;top:68%}
+.smithDoll .waterRings.back,.smithDoll .waterRings.front{transform:translate(-50%,-50%)}
+.smithDoll .waterRings.front{clip-path:inset(50% 0 0 0);z-index:2}
+.smithDoll .waterRings i{border-width:2.5px;outline:none;box-shadow:0 0 8px 1px rgba(125,211,252,.45),inset 0 0 0 1px rgba(186,230,253,.5)}
+.smithDoll .waterRings i:first-child{animation:invRingA 3.6s ease-in-out infinite}
+.smithDoll .waterRings i:last-child{animation:invRingB 3.6s ease-in-out infinite}
+@media(max-width:760px){
+ #inventoryPanel .dollStage .waterRings{width:160px;height:96px;top:58%}
+ #inventoryPanel .cosmeticStage .waterRings{width:198px;height:118px}
+}
+@media(max-width:520px){
+ #inventoryPanel .dollStage .waterRings{width:140px;height:84px;top:54%}
+ #inventoryPanel .cosmeticStage .spritePreview{width:176px!important;height:176px!important}
+ #inventoryPanel .cosmeticStage .dollVisualWear.guardianMantle{width:226px;height:226px}
+ #inventoryPanel .cosmeticStage .dollVisualWear.crown{width:100px;height:100px}
+ #inventoryPanel .cosmeticStage .waterRings{width:180px;height:107px}
+}
+@media(max-width:720px){
+ /* coroa decorativa proporcional ao sprite 98 (era 66px cobrindo rosto) */
+ .rankCrown{width:40px;height:40px;top:-16px}
+ .rankFigure .rankCrown{top:-26px}
+ .rankStage .rankMaxAura{bottom:-12px}
+ .rankPodiumCard.place0 .rankStage .rankMaxAura{bottom:-16px}
+ .rankStage .rankMaxAura .auraSparks{bottom:15px;transform:scale(.7)}
+ .rankPodiumCard.place0 .rankStage .rankMaxAura .auraSparks{bottom:19px;transform:scale(.86)}
+ .rankStage .rankSkinWear{width:84px;height:74px;background-size:84px 84px}
+ .rankPodiumCard.place0 .rankStage .rankSkinWear{width:106px;height:92px;background-size:106px 106px}
+ .rankStage .rankSkinWear.crown{width:40px;height:40px}
+ .rankPodiumCard.place0 .rankStage .rankSkinWear.crown{width:50px;height:50px}
+ .rankFigure .rankSkinWear.crown{top:-10px}
+ .rankPodiumCard.place0 .rankFigure .rankSkinWear.crown{top:-8px}
+ .rankStage .waterRings{width:74px;height:44px;bottom:14px}
+ .rankPodiumCard.place0 .rankStage .waterRings{width:92px;height:55px;bottom:16px}
+}
+@media(prefers-reduced-motion:reduce){
+ .rankFigure,.rankStage .rankMaxAura,.rankStage .rankMaxAura .auraTicks,.rankStage .rankMaxAura .auraDash,.rankStage .rankMaxAura .auraSparks i,.smithDoll .waterRings i{animation:none}
+}
 </style>
 </head>
 <body>
@@ -2514,11 +2637,11 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <div id="buffBar" aria-label="Buffs ativos"></div>
   </div>
   <section id="petHud" class="hidden" aria-label="Pet ativo">
-    <div class="petHudPortrait" id="petHudPortrait"></div>
-    <div class="petHudMain">
-      <div class="petHudName"><b id="petHudName">Pet</b><span id="petHudModeLabel">Ataque</span></div>
-      <div class="petHudBar"><i id="petHpBar"></i><span id="petHpText"></span></div>
-      <div class="petHudBar mana"><i id="petMpBar"></i><span id="petMpText"></span></div>
+    <div class="petIdentity"><span class="hudPortrait" id="petHudPortrait"></span><span class="hudMeta"><span class="hudName" id="petHudName">Pet</span><span class="hudClass" id="petHudModeLabel">Ataque</span></span></div>
+    <div class="hudBars">
+      <div class="barWrap"><div id="petHpBar" class="bar"></div><div class="barText" id="petHpText"></div></div>
+      <div class="barWrap"><div id="petMpBar" class="bar"></div><div class="barText" id="petMpText"></div></div>
+      <div class="barWrap xpWrap"><div id="petXpBar" class="bar"></div><div class="barText" id="petXpText"></div></div>
     </div>
     <div class="petHudActions">
       <div class="petModeBtns" role="group" aria-label="Modo do pet">
@@ -3732,7 +3855,7 @@ function updatePetHud(){
  document.body.classList.add('petHudOn');
  const portrait=hudEl('petHudPortrait'),key=pet.type+'|'+pet.level;
  if(portrait.dataset.key!==key){portrait.dataset.key=key;
-  portrait.innerHTML=`<span class="mobSpritePreview mobSprite-${def.spriteKey||def.mobType}" role="img" aria-label="${escapeHtml(def.name)}"></span><em>Lv. ${pet.level}</em>`;
+  portrait.innerHTML=`<span class="hudPortraitClip"><span class="mobSpritePreview mobSprite-${def.spriteKey||def.mobType}" role="img" aria-label="${escapeHtml(def.name)}"></span></span><em>Lv. ${pet.level}</em>`;
   portrait.title=`${def.name} • nível ${pet.level}`;}
  hudSetText(hudEl('petHudName'),pet.down?def.name+' caído':def.name);
  hudSetText(hudEl('petHudModeLabel'),mode==='protect'?'Proteção':'Ataque');
@@ -3740,6 +3863,9 @@ function updatePetHud(){
  hudSetText(hudEl('petHpText'),pet.down?`Volta em ${Math.ceil(Math.max(0,(pet.downUntil-now)/1000))}s`:`HP ${Math.ceil(pet.hp)} / ${pet.maxHp}`);
  hudSetWidth(hudEl('petMpBar'),clamp(pet.mana/Math.max(1,pet.maxMana)*100,0,100)+'%');
  hudSetText(hudEl('petMpText'),`Mana ${Math.floor(pet.mana)} / ${pet.maxMana}`);
+ const petXp=pet.derivedPet||{},petXpNext=petXp.xpNext||0;
+ hudSetWidth(hudEl('petXpBar'),(pet.level>=PET_MAX_LEVEL?100:clamp((petXp.xp||0)/Math.max(1,petXpNext)*100,0,100))+'%');
+ hudSetText(hudEl('petXpText'),pet.level>=PET_MAX_LEVEL?`XP acumulado ${Math.floor(petXp.xp||0)} • Nível máximo (50)`:`XP ${Math.floor(petXp.xp||0)} / ${petXpNext}`);
  const attackBtn=hudEl('petModeAttack'),protectBtn=hudEl('petModeProtect');
  attackBtn.classList.toggle('active',mode==='attack');attackBtn.setAttribute('aria-pressed',mode==='attack');
  protectBtn.classList.toggle('active',mode==='protect');protectBtn.setAttribute('aria-pressed',mode==='protect');
@@ -10685,8 +10811,15 @@ function renderRanking(){
  const xpLabel=c=>c.xpNext?`XP ${fmt(c.xp)}/${fmt(c.xpNext)}`:`XP acumulado ${fmt(c.xpAccumulated??c.totalXp??c.xp)} • máximo`;
  const charStats=c=>`${stat('level','Nível','Nv '+c.level)}${stat('kills','Mobs mortos',fmt(c.kills))}${stat('drops','Drops',fmt(c.drops))}`;
  const podiumCard=(inner,i)=>`<article class="rankPodiumCard place${i}" style="--d:${[0,.12,.24][i]}s">${inner}<div class="rankBase" aria-label="${i+1}º lugar"><span class="rankBaseTop" aria-hidden="true"></span><span class="rankBaseFace"><span class="rankBasePlaque"><i aria-hidden="true"></i><b>${i+1}º</b><i aria-hidden="true"></i></span></span></div></article>`;
- const rankEffects=c=>{const visual=['guardianMantle','crown'].includes(c.visualType)?c.visualType:null;const aura=c.level>=MAX_LEVEL?'<span class="rankMaxAura" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>':'';const wear=visual?`<span class="rankSkinWear ${visual}" aria-hidden="true" style="background-image:url('${visual==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:'';return aura+wear+(visual==='guardianMantle'?waterRingsHtml():'')};
- const charPodium=(c,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage" title="${c.level>=MAX_LEVEL?'Aura de nível máximo':''}${c.visualType==='guardianMantle'?' • Manto do Último Guardião':c.visualType==='crown'?' • Coroa Carmesim':''}">${rankEffects(c)}${i===0?icon('crown','rankCrown'):''}${classSpriteHtml(c.classId,'rank')}</div><div class="rankPodiumName" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</div><div class="rankPodiumClass">${cls(c.classId)} • ${xpLabel(c)}</div><div class="rankPodiumStats">${charStats(c)}</div>`,i);
+ // INTENSIVO_RANKING_AURA_20261218: aura do podio = drawMapCapAura tier1
+ // (baseR42): glow 66x24, solido 42x15, tracejado 55x20 dash11/8 a
+ // 23.8px/s, 12 ticks girando a volta em 9.11s, 15 faiscas orbitando e
+ // subindo 58px em 0.52s. Respeita auraMode off/reduced da tela.
+ const rankAura=(c,i)=>{if(c.level<MAX_LEVEL)return'';const mode=typeof auraDisplayMode==='function'?auraDisplayMode(game&&game.settings):'full';if(mode==='off')return'';const reduced=mode==='reduced';const gid='rankAuraGlow'+i;const sparks=reduced?'':'<span class="auraSparks">'+Array.from({length:15},(_,k)=>{const rr=42*(.55+((k*31)%10)/16),a0=k*2.399,a1=a0+.58;return `<i style="--x0:${(Math.cos(a0)*rr).toFixed(1)}px;--y0:${(Math.sin(a0)*8).toFixed(1)}px;--x1:${(Math.cos(a1)*rr).toFixed(1)}px;--y1:${(Math.sin(a1)*8-58).toFixed(1)}px;width:${k%4?4.8:7.2}px;height:${k%4?4.8:7.2}px;background:${k%3?'#facc15':'#fff7d6'};animation-delay:${(-((k*47)%58)/111.1).toFixed(3)}s"></i>`}).join('')+'</span>';return `<span class="rankMaxAura${reduced?' reduced':''}" aria-hidden="true"><svg viewBox="0 0 140 64"><defs><radialGradient id="${gid}"><stop offset="0" stop-color="rgba(250,204,21,.55)"/><stop offset=".58" stop-color="rgba(250,204,21,.22)"/><stop offset="1" stop-color="rgba(250,204,21,0)"/></radialGradient></defs><ellipse cx="70" cy="42" rx="66" ry="24" fill="url(#${gid})"/>${reduced?'':'<ellipse class="auraTicks" cx="70" cy="42" rx="51" ry="18" fill="none" stroke="#facc15" stroke-width="9" stroke-dasharray="2.5 24.17" pathLength="320" opacity=".9" style="filter:drop-shadow(0 0 6px #facc15)"/><ellipse class="auraDash" cx="70" cy="42" rx="55" ry="20" fill="none" stroke="#fff7d6" stroke-width="2.5" stroke-dasharray="11 8"/>'}<ellipse cx="70" cy="42" rx="42" ry="15" fill="none" stroke="#facc15" stroke-width="${reduced?3:4}" style="filter:drop-shadow(0 0 8px #facc15)"/></svg>${sparks}</span>`};
+ const rankWear=c=>{const visual=['guardianMantle','crown'].includes(c.visualType)?c.visualType:null;const wear=visual?`<span class="rankSkinWear ${visual}" aria-hidden="true" style="background-image:url('${visual==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:'';return wear+(visual==='guardianMantle'?waterRingsHtml():'')};
+ // 1o com Coroa Carmesim equipada: so a skin, sem rankCrown decorativa
+ // empilhada. rankFigure balanca sprite+skin+coroa+aneis juntos (bob unico).
+ const charPodium=(c,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage" title="${c.level>=MAX_LEVEL?'Aura de nível máximo':''}${c.visualType==='guardianMantle'?' • Manto do Último Guardião':c.visualType==='crown'?' • Coroa Carmesim':''}">${rankAura(c,i)}<div class="rankFigure">${rankWear(c)}${i===0&&c.visualType!=='crown'?icon('crown','rankCrown'):''}${classSpriteHtml(c.classId,'rank')}</div></div><div class="rankPodiumName" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</div><div class="rankPodiumClass">${cls(c.classId)} • ${xpLabel(c)}</div><div class="rankPodiumStats">${charStats(c)}</div>`,i);
  const guildPodium=(g,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage">${i===0?icon('crown','rankCrown'):''}${icon('guild','rankGuildShield')}</div><div class="rankPodiumName" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</div><div class="rankPodiumClass">${g.members} membros • líder ${escapeHtml(g.leaderName||'')}</div><div class="rankPodiumStats">${stat('level','Nível total','Nv '+g.level)}${stat('kills','Mobs mortos',fmt(g.kills))}${stat('drops','Drops',fmt(g.drops))}</div>`,i);
  const podium=list=>{const order=[1,0,2].filter(i=>list[i]);return `<div class="rankPodium">${order.map(i=>rankingTab==='guild'?guildPodium(list[i],i):charPodium(list[i],i)).join('')}</div>`};
  const charRow=(c,i)=>`<article style="--d:${Math.min(.55,.3+(i-3)*.07)}s" class="rankRow${c.name===meName?' me':''}" title="${escapeHtml(c.name)} • ${cls(c.classId)} • Nv ${c.level} • ${xpLabel(c)} • ${fmt(c.kills)} mobs • ${fmt(c.drops)} drops"><div class="rankPos">${i+1}º</div><div class="rankMain"><b>${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</b><span class="small">${cls(c.classId)} • ${xpLabel(c)}</span><div class="rankXpBar" role="img" aria-label="${xpLabel(c)}"><div class="rankXpFill" style="width:${xpPct(c)}%"></div></div></div><div class="rankNums"><span class="rankBig">${rankingTab==='level'?'Nv '+c.level:fmt(c.kills)}</span>${stat('kills','Mobs mortos',fmt(c.kills))}${stat('drops','Drops',fmt(c.drops))}</div></article>`;
@@ -13023,7 +13156,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-morte-medieval"></script>
+<script src="multiplayer-client.js?v=20261218-intensivo-ranking-aura"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
