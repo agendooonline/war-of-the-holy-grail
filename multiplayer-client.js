@@ -385,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-projeteis-sem-atravessar';
+  const BUILD_ID = '20261218-sem-clima-bonus-xp-diario';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3544,6 +3544,7 @@
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
+      if (msg.dailyXpBonus && typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(msg.dailyXpBonus, msg.serverTime);
       applyOnlineCount(msg);
       remotes.clear(); closeInspect();
       if (game && msg.mapId && typeof activateMap === 'function') activateMap(msg.mapId, true);
@@ -3591,6 +3592,8 @@
       if (!chatReplayed) logSystem('Conectado.');
       requestSystemSync();
       renderPanel(true);
+    } else if (msg.type === 'dailyXpBonus') {
+      if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(msg.dailyXpBonus, msg.serverTime);
     } else if (msg.type === 'mapChanged') {
       // Mapa separado: descarrega entidades do anterior, entra so o novo.
       remotes.clear();
@@ -4963,5 +4966,6 @@
     logChat, scrollChatToBottom, applyCorrection, renderPanel, onMessage,
     get chatUnread() { return chatUnread; },
     get correction() { return correction; },
+    get dailyXpBonus() { return typeof currentDailyXpBonus === 'function' ? currentDailyXpBonus() : null; },
   };
 })();

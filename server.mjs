@@ -137,6 +137,77 @@ const petSpeciesOf = key => String(key || '').split('_').pop();
 // os niveis (nivel 1: personagem 50, pet 100). Ganho: metade do XP
 // normal do mob (debuff/trava pelo nivel do pet), bonus por cima.
 const PET_XP_GAIN_RATIO = 0.5;
+// Marcelo 2026-12-18: sem climas. Todo dia, em horario aleatorio de
+// America/Sao_Paulo, bonus de XP +25% por 1 hora para personagem e pet.
+// O primeiro bonus comeca na publicacao (primeira subida com esta regra),
+// dura 1 hora e depois o aviso sai. Horario fica persistido no mundo.
+const DAILY_XP_BONUS_MULT = 1.25, DAILY_XP_BONUS_DURATION_MS = 60 * 60 * 1000;
+const DAILY_XP_BONUS_TIME_ZONE = 'America/Sao_Paulo';
+const dailyXpBonusFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: DAILY_XP_BONUS_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+function dailyXpBonusParts(at) {
+  const out = {};
+  for (const part of dailyXpBonusFormatter.formatToParts(new Date(at))) if (part.type !== 'literal') out[part.type] = Number(part.value);
+  return out;
+}
+function dailyXpBonusDayKey(at = Date.now()) {
+  const p = dailyXpBonusParts(at);
+  return String(p.year).padStart(4, '0') + '-' + String(p.month).padStart(2, '0') + '-' + String(p.day).padStart(2, '0');
+}
+function dailyXpBonusAddDays(dayKey, days) {
+  const [y, m, d] = String(dayKey).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+function dailyXpBonusDayStartMs(dayKey) {
+  const [y, m, d] = String(dayKey).split('-').map(Number);
+  const guess = Date.UTC(y, m - 1, d);
+  const offsetAt = at => {
+    const p = dailyXpBonusParts(at);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(at / 1000) * 1000;
+  };
+  let start = guess - offsetAt(guess);
+  start = guess - offsetAt(start);
+  return start;
+}
+function normalizeDailyXpBonus(raw) {
+  if (!isObj(raw) || !/^\d{4}-\d{2}-\d{2}$/.test(String(raw.day || ''))) return null;
+  const startsAt = Number(raw.startsAt);
+  if (!Number.isFinite(startsAt) || startsAt <= 0) return null;
+  const dayStart = dailyXpBonusDayStartMs(raw.day), nextDayStart = dailyXpBonusDayStartMs(dailyXpBonusAddDays(raw.day, 1));
+  // Horario sorteado cabe no dia; primeiro/remarcado pode comecar no fim
+  // do dia e atravessar a meia-noite, mas nunca nasce em outro dia.
+  if (startsAt < dayStart || startsAt >= nextDayStart) return null;
+  return { day: raw.day, startsAt: Math.round(startsAt), endsAt: Math.round(startsAt) + DAILY_XP_BONUS_DURATION_MS,
+    source: ['first', 'random', 'rescheduled'].includes(raw.source) ? raw.source : 'random',
+    createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Math.round(startsAt),
+    observedActiveAt: Number.isFinite(raw.observedActiveAt) ? raw.observedActiveAt : null,
+    completedAt: Number.isFinite(raw.completedAt) ? raw.completedAt : null };
+}
+function rollDailyXpBonus(dayKey, rng = Math.random, notBefore = 0) {
+  const dayStart = dailyXpBonusDayStartMs(dayKey);
+  const latestStart = dailyXpBonusDayStartMs(dailyXpBonusAddDays(dayKey, 1)) - DAILY_XP_BONUS_DURATION_MS;
+  const earliest = Math.max(dayStart, Math.min(notBefore || dayStart, latestStart));
+  const roll = clamp(Number(rng()) || 0, 0, 0.999999999);
+  // Remarcacao no fim do dia comeca na hora e atravessa a meia-noite,
+  // em vez de nascer ja vencida.
+  const startsAt = notBefore > latestStart ? Math.round(notBefore)
+    : Math.round(earliest + roll * Math.max(0, latestStart - earliest));
+  return { day: dayKey, startsAt, endsAt: startsAt + DAILY_XP_BONUS_DURATION_MS,
+    source: notBefore > dayStart ? 'rescheduled' : 'random', createdAt: Date.now(), observedActiveAt: null, completedAt: null };
+}
+function dailyXpBonusPublicState(schedule, now = Date.now()) {
+  const clean = normalizeDailyXpBonus(schedule);
+  if (!clean) return { day: dailyXpBonusDayKey(now), startsAt: null, endsAt: null, source: null, phase: 'none',
+    active: false, upcoming: false, visible: false, mult: 1, bonusPct: 25, durationMs: DAILY_XP_BONUS_DURATION_MS,
+    serverTime: now, timeZone: DAILY_XP_BONUS_TIME_ZONE };
+  const phase = now < clean.startsAt ? 'upcoming' : now < clean.endsAt ? 'active' : 'ended';
+  const today = dailyXpBonusDayKey(now);
+  // Aviso antes e durante; ao terminar, sai. Horario de amanha nao aparece hoje.
+  const visible = phase === 'active' || (phase === 'upcoming' && clean.day === today);
+  return { ...clean, phase, active: phase === 'active', upcoming: phase === 'upcoming', visible,
+    mult: phase === 'active' ? DAILY_XP_BONUS_MULT : 1, bonusPct: 25,
+    durationMs: DAILY_XP_BONUS_DURATION_MS, serverTime: now, timeZone: DAILY_XP_BONUS_TIME_ZONE,
+    startsInMs: Math.max(0, clean.startsAt - now), endsInMs: Math.max(0, clean.endsAt - now) };
+}
 const petXpForLevel = level => 2 * Math.round(50 * Math.pow(Math.max(1, Math.min(PET_MAX_LEVEL, level || 1)), 1.35));
 const petTotalXpOf = prog => { let total = Math.max(0, Number(prog?.xp) || 0); for (let l = 1; l < Math.min(PET_MAX_LEVEL, prog?.level || 1); l++) total += petXpForLevel(l); return total; };
 // Marcelo 2026-12-18: velocidade de ataque do pet tem teto de 2x por
@@ -2751,7 +2822,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, petDamageAfterDefense, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT };
+export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, petDamageAfterDefense, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -2799,7 +2870,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-projeteis-sem-atravessar');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-sem-clima-bonus-xp-diario');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2859,6 +2930,7 @@ export function createGameServer(options = {}) {
   const ELIXIR_MS = options.elixirMs ?? (testBuffMs > 0 ? testBuffMs : 30 * 60 * 1000);
   const ELIXIR_MULT = 1.3;
   const tickMs = options.tickMs ?? 100;
+  const dailyXpBonusEnabled = options.dailyXpBonusEnabled !== false; // testes exatos de XP podem desligar; producao sempre ligado
   // Compra de Glorys: overrides so por options do processo (teste injeta
   // cotacao falsa sem rede). Jogador e variavel de ambiente nao alcancam.
   const glorysOrderTtlMs = Number.isFinite(options.glorysOrderTtlMs) && options.glorysOrderTtlMs > 0
@@ -2928,7 +3000,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null, monsterRespawns: {} } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -3425,6 +3497,7 @@ export function createGameServer(options = {}) {
         // Auditoria de exclusao: so id aleatorio, horario e contagens.
         // Nunca login, nome, email, CPF, personagem ou senha.
         monsterRespawns: normalizeMonsterRespawns(isObj(raw.world) ? raw.world.monsterRespawns : null),
+        dailyXpBonus: normalizeDailyXpBonus(isObj(raw.world) ? raw.world.dailyXpBonus : null),
         accountDeletionAudit: (isObj(raw.world) && Array.isArray(raw.world.accountDeletionAudit) ? raw.world.accountDeletionAudit : [])
           .filter(e => isObj(e) && isSafeId(e.id) && Number.isFinite(e.at)).slice(-200).map(e => ({
             id: e.id, at: e.at, action: 'account-deleted', source: 'self-service',
@@ -3480,6 +3553,12 @@ export function createGameServer(options = {}) {
     }
     // grandfather v1 / database-v2
     const s = emptyStore();
+    if (isObj(raw.world)) s.world = { ...s.world,
+      unlockedMap: Math.max(1, Math.floor(raw.world.unlockedMap || 1)),
+      scaleVersion: raw.world.scaleVersion,
+      wipeId: validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
+      monsterRespawns: normalizeMonsterRespawns(raw.world.monsterRespawns),
+      dailyXpBonus: normalizeDailyXpBonus(raw.world.dailyXpBonus) };
     store = s;
     const pendingGrandfatherListings = [];
     for (const [key, rawAccount] of Object.entries(raw.accounts)) {
@@ -4146,6 +4225,10 @@ export function createGameServer(options = {}) {
       for (const [netId, e] of Object.entries(normalizeMonsterRespawns(local.world.monsterRespawns)))
         if (!mergedRespawns[netId] || e.deadUntil > mergedRespawns[netId].deadUntil) mergedRespawns[netId] = e;
       store.world.monsterRespawns = mergedRespawns;
+      const freshBonus = normalizeDailyXpBonus(store.world.dailyXpBonus);
+      const localBonus = normalizeDailyXpBonus(local.world.dailyXpBonus);
+      if (localBonus && (!freshBonus || localBonus.day > freshBonus.day)) store.world.dailyXpBonus = localBonus;
+      else store.world.dailyXpBonus = freshBonus;
       applyPersistedMonsterRespawns();
     }
     const freshWithdrawalIdsBeforeMerge = new Set(Object.keys(store.glorysWithdrawals || {}));
@@ -4812,6 +4895,9 @@ export function createGameServer(options = {}) {
       }
     }
     readyState = true;
+    // Publicacao desta regra: sem horario gravado, o primeiro bonus
+    // comeca nesta subida e fica persistido por 1 hora.
+    if (!storageError) ensureDailyXpBonus(Date.now());
     return !sessionsLoadError;
   })();
   function pruneSessions(now = Date.now()) {
@@ -5024,6 +5110,49 @@ export function createGameServer(options = {}) {
     chatHistory.push(msg);
     if (chatHistory.length > CHAT_HISTORY_LIMIT) chatHistory.splice(0, chatHistory.length - CHAT_HISTORY_LIMIT);
     broadcast(msg);
+  }
+  // Bonus diario autoritativo: horario gravado em store.world. Sem
+  // registro (publicacao desta regra) comeca agora por 1 hora. Nos dias
+  // seguintes o tick da meia-noite sorteia um horario dentro do dia.
+  // Restart/deploy le o mesmo horario e nao reinicia nem duplica.
+  let lastDailyXpBonusBroadcastSignature = null;
+  function ensureDailyXpBonus(now = Date.now(), { announce = false } = {}) {
+    if (!dailyXpBonusEnabled) return dailyXpBonusPublicState(null, now);
+    if (!readyState || storageError) return dailyXpBonusPublicState(store.world?.dailyXpBonus, now);
+    if (!isObj(store.world)) store.world = { unlockedMap: 1 };
+    let schedule = normalizeDailyXpBonus(store.world.dailyXpBonus);
+    let changed = false;
+    const today = dailyXpBonusDayKey(now);
+    if (!schedule) {
+      schedule = { day: today, startsAt: now, endsAt: now + DAILY_XP_BONUS_DURATION_MS,
+        source: 'first', createdAt: now, observedActiveAt: now, completedAt: null };
+      changed = true;
+    } else if (schedule.day < today && now >= schedule.endsAt) {
+      schedule = rollDailyXpBonus(today, rng, now);
+      changed = true;
+    } else if (schedule.day === today && now >= schedule.endsAt && !schedule.observedActiveAt && !schedule.completedAt) {
+      // Servidor fora durante a janela inteira: remarca no resto do dia
+      // para o bonus daquele dia nao sumir.
+      schedule = rollDailyXpBonus(today, rng, now);
+      changed = true;
+    } else if (schedule.day > dailyXpBonusAddDays(today, 1)) {
+      schedule = rollDailyXpBonus(today, rng, now);
+      changed = true;
+    }
+    if (schedule && now >= schedule.startsAt && now < schedule.endsAt && !schedule.observedActiveAt) {
+      schedule.observedActiveAt = now; changed = true;
+    }
+    if (schedule && now >= schedule.endsAt && schedule.observedActiveAt && !schedule.completedAt) {
+      schedule.completedAt = now; changed = true;
+    }
+    if (changed) { store.world.dailyXpBonus = schedule; saveSoon(true); }
+    const state = dailyXpBonusPublicState(schedule, now);
+    const signature = [state.day, state.startsAt, state.phase].join('|');
+    if (announce && signature !== lastDailyXpBonusBroadcastSignature) {
+      lastDailyXpBonusBroadcastSignature = signature;
+      broadcast({ type: 'dailyXpBonus', dailyXpBonus: state, serverTime: now, announce: true });
+    }
+    return state;
   }
   function sendNearby(x, y, msg, radius = 2600) {
     const frame = encodeFrame(JSON.stringify(msg)), r2 = radius * radius;
@@ -7681,7 +7810,9 @@ export function createGameServer(options = {}) {
     const pets = account.server.pets;
     const bonus = petUnlockedCount(pets) * PET_XP_PER;
     const itemXpPct = characterExtraStats(char).xp;
-    let amount = Math.max(0, baseAmount) * (1 + bonus) * (1 + itemXpPct / 100);
+    const dailyXpBonus = ensureDailyXpBonus(Date.now());
+    const dailyXpMult = dailyXpBonus.mult;
+    let amount = Math.max(0, baseAmount) * (1 + bonus) * (1 + itemXpPct / 100) * dailyXpMult;
     const biome = BIOMES.find(b => b.id === source?.biome);
     // Trava bioma+5 (player acima do teto do bioma +5 nao ganha XP nele).
     // EXCECAO PENDENTE DE DECISAO DO MARCELO (verificacao 2026-12-16):
@@ -7695,7 +7826,7 @@ export function createGameServer(options = {}) {
     // dele no debuff e na trava de bioma; dono continua sem XP ali.
     const petLevel = pets.progress[pets.active]?.level || 1;
     ensurePetRuntime(c); // revive vencido (5min mapa / 1min cidade) antes de decidir
-    let petAmount = Math.max(0, petBaseAmount ?? baseAmount) * (1 + bonus) * (1 + itemXpPct / 100);
+    let petAmount = Math.max(0, petBaseAmount ?? baseAmount) * (1 + bonus) * (1 + itemXpPct / 100) * dailyXpMult;
     if (biome && petLevel > biome.maxLevel + 5) petAmount = 0;
     if (!petAliveForXp(c.player, c.petDownUntil || 0)) petAmount = 0; // pet morto nao ganha XP (solo online e PT: grantXp e por membro)
     let levelsGained = 0;
@@ -7716,7 +7847,7 @@ export function createGameServer(options = {}) {
     char.points = Math.max(0, attrBudget(char.level) - ATTRS.reduce((sum,k)=>sum+(char.attrs[k]||5),0));
     const petXp = petAmount > 0 ? grantPetXp(pets, petAmount) : null;
     if (petXp && amount <= 0) bumpRevisionLight(c.accountKey, petXp.levelsGained > 0 ? 'pet-level' : 'pet-xp');
-    send(c, { type: 'xpGain', petXp, slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, itemXpPct, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), totalXp: Math.floor(totalXpCurrent(char)), xpAccumulated: Math.floor(totalXpCurrent(char)), levelsGained, source: source?.netId || null });
+    send(c, { type: 'xpGain', petXp, slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, itemXpPct, dailyXpBonusMult: dailyXpMult, dailyXpBonusActive: dailyXpBonus.active, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), totalXp: Math.floor(totalXpCurrent(char)), xpAccumulated: Math.floor(totalXpCurrent(char)), levelsGained, source: source?.netId || null });
     return { amount, levelsGained };
   }
   function endDuel(duel, winnerId, reason) {
@@ -7972,6 +8103,7 @@ export function createGameServer(options = {}) {
     const eligibleMembers = party ? activeMembers.filter(o => partyXpInLeaderRange(o.player.level, leaderLevel)) : activeMembers;
     const eligibleIds = new Set(eligibleMembers.map(o => o.id));
     const partyXpIds = party ? eligibleMembers.map(o => o.id) : [];
+    const dailyXpMult = ensureDailyXpBonus(now).mult;
     const equalShare = eligibleMembers.length >= 2 ? m.xp * 1.1 / eligibleMembers.length : 0; // bonus de PT de 10% mantido, dividido igual
     const xpById = {};
     for (const member of activeMembers) {
@@ -7987,7 +8119,7 @@ export function createGameServer(options = {}) {
         // Solo, ou unico elegivel da PT: regra individual normal.
         amount = m.xp * levelDiffModifiers(m.level - member.player.level).xp * priestXpMult * louvorMult;
       }
-      xpById[member.id] = Math.round(amount * 10) / 10;
+      xpById[member.id] = Math.round(amount * dailyXpMult * 10) / 10; // grantXp aplica o mesmo multiplicador uma vez
       const memberPets = normalizePets(store.accounts[member.accountKey]?.server?.pets);
       const memberPetLevel = memberPets.progress[memberPets.active]?.level || 1;
       // Pet: metade do XP normal do mob pelo nivel dele (mob 5+ abaixo do
@@ -9222,7 +9354,7 @@ export function createGameServer(options = {}) {
       market: marketStateFor(accountKey),
       chat: chatHistory.slice(-CHAT_HISTORY_LIMIT),
       memorial: store.memorial.slice(-50).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, at: m.at })),
-      profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), buffs: buffStateFor(c), skillReadyAt: [...(c.skillReadyAt || [0, 0, 0, 0])], petState: petStateFor(c),
+      profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), dailyXpBonus: ensureDailyXpBonus(Date.now()), buffs: buffStateFor(c), skillReadyAt: [...(c.skillReadyAt || [0, 0, 0, 0])], petState: petStateFor(c),
     });
     c.mapId = clientMapId(c); broadcastMap(c.mapId, { type: 'playerJoined', player: publicPlayer(c), mapId: c.mapId, onlineCount: onlineCount() }, c.id);
     sendFriends(c); notifyFriendsOf(c);
@@ -9862,6 +9994,7 @@ export function createGameServer(options = {}) {
     const dt = clamp((now - lastTickAt) / 1000, 0, 0.5);
     lastTickAt = now;
     tickCount++;
+    if (tickCount % 10 === 0) ensureDailyXpBonus(now, { announce: true });
     // Expiracao derruba o WS sozinha (sem esperar comando): varre as
     // sessoes a cada ~500ms; prune avisa e supersede os clones vencidos.
     if (tickCount % 5 === 0 && pruneSessions(now)) persistSessionsQuiet();
@@ -12270,7 +12403,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, projectilePierce: false, projectilesStopAtFirstBody: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, dailyXpBonus: ensureDailyXpBonus(Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -13805,6 +13938,7 @@ export function createGameServer(options = {}) {
     flushStore: async () => { for (const c of clients.values()) if (c.player) persistLiveChar(c); return saveStore(); },
     unlockNextMap,
     getUnlockedMap: () => store.world?.unlockedMap || 1,
+    getDailyXpBonus: () => ensureDailyXpBonus(Date.now()),
     getStoreState: () => ({ schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt, recovered: storageRecovered, migrated: storageMigrated, savedAccounts: Object.keys(store.accounts).length, storageOk: !storageError, sessionsOk: !sessionsLoadError, ready: readyState }),
   };
 }

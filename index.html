@@ -2619,6 +2619,13 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .rankPodiumNameOnly{padding-bottom:14px}
 .rankPodiumCard.place0 .rankPodiumNameOnly{padding-bottom:16px}
 @media(max-width:720px){.rankPodiumNameOnly{padding-bottom:10px}.rankPodiumCard.place0 .rankPodiumNameOnly{padding-bottom:12px}}
+/* BONUS_XP_DIARIO_20261218: aviso para todos, antes e durante. */
+#dailyXpBonusBanner{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:72;display:none;max-width:calc(100vw - 28px);padding:10px 18px;border:1px solid rgba(242,201,109,.82);border-radius:999px;background:linear-gradient(180deg,rgba(72,52,22,.94),rgba(31,21,10,.94));color:#fff3c4;font-size:14px;font-weight:900;letter-spacing:.01em;line-height:1.25;text-align:center;white-space:nowrap;box-shadow:0 12px 30px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,246,216,.55),0 0 0 3px rgba(242,201,109,.12);backdrop-filter:blur(7px);pointer-events:none}
+#dailyXpBonusBanner.show{display:block}
+#dailyXpBonusBanner.active{border-color:#ffe59a;color:#fff8dc;background:linear-gradient(180deg,rgba(105,76,24,.96),rgba(43,29,10,.96));box-shadow:0 12px 32px rgba(0,0,0,.52),inset 0 1px 0 rgba(255,246,216,.7),0 0 24px rgba(242,201,109,.38)}
+#dailyXpBonusBanner .dailyXpBonusTime{color:#ffd978;font-variant-numeric:tabular-nums}
+@media(max-width:1100px){#dailyXpBonusBanner{top:96px;max-width:calc(100vw - 20px);white-space:normal}}
+@media(max-width:720px){#dailyXpBonusBanner{padding:8px 12px;font-size:12.5px}}
 </style>
 </head>
 <body>
@@ -2650,6 +2657,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 <div id="targetHud" class="hidden" role="status" aria-label="Vida do alvo"><div id="targetName"></div><div class="barWrap"><div id="targetBar" class="bar" style="width:100%"></div><div class="barText" id="targetText"></div></div></div>
 <div id="itemTooltip" class="hidden" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="dailyXpBonusBanner" role="status" aria-live="polite"></div>
 <div id="domeCountdown" class="hidden" role="alert"></div>
 <div id="tutorialBox" class="hidden"></div>
 
@@ -4703,11 +4711,11 @@ function startGame(player){
  // Personagem salvo antigo ou fora da cidade volta para a Cidade Central, sem quebrar.
  if(!inCity(player)||!isWalkable(player.x,player.y)){player.x=CITY_CENTER.x;player.y=CITY_CENTER.y+360}
  const chestData=loadChestData();game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:[],projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/CAMERA_ZOOM/2,0,Math.max(0,WORLD.w-innerWidth/CAMERA_ZOOM)),y:clamp(player.y-innerHeight/CAMERA_ZOOM/2,0,Math.max(0,WORLD.h-innerHeight/CAMERA_ZOOM))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:(player.skillReadyAt||[0,0,0,0]).map(v=>Math.max(0,(+v||0)-Date.now())/1000),inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
- account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},timeOfDay:.30,weatherSeed:Math.floor(Date.now()/90000),weather:'clear',event:null,eventTimer:150,shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,zoneLoading:false,loadedBiomes:{},activeMapId:null,lastBiomeId:biomeAt(player.x,player.y).id};activateMap('city',true);
+ account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},timeOfDay:.30,shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,zoneLoading:false,loadedBiomes:{},activeMapId:null,lastBiomeId:biomeAt(player.x,player.y).id};activateMap('city',true);
  $('startScreen').classList.add('hidden');$('deathScreen').classList.add('hidden');
  ['hud','skills','minimapWrap','topInfo'].forEach(id=>$(id).classList.remove('hidden'));
  updateSoundButton();ensurePetState(true);
- buildSkills();updateHud();renderTutorial();saveGame();if(player.classId==='priest'&&!priestBranchOf(player)){showPriestBranchChoice()}else toast(player.priestFreeRespec?`Sacerdote ${priestBranchLabel(player)}: ranged, raio de alcance 420, principal ${PRIEST_BRANCHES[priestBranchOf(player)]?.mainLabel||'Fé'}. Aperte C e redistribua grátis uma vez.`:'Cidade Central',player.priestFreeRespec?8000:1200);
+ buildSkills();updateHud();renderDailyXpBonusBanner();renderTutorial();saveGame();if(player.classId==='priest'&&!priestBranchOf(player)){showPriestBranchChoice()}else toast(player.priestFreeRespec?`Sacerdote ${priestBranchLabel(player)}: ranged, raio de alcance 420, principal ${PRIEST_BRANCHES[priestBranchOf(player)]?.mainLabel||'Fé'}. Aperte C e redistribua grátis uma vez.`:'Cidade Central',player.priestFreeRespec?8000:1200);
 }
 function saveGame(force=false){if(!game)return;
  const nowSave=Date.now();
@@ -4728,8 +4736,8 @@ function addDamageText(m,amount,crit=false,opts={}){if(!game||(game.settings&&!g
 // VFX proporcional a ocupacao do orcamento de particulas: tela cheia nao vira sopa.
 // Marcelo 2026-12-15: servidor gratuito, jogo pesado. Interacoes decorativas
 // animadas desligadas por enquanto (fonte jorrando, passaros, particulas
-// decorativas, clima, atmosfera, postFX pesado). Arte NAO apagada: tudo
-// continua desenhado parado. Reativar no plano pago: DECORATIVE_FX=true.
+// decorativas e postFX pesado). Arte NAO apagada: tudo continua desenhado
+// parado. Clima foi removido em 2026-12-18 e nao volta com DECORATIVE_FX.
 const DECORATIVE_FX=false;
 function fxScale(min=.3){if(!game)return 1;const budget=typeof effectiveParticleBudget==='function'?effectiveParticleBudget():380;return clamp(1.15-game.particles.length/Math.max(1,budget),min,1)}
 function fxCount(n,min=4){return Math.max(min,Math.round(n*fxScale()))}
@@ -4840,6 +4848,61 @@ function registerTooltip(item,extra='',ctx=null){
  return key;
 }
 function isOnlineMode(){try{return !!(globalThis.__MP_TEST__&&globalThis.__MP_TEST__.myId)}catch{return false}}
+// Marcelo 2026-12-18: sem climas; bonus diario de XP +25% por 1 hora em
+// horario aleatorio. Online o servidor manda o horario persistido e
+// todos veem o mesmo aviso. Solo guarda o horario deste navegador.
+const DAILY_XP_BONUS_MULT=1.25,DAILY_XP_BONUS_DURATION_MS=60*60*1000,DAILY_XP_BONUS_KEY='wohg-daily-xp-bonus-v1',DAILY_XP_BONUS_TIME_ZONE='America/Sao_Paulo';
+const dailyXpBonusFormatter=new Intl.DateTimeFormat('en-CA',{timeZone:DAILY_XP_BONUS_TIME_ZONE,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+const dailyXpBonusClockFormatter=new Intl.DateTimeFormat('pt-BR',{timeZone:DAILY_XP_BONUS_TIME_ZONE,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+let dailyXpBonusServerState=null,dailyXpBonusClockOffsetMs=0,dailyXpBonusSoloSchedule=null,dailyXpBonusCache={key:'',state:null},dailyXpBonusLastPhase=null,dailyXpBonusBannerSignature='';
+function dailyXpBonusParts(at){const out={};for(const part of dailyXpBonusFormatter.formatToParts(new Date(at)))if(part.type!=='literal')out[part.type]=Number(part.value);return out}
+function dailyXpBonusDayKey(at=Date.now()){const p=dailyXpBonusParts(at);return String(p.year).padStart(4,'0')+'-'+String(p.month).padStart(2,'0')+'-'+String(p.day).padStart(2,'0')}
+function dailyXpBonusAddDays(dayKey,days){const[y,m,d]=String(dayKey).split('-').map(Number);return new Date(Date.UTC(y,m-1,d+days)).toISOString().slice(0,10)}
+function dailyXpBonusDayStartMs(dayKey){const[y,m,d]=String(dayKey).split('-').map(Number),guess=Date.UTC(y,m-1,d),offsetAt=at=>{const p=dailyXpBonusParts(at);return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(at/1000)*1000};let start=guess-offsetAt(guess);start=guess-offsetAt(start);return start}
+function normalizeDailyXpBonus(raw){if(!raw||typeof raw!=='object'||!/^\d{4}-\d{2}-\d{2}$/.test(String(raw.day||'')))return null;const startsAt=Number(raw.startsAt);if(!Number.isFinite(startsAt)||startsAt<=0)return null;const dayStart=dailyXpBonusDayStartMs(raw.day),nextDayStart=dailyXpBonusDayStartMs(dailyXpBonusAddDays(raw.day,1));if(startsAt<dayStart||startsAt>=nextDayStart)return null;return{day:raw.day,startsAt:Math.round(startsAt),endsAt:Math.round(startsAt)+DAILY_XP_BONUS_DURATION_MS,source:['first','random','rescheduled'].includes(raw.source)?raw.source:'random',createdAt:Number.isFinite(raw.createdAt)?raw.createdAt:Math.round(startsAt),observedActiveAt:Number.isFinite(raw.observedActiveAt)?raw.observedActiveAt:null,completedAt:Number.isFinite(raw.completedAt)?raw.completedAt:null}}
+function rollDailyXpBonus(dayKey,notBefore=0){const dayStart=dailyXpBonusDayStartMs(dayKey),latestStart=dailyXpBonusDayStartMs(dailyXpBonusAddDays(dayKey,1))-DAILY_XP_BONUS_DURATION_MS,earliest=Math.max(dayStart,Math.min(notBefore||dayStart,latestStart)),startsAt=notBefore>latestStart?Math.round(notBefore):Math.round(earliest+Math.random()*Math.max(0,latestStart-earliest));return{day:dayKey,startsAt,endsAt:startsAt+DAILY_XP_BONUS_DURATION_MS,source:notBefore>dayStart?'rescheduled':'random',createdAt:Date.now(),observedActiveAt:null,completedAt:null}}
+function dailyXpBonusPublicState(schedule,now=Date.now()){const clean=normalizeDailyXpBonus(schedule);if(!clean)return{day:dailyXpBonusDayKey(now),startsAt:null,endsAt:null,source:null,phase:'none',active:false,upcoming:false,visible:false,mult:1,bonusPct:25,durationMs:DAILY_XP_BONUS_DURATION_MS,serverTime:now,timeZone:DAILY_XP_BONUS_TIME_ZONE,startsInMs:0,endsInMs:0};const phase=now<clean.startsAt?'upcoming':now<clean.endsAt?'active':'ended',today=dailyXpBonusDayKey(now),visible=phase==='active'||(phase==='upcoming'&&clean.day===today);return{...clean,phase,active:phase==='active',upcoming:phase==='upcoming',visible,mult:phase==='active'?DAILY_XP_BONUS_MULT:1,bonusPct:25,durationMs:DAILY_XP_BONUS_DURATION_MS,serverTime:now,timeZone:DAILY_XP_BONUS_TIME_ZONE,startsInMs:Math.max(0,clean.startsAt-now),endsInMs:Math.max(0,clean.endsAt-now)}}
+function ensureSoloDailyXpBonus(now=Date.now()){
+ let schedule=dailyXpBonusSoloSchedule,changed=false;
+ if(!schedule){try{schedule=normalizeDailyXpBonus(JSON.parse(localStorage.getItem(DAILY_XP_BONUS_KEY)||'null'))}catch{schedule=null}}
+ const today=dailyXpBonusDayKey(now);
+ if(!schedule){schedule={day:today,startsAt:now,endsAt:now+DAILY_XP_BONUS_DURATION_MS,source:'first',createdAt:now,observedActiveAt:now,completedAt:null};changed=true}
+ else if(schedule.day<today&&now>=schedule.endsAt){schedule=rollDailyXpBonus(today,now);changed=true}
+ else if(schedule.day===today&&now>=schedule.endsAt&&!schedule.observedActiveAt&&!schedule.completedAt){schedule=rollDailyXpBonus(today,now);changed=true}
+ else if(schedule.day>dailyXpBonusAddDays(today,1)){schedule=rollDailyXpBonus(today,now);changed=true}
+ if(now>=schedule.startsAt&&now<schedule.endsAt&&!schedule.observedActiveAt){schedule.observedActiveAt=now;changed=true}
+ if(now>=schedule.endsAt&&schedule.observedActiveAt&&!schedule.completedAt){schedule.completedAt=now;changed=true}
+ dailyXpBonusSoloSchedule=schedule;
+ if(changed){try{localStorage.setItem(DAILY_XP_BONUS_KEY,JSON.stringify(schedule))}catch{}}
+ return schedule;
+}
+function currentDailyXpBonus(now=Date.now()){
+ const online=isOnlineMode()&&!!dailyXpBonusServerState,key=(online?'online':'solo')+':'+Math.floor(now/250)+':'+(dailyXpBonusServerState?.startsAt||dailyXpBonusServerState?.disabled||'');
+ if(dailyXpBonusCache.key===key&&dailyXpBonusCache.state)return dailyXpBonusCache.state;
+ const state=online?dailyXpBonusPublicState(dailyXpBonusServerState,now+dailyXpBonusClockOffsetMs):dailyXpBonusPublicState(ensureSoloDailyXpBonus(now),now);
+ dailyXpBonusCache={key,state};return state;
+}
+function dailyXpBonusMultiplier(now=Date.now()){return currentDailyXpBonus(now).mult}
+function setDailyXpBonusServerState(state,serverTime=null){
+ dailyXpBonusServerState=normalizeDailyXpBonus(state)||{disabled:true};
+ if(Number.isFinite(serverTime))dailyXpBonusClockOffsetMs=serverTime-Date.now();
+ dailyXpBonusCache={key:'',state:null};
+ renderDailyXpBonusBanner();
+ return currentDailyXpBonus();
+}
+function formatDailyXpBonusCountdown(ms){let sec=Math.max(0,Math.ceil(ms/1000));const h=Math.floor(sec/3600);sec%=3600;const m=Math.floor(sec/60),s=sec%60;return h>0?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')}
+function renderDailyXpBonusBanner(now=Date.now()){
+ const el=document.getElementById('dailyXpBonusBanner');if(!el)return null;
+ const state=currentDailyXpBonus(now);
+ if(dailyXpBonusLastPhase&&dailyXpBonusLastPhase!=='active'&&state.phase==='active'&&typeof game!=='undefined'&&game)toast('Bônus de XP +25% ativo por 1 hora!',4200);
+ dailyXpBonusLastPhase=state.phase;
+ if(typeof game==='undefined'||!game||!state.visible){if(dailyXpBonusBannerSignature!=='hidden'){dailyXpBonusBannerSignature='hidden';el.className='';el.textContent=''}return state}
+ const clock=dailyXpBonusClockFormatter.format(new Date(state.startsAt));
+ const text=state.active?'✦ Bônus de XP +25% ativo • termina em '+formatDailyXpBonusCountdown(state.endsInMs):'✦ Bônus de XP +25% hoje às '+clock+' • começa em '+formatDailyXpBonusCountdown(state.startsInMs);
+ const signature=state.phase+'|'+state.startsAt+'|'+text;
+ if(signature!==dailyXpBonusBannerSignature){dailyXpBonusBannerSignature=signature;el.className='show '+(state.active?'active':'upcoming');el.textContent=text;el.setAttribute('aria-label',text)}
+ return state;
+}
 const GEM_COLORS={Rubi:'#ef4444',Safira:'#3b82f6',Esmeralda:'#22c55e','Topázio':'#eab308',Ametista:'#a855f7','Ônix':'#4b5563',Diamante:'#e0f2fe'};
 function cleanItemName(item){return String(item?.name||'Item').replace(/^[^\p{L}\p{N}+✦]+/u,'').trim()||'Item'}
 function tipAttrRows(item){
@@ -5610,6 +5673,7 @@ function updateHud(){
  if(boss){hudSetText(hudEl('bossName'),boss.name);hudSetWidth(hudEl('bossBar'),(boss.hp/boss.maxHp*100)+'%');hudSetText(hudEl('bossText'),`${Math.ceil(boss.hp)} / ${boss.maxHp}`);
   const bs=hudEl('bossSub');if(bs){const nowHud=Date.now();hudSetText(bs,nowHud<(boss.phaseRageUntil||0)?'':nowHud<(boss.vulnerableUntil||0)?'💥 GUARDA QUEBRADA • janela de dano +35%':nowHud<(boss.guardUntil||0)?'🛡️ DEFENDENDO DE FRENTE • flanqueie, use habilidade ou espere abrir':boss.patternState?`⚠️ ${boss.patternState.label} • saia da área marcada`:'***')}}
  updateTargetHud(Date.now(),boss);
+ renderDailyXpBonusBanner();
  updatePetHud();
  updateBuffBar();
  buildSkills();
@@ -5696,10 +5760,11 @@ function die(source,serverDeathLog){
  resetHeldInput();game=null;['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>$(id).classList.add('hidden'));showDeathScreen(deathInfo);
 }
 function gainXp(amount,opts={}){
- const p=game.player;if(!(amount>0))return;const priestXpMult=1;const louvorMult=!opts.serverAuthoritative&&Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1;const itemXpMult=!opts.serverAuthoritative?1+characterExtraStats(p).xp/100:1;const boosted=applyPetXp(amount*priestXpMult*louvorMult*itemXpMult,game.account);p.xp=Math.min(MAX_XP_ACCUMULATED,Math.round((Math.max(0,+p.xp||0)+boosted)*10)/10);const shown=Math.round(boosted*10)/10;addText(p.x,p.y-58,'+'+(Number.isInteger(shown)?shown:shown.toFixed(1))+' XP','#ffffff');
- while(p.level<MAX_LEVEL&&p.xp>=xpForLevel(p.level)){p.xp-=xpForLevel(p.level);p.level++;p.points+=5;const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;burst(p.x,p.y,'#ffd978',90);ringFx(p.x,p.y,'#facc15',150);ringFx(p.x,p.y,(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,105);for(let i=0;i<34;i++)game.particles.push({x:p.x+rand(-46,46),y:p.y+34,vx:rand(-22,22),vy:rand(-250,-120),life:rand(.65,1.15),color:i%3?'#fde047':(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,r:rand(2.5,5.5),fx:'spark',angle:-Math.PI/2});addText(p.x,p.y-104,'LEVEL UP!','#fde047',25,1.7);sfx('levelup');if(p.level%MAP_LEVEL_CAP_STEP===0)setTimeout(()=>sfx('auraGain'),260);game.shake=Math.max(game.shake,.14);toast(p.level%MAP_LEVEL_CAP_STEP===0?`✦ Nível ${p.level}! Máximo deste mapa: aura no pé liberada.`:`Nível ${p.level}!`,3600);
- if(!opts.serverAuthoritative){const petBoosted=!petCanGainXp()?0:(opts.petBaseXp!==undefined?applyPetXp(Math.max(0,opts.petBaseXp)*priestXpMult*louvorMult*itemXpMult,game.account):boosted);const petXp=petBoosted>0?grantPetXp(petBoosted,game.account):null;if(petXp){saveAccount(game.account);updatePetHud();if(petXp.levelsGained>0)toast('Pet subiu para o nível '+petXp.level+'! +'+(petXp.levelsGained*3)+' pontos de atributo.',5200);if(!$('petsPanel').classList.contains('hidden'))renderPets()}}
- if(p.level>=2)unlockAchievement('first_level');if(p.level>=10)unlockAchievement('level_10');if(p.level>=25)unlockAchievement('level_25');if(p.level>=50)unlockAchievement('level_50')}
+ const p=game.player;if(!(amount>0))return;const priestXpMult=1;const louvorMult=!opts.serverAuthoritative&&Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1;const itemXpMult=!opts.serverAuthoritative?1+characterExtraStats(p).xp/100:1;const dailyXpMult=!opts.serverAuthoritative?dailyXpBonusMultiplier():1;const boosted=applyPetXp(amount*priestXpMult*louvorMult*itemXpMult*dailyXpMult,game.account);p.xp=Math.min(MAX_XP_ACCUMULATED,Math.round((Math.max(0,+p.xp||0)+boosted)*10)/10);const shown=Math.round(boosted*10)/10;addText(p.x,p.y-58,'+'+(Number.isInteger(shown)?shown:shown.toFixed(1))+' XP','#ffffff');
+ while(p.level<MAX_LEVEL&&p.xp>=xpForLevel(p.level)){p.xp-=xpForLevel(p.level);p.level++;p.points+=5;const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;burst(p.x,p.y,'#ffd978',90);ringFx(p.x,p.y,'#facc15',150);ringFx(p.x,p.y,(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,105);for(let i=0;i<34;i++)game.particles.push({x:p.x+rand(-46,46),y:p.y+34,vx:rand(-22,22),vy:rand(-250,-120),life:rand(.65,1.15),color:i%3?'#fde047':(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,r:rand(2.5,5.5),fx:'spark',angle:-Math.PI/2});addText(p.x,p.y-104,'LEVEL UP!','#fde047',25,1.7);sfx('levelup');if(p.level%MAP_LEVEL_CAP_STEP===0)setTimeout(()=>sfx('auraGain'),260);game.shake=Math.max(game.shake,.14);toast(p.level%MAP_LEVEL_CAP_STEP===0?`✦ Nível ${p.level}! Máximo deste mapa: aura no pé liberada.`:`Nível ${p.level}!`,3600);}
+ // Pet ganha XP em todo abate solo, nao so quando o dono sobe de nivel.
+ if(!opts.serverAuthoritative){const petBoosted=!petCanGainXp()?0:(opts.petBaseXp!==undefined?applyPetXp(Math.max(0,opts.petBaseXp)*priestXpMult*louvorMult*itemXpMult*dailyXpMult,game.account):boosted);const petXp=petBoosted>0?grantPetXp(petBoosted,game.account):null;if(petXp){saveAccount(game.account);updatePetHud();if(petXp.levelsGained>0)toast('Pet subiu para o nível '+petXp.level+'! +'+(petXp.levelsGained*3)+' pontos de atributo.',5200);if(!$('petsPanel').classList.contains('hidden'))renderPets()}}
+ if(p.level>=2)unlockAchievement('first_level');if(p.level>=10)unlockAchievement('level_10');if(p.level>=25)unlockAchievement('level_25');if(p.level>=50)unlockAchievement('level_50')
  saveGame();
 }
 function alertAllies(source,reason='grito'){
@@ -5771,7 +5836,7 @@ function killMonster(m){
  const petBlocked=m.noXp||(biome&&petLevelNow>biome.maxLevel+5);
  const petBaseXp=m.xp*levelDiffModifiers(m.level-petLevelNow).xp*.5;
  if(xpBlocked){addText(p.x,p.y-58,'Sem XP: nível alto demais para este bioma','#9ca3af');
-  if(!petBlocked&&petCanGainXp()){const petXp=grantPetXp(applyPetXp(petBaseXp*(Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1)*(1+characterExtraStats(p).xp/100),game.account),game.account);if(petXp){saveAccount(game.account);updatePetHud();if(petXp.levelsGained>0)toast('Pet subiu para o nível '+petXp.level+'! +'+(petXp.levelsGained*3)+' pontos de atributo.',5200);if(!$('petsPanel').classList.contains('hidden'))renderPets()}}}
+  if(!petBlocked&&petCanGainXp()){const petXp=grantPetXp(applyPetXp(petBaseXp*(Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1)*(1+characterExtraStats(p).xp/100)*dailyXpBonusMultiplier(),game.account),game.account);if(petXp){saveAccount(game.account);updatePetHud();if(petXp.levelsGained>0)toast('Pet subiu para o nível '+petXp.level+'! +'+(petXp.levelsGained*3)+' pontos de atributo.',5200);if(!$('petsPanel').classList.contains('hidden'))renderPets()}}}
  else gainXp(m.xp*mod.xp,{petBaseXp:petBlocked?0:petBaseXp});
  burst(m.x,m.y,'#fbbf24',m.boss?70:24);sfx('kill');
  const rolledDrops=m.noDrop?[]:rollDrops(m.level,m.level-p.level,m.elite,m.boss,p.classId,Math.random,m.biome);
@@ -6203,8 +6268,8 @@ function updatePlayer(dt){
  const mapNow=mapIdAt(p.x,p.y);if(mapNow!==game.activeMapId)activateMap(mapNow);
  if(mouse.down&&game.attackTimer<=0&&!inCity(p))basicAttack();
  if(mouse.down&&inCity(p)&&game.attackTimer<=0){game.attackTimer=.5;toast('Cidade segura.')}
- const d=derived(p),outCombat=Date.now()-game.lastCombat>7000;const cityRegenMult=game.event&&game.event.id==='city_blessing'?2:1;
- if(outCombat||inCity(p)){const mult=inCity(p)?5:1;p.hp=clamp(p.hp+d.maxHp*.007*mult*cityRegenMult*dt,0,d.maxHp);p.mana=clamp(p.mana+d.maxMana*.018*mult*cityRegenMult*dt,0,d.maxMana)}
+ const d=derived(p),outCombat=Date.now()-game.lastCombat>7000;
+ if(outCombat||inCity(p)){const mult=inCity(p)?5:1;p.hp=clamp(p.hp+d.maxHp*.007*mult*dt,0,d.maxHp);p.mana=clamp(p.mana+d.maxMana*.018*mult*dt,0,d.maxMana)}
 }
 function monsterAttack(m){
  if(isOnlineMode())return; // ataque online vem do servidor (telegraph/dano)
@@ -6572,11 +6637,6 @@ function updateEnvironment(dt){
  if(currentPhase==='night'&&['city','forest','swamp','darkforest'].includes(currentBiome.id)&&game.fireflyTimer<=0){game.fireflyTimer=7+Math.random()*7;sfx('fireflyChime',rand(-.65,.65),.7)}
  game.auraAmbientTimer=(game.auraAmbientTimer||0)-dt;
  if(mapCapAuraForLevel(game.player.level)&&game.auraAmbientTimer<=0){game.auraAmbientTimer=11+Math.random()*8;sfx('auraNear',0,.65)}
- game.weatherSeed+=dt/90;
- const biome=biomeAt(game.player.x,game.player.y);
- game.weather=game.event&&game.event.id==='mist'?'fog':weatherForBiome(biome.id,game.weatherSeed);
- game.eventTimer-=dt;
- if(game.eventTimer<=0){game.event=WORLD_EVENTS[Math.floor(Math.random()*WORLD_EVENTS.length)];game.eventTimer=210+Math.random()*120;toast(game.event.name+': '+game.event.desc,5200)}
  game.player.playSeconds=(game.player.playSeconds||0)+dt;
  if(game.player.playSeconds>=600)unlockAchievement('play_10m');
  if(game.player.playSeconds>=3600)unlockAchievement('play_1h');
@@ -7338,49 +7398,14 @@ function drawSkillSplash(){
  ctx.fillText(skill?skill.name:'Habilidade',x+18,y+h-28);
  ctx.restore();
 }
-function drawWeatherAndNight(){
+function drawDayNightOverlay(){
  if(!game)return;const phase=dayPhase(game.timeOfDay);
  if(phase.darkness>0){ctx.fillStyle=`rgba(8,12,38,${phase.darkness})`;ctx.fillRect(0,0,canvas.width,canvas.height);
-  // Halo quente ao redor do jogador: noite legível, combate nunca some no escuro.
+  // Halo quente ao redor do jogador: noite legivel, combate nunca some no escuro.
   const halo=ctx.createRadialGradient(canvas.width/2,canvas.height/2,30,canvas.width/2,canvas.height/2,340);
   halo.addColorStop(0,`rgba(255,214,120,${.20*phase.darkness*2.2})`);halo.addColorStop(1,'rgba(255,214,120,0)');
   ctx.fillStyle=halo;ctx.fillRect(0,0,canvas.width,canvas.height)}
  if(phase.id==='sunset'||phase.id==='dawn'){const warm=ctx.createLinearGradient(0,0,0,canvas.height);warm.addColorStop(0,'rgba(251,146,60,.13)');warm.addColorStop(1,'rgba(124,45,18,.10)');ctx.fillStyle=warm;ctx.fillRect(0,0,canvas.width,canvas.height)}
- if(!DECORATIVE_FX)return; // clima/atmo/vagalumes decorativos desligados
- drawBiomeAtmosphere();
- if(game.settings.quality!=='low'){const vg=ctx.createRadialGradient(canvas.width/2,canvas.height/2,Math.min(canvas.width,canvas.height)*.42,canvas.width/2,canvas.height/2,Math.max(canvas.width,canvas.height)*.78);vg.addColorStop(0,'rgba(255,214,120,0)');vg.addColorStop(1,phase.id==='night'?'rgba(4,8,28,.34)':'rgba(92,52,10,.20)');ctx.fillStyle=vg;ctx.fillRect(0,0,canvas.width,canvas.height)}
- if(game.settings.quality==='low')return;
- const count=game.settings.quality==='high'?150:80,now=Date.now();
- ctx.save();
- if(game.weather==='rain'){ctx.strokeStyle='rgba(147,197,253,.55)';ctx.lineWidth=2;for(let i=0;i<count;i++){const x=(hash2(i,7)*canvas.width+now*.35)%canvas.width,y=(hash2(3,i)*canvas.height+now*.75)%canvas.height;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-8,y+24);ctx.stroke()}}
- else if(game.weather==='snow'){ctx.fillStyle='rgba(255,255,255,.85)';for(let i=0;i<count;i++){const x=(hash2(i,11)*canvas.width+Math.sin(now/700+i)*24)%canvas.width,y=(hash2(5,i)*canvas.height+now*.08)%canvas.height;ctx.beginPath();ctx.arc(x,y,2+hash2(i,2)*3,0,Math.PI*2);ctx.fill()}}
- else if(game.weather==='fog'||game.weather==='sandstorm'){ctx.fillStyle=game.weather==='fog'?'rgba(226,232,240,.16)':'rgba(217,164,65,.18)';for(let i=0;i<18;i++){const x=(hash2(i,13)*canvas.width+now*.025)%(canvas.width+300)-150,y=hash2(17,i)*canvas.height;ctx.beginPath();ctx.ellipse(x,y,180,42,0,0,Math.PI*2);ctx.fill()}}
- else if(game.weather==='embers'){ctx.fillStyle='rgba(251,146,60,.8)';for(let i=0;i<count*.7;i++){const x=hash2(i,19)*canvas.width,y=canvas.height-((hash2(23,i)*canvas.height+now*.12)%canvas.height);ctx.beginPath();ctx.arc(x,y,2.4,0,Math.PI*2);ctx.fill()}}
- else if(game.weather==='clear'||game.weather==='cloudy'||game.weather==='wind'){const biome=biomeAt(game.player.x,game.player.y);const moteColor=biome.id==='darkforest'?'rgba(134,239,172,.75)':biome.id==='desert'?'rgba(253,224,71,.55)':biome.id==='swamp'?'rgba(163,230,53,.6)':biome.id==='bosslands'?'rgba(251,146,60,.8)':'rgba(255,247,214,.55)';ctx.fillStyle=moteColor;for(let i=0;i<count*.45;i++){const x=(hash2(i,29)*canvas.width+now*.018*(1+i%3))%canvas.width,y=hash2(31,i)*canvas.height+Math.sin(now/650+i)*16;ctx.beginPath();ctx.arc(x,y,1.6+hash2(i,3)*2.2,0,Math.PI*2);ctx.fill()}}
- else if(game.weather==='heat'){ctx.fillStyle='rgba(253,224,71,.08)';ctx.fillRect(0,0,canvas.width,canvas.height)}
- if(phase.id==='night'){
-  const biome=biomeAt(game.player.x,game.player.y);
-  if(['city','forest','swamp','darkforest'].includes(biome.id)){
-   const fireflies=game.settings.quality==='high'?42:24;
-   for(let i=0;i<fireflies;i++){
-    const fx=(hash2(i,41)*canvas.width+Math.sin(now/900+i*1.7)*54+now*.012*(1+i%3))%canvas.width;
-    const fy=hash2(43,i)*canvas.height+Math.cos(now/760+i)*30;
-    const glow=.35+.65*Math.abs(Math.sin(now/520+i*2.3));
-    ctx.save();ctx.globalAlpha=glow;ctx.fillStyle='#fef08a';ctx.shadowColor='#fde047';ctx.shadowBlur=14;
-    ctx.beginPath();ctx.arc(fx,fy,2.1+hash2(i,5)*1.7,0,Math.PI*2);ctx.fill();ctx.restore();
-   }
-  }
-  if(biome.id==='city'){
-   // Janelas e lanternas ganham halo quente à noite, sem apagar a leitura da praça.
-   for(let i=0;i<26;i++){
-    const lx=(hash2(i,53)*canvas.width),ly=hash2(59,i)*canvas.height;
-    const grad=ctx.createRadialGradient(lx,ly,2,lx,ly,54);
-    grad.addColorStop(0,'rgba(253,224,71,.20)');grad.addColorStop(1,'rgba(253,224,71,0)');
-    ctx.fillStyle=grad;ctx.beginPath();ctx.arc(lx,ly,54,0,Math.PI*2);ctx.fill();
-   }
-  }
- }
- ctx.restore();
 }
 const MOB_SPRITE_FRAMES=18;
 function mobSpriteReady(type){const img=MOB_SPRITE_IMAGES[type];if(img&&img.complete&&img.naturalWidth>=SPRITE_FRAME*6)img._stableReady=true;return !!(img&&img._stableReady)} // latch: uma vez pronto, nunca volta p/ icone
@@ -8619,35 +8644,6 @@ function drawGroundDetail(cam){
   if(cell)ctx.drawImage(cell,x-88,y-72);else drawGroundDetailCell(gx,gy,h,v,x,y,id,now);
  }
 }
-function drawBiomeAtmosphere(){
- if(!game||effectiveQuality()==='low')return;
- const biome=biomeAt(game.player.x,game.player.y),now=Date.now(),W=canvas.width,H=canvas.height;
- const tint={forest:'rgba(250,204,21,.055)',darkforest:'rgba(88,28,135,.15)',swamp:'rgba(63,98,18,.14)',desert:'rgba(251,191,36,.10)',
-  snow:'rgba(125,211,252,.11)',bosslands:'rgba(220,38,38,.12)',city:'rgba(251,191,36,.07)'}[biome.id];
- if(tint){ctx.fillStyle=tint;ctx.fillRect(0,0,W,H)}
- ctx.save();
- // Névoa baixa derivando, mais forte no pântano e na floresta sombria.
- const fogN=biome.id==='swamp'||biome.id==='darkforest'?14:biome.id==='forest'||biome.id==='snow'?8:5;
- for(let i=0;i<fogN;i++){
-  const fx=((hash2(i,71)*W+now*.012*(1+i%3))%(W+520))-260,fy=hash2(73,i)*H+Math.sin(now/2600+i)*26;
-  const fg=ctx.createRadialGradient(fx,fy,10,fx,fy,240);
-  const fa=biome.id==='bosslands'?'rgba(120,53,15,.13)':biome.id==='desert'?'rgba(217,164,65,.10)':'rgba(226,232,240,.13)';
-  fg.addColorStop(0,fa);fg.addColorStop(1,'rgba(226,232,240,0)');ctx.fillStyle=fg;
-  ctx.beginPath();ctx.ellipse(fx,fy,260,64,0,0,Math.PI*2);ctx.fill();
- }
- // Luz filtrada entre copas: manchas quentes e feixes diagonais suaves.
- if(['forest','darkforest','swamp','city'].includes(biome.id)){
-  for(let i=0;i<9;i++){
-   const lx=hash2(i,83)*W+Math.sin(now/3400+i*2)*36,ly=hash2(89,i)*H;
-   const lg=ctx.createRadialGradient(lx,ly,6,lx,ly,130);
-   lg.addColorStop(0,biome.id==='darkforest'?'rgba(196,181,253,.10)':'rgba(253,224,71,.13)');lg.addColorStop(1,'rgba(253,224,71,0)');
-   ctx.fillStyle=lg;ctx.beginPath();ctx.ellipse(lx,ly,150,58,-.5,0,Math.PI*2);ctx.fill();
-  }
-  ctx.fillStyle='rgba(255,240,190,.045)';
-  for(let i=0;i<4;i++){const bx=hash2(i,97)*W;ctx.beginPath();ctx.moveTo(bx,-40);ctx.lineTo(bx+90,-40);ctx.lineTo(bx-190,H+40);ctx.lineTo(bx-310,H+40);ctx.closePath();ctx.fill()}
- }
- ctx.restore();
-}
 const drawQueue=[],decorQueue=[],drawQueueFree=[];
 function queueDrawTo(arr,y,kind,ref){const e=drawQueueFree.pop()||{y:0,kind:0,ref:null};e.y=y;e.kind=kind;e.ref=ref;arr.push(e)}
 let vignetteCache=null;
@@ -8776,7 +8772,7 @@ const aimed=game.settings.aimReticle===false?null:aimTarget();
  if(biomeAt(p.x,p.y).id==='bosslands'||game.dome.inside||game.dome.active){const pulse=.16+.08*Math.sin(Date.now()/260);const dangerGrad=ctx.createRadialGradient(canvas.width/2,canvas.height/2,Math.min(canvas.width,canvas.height)*.42,canvas.width/2,canvas.height/2,Math.max(canvas.width,canvas.height)*.76);dangerGrad.addColorStop(0,'rgba(127,29,29,0)');dangerGrad.addColorStop(1,`rgba(127,29,29,${pulse})`);ctx.fillStyle=dangerGrad;ctx.fillRect(0,0,canvas.width,canvas.height)}
  // Vinheta e luz discreta por cima da cena (gradiente cacheado por tamanho).
  if(DECORATIVE_FX&&game.settings.quality!=='low'){ctx.fillStyle=screenVignette(canvas.width,canvas.height);ctx.fillRect(0,0,canvas.width,canvas.height)}
- drawWeatherAndNight();drawSkillSplash();drawMinimap();game._drawHudTarget=undefined;
+ drawDayNightOverlay();drawSkillSplash();drawMinimap();game._drawHudTarget=undefined;
 }
 let minimapStatic=null,minimapStaticMap=null;
 // Marcelo 2026-12-17: atlas pintado 3x3, um minimapa proprio por area.
@@ -11054,11 +11050,11 @@ function renderSettings(){
   ['Volume dos efeitos',Math.round(settings.volume*100)+'%',`<input type="range" aria-label="Volume dos efeitos" min="0" max="100" value="${Math.round(settings.volume*100)}" oninput="setSetting('volume',this.value/100)">`],
   ['🎵 Música ambiente','Muda por área.',`<input type="checkbox" aria-label="Música ambiente" ${settings.music?'checked':''} onchange="setSetting('music',this.checked)">`],
   ['Volume da música',Math.round(settings.musicVolume*100)+'%',`<input type="range" aria-label="Volume da música" min="0" max="100" value="${Math.round(settings.musicVolume*100)}" oninput="setSetting('musicVolume',this.value/100)">`],
-  ['Qualidade gráfica','Baixa reduz decoração, clima e vinheta.',`<select aria-label="Qualidade gráfica" onchange="setSetting('quality',this.value)"><option value="low" ${settings.quality==='low'?'selected':''}>Baixa</option><option value="medium" ${settings.quality==='medium'?'selected':''}>Média</option><option value="high" ${settings.quality==='high'?'selected':''}>Alta</option></select>`],
+  ['Qualidade gráfica','Baixa reduz decoração e vinheta.',`<select aria-label="Qualidade gráfica" onchange="setSetting('quality',this.value)"><option value="low" ${settings.quality==='low'?'selected':''}>Baixa</option><option value="medium" ${settings.quality==='medium'?'selected':''}>Média</option><option value="high" ${settings.quality==='high'?'selected':''}>Alta</option></select>`],
   ['Números de dano','Desligar esconde dano, crítico e resistiu.',`<input type="checkbox" aria-label="Números de dano" ${settings.damageNumbers?'checked':''} onchange="setSetting('damageNumbers',this.checked)">`],
   ['Tremer tela','Ao tomar dano e quando o chefe desperta.',`<input type="checkbox" aria-label="Tremer tela" ${settings.screenShake?'checked':''} onchange="setSetting('screenShake',this.checked)">`],
   ['Mira e alvo destacado','Mostra retículo no mouse e círculo no monstro mirado.',`<input type="checkbox" aria-label="Mira e alvo destacado" ${settings.aimReticle!==false?'checked':''} onchange="setSetting('aimReticle',this.checked)">`],
-  ['Qualidade automática','Se o FPS cair, reduz partículas e clima sozinho para não travar no farm.',`<input type="checkbox" aria-label="Qualidade automática" ${settings.autoQuality!==false?'checked':''} onchange="setSetting('autoQuality',this.checked)">`],
+  ['Qualidade automática','Se o FPS cair, reduz partículas sozinho para não travar no farm.',`<input type="checkbox" aria-label="Qualidade automática" ${settings.autoQuality!==false?'checked':''} onchange="setSetting('autoQuality',this.checked)">`],
   ['Setas da party','Mostra direção e distância de companheiro fora da tela, com alerta de vida baixa.',`<input type="checkbox" aria-label="Setas da party" ${settings.partyArrows!==false?'checked':''} onchange="setSetting('partyArrows',this.checked)">`],
   ['Ícones de status','Mostra queimando, sangrando, gelado e marcado acima do monstro.',`<input type="checkbox" aria-label="Ícones de status" ${settings.statusIcons!==false?'checked':''} onchange="setSetting('statusIcons',this.checked)">`],
   ['Mostrar pets','Só desenho, na sua tela. Combate e bônus continuam.',`<input type="checkbox" aria-label="Mostrar pets" ${settings.showPets!==false?'checked':''} onchange="setSetting('showPets',this.checked)">`],
@@ -11407,9 +11403,7 @@ function registerBossFirstKill(player,account=game?game.account:loadAccount()){
  return{first:true,visual:makeSpecialItem('visual_guardian',50),tribute:entry};
 }
 
-// Ambiente: dia/noite, clima por bioma e eventos simples.
-const WEATHER_BY_BIOME={city:['clear','cloudy'],central:['clear','cloudy'],bridge:['wind','cloudy'],forest:['clear','rain','fog'],desert:['heat','sandstorm','clear'],swamp:['fog','rain'],snow:['snow','fog','clear'],darkforest:['fog','embers','rain'],bosslands:['embers','fog'],water:['wind','rain']};
-function weatherForBiome(biomeId,seed=0){const list=WEATHER_BY_BIOME[biomeId]||['clear'];return list[Math.abs(Math.floor(seed))%list.length]}
+// Ambiente: somente ciclo dia/noite. Climas removidos em 2026-12-18.
 function dayPhase(timeOfDay){
  const t=((timeOfDay%1)+1)%1;
  if(t<.22)return{id:'dawn',label:'🌅 Amanhecer',darkness:.10};
@@ -11417,11 +11411,6 @@ function dayPhase(timeOfDay){
  if(t<.72)return{id:'dusk',label:'🌇 Entardecer',darkness:.16};
  return{id:'night',label:'🌙 Noite',darkness:.30};
 }
-const WORLD_EVENTS=[
- {id:'starfall',name:'✨ Chuva de estrelas',desc:'O céu brilha sobre as ilhas. Só visual, sem atalho de XP.'},
- {id:'mist',name:'🌫️ Névoa misteriosa',desc:'A névoa cobre as pontes por um tempo.'},
- {id:'city_blessing',name:'💚 Bênção da Cidade',desc:'Regeneração na cidade fica ainda mais rápida.'},
- {id:'boss_echo',name:'⚔️ Eco do Chefe',desc:'Um rugido vem das Terras do Cálice Partido, o sexto bioma.'}];
 function formatPlayTime(seconds){const s=Math.max(0,Math.floor(seconds||0)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60);return h?`${h}h ${m}min`:`${m}min ${s%60}s`}
 
 // Tutorial guiado curto.
@@ -12060,7 +12049,7 @@ function effectiveParticleBudget(){
 /* War of the Holy Grail - Visual Leap: mundo, camadas, luz e bordas arredondadas.
    Modulo isolado, sem dependencia do index.html. Uso:
      const leap = LeapWorld.createPostFX();           // WebGL se houver, senao canvas 2D
-     leap.render(ctx, {width, height, time, tDay, biome, weather, quality, dt,
+     leap.render(ctx, {width, height, time, tDay, biome, quality, dt,
                        lights:[{x,y,r,color:[1,.75,.4],intensity:1,seed:3}]});
    Luzes em coordenadas de TELA (mundo - camera). Renderizar depois das
    entidades e antes do minimapa/HUD. Helpers de desenho (sombra macia,
@@ -12524,11 +12513,8 @@ void main(){
   gl_FragColor=vec4(col, a*0.85);
 }`;
 const PARTICLE_MODE = { pollen: 0, firefly: 0, ember: 1, embers: 1, snow: 2, rain: 3, spore: 4, spores: 4 };
-function particleModeFor(biome, weather, grade) {
-  if (weather === 'rain') return 3;
-  if (weather === 'snow' || biome === 'snow') return 2;
-  if (weather === 'embers' || biome === 'bosslands') return 1;
-  if (biome === 'swamp' || biome === 'darkforest') return 4;
+function particleModeFor(biome, grade) {
+  // Sem climas: chuva, neve, brasas e esporos nao sao mais desenhados.
   return 0;
 }
 
@@ -12591,8 +12577,7 @@ function createPostFX(opts) {
     gl.uniform1f(uni.uDark, grade.darkness);
     gl.uniform1f(uni.uWarm, grade.warm);
     gl.uniform1f(uni.uRay, grade.rayStrength * (st.quality === 'low' ? 0 : 1));
-    const fogBase = st.weather === 'fog' ? 0.85 : grade.fog * 0.55
-      + (st.biome === 'swamp' || st.biome === 'darkforest' ? 0.22 : 0);
+    const fogBase = 0; // sem nevoa climatica
     gl.uniform1f(uni.uFog, st.quality === 'low' ? fogBase * 0.4 : fogBase);
     gl.uniform1f(uni.uAspect, st.width / Math.max(1, st.height));
     gl.uniform3fv(uni.uTint, grade.tint);
@@ -12617,7 +12602,7 @@ function createPostFX(opts) {
       const ploc = gl.getAttribLocation(pprog, 'aSeed');
       gl.enableVertexAttribArray(ploc); gl.vertexAttribPointer(ploc, 1, gl.FLOAT, false, 0, 0);
       gl.uniform1f(puni.uTime, st.time / 1000);
-      gl.uniform1f(puni.uMode, particleModeFor(st.biome, st.weather, grade));
+      gl.uniform1f(puni.uMode, particleModeFor(st.biome, grade));
       gl.uniform1f(puni.uAspect, st.width / Math.max(1, st.height));
       gl.uniform1f(puni.uPixelRatio, scale);
       gl.drawArrays(gl.POINTS, 0, Math.min(MAXP, pCount));
@@ -12653,11 +12638,10 @@ function createPostFX(opts) {
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(L.x, L.y, r, 0, Math.PI * 2); ctx.fill();
     });
     ctx.globalCompositeOperation = 'source-over';
-    const fog = st.weather === 'fog' ? 0.8 : grade.fog * 0.5
-      + (st.biome === 'swamp' || st.biome === 'darkforest' ? 0.2 : 0);
+    const fog = 0; // sem nevoa climatica
     drawFogBanks(ctx, { x: 0, y: 0 }, W, H, st.time, fog, st.quality);
     // particulas simples
-    const mode = particleModeFor(st.biome, st.weather, grade);
+    const mode = particleModeFor(st.biome, grade);
     const colors = ['rgba(254,240,138,', 'rgba(251,146,60,', 'rgba(255,255,255,', 'rgba(147,197,253,', 'rgba(134,239,172,'];
     for (let i = 0; i < pCount; i++) {
       const hx = hash(i * 3.1), hy = hash(i * 7.7), sp = 0.01 + hash(i * 5.3) * 0.03;
@@ -12690,7 +12674,7 @@ function createPostFX(opts) {
       const level = st.autoQuality === false ? manual : Math.max(manual === 2 ? 2 : 0, governor.level);
       const scale = [1, 0.75, 0.5][level];
       const baseP = st.quality === 'low' ? 60 : st.quality === 'high' ? 420 : 220;
-      const pCount = Math.round(baseP * [1, 0.6, 0.3][level]);
+      const pCount = 0; // sem particulas climaticas no postFX
       if (usingWebGL && gl) {
         try { renderGL(ctx, st, grade, scale, pCount); return; }
         catch (e) { usingWebGL = false; gl = null; }
@@ -12882,7 +12866,7 @@ draw=function(){
       const p=game.player,cam=game.camera,lights=[{x:w/2,y:h/2,r:320,intensity:.72,seed:99,flicker:false}];
       for(let i=0;i<8;i++){const a=i/8*Math.PI*2,lx=CITY_CENTER.x+Math.cos(a)*392-cam.x,ly=CITY_CENTER.y+Math.sin(a)*330-cam.y;
         if(lx>-260&&lx<w+260&&ly>-260&&ly<h+260)lights.push({x:lx,y:ly,r:230,color:[1,.72,.38],intensity:1,seed:i+3});}
-      visualLeapFx.render(ctx,{width:w,height:h,time:Date.now(),tDay:game.timeOfDay,biome:biomeAt(p.x,p.y).id,weather:game.weather,quality:game.settings.quality,autoQuality:game.settings.autoQuality,dt:game._frameDtMs||16.7,lights});
+      visualLeapFx.render(ctx,{width:w,height:h,time:Date.now(),tDay:game.timeOfDay,biome:biomeAt(p.x,p.y).id,quality:game.settings.quality,autoQuality:game.settings.autoQuality,dt:game._frameDtMs||16.7,lights});
     }
   }catch{}
   const grad=leapVignette(w,h);
@@ -13228,12 +13212,12 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-projeteis-sem-atravessar"></script>
+<script src="multiplayer-client.js?v=20261218-sem-clima-bonus-xp-diario"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
