@@ -1206,16 +1206,25 @@ const itemCategory = item => item.kind === 'equipment' ? 'equipment' : item.kind
 const XP_DIFFICULTY = 0.5;
 const XP_CURVE_VERSION = 22;
 const xpForLevel = level => Math.round(50 * Math.pow(level, 1.35));
+// Marcelo 2026-12-18: no nivel maximo o XP continua acumulando, sem
+// subir de nivel. char.xp vira o excedente pos-50 (na travessia 49->50
+// a sobra tambem fica); totalXp = curva 1..49 + excedente. Teto tecnico
+// alto o bastante para nunca alcancar jogando, baixo o bastante para o
+// numero continuar exato em decimos no JSON.
+const MAX_XP_ACCUMULATED = 900_000_000_000_000;
+const clampXp = (level, xp) => clamp(num(xp), 0, level >= MAX_LEVEL ? MAX_XP_ACCUMULATED : xpForLevel(level) - 1);
 const xpCoeffForVersion = version => version >= XP_CURVE_VERSION ? 50 : version >= 21 ? 500 : version >= 20 ? 2000 : 1200;
 const migrateXpToCurrent = (level, xp, version) => {
-  if (level >= MAX_LEVEL) return 0;
   const coeff = xpCoeffForVersion(version);
-  if (coeff === 50) return clamp(num(xp), 0, xpForLevel(level) - 1);
+  if (coeff === 50) return clampXp(level, xp);
+  // Curva antiga no 50: excedente acumulado converte proporcional, sem
+  // teto de barra e sem zerar; abaixo do 50 mantem fracao da barra.
+  if (level >= MAX_LEVEL) return Math.min(MAX_XP_ACCUMULATED, Math.round(Math.max(0, num(xp)) * 50 / coeff));
   const oldNeed = Math.round(coeff * Math.pow(level, 1.35));
   return Math.min(xpForLevel(level) - 1, Math.round(clamp(num(xp), 0, oldNeed - 1) * 50 / coeff));
 };
 // Total comparavel entre curvas: converte o xp parcial p/ escala atual.
-const totalXpCurrent = c => { let t = migrateXpToCurrent(c?.level || 1, c?.xp || 0, c?.xpCurveVersion); for (let l = 1; l < (c?.level || 1); l++) t += xpForLevel(l); return t; };
+const totalXpCurrent = c => { let t = migrateXpToCurrent(c?.level || 1, c?.xp || 0, c?.xpCurveVersion); for (let l = 1; l < Math.min(c?.level || 1, MAX_LEVEL); l++) t += xpForLevel(l); return Math.min(MAX_XP_ACCUMULATED, t); };
 const attrBudget = level => 5 * ATTRS.length + 5 + 5 * (clamp(level, 1, MAX_LEVEL) - 1);
 // Migracao da contagem de pontos: quem ja distribuiu nao
 // perde ponto nem nivel. Atributos distribuidos ficam como estao e os
@@ -2548,7 +2557,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-menu-lateral-premium');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-xp-acumulado-nivel-maximo');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2844,15 +2853,15 @@ export function createGameServer(options = {}) {
   }
   function rankingPublic() {
     const chars = [];
-    const totalXpOf = char => { let t = Math.floor(char.xp || 0); for (let l = 1; l < (char.level || 1); l++) t += xpForLevel(l); return t; };
-    for (const account of Object.values(store.accounts)) for (const char of account.profile?.characters || []) if (char) chars.push({ name: char.name, classId: char.classId, level: char.level || 1, xp: Math.floor(char.xp || 0), xpNext: (char.level || 1) >= MAX_LEVEL ? 0 : xpForLevel(char.level || 1), totalXp: totalXpOf(char), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0 });
-    const byLevel = [...chars].sort((a,b)=>b.level-a.level||b.xp-a.xp||b.kills-a.kills||a.name.localeCompare(b.name)).slice(0,50);
-    const byKills = [...chars].sort((a,b)=>b.kills-a.kills||b.level-a.level||b.xp-a.xp||a.name.localeCompare(b.name)).slice(0,50);
+    const totalXpOf = char => Math.floor(totalXpCurrent(char));
+    for (const account of Object.values(store.accounts)) for (const char of account.profile?.characters || []) if (char) chars.push({ name: char.name, classId: char.classId, level: char.level || 1, xp: Math.floor(clampXp(char.level || 1, char.xp)), xpNext: (char.level || 1) >= MAX_LEVEL ? 0 : xpForLevel(char.level || 1), totalXp: totalXpOf(char), xpAccumulated: totalXpOf(char), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0 });
+    const byLevel = [...chars].sort((a,b)=>b.level-a.level||b.totalXp-a.totalXp||b.kills-a.kills||a.name.localeCompare(b.name)).slice(0,50);
+    const byKills = [...chars].sort((a,b)=>b.kills-a.kills||b.level-a.level||b.totalXp-a.totalXp||a.name.localeCompare(b.name)).slice(0,50);
     const guilds = Object.values(store.guilds).map(guild => {
       const memberKeys = Object.keys(guild.members || {});
       const members = memberKeys.map(key => {
         const char = resolveGuildMemberChar(guild, key);
-        return char ? { name: char.name, classId: char.classId, level: char.level||1, xp: Math.floor(char.xp||0), xpNext: (char.level||1) >= MAX_LEVEL ? 0 : xpForLevel(char.level||1), totalXp: totalXpOf(char), kills: char.kills||0, drops: char.stats?.drops||0 } : null;
+        return char ? { name: char.name, classId: char.classId, level: char.level||1, xp: Math.floor(clampXp(char.level||1, char.xp)), xpNext: (char.level||1) >= MAX_LEVEL ? 0 : xpForLevel(char.level||1), totalXp: totalXpOf(char), xpAccumulated: totalXpOf(char), kills: char.kills||0, drops: char.stats?.drops||0 } : null;
       }).filter(Boolean);
       const leaderChar = resolveGuildMemberChar(guild, guild.leaderAccountKey);
       return { name: guild.name, leaderName: leaderChar?.name || members[0]?.name || '', emblem: guild.emblem, members: memberKeys.length, level: members.reduce((n,m)=>n+m.level,0), kills: members.reduce((n,m)=>n+m.kills,0), drops: members.reduce((n,m)=>n+m.drops,0), top: members.sort((a,b)=>b.level-a.level||b.kills-a.kills).slice(0,5) };
@@ -7078,15 +7087,15 @@ export function createGameServer(options = {}) {
     // dele) cai nesta trava e ganha 0. Nao mudar sem o Marcelo decidir
     // se boss/elite/mini furam a trava. Espelho no solo (killMonster).
     if (biome && char.level > biome.maxLevel + 5) amount = 0;
-    if (char.level >= MAX_LEVEL) amount = 0;
     let levelsGained = 0;
     if (amount > 0) {
-      char.xp += amount;
+      // Sobra da travessia e XP pos-50 acumulam em char.xp; nivel nao
+      // passa do teto e nenhum excedente e descartado.
+      char.xp = Math.min(MAX_XP_ACCUMULATED, Math.round((Math.max(0, num(char.xp)) + amount) * 10) / 10); // decimos exatos: 2591,999 nao vira 2591 no ranking
       while (char.level < MAX_LEVEL && char.xp >= xpForLevel(char.level)) {
         char.xp -= xpForLevel(char.level);
         char.level++; levelsGained++;
       }
-      if (char.level >= MAX_LEVEL) char.xp = 0;
       const d = derived(char, store.world?.unlockedMap || 1);
       c.player.level = char.level; c.player.maxHp = effectiveMaxHp(c, char); c.player.maxMana = d.maxMana;
       if (levelsGained > 0) { c.player.hp = c.player.maxHp; c.player.mana = d.maxMana; refreshGuildMember(c.accountKey, c.slotIndex); }
@@ -7094,7 +7103,7 @@ export function createGameServer(options = {}) {
       bumpRevisionLight(c.accountKey, 'xp');
     }
     char.points = Math.max(0, attrBudget(char.level) - ATTRS.reduce((sum,k)=>sum+(char.attrs[k]||5),0));
-    send(c, { type: 'xpGain', slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, itemXpPct, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), levelsGained, source: source?.netId || null });
+    send(c, { type: 'xpGain', slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, itemXpPct, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), totalXp: Math.floor(totalXpCurrent(char)), xpAccumulated: Math.floor(totalXpCurrent(char)), levelsGained, source: source?.netId || null });
     return { amount, levelsGained };
   }
   function endDuel(duel, winnerId, reason) {
@@ -9813,7 +9822,7 @@ export function createGameServer(options = {}) {
       if (entry.createdAt) base.createdAt = entry.createdAt;
       if (!exact) {
         base.level = Math.max(base.level || 1, entry.level || 1);
-        base.xp = Number.isFinite(body.xp) ? clamp(body.xp, 0, xpForLevel(base.level) - 1) : ((best?.char.level || 1) < (entry.level || 1) ? 0 : base.xp || 0); if (Number.isFinite(body.xp)) base.xpCurveVersion = XP_CURVE_VERSION; // XP informado pelo admin ja e na curva atual
+        base.xp = Number.isFinite(body.xp) ? clampXp(base.level, body.xp) : ((best?.char.level || 1) < (entry.level || 1) ? 0 : base.xp || 0); if (Number.isFinite(body.xp)) base.xpCurveVersion = XP_CURVE_VERSION; // XP informado pelo admin ja e na curva atual
         base.kills = Math.max(base.kills || 0, int(body.kills, 0, 100_000_000, 0));
         base.stats = isObj(base.stats) ? base.stats : {};
         base.stats.drops = Math.max(base.stats.drops || 0, int(body.drops, 0, 100_000_000, 0));
@@ -11349,7 +11358,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda

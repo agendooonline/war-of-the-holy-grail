@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-menu-lateral-premium';
+  const BUILD_ID = '20261218-xp-acumulado-nivel-maximo';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -899,7 +899,7 @@
       .filter(e => e && (!e.ownerId || e.ownerId === ownerId))
       .map(e => ({ ...e, ownerId }));
     local = stripUnsafeItems(sanitizeLocalProfile(clone(local)));
-    const xpCoeff = c => (c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const xpCurrent = c => { const coeff = xpCoeff(c); return coeff === 50 ? (c.xp || 0) : Math.round(Math.min(c.xp || 0, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 50 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < (c.level || 1); l++) t += Math.round(50 * Math.pow(l, 1.35)); return t; }; // XP facil (50 em ~1h): compara curvas na mesma escala
+    const xpCoeff = c => (c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const MAX_XP_ACCUMULATED = 900000000000000; const xpCurrent = c => { const coeff = xpCoeff(c); const xp = Math.max(0, +c?.xp || 0); if ((c?.level || 1) >= 50) return Math.min(MAX_XP_ACCUMULATED, coeff === 50 ? xp : Math.round(xp * 50 / coeff)); return coeff === 50 ? Math.min(xp, Math.round(50 * Math.pow(c.level || 1, 1.35)) - 1) : Math.round(Math.min(xp, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 50 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < Math.min(c?.level || 1, 50); l++) t += Math.round(50 * Math.pow(l, 1.35)); return Math.min(MAX_XP_ACCUMULATED, t); }; // XP facil (50 em ~1h) + excedente pos-50 acumulado: compara curvas na mesma escala sem zerar o maximo
     const out = clone(server);
     // Contagem de pontos: pontos livres recalculados
     // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot
@@ -954,7 +954,7 @@
       if (!lc) return sc;
       if (lc.createdAt !== sc.createdAt) return sc;
       const merged = clone(sc);
-      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = xpCurrent(lc); merged.xpCurveVersion = 21; }
+      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = xpCurrent(lc); merged.xpCurveVersion = 22; }
       merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
       merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
       merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);
