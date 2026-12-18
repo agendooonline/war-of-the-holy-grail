@@ -642,6 +642,46 @@ button:not(.classBtn):not(.priestBranchBtn){border-radius:8px;box-shadow:inset 0
 #hud[data-quality="low"]:before,#hud[data-quality="low"]:after{filter:none}
 #hud[data-quality="low"] .hudPortrait{box-shadow:0 0 0 4px #4c1d95,0 0 0 7px #d9ad55}
 #hud[data-quality="low"] .spritePreview.hudSprite{animation:none}
+/* Pet abaixo da imagem/HP/mana do jogador (Marcelo 2026-12-18) */
+#petHud{position:absolute;left:92px;top:104px;z-index:4;width:min(438px,calc(100vw - 130px));display:flex;gap:9px;align-items:stretch;
+ padding:8px 10px 8px 8px;pointer-events:auto;color:#fff7d6;
+ background:linear-gradient(135deg,rgba(46,16,101,.94),rgba(20,12,8,.92) 58%,rgba(69,26,3,.92));
+ border:2px solid rgba(242,201,109,.78);border-radius:16px 34px 34px 16px;
+ box-shadow:0 12px 28px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,244,214,.35)}
+#petHud.hidden{display:none}
+body.petHudOn #topInfo{top:222px}
+.petHudPortrait{position:relative;flex:0 0 58px;width:58px;height:58px;border:3px solid #f2c96d;border-radius:50%;overflow:hidden;
+ display:grid;place-items:center;background:radial-gradient(circle at 50% 30%,rgba(217,249,157,.55),rgba(20,83,45,.72) 58%,rgba(5,20,10,.96));
+ box-shadow:0 0 0 3px #4c1d95,0 7px 18px rgba(0,0,0,.55),inset 0 0 18px rgba(0,0,0,.5)}
+.petHudPortrait .mobSpritePreview{width:62px;height:62px}
+.petHudPortrait em{position:absolute;right:1px;bottom:1px;padding:1px 5px;border-radius:999px;background:linear-gradient(180deg,#f6c453,#b9822e);
+ color:#2a1804;font-style:normal;font-size:10px;font-weight:900;line-height:1.25}
+#petHud.down .petHudPortrait{filter:grayscale(.9);opacity:.62}
+.petHudMain{flex:1;min-width:0}
+.petHudName{display:flex;align-items:baseline;gap:7px;white-space:nowrap;overflow:hidden;font-family:Georgia,serif;font-weight:900;text-shadow:0 2px 3px #000}
+.petHudName b{font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.petHudName span{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#fde68a}
+.petHudBar{position:relative;height:15px;margin-top:4px;overflow:hidden;border:1.5px solid rgba(255,240,200,.82);border-radius:3px 11px 11px 3px;
+ background:linear-gradient(180deg,#1f2937,#030712);box-shadow:inset 0 3px 7px #000}
+.petHudBar.mana{height:12px;margin-right:24px}
+.petHudBar i{display:block;height:100%;transition:width .16s ease-out;box-shadow:inset 0 2px 0 rgba(255,255,255,.5),inset 0 -3px 0 rgba(0,0,0,.34)}
+#petHpBar{background:linear-gradient(180deg,#fecaca,#ef4444 38%,#991b1b)}
+#petMpBar{background:linear-gradient(180deg,#bfdbfe,#3b82f6 42%,#1e3a8a)}
+.petHudBar span{position:absolute;inset:0;padding-left:8px;font-size:11px;line-height:14px;font-weight:900;color:#fff;text-shadow:0 2px 3px #000}
+.petHudBar.mana span{font-size:10px;line-height:11px}
+.petHudActions{display:flex;flex-direction:column;gap:5px;justify-content:center}
+.petModeBtns{display:flex;gap:5px}
+.petModeBtns button,.petSkillBtn{min-height:30px;padding:4px 9px;border:1.5px solid rgba(242,201,109,.62);border-radius:999px;
+ background:linear-gradient(180deg,rgba(68,45,20,.96),rgba(24,15,7,.96));color:#fde68a;font-weight:900;font-size:12px;cursor:pointer;
+ box-shadow:inset 0 1px 0 rgba(255,244,214,.28),0 4px 10px rgba(0,0,0,.42)}
+.petModeBtns button.active{background:linear-gradient(180deg,#f6c453,#b9822e);color:#2a1804;border-color:#fff3c4;
+ box-shadow:0 0 0 2px rgba(250,204,21,.35),0 5px 14px rgba(0,0,0,.5)}
+.petSkillBtn{position:relative;overflow:hidden;border-radius:11px;color:#fff7d6;background:radial-gradient(circle at 35% 20%,#7c3aed,#2e1065 72%)}
+.petSkillBtn small{display:block;font-size:9px;line-height:1;color:#e9d5ff}
+.petSkillBtn .petSkillCd{position:absolute;inset:auto 0 0;height:0;background:rgba(0,0,0,.68);display:grid;place-items:center;font-size:13px}
+.petSkillBtn.notReady{filter:grayscale(.55);opacity:.78}
+@media(max-width:900px){#petHud{left:82px;top:100px;width:min(420px,calc(100vw - 105px))}body.petHudOn #topInfo{top:205px}}
+@media(max-width:680px){#petHud{left:76px;width:min(390px,calc(100vw - 92px))}.petHudName span{display:none}.petModeBtns button{padding:4px 6px}}
 @media(max-width:1100px){
  #hud{width:min(470px,58vw)}
  #targetHud,#bossHud{left:64%;width:min(360px,32vw)}
@@ -2280,7 +2320,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #rankingPanel{width:min(1080px,97vw);border-radius:30px;background:radial-gradient(ellipse 90% 55% at 50% -6%,rgba(255,214,120,.22),transparent 60%),radial-gradient(ellipse 70% 40% at 50% 108%,rgba(120,72,20,.35),transparent 65%),linear-gradient(180deg,#241708,#150d05 55%,#0d0803);border:1px solid rgba(242,201,109,.34);box-shadow:0 0 60px rgba(242,201,109,.13),0 34px 80px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,240,200,.14)}
 #rankingPanel .panelHeader h2{font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;font-size:38px;letter-spacing:.03em;background:linear-gradient(180deg,#fff6d8,#f2c96d 55%,#a87c2c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 2px rgba(0,0,0,.7))}
 #rankingPanel .panelHeader .small{letter-spacing:.22em;text-transform:uppercase;font-size:11px;color:#cdbb8d}
-.rankIcon{display:inline-block;flex:0 0 auto;background-image:url('assets/ranking-icones.webp?v=20261218-menus');background-size:400% 200%;background-repeat:no-repeat;filter:drop-shadow(0 3px 4px rgba(0,0,0,.65))}
+.rankIcon{display:inline-block;flex:0 0 auto;background-image:url('assets/ranking-icones.webp?v=1');background-size:400% 200%;background-repeat:no-repeat;filter:drop-shadow(0 3px 4px rgba(0,0,0,.65))}
 .rankIcon.guild{background-position:100% 0}.rankIcon.level{background-position:0 100%}.rankIcon.kills{background-position:33.333% 100%}.rankIcon.drops{background-position:66.666% 100%}.rankIcon.crown{background-position:100% 100%}
 .rankIcon.medal0{background-position:0 0}.rankIcon.medal1{background-position:33.333% 0}.rankIcon.medal2{background-position:66.666% 0}
 #rankingPanel .rankTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 14px}
@@ -2414,430 +2454,6 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .achSummary{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.achSummary div{padding:8px;border-radius:14px;background:rgba(0,0,0,.26);border:1px solid rgba(201,164,92,.24);text-align:center}.achSummary span{display:block;font-size:10px;color:#bfae8b;text-transform:uppercase;letter-spacing:.06em}.achSummary b{font-size:17px;color:#ffe9b8}.achTribNote{margin-top:8px;padding:9px 11px;border-radius:14px;background:radial-gradient(circle at 50% 0,rgba(242,201,109,.18),rgba(0,0,0,.24));border:1px solid rgba(242,201,109,.3);color:#d8c69c;font-size:11.5px;line-height:1.4;text-align:center}@media(max-width:1180px){.achChips{display:none}}@media(max-height:720px){.achHeadIcon{width:44px;height:44px;flex-basis:44px}.achHeadIcon .sideMenuIcon{width:38px!important;height:38px!important}.achHead h2{font-size:24px}.achGrid{height:calc(100% - 108px)}.achRow{padding-top:3px;padding-bottom:3px}.achRow .iconBox{width:25px;height:25px;flex-basis:25px}.achBestPortrait{width:34px;height:34px}.achBestPortrait .mobSpritePreview{width:32px;height:32px}.achBestCard b{min-height:20px;font-size:10px}}
 @media(max-width:980px){#achievementsPanel{overflow:auto!important;height:auto}.achHead{padding-right:104px}.achChips{display:none}.achGrid{grid-template-columns:1fr;height:auto}.achBestGrid{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none}.achBestCard{min-height:112px}}
 @media(max-width:560px){.achHead h2{font-size:22px}.achHead p{display:none}.achBestGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.achDate{display:none}}
-
-/* ===== MENUS_PADRONIZADOS_20261218: contrato global de casca =====
-   Causa raiz tratada: nao havia contrato unico de layout/controlador.
-   Esta camada e a fonte unica da casca de TODOS os menus: mesmo raio,
-   borda, sombra, cabecalho em grid (icone | titulo/chips | fechar, sem
-   float nem padding magico), corpo com min-height:0 e orcamento de
-   altura. Uma tela no desktop (1366x768 e 1280x720) sem rolagem
-   externa; mobile sem overflow horizontal, rolagem interna indicada
-   (scrollbar visivel + mascara de fade) so onde e inevitavel.
-   O controlador MENUS_CONTROLLER_20261218 (fim do body) normaliza
-   cabecalhos legados, preserva foco/rolagem entre re-renders e
-   aplica a pilha consistente do Esc. */
-:root{
- --shell-radius:26px;--shell-radius-sm:18px;
- --shell-border:1px solid rgba(217,173,85,.38);
- --shell-bg:radial-gradient(900px 420px at 50% -12%,rgba(242,201,109,.18),transparent 62%),linear-gradient(165deg,#2b2013,#15100a 74%);
- --shell-shadow:0 30px 80px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,240,200,.16);
- --shell-font:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;
- --shell-chip-bg:rgba(0,0,0,.34);--shell-chip-border:1px solid rgba(217,173,85,.34);
-}
-.panel,#mpSocial,#mpInspect,#mpInvite,#priestBranchModal .priestBranchBox{
- font-family:var(--shell-font)!important;
-}
-.panel h2,.panel h3,#mpSocial h2,#mpSocial h3{font-family:var(--shell-font)!important}
-#inventoryPanel,#attributesPanel,#achievementsPanel,#rankingPanel,#petsPanel,
-#bigMapPanel,#helpPanel,#skillsPanel,#settingsPanel,#servicePanel,#characterSwitchPanel{
- position:fixed!important;left:50%!important;right:auto!important;top:50%!important;
- transform:translate(-50%,-50%)!important;
- width:min(1180px,calc(100vw - 16px))!important;
- height:min(840px,calc(100dvh - 16px))!important;
- max-height:calc(100dvh - 16px)!important;
- display:flex!important;flex-direction:column!important;
- overflow:hidden!important;
- padding:14px 16px!important;
- border:var(--shell-border)!important;border-radius:var(--shell-radius)!important;
- background:var(--shell-bg)!important;box-shadow:var(--shell-shadow)!important;
- animation:none!important;scrollbar-gutter:auto!important;
-}
-#inventoryPanel.hidden,#attributesPanel.hidden,#achievementsPanel.hidden,#rankingPanel.hidden,
-#petsPanel.hidden,#bigMapPanel.hidden,#helpPanel.hidden,#skillsPanel.hidden,#settingsPanel.hidden,
-#servicePanel.hidden,#characterSwitchPanel.hidden{display:none!important}
-/* Corpo generico: orcamento de altura, rolagem interna indicada */
-.shellBody{flex:1 1 auto;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;
- scrollbar-width:thin;scrollbar-color:rgba(217,173,85,.75) rgba(0,0,0,.35);
- -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 18px),rgba(0,0,0,.72));
- mask-image:linear-gradient(180deg,#000 calc(100% - 18px),rgba(0,0,0,.72))}
-.shellBody::-webkit-scrollbar{width:10px}
-.shellBody::-webkit-scrollbar-thumb{background:rgba(217,173,85,.65);border-radius:999px;border:2px solid #171008}
-.shellBody::-webkit-scrollbar-track{background:rgba(0,0,0,.3);border-radius:999px}
-.shellBody.noScroll{overflow:hidden;-webkit-mask-image:none;mask-image:none}
-/* Cabecalho unico em grid: icone | titulo+chips | fechar (sem float) */
-.shellHead,.panelHeader,.heroHead,.achHead,.characterSwitchHead{
- display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
- gap:12px;flex:0 0 auto;margin:0 0 10px!important;padding:8px 10px!important;
- border:1px solid rgba(217,173,85,.26)!important;border-radius:var(--shell-radius-sm)!important;
- background:linear-gradient(180deg,rgba(255,236,190,.09),rgba(0,0,0,.20))!important;
-}
-.shellHead.hasChips{grid-template-columns:auto minmax(0,1fr) auto auto}
-.shellHead h2,.panelHeader h2,.heroHead h2,.achHead h2,.characterSwitchHead h2{
- margin:0!important;font-size:clamp(22px,3.4dvh,30px)!important;line-height:1.05!important;
- letter-spacing:.01em;color:#fff0c2;overflow-wrap:anywhere}
-.shellHead p,.panelHeader p,.achHead p,.characterSwitchHead p{margin:3px 0 0!important;font-size:12.5px;line-height:1.35}
-.shellHeadIcon,.panelHeader>.iconBox,.panelHeader>.npcPortrait,.heroHead>.npcPortrait,
-.achHeadIcon,.characterSwitchHeadArt{
- width:52px!important;height:52px!important;flex:0 0 52px!important;border-radius:16px!important;
- display:grid!important;place-items:center;overflow:hidden}
-.shellHeadIcon .iconBox{width:52px;height:52px;border-radius:16px}
-.shellHead .rewardTile{width:44px;height:44px;border-radius:14px}
-.shellChips,.achChips{display:flex!important;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:0}
-.shellChip,.achChip,.rewardChip{display:inline-flex;align-items:center;gap:6px;min-height:32px;
- padding:3px 11px 3px 5px;border:var(--shell-chip-border);border-radius:999px;
- background:var(--shell-chip-bg);color:#ffe2a0;font-size:12px;font-weight:800;white-space:nowrap}
-.shellChip .iconBox,.achChip .iconBox,.rewardChip .iconBox{width:24px;height:24px;border-radius:50%}
-.closeBtn,.heroClose{
- position:static!important;float:none!important;justify-self:end;align-self:center;
- min-width:44px;min-height:44px;padding:8px 16px!important;border-radius:999px!important;
- font-family:var(--shell-font);font-weight:900;white-space:nowrap}
-.heroClose{width:44px;padding:0!important;font-size:20px}
-/* Abas genericas: teclado basico via controlador, alvo 44 */
-.panel [role="tab"]{min-height:44px}
-.panel button{min-height:40px}
-.panel input[type="text"],.panel input[type="search"]{min-height:44px;min-width:0}
-/* Menu lateral: 13 botoes alcancaveis em altura baixa (encolhe + rola indicado) */
-#topInfo .topActions{max-height:calc(100dvh - 16px);overflow-y:auto;overflow-x:hidden;
- scrollbar-width:thin;scrollbar-color:rgba(217,173,85,.7) transparent;padding-right:2px}
-#topInfo .topActions button{
- width:clamp(30px,calc((100dvh - 120px)/13),54px)!important;
- height:clamp(30px,calc((100dvh - 120px)/13),54px)!important;
- min-width:30px!important;min-height:30px!important;flex:0 0 auto!important;border-radius:16px!important}
-@media(max-height:560px){#topInfo .topActions button{border-radius:12px!important}}
-
-/* ===== Inventario: heroi esquerda, mochila direita, uma tela ===== */
-#inventoryPanel{width:min(1220px,calc(100vw - 16px))!important}
-.invTabs{display:flex;gap:8px;flex:0 0 auto;margin:0 0 10px}
-.invTab{flex:1;border-radius:999px!important;font-weight:900}
-.invTab[aria-selected="true"]{background:linear-gradient(180deg,#7a5a24,#4a3517)!important;
- border-color:#f2c96d!important;color:#fff3c4!important}
-.invLayout{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(320px,5fr) minmax(0,7fr);gap:14px}
-.invRight{min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
-#inventoryPanel .dollStage{height:100%!important;min-height:0!important;max-width:none;margin:0!important;border-radius:22px}
-#inventoryPanel .dollFigure{width:min(300px,62%);height:auto;aspect-ratio:1;bottom:12%}
-#inventoryPanel .dollFigure .spritePreview{width:100%;height:100%}
-#inventoryPanel .dollSlot{width:clamp(52px,9.5dvh,72px);height:clamp(52px,9.5dvh,72px)}
-#inventoryPanel .bagGrid{grid-template-columns:repeat(8,minmax(0,1fr));gap:7px;max-width:none;margin:0;
- flex:1 1 auto;min-height:0;align-content:stretch}
-#inventoryPanel .bagGrid .itemTile{height:100%;aspect-ratio:auto;min-height:0}
-#inventoryPanel .filterBar{max-width:none;margin:0 0 8px;flex-wrap:nowrap}
-#inventoryPanel .filterBar input{flex:1 1 90px}
-#inventoryPanel .bagHead{margin:0 0 6px;flex:0 0 auto}
-#inventoryPanel .socketStrip{position:absolute;left:0;right:0;bottom:0;z-index:9;max-width:none;margin:0;
- max-height:62%;overflow-y:auto;scrollbar-width:thin;
- box-shadow:0 -18px 44px rgba(0,0,0,.66),inset 0 1px 0 rgba(255,244,200,.22)}
-/* Cosmeticos: mesma tematica dourado/verde do inventario */
-#inventoryPanel .cosmeticStage{height:100%!important;min-height:0!important;border-radius:22px;
- background:radial-gradient(circle at 50% 26%,rgba(242,201,109,.26),transparent 46%),
- linear-gradient(180deg,#2d4428,#172617 78%)!important;border:1px solid rgba(217,173,85,.45)}
-.cosmeticLayout{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(320px,5fr) minmax(0,7fr);gap:14px}
-.cosmeticRight{min-height:0;min-width:0;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin}
-#inventoryPanel .cosmeticGrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
-#inventoryPanel .cosmeticSlotRow{border:var(--shell-chip-border);border-radius:var(--shell-radius-sm);
- background:linear-gradient(180deg,rgba(255,236,190,.08),rgba(0,0,0,.2));padding:10px}
-
-/* ===== Atributos: seletores vivos, fonte >=11, + >=36, sem escala ===== */
-#attributesPanel{transform:translate(-50%,-50%)!important}
-#attributesPanel .panelGrid{flex:1 1 auto;min-height:0;align-items:stretch}
-#attributesPanel .panelGrid>div{min-height:0;display:flex;flex-direction:column}
-#attributesPanel .statGrid{flex:1 1 auto;min-height:0;align-content:stretch}
-#attributesPanel .attrHint,#attributesPanel .statTile span,#attributesPanel .statTile small,
-#attributesPanel .panelGrid>div>p.small{font-size:11px!important;line-height:1.25}
-#attributesPanel .plus{width:40px;height:40px;min-height:40px;flex:0 0 40px}
-#attributesPanel .attrRow{flex:1 1 auto;min-height:0}
-@media(max-width:820px){
- #attributesPanel .plus{width:38px;height:38px;min-height:38px;flex-basis:38px}
- #attributesPanel .attrHint{font-size:11px!important}
- #attributesPanel .statTile span,#attributesPanel .statTile small{font-size:11px!important}
-}
-
-/* ===== Conquistas: chips sem sumir, sprite real 52-56, texto inteiro ===== */
-#achievementsPanel .achGrid{flex:1 1 auto;min-height:0;height:auto!important}
-#achievementsPanel .achChips{display:flex!important}
-#achievementsPanel .achBestGrid{grid-template-columns:repeat(4,minmax(0,1fr));min-height:0}
-#achievementsPanel .achBestPortrait{width:56px!important;height:56px!important;flex:0 0 56px;
- display:grid;place-items:center;border-radius:16px;
- background:radial-gradient(circle at 50% 32%,rgba(242,201,109,.30),rgba(0,0,0,.42) 74%);
- border:1px solid rgba(217,173,85,.5)}
-#achievementsPanel .achBestPortrait .mobSpritePreview{width:52px!important;height:52px!important;
- background-repeat:no-repeat}
-#achievementsPanel .achBestPortrait .mobSilhouette{filter:brightness(0) opacity(.72)}
-#achievementsPanel .achBestCard b{font-size:11.5px;min-height:0;overflow-wrap:anywhere}
-#achievementsPanel .achBestCard span{font-size:11px;overflow-wrap:anywhere;white-space:normal}
-#achievementsPanel .achBestStats{white-space:normal!important}
-#achievementsPanel .achRowText b,#achievementsPanel .achRowText span{
- overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
-#achievementsPanel .achMemPortrait{width:44px;height:44px;flex:0 0 44px;border-radius:14px;
- display:grid;place-items:center;overflow:hidden;background:rgba(0,0,0,.34);
- border:1px solid rgba(217,173,85,.45)}
-#achievementsPanel .achMemPortrait .spritePreview{width:52px;height:52px;margin:0}
-#achievementsPanel .achSection{min-height:0}
-#achievementsPanel .achList{min-height:0}
-
-/* ===== Habilidades: 4 skills, texto essencial sem line-clamp ===== */
-#skillsPanel .skillDetailGrid{flex:1 1 auto;min-height:0;height:auto!important}
-#skillsPanel .skillEffect{display:block!important;-webkit-line-clamp:none!important;overflow:visible!important}
-#skillsPanel .skillDetail{overflow:hidden}
-#skillsPanel .skillDetailBody{overflow:hidden}
-#skillsPanel .skillsFormula{flex:0 0 auto}
-
-/* ===== Ranking: podio preservado, resto posicao+nome, menos particula/blur ===== */
-#rankingPanel .rankHall{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;padding-top:16px}
-#rankingPanel .rankParticles i:nth-child(even){display:none}
-#rankingPanel .rankPodiumCard{backdrop-filter:none}
-#rankingPanel .rankPodiumCard.place0:before{filter:blur(2px)}
-#rankingPanel .rankRow{display:grid;grid-template-columns:56px minmax(0,1fr);align-items:center;
- min-height:40px;padding:6px 14px;margin:6px 0}
-#rankingPanel .rankRow .rankMain .small,#rankingPanel .rankRow .rankXpBar,
-#rankingPanel .rankRow .rankNums{display:none!important}
-#rankingPanel .rankRow .rankMain b{white-space:normal;overflow-wrap:anywhere}
-#rankingPanel .rankBase{margin-left:-10px;margin-right:-10px}
-#rankingPanel .rankStage:after{bottom:0}
-#rankingPanel .rankTabs{flex:0 0 auto;margin-bottom:10px}
-#rankingPanel .rankTabs button{min-height:48px}
-
-/* ===== Pets: grade 5 colunas (bioma) x 3, ativo/bonus no topo ===== */
-#petsPanel .petBoard{flex:1 1 auto;min-height:0;display:grid;
- grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-#petsPanel .petBiomeCol{min-height:0;display:flex;flex-direction:column;gap:8px}
-#petsPanel .petBiomeCol h3{margin:0;font-size:14px;line-height:1.2;text-align:center;color:#ffe2a0}
-#petsPanel .petBiomeCol h3 small{display:block;font-size:11px;color:#cdbd9d;font-weight:700}
-#petsPanel .petCard{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;
- gap:5px;padding:9px 7px;text-align:center;border-radius:var(--shell-radius-sm)}
-#petsPanel .petPortrait{width:60px;height:60px;flex:0 0 60px;border-radius:16px}
-#petsPanel .petPortrait .mobSpritePreview{width:54px;height:54px}
-#petsPanel .petCard b{font-size:13.5px;line-height:1.15;overflow-wrap:anywhere}
-#petsPanel .petCard .small{font-size:11px;line-height:1.3}
-#petsPanel .petProgress{width:100%;height:16px;margin:2px 0}
-#petsPanel .petCard button{width:100%;min-height:40px;margin-top:auto}
-
-/* ===== Config: grupos audio/video/combate, controles premium ===== */
-#settingsPanel .settingsBody{flex:1 1 auto;min-height:0;overflow-y:auto;scrollbar-width:thin;
- display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
-#settingsPanel .settingsGroup{border:1px solid rgba(217,173,85,.26);border-radius:var(--shell-radius-sm);
- padding:10px;background:linear-gradient(180deg,rgba(255,236,190,.06),rgba(0,0,0,.18))}
-#settingsPanel .settingsGroup h3{margin:0 0 8px;font-size:15px;color:#ffe2a0}
-#settingsPanel .listCard{margin:0 0 8px;padding:10px;border-radius:14px}
-#settingsPanel input[type="range"]{min-width:0;width:130px;min-height:44px}
-#settingsPanel input[type="checkbox"]{width:26px;height:26px}
-#settingsPanel select{min-height:44px;max-width:100%}
-#settingsPanel .settingValue{font-weight:900;color:#ffe2a0;min-width:44px;text-align:right}
-
-/* ===== Mapa: inteiro numa tela, legenda completa ===== */
-#bigMapPanel .bigMapWrap{flex:1 1 auto;min-height:0;display:grid;place-items:center}
-#bigMapPanel .bigMapWrap svg{width:auto;height:100%;max-width:100%;aspect-ratio:1}
-#bigMapPanel .bigMapLegend{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;
- padding:8px 10px;font-size:12.5px;font-weight:800;color:#e9dcc0}
-#bigMapPanel .bigMapLegend span{white-space:nowrap}
-
-/* ===== Ajuda: rail de navegacao, so o conteudo rola ===== */
-#helpPanel .helpLayout{flex:1 1 auto;min-height:0;display:grid;
- grid-template-columns:190px minmax(0,1fr);gap:12px}
-#helpPanel .helpRail{display:flex;flex-direction:column;gap:6px;overflow-y:auto;scrollbar-width:thin;
- padding:8px;border:1px solid rgba(217,173,85,.26);border-radius:var(--shell-radius-sm);
- background:rgba(0,0,0,.2)}
-#helpPanel .helpRail button{min-height:44px;border-radius:12px!important;text-align:left;font-weight:800}
-#helpPanel .helpRail button[aria-current="true"]{border-color:#f2c96d!important;color:#fff3c4!important;
- background:linear-gradient(180deg,#7a5a24,#4a3517)!important}
-#helpPanel .helpBody{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
- scroll-behavior:smooth;padding-right:4px}
-#helpPanel .helpBody h3{scroll-margin-top:8px}
-#helpPanel .kaitoHero{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;
- padding:12px;border:1px solid rgba(242,201,109,.5);border-radius:var(--shell-radius-sm);
- background:radial-gradient(420px 200px at 12% 0%,rgba(242,201,109,.20),transparent 60%),
- linear-gradient(180deg,rgba(255,236,190,.08),rgba(0,0,0,.24))}
-#helpPanel .kaitoHero .helpArt{width:150px;height:150px;flex:0 0 150px;border-radius:18px}
-#helpPanel .kaitoStats{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-
-/* ===== Trocar/criacao/vertente ===== */
-#characterSwitchPanel .characterSwitchGrid{flex:1 1 auto;min-height:0;align-content:stretch}
-#characterSwitchPanel .characterSwitchCard{min-height:0}
-#characterSwitchPanel .characterCreateBox{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-#characterSwitchPanel .characterCreateClasses{grid-template-columns:repeat(5,minmax(0,1fr))}
-#characterSwitchPanel .characterCreateActions{margin-top:auto;position:sticky;bottom:0;
- padding-top:10px;background:linear-gradient(180deg,transparent,rgba(21,16,10,.96) 34%)}
-#characterSwitchPanel .characterCreateActions .action{flex:1}
-.priestBranchGrid{grid-template-columns:1fr 1fr!important}
-@media(max-width:620px){
- .priestBranchGrid{grid-template-columns:1fr 1fr!important;gap:8px}
- .priestBranchBtn{min-height:0}
- .priestBranchDesc{font-size:12px;padding:0 8px}
- .priestBranchName{font-size:20px}
-}
-
-/* ===== NPCs: uma tela, tiles arte, tooltip ===== */
-#servicePanel .shellBody{display:flex;flex-direction:column}
-#servicePanel .stashLayout,#servicePanel .smithLayout{flex:1 1 auto;min-height:0}
-#servicePanel .smithSocketRow .socketSquare{cursor:pointer}
-#servicePanel .guildMemberGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-#servicePanel .npcPotionGrid{flex:0 0 auto}
-#servicePanel .marketGrid{max-width:none}
-
-/* ===== Social premium na mesma casca (Amigos/PT) ===== */
-#mpSocial{position:fixed!important;left:50%!important;right:auto!important;top:50%!important;
- transform:translate(-50%,-50%)!important;z-index:41;
- width:min(560px,calc(100vw - 16px))!important;
- height:min(720px,calc(100dvh - 16px))!important;max-height:calc(100dvh - 16px)!important;
- display:none;flex-direction:column;overflow:hidden!important;padding:14px 16px!important;
- border:var(--shell-border)!important;border-radius:var(--shell-radius)!important;
- background:var(--shell-bg)!important;box-shadow:var(--shell-shadow)!important;color:#f5ecd7}
-#mpSocial.open{display:flex!important}
-#mpSocial .shellBody{padding-right:2px}
-#mpSocial button{min-height:44px;border-radius:12px;font-family:var(--shell-font);font-weight:800}
-#mpSocial .mpTabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 10px;flex:0 0 auto}
-#mpSocial .mpTabs button{border-radius:999px}
-#mpSocial .mpTabs button[aria-selected="true"]{background:linear-gradient(180deg,#7a5a24,#4a3517);
- border-color:#f2c96d;color:#fff3c4}
-#mpSocial .mpCard{border:1px solid rgba(217,173,85,.28);border-radius:var(--shell-radius-sm);
- background:linear-gradient(180deg,rgba(255,236,190,.07),rgba(0,0,0,.2));padding:10px;margin:0 0 8px}
-#mpSocial .mpRow{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
-#mpSocial .mpWho{min-width:0;overflow-wrap:anywhere}
-#mpSocial .mpDot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;
- background:#8a7a5c;box-shadow:inset 0 1px 2px rgba(255,255,255,.5)}
-#mpSocial .mpDot.on{background:#4ade80;box-shadow:0 0 8px rgba(74,222,128,.8)}
-#mpSocial .mpLeaderTag{display:inline-block;padding:2px 9px;border:var(--shell-chip-border);
- border-radius:999px;background:var(--shell-chip-bg);color:#ffd978;font-size:11px;font-weight:900}
-#mpSocial .mpHp{height:10px;border-radius:999px;background:rgba(0,0,0,.6);overflow:hidden;margin-top:7px}
-#mpSocial .mpHp i{display:block;height:100%;border-radius:999px;transition:width .25s ease}
-#mpSocial .mpHp i.hpHigh{background:linear-gradient(180deg,#86efac,#22c55e)}
-#mpSocial .mpHp i.hpMid{background:linear-gradient(180deg,#fde68a,#f59e0b)}
-#mpSocial .mpHp i.hpLow{background:linear-gradient(180deg,#fca5a5,#dc2626)}
-#mpSocial input{min-height:48px;min-width:0;flex:1;border-radius:12px;font-size:16px}
-#mpSocial .mpFriendCode{font-size:26px;font-weight:900;letter-spacing:4px;color:#ffd978}
-#mpInspect{border:var(--shell-border)!important;border-radius:var(--shell-radius)!important;
- background:var(--shell-bg)!important;box-shadow:var(--shell-shadow)!important}
-#mpInvite{border:var(--shell-border)!important;border-radius:var(--shell-radius)!important;
- background:var(--shell-bg)!important;box-shadow:var(--shell-shadow)!important;
- font-family:var(--shell-font)!important;padding:16px 18px!important}
-#mpInvite button{min-height:44px;border-radius:999px!important;font-family:var(--shell-font);font-weight:900}
-#mpInvite .mpInviteQueue{display:block;margin-top:8px;font-size:12px;color:#cdbd9d;font-weight:800}
-
-/* ===== Mobile 390x844 e paisagem 844x390 ===== */
-@media(max-width:820px){
- #inventoryPanel,#attributesPanel,#achievementsPanel,#rankingPanel,#petsPanel,
- #bigMapPanel,#helpPanel,#skillsPanel,#settingsPanel,#servicePanel,#characterSwitchPanel{
-  width:calc(100vw - 10px)!important;height:calc(100dvh - 10px)!important;
-  max-height:calc(100dvh - 10px)!important;padding:10px!important;border-radius:22px!important}
- .shellHead,.panelHeader,.heroHead,.achHead,.characterSwitchHead{gap:8px;padding:6px 8px!important}
- .shellHead.hasChips{grid-template-columns:auto minmax(0,1fr) auto}
- .shellChips,.achChips{grid-column:1/-1;justify-content:flex-start}
- .shellHeadIcon,.panelHeader>.iconBox,.panelHeader>.npcPortrait,.heroHead>.npcPortrait,
- .achHeadIcon,.characterSwitchHeadArt{width:42px!important;height:42px!important;flex-basis:42px!important}
- .invLayout,.cosmeticLayout{grid-template-columns:1fr;overflow-y:auto;scrollbar-width:thin}
- #inventoryPanel .dollStage,#inventoryPanel .cosmeticStage{height:min(430px,52dvh)!important;flex:0 0 auto}
- #inventoryPanel .bagGrid{flex:0 0 auto}
- #inventoryPanel .bagGrid .itemTile{aspect-ratio:1;height:auto}
- #inventoryPanel .filterBar{flex-wrap:wrap}
- #inventoryPanel .filterBar input{flex:1 1 120px;order:9}
- #petsPanel .petBoard{grid-template-columns:repeat(2,minmax(0,1fr));overflow-y:auto;scrollbar-width:thin}
- #settingsPanel .settingsBody{grid-template-columns:1fr}
- #helpPanel .helpLayout{grid-template-columns:1fr}
- #helpPanel .helpRail{flex-direction:row;overflow-x:auto;overflow-y:hidden}
- #helpPanel .helpRail button{flex:0 0 auto}
- #helpPanel .kaitoHero{grid-template-columns:96px minmax(0,1fr)}
- #helpPanel .kaitoHero .helpArt{width:96px;height:96px;flex-basis:96px}
- #achievementsPanel .achGrid{grid-template-columns:1fr;overflow-y:auto;scrollbar-width:thin}
- #characterSwitchPanel .characterCreateClasses{grid-template-columns:repeat(3,minmax(0,1fr))}
- #rankingPanel .rankPodium{padding:0 4px;gap:8px}
- #mpSocial{width:calc(100vw - 10px)!important;height:calc(100dvh - 10px)!important}
-}
-@media(max-height:520px) and (orientation:landscape){
- .shellHead,.panelHeader,.heroHead,.achHead,.characterSwitchHead{margin-bottom:6px!important;padding:4px 8px!important}
- .shellHead h2,.panelHeader h2,.heroHead h2,.achHead h2{font-size:20px!important}
- .shellHead p,.panelHeader p,.achHead p{display:none}
- .shellHeadIcon,.panelHeader>.iconBox,.panelHeader>.npcPortrait,.heroHead>.npcPortrait,
- .achHeadIcon,.characterSwitchHeadArt{width:36px!important;height:36px!important;flex-basis:36px!important}
- .closeBtn,.heroClose{min-height:38px}
- #petsPanel .petPortrait{width:42px;height:42px;flex-basis:42px}
- #petsPanel .petPortrait .mobSpritePreview{width:38px;height:38px}
- #petsPanel .petCard .small{display:none}
- #rankingPanel .rankStage{height:76px}
- #rankingPanel .rankStage .spritePreview{width:72px!important;height:72px!important}
- #rankingPanel .rankPodiumCard.place0 .rankStage{height:92px}
- #rankingPanel .rankPodiumCard.place0 .spritePreview{width:88px!important;height:88px!important}
- #rankingPanel .rankPodiumCard .rankMedal{width:44px;height:44px}
- #rankingPanel .rankPodiumCard.place0 .rankMedal{width:54px;height:54px}
- #rankingPanel .rankCrown{width:64px;height:64px;top:-10px}
- #skillsPanel .skillDetailArt{flex-basis:76px;width:76px;height:76px}
-}
-@media(prefers-reduced-motion:reduce){
- .panel,#mpSocial{transition:none!important}
- #rankingPanel .rankParticles{display:none}
-}
-
-/* ===== MENUS_QC_FINAL_20261218: arte real sem deformar/cortar =====
-   Ranking com bases pintadas individuais na proporcao da arte,
-   personagem inteiro com coroa, retratos de slot/membro com sprite
-   da classe em fundo legivel, pets do sistema novo na casca, Kaito
-   do atlas real, mapa maior e conquistas sem corte. */
-#rankingPanel .rankPodium{padding:0 26px;gap:16px}
-#rankingPanel .rankStage{height:154px}
-#rankingPanel .rankStage .spritePreview{width:140px!important;height:140px!important}
-#rankingPanel .rankPodiumCard.place0 .rankStage{height:182px}
-#rankingPanel .rankPodiumCard.place0 .spritePreview{width:164px!important;height:164px!important}
-#rankingPanel .rankCrown{width:80px;height:80px;top:-14px}
-#rankingPanel .rankPodiumCard .rankMedal{margin-bottom:2px}
-#rankingPanel .rankBase{height:auto;aspect-ratio:1502/438;margin:8px -10px 0;
- background-image:url('assets/ranking-base-prata.webp');background-size:100% 100%;
- background-position:center;background-repeat:no-repeat}
-#rankingPanel .rankPodiumCard.place0 .rankBase{height:auto;background-image:url('assets/ranking-base-ouro.webp')}
-#rankingPanel .rankPodiumCard.place2 .rankBase{height:auto;background-image:url('assets/ranking-base-bronze.webp')}
-#rankingPanel .rankBasePlaque{display:none} /* numero ja vem pintado na base */
-#characterSwitchPanel .characterSwitchArt{width:136px;height:136px;border-radius:20px;
- background:radial-gradient(circle at 50% 30%,rgba(242,201,109,.34),transparent 58%),linear-gradient(180deg,#35552d,#1d2d1d)}
-#characterSwitchPanel .characterSwitchArt .spritePreview{width:136px;height:136px}
-#characterSwitchPanel .characterCreateClass .characterSwitchArt{width:104px;height:104px}
-#characterSwitchPanel .characterCreateClass .characterSwitchArt .spritePreview{width:104px;height:104px}
-#servicePanel .guildMemberGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
-#servicePanel .guildMemberCard{display:flex;flex-direction:column;align-items:center;gap:7px;
- padding:12px 10px;text-align:center;border:1px solid rgba(217,173,85,.3);border-radius:18px;
- background:linear-gradient(180deg,rgba(255,236,190,.08),rgba(0,0,0,.2))}
-#servicePanel .guildMemberArt{width:96px;height:96px;display:grid;place-items:center;overflow:hidden;
- border:2px solid rgba(232,194,106,.58);border-radius:18px;
- background:radial-gradient(circle at 50% 30%,rgba(242,201,109,.34),transparent 58%),linear-gradient(180deg,#35552d,#1d2d1d)}
-#servicePanel .guildMemberArt .spritePreview{width:96px;height:96px;margin:0;animation:spriteRunCard .86s steps(1,end) infinite}
-#servicePanel .guildMemberCard button{min-height:40px}
-/* Pets sistema novo (nivel/atributos/inventario seguro) dentro da casca */
-#petsPanel .petScreen{flex:1 1 auto;min-height:0;align-items:stretch;
- grid-template-columns:330px minmax(0,1fr) 342px}
-#petsPanel .petPanelCard{min-height:0;overflow-y:auto;scrollbar-width:thin;border-radius:var(--shell-radius-sm)}
-#petsPanel .petPortrait{border-radius:16px;
- background:radial-gradient(circle at 50% 30%,rgba(242,201,109,.30),transparent 58%),linear-gradient(180deg,#2d4428,#172617)}
-#petsPanel .petMini .petPortrait{width:52px;height:52px}
-#petsPanel .petMini .mobSpritePreview{width:48px;height:48px}
-#petsPanel .petHero .mobSpritePreview{width:62px;height:62px}
-#petsPanel .petAttrRow button{min-width:40px;min-height:40px}
-#petsPanel .petMini{min-height:104px}
-@media(max-width:980px){#petsPanel .petScreen{grid-template-columns:1fr 1fr;overflow-y:auto;scrollbar-width:thin}}
-@media(max-width:640px){#petsPanel .petScreen{grid-template-columns:1fr}}
-/* Mapa maior: painel mais estreito que a casca, mapa usa a altura toda */
-#bigMapPanel{width:min(1040px,calc(100vw - 16px))!important;padding:10px 14px!important}
-#bigMapPanel .shellHead,#bigMapPanel .panelHeader{margin-bottom:6px!important;padding:5px 10px!important}
-#bigMapPanel .bigMapWrap{flex:1 1 auto;min-height:0}
-#bigMapPanel .bigMapWrap svg{height:100%;width:auto;max-width:100%;aspect-ratio:1}
-#bigMapPanel .bigMapLegend{padding:6px 4px 0;font-size:13px}
-/* Ajuda: Kaito grande do atlas real */
-#helpPanel .kaitoHero{grid-template-columns:190px minmax(0,1fr)}
-#helpPanel .kaitoHero .helpArt{width:190px;height:190px;flex:0 0 190px;background:radial-gradient(circle at 50% 30%,rgba(242,201,109,.26),transparent 60%),#171008}
-@media(max-width:820px){#helpPanel .kaitoHero{grid-template-columns:120px minmax(0,1fr)}
- #helpPanel .kaitoHero .helpArt{width:120px;height:120px;flex-basis:120px}}
-/* Conquistas: chips sempre, sprite inteiro, tributo 3 linhas sem corte */
-#achievementsPanel .achChips{display:flex!important;flex-wrap:wrap}
-#achievementsPanel .achGrid{min-height:0}
-#achievementsPanel .achSection{display:flex;flex-direction:column;min-height:0}
-#achievementsPanel .achBestGrid{grid-template-rows:repeat(4,minmax(0,1fr))}
-#achievementsPanel .achBestCard{min-height:0;overflow:hidden}
-#achievementsPanel .achTribRow{min-height:52px}
-#achievementsPanel .achRowText{min-width:0}
-@media(max-height:720px){
- #achievementsPanel .achBestPortrait{width:46px!important;height:46px!important;flex-basis:46px}
- #achievementsPanel .achBestPortrait .mobSpritePreview{width:42px!important;height:42px!important}
- #rankingPanel .rankStage{height:126px}
- #rankingPanel .rankStage .spritePreview{width:116px!important;height:116px!important}
- #rankingPanel .rankPodiumCard.place0 .rankStage{height:150px}
- #rankingPanel .rankPodiumCard.place0 .spritePreview{width:138px!important;height:138px!important}
-}
-
 </style>
 </head>
 <body>
@@ -2880,6 +2496,21 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <div class="barWrap xpWrap"><div id="xpBar" class="bar"></div><div class="barText" id="xpText"></div></div>
     <div id="buffBar" aria-label="Buffs ativos"></div>
   </div>
+  <section id="petHud" class="hidden" aria-label="Pet ativo">
+    <div class="petHudPortrait" id="petHudPortrait"></div>
+    <div class="petHudMain">
+      <div class="petHudName"><b id="petHudName">Pet</b><span id="petHudModeLabel">Ataque</span></div>
+      <div class="petHudBar"><i id="petHpBar"></i><span id="petHpText"></span></div>
+      <div class="petHudBar mana"><i id="petMpBar"></i><span id="petMpText"></span></div>
+    </div>
+    <div class="petHudActions">
+      <div class="petModeBtns" role="group" aria-label="Modo do pet">
+        <button type="button" id="petModeAttack" onclick="setPetMode('attack')" aria-pressed="true">Ataque</button>
+        <button type="button" id="petModeProtect" onclick="setPetMode('protect')" aria-pressed="false">Proteção</button>
+      </div>
+      <button type="button" class="petSkillBtn" id="petSkillBtn" onclick="castPetSkill()" title="Skill do pet: 70% do seu dano, 30 de mana, 12s de cooldown">Skill 70%<small>30 mana • 12s</small><span class="petSkillCd" id="petSkillCd"></span></button>
+    </div>
+  </section>
 </div>
 <div id="skills" class="hidden"></div>
 
@@ -2999,7 +2630,7 @@ function setUnlockedMap(map){const next=Math.max(1,Math.floor(map||1));if(next==
 const ATTACK_BUFFER_MS=150,MELEE_CONE=1.15,AIM_STICKY_PX=28,PROJECTILE_SPAWN_OFFSET=24,PROJECTILE_RANGE_BONUS=140,TELEGRAPH_MIN_S=.75;
 const MONSTER_AUTO_ATTACK_COOLDOWN_S=2,SPECIAL_AUTO_ATTACK_COOLDOWN_S=1.75,MONSTER_AUTO_ATTACK_CANCEL_GRACE={melee:58,ranged:95},MONSTER_AUTO_ATTACK_CANCEL_DELAY_S=.45;
 const SPECIAL_AUTO_ATTACK_CATEGORIES=new Set(['elite','mini','boss']); // Marcelo 2026-12-17: instantaneo, sem carga, cd 1,75s; todo ranged tambem instantaneo, cooldown da categoria
-const monsterAutoAttackCooldownS=m=>SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category)?SPECIAL_AUTO_ATTACK_COOLDOWN_S:MONSTER_AUTO_ATTACK_COOLDOWN_S;
+const monsterAutoAttackCooldownS=m=>Number.isFinite(m?.attackCooldownS)?m.attackCooldownS:(m?.type&&MONSTER_TYPES[m.type]?monsterAgilityDerived(m.type,m.level||1,m.category||'common').attackCooldownS:(SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category)?SPECIAL_AUTO_ATTACK_COOLDOWN_S:MONSTER_AUTO_ATTACK_COOLDOWN_S));
 const monsterAutoAttackChargeS=m=>m?.ranged||SPECIAL_AUTO_ATTACK_CATEGORIES.has(m?.category)?0:Math.max(TELEGRAPH_MIN_S,m.windup||.9);
 const monsterAutoAttackHitRange=m=>m.range+m.radius+10;
 const ENVIRONMENT_ART={outline:'#24170f',cream:'#fff0c8',timber:'#5b3414',copper:'#c46a35',gold:'#f6c453',red:'#d93b35',lime:'#a3d635',cyan:'#67e8f9',violet:'#8b5cf6',teal:'#2dd4bf',shadow:'rgba(36,23,15,.34)',highlight:'rgba(255,240,200,.55)'};
@@ -3557,7 +3188,6 @@ function logoutToTitle(){
  try{if(game)saveGame(true)}catch{}
  try{logoutLocalAccount()}catch{try{const store=loadAuthStore();store.sessionUserId=null;saveAuthStore(store)}catch{}}
  game=null;
- try{if(typeof window.__MP_CLEAR_SOCIAL__==='function')window.__MP_CLEAR_SOCIAL__()}catch{}
  try{['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>{const el=$(id);if(el)el.classList.add('hidden')})}catch{}
  try{closePanels()}catch{}
  const death=$('deathScreen');if(death)death.classList.add('hidden');
@@ -3648,15 +3278,27 @@ const SKILLS={
   {name:'Juramento do Cálice',icon:'🏆',mana:42,cd:24,mult:2.1,desc:'Ultimate: explosão de cortes ao redor, dano alto e lentidão forte.'}],
 };
 const MONSTER_TYPES={
- goblin:{name:'Goblin Saqueador',icon:'👺',color:'#4d7c0f',hp:330,damage:30,speed:184,range:62,xp:30,radius:22,attackCd:2,windup:.9,defense:4},
- wolf:{name:'Lobo da Floresta',icon:'🐺',color:'#6b7280',hp:275,damage:34,speed:268,range:58,xp:33,radius:21,attackCd:2,windup:.8,defense:2},
- cultist:{name:'Cultista Sombrio',icon:'🧙',color:'#581c87',hp:300,damage:38,speed:138,range:410,xp:44,radius:22,attackCd:2,windup:1,ranged:true,defense:3},
- spider:{name:'Aranha Venenosa',icon:'🕷️',color:'#3f3f46',hp:260,damage:32,speed:248,range:56,xp:36,radius:20,attackCd:2,windup:.75,defense:2},
- brute:{name:'Brutamontes',icon:'🦍',color:'#78716c',hp:470,damage:40,speed:126,range:72,xp:52,radius:30,attackCd:2,windup:1.15,defense:7},
- shaman:{name:'Xamã Sombrio',icon:'🪬',color:'#0f766e',hp:285,damage:41,speed:144,range:430,xp:50,radius:22,attackCd:2,windup:1.1,ranged:true,defense:3},
- ogre:{name:'Mestre Kaito ***',icon:'⚔️',color:'#1d3557',hp:2600,damage:58,speed:340,range:150,xp:900,radius:58,attackCd:2,windup:1,boss:true,defense:18}
+ goblin:{name:'Goblin Saqueador',icon:'👺',color:'#4d7c0f',hp:330,damage:30,speed:184,range:62,xp:30,radius:22,attackCd:2,windup:.9,defense:4,agility:12,agilityGrowth:0.35},
+ wolf:{name:'Lobo da Floresta',icon:'🐺',color:'#6b7280',hp:275,damage:34,speed:268,range:58,xp:33,radius:21,attackCd:2,windup:.8,defense:2,agility:18,agilityGrowth:0.55},
+ cultist:{name:'Cultista Sombrio',icon:'🧙',color:'#581c87',hp:300,damage:38,speed:138,range:410,xp:44,radius:22,attackCd:2,windup:1,ranged:true,defense:3,agility:7,agilityGrowth:0.22},
+ spider:{name:'Aranha Venenosa',icon:'🕷️',color:'#3f3f46',hp:260,damage:32,speed:248,range:56,xp:36,radius:20,attackCd:2,windup:.75,defense:2,agility:17,agilityGrowth:0.5},
+ brute:{name:'Brutamontes',icon:'🦍',color:'#78716c',hp:470,damage:40,speed:126,range:72,xp:52,radius:30,attackCd:2,windup:1.15,defense:7,agility:5,agilityGrowth:0.15},
+ shaman:{name:'Xamã Sombrio',icon:'🪬',color:'#0f766e',hp:285,damage:41,speed:144,range:430,xp:50,radius:22,attackCd:2,windup:1.1,ranged:true,defense:3,agility:8,agilityGrowth:0.25},
+ ogre:{name:'Mestre Kaito ***',icon:'⚔️',color:'#1d3557',hp:2600,damage:58,speed:340,range:150,xp:900,radius:58,attackCd:2,windup:1,boss:true,defense:18,agility:30,agilityGrowth:0}
 };
 
+// Marcelo 2026-12-18: mob usa Agilidade (nao Destreza), igual ao servidor.
+// Especie + nivel + categoria definem o atributo; ele acelera movimento
+// (teto 1,32x) e autoataque (teto 1,35x). Kaito fora da formula, preservado.
+const MONSTER_AGILITY_CATEGORY_BONUS={common:0,elite:2,mini:3,boss:4,mapBoss:0};
+function monsterAgilityDerived(type,level=1,category='common'){
+ const base=MONSTER_TYPES[type]||{},cat=MONSTER_TYPES[type]?.boss?'mapBoss':(MONSTER_AGILITY_CATEGORY_BONUS[category]==null?'common':category);
+ const agility=(base.agility||10)+(base.agilityGrowth||0)*Math.max(0,Math.floor(level||1)-1)+(MONSTER_AGILITY_CATEGORY_BONUS[cat]||0);
+ if(cat==='mapBoss')return{agility,moveMult:1,attackMult:1,attackCooldownS:MONSTER_AUTO_ATTACK_COOLDOWN_S};
+ const moveMult=Math.min(1.32,Math.max(.84,.84+agility*.011)),attackMult=Math.min(1.35,Math.max(.86,.86+agility*.012));
+ const baseCooldownS=SPECIAL_AUTO_ATTACK_CATEGORIES.has(cat)?SPECIAL_AUTO_ATTACK_COOLDOWN_S:MONSTER_AUTO_ATTACK_COOLDOWN_S;
+ return{agility,moveMult,attackMult,attackCooldownS:Math.round(baseCooldownS/attackMult*1000)/1000};
+}
 // ===== Pets: cada mob tem um pet, 50 mil abates daquele tipo desbloqueiam =====
 // Regra de persistência: progresso, coleção e pet ativo ficam na CONTA, como baú,
 // guild e conquistas. Personagem morre e apaga no permadeath; a coleção de pets e
@@ -3664,7 +3306,9 @@ const MONSTER_TYPES={
 // +1% de XP para sempre, mesmo com outro pet ativo andando junto.
 const PET_KILL_GOAL=50000,PET_XP_BONUS_PER_PET=.01,PET_DAMAGE_RATIO=.07,PET_BOSS_DAMAGE_RATIO=.05,PET_ATTACK_COOLDOWN=1.25;
 const PET_MAX_LEVEL=50,PET_INVENTORY_BASE_CAP=3,PET_INVENTORY_MAX_CAP=20,PET_ATTR_KEYS=['forca','agilidade','vitalidade','sorte'];
-const PET_ATTR_DEFS={forca:{label:'Força',desc:'Aumenta o dano do pet.'},agilidade:{label:'Agilidade',desc:'Pet ataca mais rápido e acompanha melhor.'},vitalidade:{label:'Vitalidade',desc:'Pet ganha mais XP.'},sorte:{label:'Sorte',desc:'Aumenta a chance de crítico do pet.'}};
+const PET_MODES=['attack','protect'],PET_SKILL_DAMAGE_RATIO=.70,PET_SKILL_MANA=30,PET_SKILL_COOLDOWN_S=12,PET_ATTACK_RANGE=620,PET_PROTECT_RANGE=620,PET_DOWN_S=30;
+const normalizePetMode=mode=>PET_MODES.includes(mode)?mode:'attack';
+const PET_ATTR_DEFS={forca:{label:'Força',desc:'Aumenta o dano do pet.'},agilidade:{label:'Agilidade',desc:'Pet ataca mais rápido e acompanha melhor.'},vitalidade:{label:'Vitalidade',desc:'Aumenta o HP maximo do pet.'},sorte:{label:'Sorte',desc:'Aumenta a chance de crítico do pet.'}};
 const PET_SPECIES_ATTRS={
  goblin:{base:{forca:6,agilidade:9,vitalidade:5,sorte:8},growth:{forca:.32,agilidade:.48,vitalidade:.24,sorte:.40}},
  wolf:{base:{forca:8,agilidade:10,vitalidade:6,sorte:6},growth:{forca:.42,agilidade:.55,vitalidade:.30,sorte:.28}},
@@ -3672,7 +3316,7 @@ const PET_SPECIES_ATTRS={
  spider:{base:{forca:7,agilidade:10,vitalidade:5,sorte:9},growth:{forca:.36,agilidade:.54,vitalidade:.22,sorte:.46}},
  brute:{base:{forca:11,agilidade:4,vitalidade:11,sorte:4},growth:{forca:.62,agilidade:.18,vitalidade:.62,sorte:.18}},
  shaman:{base:{forca:9,agilidade:6,vitalidade:7,sorte:8},growth:{forca:.50,agilidade:.30,vitalidade:.36,sorte:.42}}};
-function petXpForLevel(level){return Math.round(25*Math.pow(clamp(Math.floor(level||1),1,PET_MAX_LEVEL),1.3))}
+function petXpForLevel(level){return 2*Math.round(50*Math.pow(clamp(Math.floor(level||1),1,PET_MAX_LEVEL),1.35))} // dobro do personagem em todos os niveis: nivel 1 personagem 50, pet 100
 function normalizePetProgressEntry(raw){
  let level=clamp(Math.floor(Number(raw?.level)||1),1,PET_MAX_LEVEL),xp=Math.max(0,Math.min(900000000000000,Number(raw?.xp)||0));
  while(level<PET_MAX_LEVEL&&xp>=petXpForLevel(level)){xp-=petXpForLevel(level);level++}
@@ -3689,16 +3333,43 @@ function petDerivedAttrs(type,progRaw){
   critChance:Math.min(10,Math.max(0,attrs.sorte-5)*.2),
   attackCooldown:Math.max(.9,1.25/(1+Math.max(0,attrs.agilidade-5)*.005+(prog.level-1)*.0015)),
   moveMult:Math.min(1.35,1+Math.max(0,attrs.agilidade-5)*.004),
-  xpGainMult:Math.min(1.6,1+Math.max(0,attrs.vitalidade-5)*.004)};
+  xpGainMult:1};
 }
 function grantPetXp(amount,account=game?game.account:loadAccount()){
  const pets=normalizePetProgress(account),key=pets.active;
  if(!key||!pets.unlocked[key]||!(amount>0))return null;
  const before=normalizePetProgressEntry(pets.progress[key]),derived=petDerivedAttrs(key,before);
- const gained=Math.round(amount*.35*derived.xpGainMult*10)/10;
+ const gained=Math.round(amount*10)/10; // mesma quantidade final de XP do dono, sem os antigos 35%
  const after=normalizePetProgressEntry({...before,xp:before.xp+gained});
  pets.progress[key]=after;
  return{petType:key,amount:gained,level:after.level,xp:after.xp,xpNext:after.level>=PET_MAX_LEVEL?0:petXpForLevel(after.level),levelsGained:after.level-before.level,points:petDerivedAttrs(key,after).points};
+}
+function petVitalsDerived(type,progRaw,ownerMaxHp=500,ownerMaxMana=100){
+ const d=petDerivedAttrs(type,progRaw);
+ return{maxHp:Math.max(120,Math.round(ownerMaxHp*.65+d.attrs.vitalidade*8+(d.level-1)*12)),
+  maxMana:Math.max(80,Math.round(70+ownerMaxMana*.25+d.attrs.agilidade*2+(d.level-1)*3)),
+  skillDamageRatio:PET_SKILL_DAMAGE_RATIO,skillMana:PET_SKILL_MANA,skillCooldownS:PET_SKILL_COOLDOWN_S};
+}
+function petMode(account=game?game.account:loadAccount()){return normalizePetMode(normalizePetProgress(account).mode)}
+function setPetMode(mode){
+ const next=normalizePetMode(mode);
+ if(typeof globalThis.__MP_PET_COMMAND__==='function'&&globalThis.__MP_PET_COMMAND__('mode',{mode:next}))return true;
+ const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
+ pets.mode=next;saveAccount(account);
+ if(game?.pet){game.pet.mode=next;if(next==='attack')for(const m of game.monsters)m.petTauntUntil=0}
+ toast(next==='protect'?'Pet em Proteção: volta para perto de você e intercepta quem te atacar.':'Pet em Ataque: mob no alcance, ele vai e ataca.');
+ updatePetHud();if(game?.serviceId==='pets')renderPets();return true;
+}
+function castPetSkill(){
+ if(typeof globalThis.__MP_PET_COMMAND__==='function'&&globalThis.__MP_PET_COMMAND__('skill'))return true;
+ const pet=ensurePetState();if(!pet||!game)return false;
+ if(pet.down){toast('Pet caído. Ele volta em '+Math.ceil(Math.max(0,(pet.downUntil-Date.now())/1000))+'s.');return false}
+ const target=petTargetByMode(pet);
+ if(!target){toast('Pet sem alvo no alcance da skill.');return false}
+ if(Date.now()<(pet.skillReadyAt||0)){toast('Skill do pet em cooldown.');return false}
+ if((pet.mana||0)<PET_SKILL_MANA){toast('Mana do pet insuficiente para a skill.');return false}
+ if(dist(pet,target)>430+target.radius){toast('Alvo fora do alcance da skill do pet.');return false}
+ return petUseSkill(pet,target);
 }
 const PET_BASE_DEFS={
  goblin:{name:'Goblinzinho',icon:'👺',color:'#84cc16',ranged:false,desc:'Corre do seu lado e ajuda com adaguinha.'},
@@ -3723,11 +3394,11 @@ function petKeyForMonster(m){
  const key=(m.biome||'')+'_'+m.type;
  return PET_DEFS[key]?key:null;
 }
-function emptyPetProgress(){return{kills:{},unlocked:{},progress:{},active:null,recalled:false,inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}}}
+function emptyPetProgress(){return{kills:{},unlocked:{},progress:{},active:null,recalled:false,mode:'attack',inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}}}
 function normalizePetProgress(account){
  if(!account||typeof account!=='object')return emptyPetProgress();
  const raw=account.pets&&typeof account.pets==='object'?account.pets:{};
- const pets={kills:{},unlocked:{},progress:{},active:null,recalled:false,inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}};
+ const pets={kills:{},unlocked:{},progress:{},active:null,recalled:false,mode:normalizePetMode(raw.mode),inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}};
  for(const type of Object.keys(PET_DEFS)){
   const legacyType=PET_DEFS[type].mobType,firstLegacy=Object.keys(PET_DEFS).find(k=>PET_DEFS[k].mobType===legacyType),kills=Math.max(0,Math.floor(Number(raw.kills?.[type])||0),type===firstLegacy?Math.floor(Number(raw.kills?.[legacyType])||0):0);
   pets.kills[type]=kills;
@@ -3847,9 +3518,11 @@ function renderPets(){
  }).join(''):'';
  const hero=activePet?`<div class="petHero">${portrait(activePet,true)}<div><span class="petLevelBadge">Nível ${activeDerived.level}</span><h3 style="margin:6px 0 2px">${escapeHtml(activePet.name)}</h3><div class="small">${escapeHtml(activePet.biomeName)} • ${escapeHtml(activePet.mobName)}<br>${escapeHtml(activePet.desc)}</div></div></div>
   <div class="petProgress" role="progressbar" aria-label="XP do pet" aria-valuemin="0" aria-valuemax="${activeDerived.xpNext||activeDerived.xp}" aria-valuenow="${activeDerived.xp}"><i style="width:${xpPct}%"></i><span>${activeDerived.level>=PET_MAX_LEVEL?'Nível máximo • XP acumulado '+formatPetNumber(activeDerived.xp):formatPetNumber(activeDerived.xp)+' / '+formatPetNumber(activeDerived.xpNext)+' XP do pet'}</span></div>
-  <div class="small">Pet ativo ganha <b>35% do XP</b> que você ganha. Pontos livres: <b>${activeDerived.points}</b> (3 por nível).</div>
+  <div class="small">Pet ativo ganha <b>a mesma quantidade de XP</b> que você ganha do mob, mas precisa do <b>dobro de XP por nível</b> (nível 1: você 50, pet 100). Pontos livres: <b>${activeDerived.points}</b> (3 por nível).</div>
   <div class="petAttrRows">${attrRows}</div>
-  <div class="petEffectChips"><span>Dano x${String(Math.round(activeDerived.damageMult*100)/100).replace('.',',')}</span><span>Ataque a cada ${String(activeDerived.attackCooldown).replace('.',',')}s</span><span>Crítico ${String(activeDerived.critChance).replace('.',',')}%</span><span>XP do pet x${String(Math.round(activeDerived.xpGainMult*100)/100).replace('.',',')}</span></div>
+  <div class="petEffectChips"><span>Dano x${String(Math.round(activeDerived.damageMult*100)/100).replace('.',',')}</span><span>Ataque a cada ${String(activeDerived.attackCooldown).replace('.',',')}s</span><span>Crítico ${String(activeDerived.critChance).replace('.',',')}%</span><span>XP integral do mob</span><span>Curva 2x do personagem</span><span>Skill 70% do seu dano</span></div>
+  <div class="small" style="margin-top:10px"><b>Ataque:</b> mob no alcance, o pet vai e ataca. <b>Proteção:</b> o pet volta para perto de você, intercepta quem te atacar com taunt e tenta matar mesmo com você AFK. A skill usa 30 de mana do pet, tem 12s de cooldown e entra sozinha quando pronta; dá para clicar no HUD do pet para antecipar.</div>
+  <div class="petModeBtns" style="margin-top:8px"><button type="button" class="${pets.mode==='attack'?'active':''}" onclick="setPetMode('attack')">Ataque</button><button type="button" class="${pets.mode==='protect'?'active':''}" onclick="setPetMode('protect')">Proteção</button><button type="button" onclick="castPetSkill()">Skill 70%</button></div>
   <button onclick="recallPet()" style="margin-top:10px">Recolher pet</button>`
  :closest?`<div class="petHero">${portrait(closest.pet,true)}<div><span class="petLevelBadge">Sem pet ativo</span><h3 style="margin:6px 0 2px">${escapeHtml(closest.pet.name)}</h3><div class="small">Mais perto de desbloquear<br>${formatPetNumber(closest.kills)} / 50.000 abates comuns</div></div></div>
   <div class="petProgress"><i style="width:${closest.pct}%"></i><span>${closest.pct.toFixed(closest.pct>=10?0:1)}% • faltam ${formatPetNumber(closest.remaining)}</span></div>
@@ -3896,44 +3569,160 @@ function ensurePetState(force=false){
  if(!force&&game._petTypeCache&&game._petTypeCache.account===game.account)type=game._petTypeCache.type;
  else{type=activePetType(game.account);game._petTypeCache={account:game.account,type}}
  if(!type){game.pet=null;return null}
+ const rawPets=game.account?.pets&&typeof game.account.pets==='object'?game.account.pets:null;
+ const pets=rawPets?.progress?.[type]?{mode:normalizePetMode(rawPets.mode),progress:rawPets.progress}:normalizePetProgress(game.account);
+ const ownerDerived=derived(game.player);
+ const vitals=petVitalsDerived(type,pets.progress[type],ownerDerived.maxHp,ownerDerived.maxMana);
+ const petDerived=petDerivedAttrs(type,pets.progress[type]);
  if(force||!game.pet||game.pet.type!==type){
   const p=game.player;
-  game.pet={type,x:p.x-54,y:p.y+34,facing:p.facing||0,moving:false,attackCd:.35,attackAnimUntil:0,targetId:null,seed:Math.random()*10};
+  game.pet={type,x:p.x-54,y:p.y+34,facing:p.facing||0,moving:false,attackCd:.35,attackAnimUntil:0,targetId:null,seed:Math.random()*10,
+   mode:normalizePetMode(pets.mode),level:petDerived.level,hp:vitals.maxHp,maxHp:vitals.maxHp,mana:vitals.maxMana,maxMana:vitals.maxMana,
+   skillReadyAt:0,down:false,downUntil:0,protectTargetId:null,derivedPet:petDerived};
+ }else{
+  game.pet.mode=normalizePetMode(pets.mode);game.pet.level=petDerived.level;game.pet.derivedPet=petDerived;
+  game.pet.maxHp=vitals.maxHp;game.pet.maxMana=vitals.maxMana;
+  game.pet.hp=clamp(Number.isFinite(game.pet.hp)?game.pet.hp:vitals.maxHp,0,vitals.maxHp);
+  game.pet.mana=clamp(Number.isFinite(game.pet.mana)?game.pet.mana:vitals.maxMana,0,vitals.maxMana);
  }
  return game.pet;
 }
-function petTarget(){
- if(!game||inCity(game.player))return null;
- const p=game.player,now=Date.now();
- const hud=hudTarget(now),aimed=mouse.down?aimTarget():null;
- let best=null,bestHit=-Infinity,bestD2=Infinity;
- const consider=m=>{
-  if(!m||m.dead||(m.boss&&!game.dome.active))return;
-  const dx=m.x-p.x,dy=m.y-p.y,d2=dx*dx+dy*dy,hit=m.lastHitAt||0;
-  if(hit>bestHit||(hit===bestHit&&d2<bestD2)){best=m;bestHit=hit;bestD2=d2}
- };
- consider(hud);if(aimed&&aimed!==hud)consider(aimed);
+function petMonsterValid(m,rangeFromOwner=PET_ATTACK_RANGE){
+ if(!game||!m||m.dead||m.state==='return'||inCity(game.player))return false;
+ if(m.boss?!game.dome.active:game.dome.active)return false;
+ return Math.hypot(m.x-game.player.x,m.y-game.player.y)<=rangeFromOwner+(m.radius||0);
+}
+function petTargetByMode(pet=ensurePetState()){
+ if(!game||!pet||pet.down||inCity(game.player))return null;
+ const p=game.player,now=Date.now(),mode=normalizePetMode(pet.mode);
+ if(mode==='attack'){
+  // Simples: mob vivo no range do dono, pet vai e ataca.
+  let best=null,bestD2=Infinity;
+  for(const m of game.monsters){
+   if(!petMonsterValid(m,PET_ATTACK_RANGE))continue;
+   const dx=m.x-p.x,dy=m.y-p.y,d2=dx*dx+dy*dy;
+   if(d2<bestD2){bestD2=d2;best=m}
+  }
+  return best;
+ }
+ const current=game.monsters.find(m=>m.id===pet.protectTargetId);
+ if(current&&petMonsterValid(current,PET_PROTECT_RANGE+420)
+  &&(current.state==='chase'||current.state==='alert'||current.pendingAttack||game.lastAttackerId===current.id))return current;
+ let best=null,bestScore=-Infinity;
  for(const m of game.monsters){
-  if(m===hud||m===aimed||m.dead)continue;
-  if(m.state!=='chase'&&m.state!=='alert'&&now-(m.lastHitAt||0)>=5000)continue;
-  const dx=m.x-p.x,dy=m.y-p.y;
-  if(dx*dx+dy*dy>=620*620)continue;
-  consider(m);
+  if(!petMonsterValid(m,PET_PROTECT_RANGE))continue;
+  const attackingOwner=m.state==='chase'||m.state==='alert'||!!m.pendingAttack
+   ||(game.lastAttackerId===m.id&&now-(game.lastAttackerAt||0)<8000);
+  if(!attackingOwner)continue;
+  const score=(m.pendingAttack?100000:0)-Math.hypot(m.x-p.x,m.y-p.y);
+  if(score>bestScore){bestScore=score;best=m}
  }
  return best;
 }
-function petDamageAmount(target){
+function petTarget(){return petTargetByMode()}
+function petDamageAmount(target,skill=false){
  if(!game)return 0;
- const ratio=target?.boss?PET_BOSS_DAMAGE_RATIO:PET_DAMAGE_RATIO;
+ const ratio=skill?PET_SKILL_DAMAGE_RATIO:target?.boss?PET_BOSS_DAMAGE_RATIO:PET_DAMAGE_RATIO;
  const pets=normalizePetProgress(game.account),derivedPet=pets.active?petDerivedAttrs(pets.active,pets.progress[pets.active]):null;
  // Pet nao recebe buff do Sacerdote nem elixir, solo e online iguais.
+ // Skill: 70% do dano base do dono, multiplicado pelos atributos do pet.
  return Math.max(1,derived({...game.player,buffUntil:0,elixirUntil:0}).damage*ratio*(derivedPet?.damageMult||1));
+}
+function petUseSkill(pet,target){
+ if(!pet||!target||pet.down||Date.now()<(pet.skillReadyAt||0)||(pet.mana||0)<PET_SKILL_MANA)return false;
+ if(dist(pet,target)>430+target.radius)return false;
+ const def=PET_DEFS[pet.type],pets=normalizePetProgress(game.account);
+ const petDerived=pets.active?petDerivedAttrs(pets.active,pets.progress[pets.active]):null;
+ pet.mana-=PET_SKILL_MANA;pet.skillReadyAt=Date.now()+PET_SKILL_COOLDOWN_S*1000;
+ pet.attackAnimUntil=Date.now()+420;pet.facing=angleTo(pet,target);pet.targetId=target.id;
+ const crit=Math.random()*100<(petDerived?.critChance||0);
+ const amount=petDamageAmount(target,true)*(crit?1.5:1);
+ sfx('petAttack',clamp((pet.x-game.player.x)/650,-1,1),1);
+ ringFx(pet.x,pet.y,def.color,58);burst(target.x,target.y-14,def.color,18);
+ if(def.ranged){
+  const a=angleTo(pet,target);
+  game.projectiles.push({x:pet.x,y:pet.y-14,vx:Math.cos(a)*620,vy:Math.sin(a)*620,damage:amount,crit,r:8,life:1.05,pierce:false,explode:0,slow:0,color:def.color,kind:'pet',petType:pet.type,skill:true,petSkill:true,hit:new Set(),fromX:pet.x,fromY:pet.y});
+ }else damageMonster(target,amount,crit,{pet:true,petSkill:true,fromX:pet.x,fromY:pet.y});
+ updatePetHud();return true;
+}
+function damagePet(amount,source='monstro',sourceLevel=null,sourceCategory=null){
+ const pet=ensurePetState();if(!pet||pet.down||inCity(game.player))return false;
+ const pets=normalizePetProgress(game.account),petDerived=petDerivedAttrs(pet.type,pets.progress[pet.type]);
+ let taken=sourceLevel===null?1:monsterCombatModifiers(sourceCategory,sourceLevel,petDerived.level).damageTaken;
+ const defense=10+petDerived.attrs.vitalidade*1.2+(petDerived.level-1)*.5;
+ const reduced=Math.max(1,amount*taken*100/(100+defense*2.2));
+ pet.hp=Math.max(0,pet.hp-reduced);markCombat();
+ addText(pet.x,pet.y-42,'-'+Math.round(reduced),'#fca5a5',13,.9);burst(pet.x,pet.y-12,'#ef4444',7);
+ if(pet.hp<=0){
+  pet.down=true;pet.downUntil=Date.now()+PET_DOWN_S*1000;pet.moving=false;pet.targetId=null;pet.protectTargetId=null;
+  for(const m of game.monsters){m.petTauntUntil=0;if(m.pendingAttack?.targetPet)cancelMonsterAutoAttack(m)}
+  toast('Seu pet caiu. Ele volta em '+PET_DOWN_S+' segundos.',4200);
+ }
+ updatePetHud();return pet.down;
+}
+function updatePetHud(){
+ const box=typeof hudEl==='function'?hudEl('petHud'):document.getElementById('petHud');
+ if(!box)return;
+ const pet=game?ensurePetState():null;
+ if(!pet){box.classList.add('hidden');document.body.classList.remove('petHudOn');return}
+ const def=PET_DEFS[pet.type],now=Date.now(),mode=normalizePetMode(pet.mode);
+ box.classList.remove('hidden');box.classList.toggle('down',!!pet.down);
+ document.body.classList.add('petHudOn');
+ const portrait=hudEl('petHudPortrait'),key=pet.type+'|'+pet.level;
+ if(portrait.dataset.key!==key){portrait.dataset.key=key;
+  portrait.innerHTML=`<span class="mobSpritePreview mobSprite-${def.spriteKey||def.mobType}" role="img" aria-label="${escapeHtml(def.name)}"></span><em>Lv. ${pet.level}</em>`;
+  portrait.title=`${def.name} • nível ${pet.level}`;}
+ hudSetText(hudEl('petHudName'),pet.down?def.name+' caído':def.name);
+ hudSetText(hudEl('petHudModeLabel'),mode==='protect'?'Proteção':'Ataque');
+ hudSetWidth(hudEl('petHpBar'),clamp(pet.hp/Math.max(1,pet.maxHp)*100,0,100)+'%');
+ hudSetText(hudEl('petHpText'),pet.down?`Volta em ${Math.ceil(Math.max(0,(pet.downUntil-now)/1000))}s`:`HP ${Math.ceil(pet.hp)} / ${pet.maxHp}`);
+ hudSetWidth(hudEl('petMpBar'),clamp(pet.mana/Math.max(1,pet.maxMana)*100,0,100)+'%');
+ hudSetText(hudEl('petMpText'),`Mana ${Math.floor(pet.mana)} / ${pet.maxMana}`);
+ const attackBtn=hudEl('petModeAttack'),protectBtn=hudEl('petModeProtect');
+ attackBtn.classList.toggle('active',mode==='attack');attackBtn.setAttribute('aria-pressed',mode==='attack');
+ protectBtn.classList.toggle('active',mode==='protect');protectBtn.setAttribute('aria-pressed',mode==='protect');
+ const readyIn=Math.max(0,((pet.skillReadyAt||0)-now)/1000),ready=!pet.down&&readyIn<=0&&pet.mana>=PET_SKILL_MANA;
+ const skillBtn=hudEl('petSkillBtn'),cd=hudEl('petSkillCd');
+ skillBtn.classList.toggle('notReady',!ready);
+ cd.style.height=readyIn>0?clamp(readyIn/PET_SKILL_COOLDOWN_S*100,0,100)+'%':'0';
+ cd.textContent=readyIn>0?Math.ceil(readyIn)+'s':pet.mana<PET_SKILL_MANA?'sem mana':'';
 }
 function updatePet(dt){
  const pet=ensurePetState();if(!pet||!game)return null;
- const p=game.player,def=PET_DEFS[pet.type],target=petTarget();
+ const p=game.player,def=PET_DEFS[pet.type],now=Date.now();
  pet.attackCd=Math.max(0,(pet.attackCd||0)-dt);
- let destX,destY,range=def.ranged?300:76;
+ if(game.petServerAuthoritative){
+  // Online: posicao, HP, mana, alvo e dano vem do servidor. Cliente so
+  // interpola o desenho e mostra o HUD; intent antigo nao duplica dano.
+  if(Number.isFinite(pet.serverX)&&Number.isFinite(pet.serverY)){
+   const dx=pet.serverX-pet.x,dy=pet.serverY-pet.y,d=Math.hypot(dx,dy);
+   if(d>620){pet.x=pet.serverX;pet.y=pet.serverY}
+   else if(d>1){const step=Math.min(d,Math.max(520*dt,d*dt*9));pet.x+=dx/d*step;pet.y+=dy/d*step}
+   pet.moving=!!pet.serverMoving||d>12;
+  }
+  return pet;
+ }
+ if(pet.down){
+  pet.moving=false;pet.x=p.x-54;pet.y=p.y+34;
+  if(now>=(pet.downUntil||0)){
+   pet.down=false;pet.hp=Math.max(1,Math.round(pet.maxHp*.5));pet.mana=Math.max(pet.mana,PET_SKILL_MANA);
+   toast('Seu pet voltou para o seu lado.',3200);updatePetHud();
+  }
+  return pet;
+ }
+ const outCombat=now-(game.lastCombat||0)>7000||inCity(p);
+ pet.mana=clamp(pet.mana+(outCombat?9:4.5)*dt,0,pet.maxMana);
+ pet.hp=clamp(pet.hp+pet.maxHp*(outCombat?.025:.004)*dt,0,pet.maxHp);
+ const target=petTargetByMode(pet);
+ if(normalizePetMode(pet.mode)==='protect'&&target){
+  pet.protectTargetId=target.id;
+  if(!target.boss){target.petTauntUntil=now+4000;target.state='chase';
+   if(target.pendingAttack)target.pendingAttack.targetPet=true;}
+ }else{
+  pet.protectTargetId=null;
+  for(const m of game.monsters)if(m!==target)m.petTauntUntil=0;
+ }
+ let destX,destY,range=def.ranged?340:96;
  if(target){
   pet.targetId=target.id;
   const away=angleTo(target,p),stand=def.ranged?250:target.radius+42;
@@ -3945,31 +3734,35 @@ function updatePet(dt){
   destX=p.x+Math.cos(side)*58;destY=p.y+Math.sin(side)*42+18;
   pet.facing=p.facing||0;
  }
- if(!target&&!p.moving){const orbit=Date.now()/1400+(pet.seed||0);destX+=Math.cos(orbit)*10;destY+=Math.sin(orbit*1.3)*6}
+ if(!target&&!p.moving){const orbit=now/1400+(pet.seed||0);destX+=Math.cos(orbit)*10;destY+=Math.sin(orbit*1.3)*6}
  for(const z of game.hazardZones||[]){const zd=Math.hypot(pet.x-z.x,pet.y-z.y);if(zd<z.r+34){const away=Math.atan2(pet.y-z.y,pet.x-z.x);destX=z.x+Math.cos(away)*(z.r+58);destY=z.y+Math.sin(away)*(z.r+42);break}}
  const d=Math.hypot(destX-pet.x,destY-pet.y);
  pet.moving=d>10;
- if(Math.hypot(p.x-pet.x,p.y-pet.y)>920){pet.x=p.x-54;pet.y=p.y+34;pet.vx=0;pet.vy=0;pet.moving=false}
+ if(Math.hypot(p.x-pet.x,p.y-pet.y)>980){pet.x=p.x-54;pet.y=p.y+34;pet.vx=0;pet.vy=0;pet.moving=false}
  else if(d>6){
-  const petsNow=normalizePetProgress(game.account),moveMult=petsNow.active?petDerivedAttrs(petsNow.active,petsNow.progress[petsNow.active]).moveMult:1;
-  const maxSpeed=(target?440:398)*moveMult,desired=Math.min(maxSpeed,110+d*2.8),a=Math.atan2(destY-pet.y,destX-pet.x);
+  const moveMult=pet.derivedPet?.moveMult||1;
+  const maxSpeed=(target?520:470)*moveMult,desired=Math.min(maxSpeed,130+d*3),a=Math.atan2(destY-pet.y,destX-pet.x);
   pet.vx=(pet.vx||0)+(Math.cos(a)*desired-(pet.vx||0))*Math.min(1,dt*7);
   pet.vy=(pet.vy||0)+(Math.sin(a)*desired-(pet.vy||0))*Math.min(1,dt*7);
   const nx=pet.x+pet.vx*dt,ny=pet.y+pet.vy*dt;
   if(isWalkable(nx,ny,8)){pet.x=nx;pet.y=ny}else{pet.x+=(destX-pet.x)*Math.min(1,dt*6);pet.y+=(destY-pet.y)*Math.min(1,dt*6);pet.vx*=.45;pet.vy*=.45}
  }else{pet.vx=(pet.vx||0)*Math.pow(.001,dt);pet.vy=(pet.vy||0)*Math.pow(.001,dt)}
- if(target&&pet.attackCd<=0&&dist(pet,target)<=range+target.radius&&!inCity(p)){
-  const petsAtk=normalizePetProgress(game.account),petDerived=petsAtk.active?petDerivedAttrs(petsAtk.active,petsAtk.progress[petsAtk.active]):null;
-  pet.attackCd=petDerived?.attackCooldown||PET_ATTACK_COOLDOWN;pet.attackAnimUntil=Date.now()+360;pet.facing=angleTo(pet,target);
-  const crit=Math.random()*100<(petDerived?.critChance||0);
-  const amount=petDamageAmount(target)*(crit?1.5:1);
-  sfx('petAttack',clamp((pet.x-p.x)/650,-1,1),.75);
-  if(def.ranged){
-   const a=angleTo(pet,target);
-   game.projectiles.push({x:pet.x,y:pet.y-14,vx:Math.cos(a)*520,vy:Math.sin(a)*520,damage:amount,crit,r:6,life:1.05,pierce:false,explode:0,slow:0,color:def.color,kind:'pet',petType:pet.type,skill:false,hit:new Set(),fromX:pet.x,fromY:pet.y});
-  }else{
-   burst(target.x,target.y-10,def.color,8);
-   damageMonster(target,amount,crit,{pet:true,fromX:pet.x,fromY:pet.y});
+ if(target&&!inCity(p)){
+  // Skill automatica quando pronta; clique no HUD antecipa a mesma skill.
+  if(now>=(pet.skillReadyAt||0)&&pet.mana>=PET_SKILL_MANA&&dist(pet,target)<=430+target.radius)petUseSkill(pet,target);
+  else if(pet.attackCd<=0&&dist(pet,target)<=range+target.radius){
+   const petDerived=pet.derivedPet||null;
+   pet.attackCd=petDerived?.attackCooldown||PET_ATTACK_COOLDOWN;pet.attackAnimUntil=now+360;pet.facing=angleTo(pet,target);
+   const crit=Math.random()*100<(petDerived?.critChance||0);
+   const amount=petDamageAmount(target)*(crit?1.5:1);
+   sfx('petAttack',clamp((pet.x-p.x)/650,-1,1),.75);
+   if(def.ranged){
+    const a=angleTo(pet,target);
+    game.projectiles.push({x:pet.x,y:pet.y-14,vx:Math.cos(a)*520,vy:Math.sin(a)*520,damage:amount,crit,r:6,life:1.05,pierce:false,explode:0,slow:0,color:def.color,kind:'pet',petType:pet.type,skill:false,hit:new Set(),fromX:pet.x,fromY:pet.y});
+   }else{
+    burst(target.x,target.y-10,def.color,8);
+    damageMonster(target,amount,crit,{pet:true,fromX:pet.x,fromY:pet.y});
+   }
   }
  }
  return pet;
@@ -3994,7 +3787,7 @@ function drawPet(pet,owner=null){
   ctx.save();ctx.translate(x,y-18);ctx.font='34px Georgia';ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=6;ctx.fillText(def.icon,0,12);ctx.restore();
  }
  ctx.save();ctx.font='bold 11px Georgia';ctx.textAlign='center';ctx.fillStyle='#fff7d6';ctx.shadowColor='#000';ctx.shadowBlur=5;
- ctx.fillText('🐾 '+def.name,x,y-58);ctx.restore();
+ ctx.fillText(pet.down?'🐾 '+def.name+' caído':'🐾 '+def.name,x,y-58);ctx.restore();
  return true;
 }
 
@@ -4123,8 +3916,7 @@ const categoryLevelFor=(biome,baseLevel,category)=>category==='boss'?biome.maxLe
 const SPECIAL_CATEGORIES=new Set(['elite','mini','boss']);
 const SPECIAL_HP_MULT=1.35,SPECIAL_EXTRA_HP_MULT=2,SPECIAL_DAMAGE_MULT=1.25; // +100% sobre o HP atual
 const BIOME_BOSS_HP_MULT=6,BIOME_BOSS_DEFENSE_MULT=1.65;
-const KAITO_HP=750000,KAITO_DEFENSE=100,KAITO_RESPAWN_SECONDS=60;
-const KAITO_STATS={level:50,hp:KAITO_HP,defense:KAITO_DEFENSE,respawnSeconds:KAITO_RESPAWN_SECONDS,xpBase:20745,raidExtraPct:55,raidPartySize:4}; // fonte unica dos numeros do Kaito na Ajuda (xpBase=900*(1+49*0,45), raid +55% por jogador alem de 4) // Marcelo 2026-12-18: Kaito nivel 50 HP exato 750000, defesa exata 100, respawn 1min; XP normal, dano intacto // Marcelo 2026-12-17: boss de bioma HP +500% sobre o atual ja dobrado (6x), defesa +50% e depois +10% sobre o total (1,65x); elite/mini/Kaito nao
+const KAITO_HP=750000,KAITO_DEFENSE=100,KAITO_RESPAWN_SECONDS=60; // Marcelo 2026-12-18: Kaito nivel 50 HP exato 750000, defesa exata 100, respawn 1min; XP normal, dano intacto // Marcelo 2026-12-17: boss de bioma HP +500% sobre o atual ja dobrado (6x), defesa +50% e depois +10% sobre o total (1,65x); elite/mini/Kaito nao
 function monsterCombatModifiers(monsterOrCategory,monsterLevel,playerLevel){
  const category=typeof monsterOrCategory==='string'?monsterOrCategory:monsterOrCategory?.category;
  const diff=monsterLevel-playerLevel;
@@ -4582,12 +4374,12 @@ function decorNear(x,y,r){
  return out;
 }
 function spawnMonster(type,x,y,level,variant=null){
- const base=MONSTER_TYPES[type],category=monsterCategoryOf(type,variant?.category,!!variant?.elite),elite=category!=='common'&&category!=='mapBoss',stats=monsterStats(type,level,category);
+ const base=MONSTER_TYPES[type],category=monsterCategoryOf(type,variant?.category,!!variant?.elite),elite=category!=='common'&&category!=='mapBoss',stats=monsterStats(type,level,category),agility=monsterAgilityDerived(type,level,category);
  const biome=biomeAt(x,y),affix=elite?eliteAffixFor(x,y,level):null;
  const rawName=variant?.name||(base.boss?base.name:(biome.names&&biome.names[type])||base.name);
  const baseName=String(rawName).replace(/\s*\*+\s*$/,'').replace(/^👑\s*Elite:\s*/i,'');
  return{id:Math.random().toString(16).slice(2),type,baseName,name:monsterDisplayName(baseName,category),category,stars:monsterStars(category),icon:base.icon,color:variant?.color||(base.boss?base.color:biome.monsterColor||base.color),biome:biome.id,elite,x,y,homeX:x,homeY:y,level,
- hp:stats.hp,maxHp:stats.hp,baseMaxHp:stats.hp,raidParticipants:1,raidScaledFor:0,damage:stats.damage*(affix?.id==='flamejante'?1.18:1),defense:stats.defense+(affix?.id==='blindado'?10:0),speed:base.speed*MONSTER_CATEGORIES[category].speed*(affix?.id==='veloz'?1.28:affix?.id==='blindado'?.82:1),range:base.range,xp:stats.xp,radius:base.radius*MONSTER_CATEGORIES[category].radius,attackCd:monsterAutoAttackCooldownS({category}),windup:base.windup,pendingAttack:null,charging:false,chargeUntil:0,ranged:!!base.ranged,boss:!!base.boss,mapBoss:!!base.boss,baseSpeed:base.speed,baseAttackCd:base.attackCd,baseDamage:stats.damage,baseWindup:base.windup,heat:0,heatTier:1,phaseTransitionUntil:0,phaseRageStartedAt:0,phaseRageUntil:0,phaseRagePhase:0,phaseRageIntensity:0,
+ hp:stats.hp,maxHp:stats.hp,baseMaxHp:stats.hp,raidParticipants:1,raidScaledFor:0,damage:stats.damage*(affix?.id==='flamejante'?1.18:1),defense:stats.defense+(affix?.id==='blindado'?10:0),speed:base.speed*MONSTER_CATEGORIES[category].speed*agility.moveMult*(affix?.id==='veloz'?1.28:affix?.id==='blindado'?.82:1),range:base.range,xp:stats.xp,radius:base.radius*MONSTER_CATEGORIES[category].radius,agility:agility.agility,agilityMoveMult:agility.moveMult,agilityAttackMult:agility.attackMult,attackCooldownS:agility.attackCooldownS,attackCd:agility.attackCooldownS,windup:base.windup,pendingAttack:null,charging:false,chargeUntil:0,ranged:!!base.ranged,boss:!!base.boss,mapBoss:!!base.boss,baseSpeed:base.speed,baseAttackCd:base.attackCd,baseDamage:stats.damage,baseWindup:base.windup,heat:0,heatTier:1,phaseTransitionUntil:0,phaseRageStartedAt:0,phaseRageUntil:0,phaseRagePhase:0,phaseRageIntensity:0,
  state:'idle',timer:rand(0,1),alertTimer:0,unseenFor:0,alertedAt:0,slowUntil:0,tauntUntil:0,dashHitAt:0,respawn:0,dead:false,lastHitAt:0,strafeDir:Math.random()<.5?-1:1,attackAnimUntil:0,knockX:0,knockY:0,faceAngle:0,behavior:(typeof MONSTER_BEHAVIORS!=='undefined'?MONSTER_BEHAVIORS[type]:null)||'direto',affix,statuses:{},phase:1,specialCd:rand(2.2,4.2),chargeUntil:0,chargeAngle:0,patternCd:rand(2.4,4.4),patternIndex:0,patternState:null,guardUntil:0,guardCd:rand(3.5,6),guardHp:0,guardMaxHp:0,guardAngle:0,vulnerableUntil:0,summonedBy:null,despawnAt:0,noDrop:false,noXp:false,pendingSpawn:null,deathX:null,deathY:null,respawnRetries:0,wanderTarget:null,wanderTargetAt:0,wanderMoving:false,wanderStuckMs:0,wanderPauseUntil:Date.now()+Math.random()*4000,wanderLookAt:0,returnStuckMs:0,stuckSide:1,moveAngle:0};
 }
 function initialMonsters(){
@@ -5013,9 +4805,7 @@ addEventListener('resize',()=>{
 });
 
 function panelHeader(iconType,title,subtitle,extra=''){
- const npcIcon=['chest','smith','guild','market','vendor'].includes(iconType);
- const icon=npcIcon?npcPortraitSvg(iconType):`<span class="shellHeadIcon" aria-hidden="true">${pixelIcon(iconType)}</span>`;
- return `<div class="panelHeader shellHead">${icon}<div class="shellTitle"><h2>${title}</h2><p class="small">${subtitle}</p>${extra}</div><button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button></div>`;
+ return `<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button><div class="panelHeader">${npcPortraitSvg(iconType)}<div><h2>${title}</h2><p class="small">${subtitle}</p>${extra}</div></div>`;
 }
 function tabsHtml(tabs,active,fnName,countText=''){
  const idx=Math.max(0,tabs.findIndex(t=>t.id===active));
@@ -5298,13 +5088,7 @@ function drawBiomePortal(br,now){
 let selectedPriestBranch=null;
 function setSelectedPriestBranch(branch){selectedPriestBranch=normalizePriestBranch(branch);buildClassChoices()}
 function showPriestBranchChoice(){if(!game||game.player.classId!=='priest'||priestBranchOf(game.player))return false;game.paused=true;const modal=$('priestBranchModal');if(!modal)return false;modal.innerHTML=`<div class="priestBranchModalCard">${priestBranchCardsHtml(null,'choosePriestBranchExisting')}<div class="priestBranchNote">Seu Sacerdote já existia antes das vertentes. <b>Escolha agora para continuar: é uma vez só e não dá para trocar depois.</b></div></div>`;modal.classList.remove('hidden');const first=modal.querySelector('.priestBranchBtn');if(first)first.focus();return true}
-function choosePriestBranchExisting(branch){const b=normalizePriestBranch(branch);if(!game||game.player.classId!=='priest'||!b||priestBranchOf(game.player))return false;
- if(!choosePriestBranchExisting._confirmed){
-  return uxConfirm('Confirmar vertente '+PRIEST_BRANCHES[b].name+'?',
-   'É uma vez só e não dá para trocar depois. Atributo principal: '+PRIEST_BRANCHES[b].mainLabel+'.',
-   'Confirmar '+PRIEST_BRANCHES[b].name,
-   ()=>{choosePriestBranchExisting._confirmed=true;choosePriestBranchExisting(b);choosePriestBranchExisting._confirmed=false;});
- }game.player.priestBranch=b;const modal=$('priestBranchModal');if(modal){modal.classList.add('hidden');modal.innerHTML=''}game.paused=false;const d=derived(game.player);game.player.hp=clamp(game.player.hp,1,d.maxHp);game.player.mana=clamp(game.player.mana,0,d.maxMana);saveGame(true);buildSkills();updateHud();if(!$('attributesPanel').classList.contains('hidden'))renderAttributes();toast(`Vertente escolhida: Sacerdote ${PRIEST_BRANCHES[b].name}. Atributo principal: ${PRIEST_BRANCHES[b].mainLabel}.`,6500);return true}
+function choosePriestBranchExisting(branch){const b=normalizePriestBranch(branch);if(!game||game.player.classId!=='priest'||!b||priestBranchOf(game.player))return false;game.player.priestBranch=b;const modal=$('priestBranchModal');if(modal){modal.classList.add('hidden');modal.innerHTML=''}game.paused=false;const d=derived(game.player);game.player.hp=clamp(game.player.hp,1,d.maxHp);game.player.mana=clamp(game.player.mana,0,d.maxMana);saveGame(true);buildSkills();updateHud();if(!$('attributesPanel').classList.contains('hidden'))renderAttributes();toast(`Vertente escolhida: Sacerdote ${PRIEST_BRANCHES[b].name}. Atributo principal: ${PRIEST_BRANCHES[b].mainLabel}.`,6500);return true}
 let characterCreateMode=false;
 function showCharacterCreate(){characterCreateMode=true;selectedPriestBranch=null;buildClassChoices();const el=$('charName');if(el)el.focus()}
 function showCharacterList(){characterCreateMode=false;buildClassChoices();const b=$('showCreateBtn');if(b&&!b.classList.contains('hidden'))b.focus()}
@@ -5591,6 +5375,7 @@ function updateHud(){
  if(boss){hudSetText(hudEl('bossName'),boss.name);hudSetWidth(hudEl('bossBar'),(boss.hp/boss.maxHp*100)+'%');hudSetText(hudEl('bossText'),`${Math.ceil(boss.hp)} / ${boss.maxHp}`);
   const bs=hudEl('bossSub');if(bs){const nowHud=Date.now();hudSetText(bs,nowHud<(boss.phaseRageUntil||0)?'':nowHud<(boss.vulnerableUntil||0)?'💥 GUARDA QUEBRADA • janela de dano +35%':nowHud<(boss.guardUntil||0)?'🛡️ DEFENDENDO DE FRENTE • flanqueie, use habilidade ou espere abrir':boss.patternState?`⚠️ ${boss.patternState.label} • saia da área marcada`:'***')}}
  updateTargetHud(Date.now(),boss);
+ updatePetHud();
  updateBuffBar();
  buildSkills();
 }
@@ -5620,7 +5405,7 @@ function updateTargetHud(now=Date.now(),bossArg){
  const target=boss?null:hudTarget(now);
  hudSetHidden(box,!target);
  if(target){
-  hudSetText(hudEl('targetName'),`${target.name} • Nv ${target.level}`);
+  hudSetText(hudEl('targetName'),`${target.name} • Nv ${target.level} • Agilidade ${Math.round(target.agility||monsterAgilityDerived(target.type,target.level,target.category).agility)}`);
   hudSetWidth(hudEl('targetBar'),clamp(target.hp/target.maxHp*100,0,100)+'%');
   hudSetText(hudEl('targetText'),`${Math.max(0,Math.ceil(target.hp))} / ${target.maxHp}`);
  }
@@ -5778,7 +5563,7 @@ function basicAttack(){
  }
 }
 function tryDash(){
- if(!game||game.dashCd>0||game.paused)return;const p=game.player,target=screenToWorld();game.dashDir=Math.hypot(target.x-p.x,target.y-p.y)<28?(p.moveAngle??p.facing??0):angleTo(p,target);p.facing=game.dashDir;p.moveAngle=game.dashDir;p.dashAngle=game.dashDir;game.dashTime=.24;game.dashCd=inCity(p)?0:15;game.dashStartedAt=Date.now(); // Marcelo: dash na cidade sem cooldown, uso livre para se movergame.attackAnim=0;game.trail=[];burst(p.x,p.y,(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,fxCount(14,6));sfx('dash');buildSkills();
+ if(!game||game.dashCd>0||game.paused)return;const p=game.player,target=screenToWorld();game.dashDir=Math.hypot(target.x-p.x,target.y-p.y)<28?(p.moveAngle??p.facing??0):angleTo(p,target);p.facing=game.dashDir;p.moveAngle=game.dashDir;p.dashAngle=game.dashDir;game.dashTime=.24;game.dashCd=15;game.dashStartedAt=Date.now();game.attackAnim=0;game.trail=[];burst(p.x,p.y,(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,fxCount(14,6));sfx('dash');buildSkills();
 }
 function usePotion(kind){
  if(!game||game.paused)return;const p=game.player,d=derived(p);
@@ -6181,8 +5966,11 @@ function updatePlayer(dt){
 }
 function monsterAttack(m){
  if(isOnlineMode())return; // ataque online vem do servidor (telegraph/dano)
- const p=game.player;
- if((m.elite||m.boss)&&!m.patternState&&Date.now()>=(m.guardUntil||0)){
+ const p=game.player,pet=game.pet;
+ const targetPet=!m.boss&&pet&&!pet.down&&normalizePetMode(pet.mode)==='protect'&&Date.now()<(m.petTauntUntil||0);
+ const victim=targetPet?pet:p;
+ game.lastAttackerId=m.id;game.lastAttackerAt=Date.now();
+ if(!targetPet&&(m.elite||m.boss)&&!m.patternState&&Date.now()>=(m.guardUntil||0)){
   if((m.patternCd||0)<=0&&startMonsterPattern(m))return;
   if((m.guardCd||0)<=0&&startGuard(m))return;
  }
@@ -6191,22 +5979,23 @@ function monsterAttack(m){
  // Ranged dispara o projetil na hora; melee bate na hora se ainda no range.
  const teleS=monsterAutoAttackChargeS(m),hitRange=monsterAutoAttackHitRange(m);
  if(teleS<=0){
-  m.attackStartedAt=Date.now();m.attackImpactAt=Date.now();m.attackAnimUntil=Date.now()+340;m.faceAngle=angleTo(m,p);
+  m.attackStartedAt=Date.now();m.attackImpactAt=Date.now();m.attackAnimUntil=Date.now()+340;m.faceAngle=angleTo(m,victim);
   m.charging=false;m.chargeUntil=0;m.pendingAttack=null;m.timer=monsterAutoAttackCooldownS(m);
-  if(Math.hypot(p.x-m.x,p.y-m.y)<=hitRange){
-   if(m.ranged){const a=m.faceAngle;game.enemyProjectiles.push({x:m.x,y:m.y,vx:Math.cos(a)*470,vy:Math.sin(a)*470,damage:m.damage*(.9+Math.random()*.2),source:m.name,sourceLevel:m.level,sourceCategory:m.category,r:10,life:1.6,color:'#c084fc'})}
+  if(Math.hypot(victim.x-m.x,victim.y-m.y)<=hitRange){
+   if(m.ranged){const a=m.faceAngle;game.enemyProjectiles.push({x:m.x,y:m.y,vx:Math.cos(a)*470,vy:Math.sin(a)*470,damage:m.damage*(.9+Math.random()*.2),source:m.name,sourceLevel:m.level,sourceCategory:m.category,sourceMonsterId:m.id,targetPet,r:10,life:1.6,color:'#c084fc'})}
+   else if(targetPet)damagePet(m.damage*(.9+Math.random()*.2),m.name,m.level,m.category);
    else damagePlayer(m.damage*(.9+Math.random()*.2),m.name,m.level,m.category);
   }
   return;
  }
  // Melee comum/Chefe do Mapa: autoataque carrega, mira travada, golpe no fim.
- m.attackStartedAt=Date.now();m.attackImpactAt=Date.now()+teleS*1000;m.attackAnimUntil=Date.now()+teleS*1000+340;m.faceAngle=angleTo(m,p);
+ m.attackStartedAt=Date.now();m.attackImpactAt=Date.now()+teleS*1000;m.attackAnimUntil=Date.now()+teleS*1000+340;m.faceAngle=angleTo(m,victim);
  m.charging=true;m.chargeUntil=m.attackImpactAt;
- m.pendingAttack={startedAt:Date.now(),at:m.attackImpactAt,x:p.x,y:p.y,hitRange,faceAngle:m.faceAngle};
+ m.pendingAttack={startedAt:Date.now(),at:m.attackImpactAt,x:victim.x,y:victim.y,hitRange,faceAngle:m.faceAngle,targetPet};
  if(m.ranged){
-   game.telegraphs.push({shape:'line',x:m.x,y:m.y,x2:p.x,y2:p.y,line:true,width:42,timer:teleS,duration:teleS,monster:m,color:'192,132,252',patternId:'shot',label:'TIRO',damageMult:1,snapshotX:p.x,snapshotY:p.y,threatened:true,autoAttack:true,hitRange,cancelRange:hitRange+MONSTER_AUTO_ATTACK_CANCEL_GRACE.ranged});
+   game.telegraphs.push({shape:'line',x:m.x,y:m.y,x2:victim.x,y2:victim.y,line:true,width:42,timer:teleS,duration:teleS,monster:m,color:'192,132,252',patternId:'shot',label:'TIRO',damageMult:1,snapshotX:victim.x,snapshotY:victim.y,threatened:true,autoAttack:true,targetPet,hitRange,cancelRange:hitRange+MONSTER_AUTO_ATTACK_CANCEL_GRACE.ranged});
  }else{
-   game.telegraphs.push({shape:'circle',x:m.x,y:m.y,r:hitRange,timer:teleS,duration:teleS,monster:m,color:'239,68,68',patternId:'strike',label:'GOLPE',damageMult:1,snapshotX:p.x,snapshotY:p.y,threatened:true,autoAttack:true,hitRange,cancelRange:hitRange+MONSTER_AUTO_ATTACK_CANCEL_GRACE.melee});
+   game.telegraphs.push({shape:'circle',x:m.x,y:m.y,r:hitRange,timer:teleS,duration:teleS,monster:m,color:'239,68,68',patternId:'strike',label:'GOLPE',damageMult:1,snapshotX:victim.x,snapshotY:victim.y,threatened:true,autoAttack:true,targetPet,hitRange,cancelRange:hitRange+MONSTER_AUTO_ATTACK_CANCEL_GRACE.melee});
  }
  m.timer=monsterAutoAttackCooldownS(m);
 }
@@ -6359,18 +6148,21 @@ function updateMonsters(dt){
    if(m.knockX||m.knockY){tryMoveMonster(m,m.knockX*dt*7,m.knockY*dt*7);m.knockX*=.72;m.knockY*=.72;if(Math.abs(m.knockX)<.2)m.knockX=0;if(Math.abs(m.knockY)<.2)m.knockY=0}
    if(m.boss&&!game.dome.active){m.state='idle';m.alertTimer=0;wanderStep(m,dt,now);continue}
    if(m.boss&&game.dome.active)applyBossHeat(m,dt*.55);
-   const decision=monsterDecision(m,p,dt,now),aggro=decision.aggro,d=decision.distance;
-   if(decision.action==='alert'&&m.state==='idle'&&!allowedAggro.has(m.id)&&now-(m.lastHitAt||0)>5000){m.state='idle';continue}
+   const decision=monsterDecision(m,p,dt,now),aggro=decision.aggro;
+   const petVictim=!m.boss&&game.pet&&!game.pet.down&&normalizePetMode(game.pet.mode)==='protect'&&now<(m.petTauntUntil||0)?game.pet:null;
+   const chaseTarget=petVictim||p;
+   const d=petVictim?Math.hypot(petVictim.x-m.x,petVictim.y-m.y):decision.distance;
+   if(!petVictim&&decision.action==='alert'&&m.state==='idle'&&!allowedAggro.has(m.id)&&now-(m.lastHitAt||0)>5000){m.state='idle';continue}
    m.unseenFor=decision.unseenFor||0;
    if(m.boss&&m.hp<m.maxHp&&now-(m.lastHitAt||0)>6000&&m.state==='chase')m.hp=clamp(m.hp+m.maxHp*.004*dt,0,m.maxHp);
 
-   if(decision.action==='idle'){
+   if(decision.action==='idle'&&!petVictim){
      m.state='idle';m.alertTimer=0;
      // Wander leve ao redor do spawn, com pausas, sem sair do bioma.
      wanderStep(m,dt,now);
      continue;
    }
-   if(decision.action==='alert'){
+   if(decision.action==='alert'&&!petVictim){
      if(m.state!=='alert'){m.state='alert';m.alertTimer=aggro.alertSeconds;m.alertedAt=now;addText(m.x,m.y-m.radius-36,'!','#fbbf24');if((m.elite||m.boss)&&!m.introSeen){m.introSeen=true;m.introAt=now;ringFx(m.x,m.y,m.boss?'#ef4444':'#e879f9',m.boss?260:150);burst(m.x,m.y-20,m.boss?'#fca5a5':'#f0abfc',m.boss?54:28);addText(m.x,m.y-m.radius-72,m.name,m.boss?'#fca5a5':'#f0abfc',m.boss?28:22,1.8);if(game.settings.screenShake)game.shake=Math.max(game.shake,m.boss?.42:.2);sfx(m.boss?'boss':'eliteIntro',clamp((m.x-p.x)/700,-1,1),1)}}
      else m.alertTimer-=dt;
      if(m.alertTimer<=0){m.state='chase';m.unseenFor=0}
@@ -6395,18 +6187,18 @@ function updateMonsters(dt){
      if(d>cancelRange)cancelMonsterAutoAttack(m);
      else {m.faceAngle=m.pendingAttack.faceAngle;continue} // parado carregando, mira travada
    }
-   if(now>=(m.guardUntil||0)&&!m.patternState)m.faceAngle=angleTo(m,p);
-   if(updateMonsterSpecial(m,dt,d,now))continue;
+   if(now>=(m.guardUntil||0)&&!m.patternState)m.faceAngle=angleTo(m,chaseTarget);
+   if(!petVictim&&updateMonsterSpecial(m,dt,d,now))continue;
    const slow=(now<m.slowUntil||Date.now()<(m.statuses?.chill?.until||0))?.45:1;
    const chaseSpeed=m.speed*(aggro.chaseSpeedMultiplier||1)*slow;
    const desired=m.ranged?330:m.range*.82;
    if(d>desired){
-     const a=angleTo(m,p);tryMoveMonster(m,Math.cos(a)*chaseSpeed*dt,Math.sin(a)*chaseSpeed*dt);
+     const a=angleTo(m,chaseTarget);tryMoveMonster(m,Math.cos(a)*chaseSpeed*dt,Math.sin(a)*chaseSpeed*dt);
    }else if(m.ranged&&d<225){
-     const a=angleTo(p,m);tryMoveMonster(m,Math.cos(a)*chaseSpeed*.82*dt,Math.sin(a)*chaseSpeed*.82*dt);
+     const a=angleTo(chaseTarget,m);tryMoveMonster(m,Math.cos(a)*chaseSpeed*.82*dt,Math.sin(a)*chaseSpeed*.82*dt);
    }else if(m.ranged){
      // Cultista não fica plantado: circula mantendo distância de tiro.
-     const a=angleTo(m,p)+Math.PI/2*m.strafeDir;
+     const a=angleTo(m,chaseTarget)+Math.PI/2*m.strafeDir;
      tryMoveMonster(m,Math.cos(a)*chaseSpeed*.38*dt,Math.sin(a)*chaseSpeed*.38*dt);
      if(Math.random()<dt*.18)m.strafeDir*=-1;
    }
@@ -6437,7 +6229,12 @@ function updateProjectiles(dt){
    }
  }
  compactInPlace(game.projectiles,pr=>pr.life>0&&pr.x>0&&pr.y>0&&pr.x<WORLD.w&&pr.y<WORLD.h);
- for(const pr of game.enemyProjectiles){pr.x+=pr.vx*dt;pr.y+=pr.vy*dt;pr.life-=dt;if(!pr.visualOnly&&!isOnlineMode()&&dist(pr,p)<pr.r+p.radius){damagePlayer(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);pr.life=0;if(!game)return}}
+ for(const pr of game.enemyProjectiles){pr.x+=pr.vx*dt;pr.y+=pr.vy*dt;pr.life-=dt;
+   if(pr.visualOnly||isOnlineMode())continue;
+   const pet=game.pet,petIntercepts=pet&&!pet.down&&normalizePetMode(pet.mode)==='protect'&&(pr.targetPet||pr.sourceMonsterId===game.pet?.protectTargetId);
+   if(petIntercepts&&dist(pr,pet)<pr.r+20){damagePet(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);pr.life=0;continue}
+   if(pr.targetPet)continue;
+   if(dist(pr,p)<pr.r+p.radius){game.lastAttackerId=pr.sourceMonsterId||game.lastAttackerId;game.lastAttackerAt=Date.now();damagePlayer(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);pr.life=0;if(!game)return}}
  compactInPlace(game.enemyProjectiles,pr=>pr.life>0);
  for(const t of game.telegraphs){
    t.timer-=dt;
@@ -6445,9 +6242,10 @@ function updateProjectiles(dt){
      t.done=true;
      if(t.friendly){for(const m of game.monsters){if(m.dead)continue;const tdx=m.x-t.x,tdy=m.y-t.y,tr=t.r+m.radius;if(tdx*tdx+tdy*tdy<tr*tr)damageMonster(m,t.damage,false,{skill:true})}burst(t.x,t.y,'#fde047',42)}
      else if(t.line&&t.monster&&!t.monster.dead&&t.patternId==='shot'){
-       const inRange=!t.autoAttack||Math.hypot(p.x-t.monster.x,p.y-t.monster.y)<=(t.hitRange||monsterAutoAttackHitRange(t.monster));
+       const victim=t.targetPet&&game.pet&&!game.pet.down?game.pet:p;
+       const inRange=!t.autoAttack||Math.hypot(victim.x-t.monster.x,victim.y-t.monster.y)<=(t.hitRange||monsterAutoAttackHitRange(t.monster));
        if(t.autoAttack){t.monster.pendingAttack=null;t.monster.charging=false;t.monster.chargeUntil=0}
-       if(inRange){const a=Math.atan2(t.y2-t.y,t.x2-t.x);game.enemyProjectiles.push({x:t.monster.x,y:t.monster.y,vx:Math.cos(a)*470,vy:Math.sin(a)*470,damage:t.monster.damage,source:t.monster.name,sourceLevel:t.monster.level,r:10,life:1.6,color:'#c084fc'})}
+       if(inRange){const a=Math.atan2(t.y2-t.y,t.x2-t.x);game.enemyProjectiles.push({x:t.monster.x,y:t.monster.y,vx:Math.cos(a)*470,vy:Math.sin(a)*470,damage:t.monster.damage,source:t.monster.name,sourceLevel:t.monster.level,sourceCategory:t.monster.category,sourceMonsterId:t.monster.id,targetPet:!!t.targetPet,r:10,life:1.6,color:'#c084fc'})}
        if(Math.hypot(p.x-t.snapshotX,p.y-t.snapshotY)>72||game.dashTime>0)grantCounter(t.monster)}
      else if(t.monster&&!t.monster.dead){resolveMonsterTelegraph(t);if(!game)return}
    }
@@ -9076,10 +8874,10 @@ function cosmeticsHtml(p){
    :emptyTileHtml({ghostType:'guardianMantle'});
  const collection=[...owned.map(({item,index})=>itemTileHtml(item,{source:'bag',index,hints:['<kbd>Clique</kbd> equipar cosmético'],actions:[{label:'Equipar',onclick:`hideItemTooltip(true);equipItem(${index})`}]}) ),
    ...chestOwned.map(({item,index})=>itemTileHtml(item,{source:'chest',index,hints:['<kbd>Clique</kbd> equipar do baú'],actions:[{label:'Equipar do baú',onclick:`hideItemTooltip(true);equipVisualFromChest(${index})`}]}) )].join('');
- return `<div class="cosmeticLayout"><div class="cosmeticStage" aria-label="Prévia do cosmético no personagem"><div class="cosmeticGlow"></div>${stars}<div class="dollFigure">${wear}${worn&&visualTypeOf(worn)==='guardianMantle'?waterRingsHtml():''}${classSpriteHtml(p.classId,'doll')}</div><div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div></div>
- <div class="cosmeticRight"><div class="cosmeticSlotRow">${slotTile}<div><h3 style="margin:0">Slot Manto</h3><div class="small">${worn?`<b>${escapeHtml(cleanItemName(worn))}</b> equipado. No mundo ele flui atrás de você com bordado dourado, estrelas, rastro de luz e dois anéis de água girando ao redor do corpo. Clique no tile para desequipar.`:'Nenhum manto equipado. Escolha um na coleção abaixo.'}</div><div class="small">Cosmético é skin: não é armadura, não dá atributo e não ocupa espaço da mochila.</div>${worn?`<button onclick="hideItemTooltip(true);unequip('${VISUAL_SLOT}')">Desequipar</button>`:''}</div></div>
+ return `<div class="cosmeticStage" aria-label="Prévia do cosmético no personagem"><div class="cosmeticGlow"></div>${stars}<div class="dollFigure">${wear}${worn&&visualTypeOf(worn)==='guardianMantle'?waterRingsHtml():''}${classSpriteHtml(p.classId,'doll')}</div><div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div></div>
+ <div class="cosmeticSlotRow">${slotTile}<div><h3 style="margin:0">Slot Manto</h3><div class="small">${worn?`<b>${escapeHtml(cleanItemName(worn))}</b> equipado. No mundo ele flui atrás de você com bordado dourado, estrelas, rastro de luz e dois anéis de água girando ao redor do corpo. Clique no tile para desequipar.`:'Nenhum manto equipado. Escolha um na coleção abaixo.'}</div><div class="small">Cosmético é skin: não é armadura, não dá atributo e não ocupa espaço da mochila.</div>${worn?`<button onclick="hideItemTooltip(true);unequip('${VISUAL_SLOT}')">Desequipar</button>`:''}</div></div>
  <div class="bagHead"><h3>Coleção de cosméticos</h3><span class="bagHint">clique equipa • outros jogadores veem no mundo e na inspeção</span></div>
- ${collection?`<div class="cosmeticGrid">${collection}</div>`:'<div class="emptyState">Nenhum cosmético ainda. O Manto do Último Guardião vem da primeira vitória sobre o Mestre Kaito.</div>'}</div></div>`;
+ ${collection?`<div class="cosmeticGrid">${collection}</div>`:'<div class="emptyState">Nenhum cosmético ainda. O Manto do Último Guardião vem da primeira vitória sobre o Mestre Kaito.</div>'}`;
 }
 function renderInventory(keepSearchFocus){
  if(!game)return;
@@ -9090,21 +8888,21 @@ function renderInventory(keepSearchFocus){
  const tiles=filtered.map(({item,index})=>itemTileHtml(item,{source:'bag',index,drop:'bagTile:'+index,selected:uiState.socketItemId===item.id,actions:bagTileActions(item,index,'bag'),hints:bagTileHints(item,'bag')})).join('');
  const empties=showEmpties?Array.from({length:Math.max(0,40-visibleRows.length)},()=>emptyTileHtml({drop:'bag'})).join(''):'';
  $('inventoryPanel').innerHTML=`
- <div class="heroHead shellHead hasChips"><span class="rewardTile">${typeArtHtml('bag')}</span><div class="shellTitle"><h2>Herói</h2><p class="small">${escapeHtml(p.name)} • ${classDisplayName(p)} nível ${p.level}</p></div>
- <span class="flaskTiles shellChips"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${p.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${p.potMp}</span></span></span>
+ <div class="heroHead"><span class="rewardTile">${typeArtHtml('bag')}</span><h2>Herói</h2><span class="heroHeadSpacer"></span>
+ <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${p.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${p.potMp}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>
  <div class="invTabs" role="tablist" aria-label="Abas do inventário"><button class="invTab" role="tab" aria-selected="${uiState.invTab!=='cosmetics'}" onclick="setInventoryTab('hero')">Herói</button><button class="invTab" role="tab" aria-selected="${uiState.invTab==='cosmetics'}" onclick="setInventoryTab('cosmetics')">✦ Cosméticos</button></div>
  ${uiState.invTab==='cosmetics'?cosmeticsHtml(p):`
- <div class="invLayout"><div class="dollStage" data-drop="doll" aria-label="Equipamentos do personagem">
+ <div class="dollStage" data-drop="doll" aria-label="Equipamentos do personagem">
   <div class="dollPedestal"></div>
   <div class="dollFigure">${p.equipment[VISUAL_SLOT]?`<span class="dollVisualWear ${visualTypeOf(p.equipment[VISUAL_SLOT])}" style="background-image:url('${visualTypeOf(p.equipment[VISUAL_SLOT])==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:''}${p.equipment[VISUAL_SLOT]&&visualTypeOf(p.equipment[VISUAL_SLOT])==='guardianMantle'?waterRingsHtml():''}${classSpriteHtml(p.classId,'doll')}</div>
   ${DISPLAY_SLOTS.map(([slot,label])=>dollSlotHtml(slot,label)).join('')}
   <div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div>
  </div>
- <div class="invRight">${filterBarHtml(uiState.invFilter,'setInventoryFilter','invSearch',uiState.invSearch,"uiState.invSearch=this.value;renderInventory(true)",'<button class="sortBtn" title="Ordenar por raridade" aria-label="Ordenar mochila" onclick="sortInventory()">⇅</button>')}
+ ${filterBarHtml(uiState.invFilter,'setInventoryFilter','invSearch',uiState.invSearch,"uiState.invSearch=this.value;renderInventory(true)",'<button class="sortBtn" title="Ordenar por raridade" aria-label="Ordenar mochila" onclick="sortInventory()">⇅</button>')}
  <div class="bagHead"><h3>Mochila ${visibleRows.length}/40</h3><span class="bagHint">clique equipa • arraste para o corpo • passe o mouse para ver o item</span></div>
  <div class="bagGrid" data-drop="bag">${tiles}${empties}${!filtered.length&&!showEmpties?'<div class="emptyState" style="grid-column:1/-1">Nada neste filtro. <button onclick="uiState.invSearch=\'\';uiState.invFilter=\'all\';renderInventory()">Limpar busca</button></div>':''}</div>
- ${socketStripHtml()}</div></div>`}`;
+ ${socketStripHtml()}`}`;
  if(keepSearchFocus){const input=$('invSearch');if(input){input.focus();input.setSelectionRange(input.value.length,input.value.length)}}
 }
 /* Clique, atalhos e arraste dos quadradinhos */
@@ -9273,11 +9071,12 @@ function unequip(slot){const p=game.player;canonicalizeEquipment(p);const item=p
  delete p.equipment[slot];p.inventory.push(item);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame();renderInventory();updateHud()}
 function syncFreePoints(p){if(!p)return 0;p.attrs=p.attrs||{};ATTRS.forEach(([k])=>p.attrs[k]=Math.max(5,Math.floor(+p.attrs[k]||5)));p.points=Math.max(0,(5+(clamp(Math.floor(+p.level||1),1,MAX_LEVEL)-1)*5)-ATTRS.reduce((sum,[k])=>sum+(p.attrs[k]-5),0));return p.points} // livres sempre do orcamento do nivel menos o distribuido
 function fitAttributesPanel(){
- /* MENUS_PADRONIZADOS_20261218: sem escala principal. A casca global
-    orcamenta a altura (flex + min-height:0); fonte minima 11px e
-    botao + de 38-40px valem em qualquer tela, sem encolher o painel. */
- const panel=$('attributesPanel');if(!panel)return;
- panel.style.transform='';panel.dataset.fitScale='1';
+ const panel=$('attributesPanel');if(!panel||panel.classList.contains('hidden'))return;
+ panel.style.transform='translate(-50%,-50%)';panel.style.animation='none';panel.style.setProperty('max-height','none','important'); // sem teto: escala revela tudo, overflow nao corta
+ const needH=panel.scrollHeight,needW=panel.scrollWidth;
+ const scale=Math.min(1,(innerHeight-8)/Math.max(1,needH),(innerWidth-8)/Math.max(1,needW));
+ panel.dataset.fitScale=scale.toFixed(3);
+ panel.style.transform=`translate(-50%,-50%) scale(${scale})`; // uma tela sem rolagem e sem corte, inclusive zoom
 }
 addEventListener('resize',()=>{if(!$('attributesPanel')?.classList.contains('hidden'))fitAttributesPanel()});
 function renderAttributes(){
@@ -9287,9 +9086,10 @@ function renderAttributes(){
  <div><h3>Números atuais</h3><div class="statGrid">
  <div class="statTile"><span>HP máximo</span><b>${d.maxHp}</b></div><div class="statTile"><span>Mana máxima</span><b>${d.maxMana}</b></div>
  <div class="statTile"><span>Dano base</span><b>${d.damage.toFixed(1)}</b></div><div class="statTile"><span>DPS básico</span><b>${(d.damage/d.rate).toFixed(1)}</b></div>
- <div class="statTile"><span>Defesa</span><b>${d.defense.toFixed(1)}</b></div><div class="statTile"><span>Crítico</span><b>${d.crit.toFixed(1)}%</b><small>dano crítico ${Math.round(d.critDamage*100)}%</small></div>
+ <div class="statTile"><span>Defesa</span><b>${d.defense.toFixed(1)}</b></div><div class="statTile"><span>Crítico</span><b>${d.crit.toFixed(1)}%</b></div>
  <div class="statTile"><span>Movimento</span><b>${Math.round(d.moveSpeed)} px/s</b><small>Destreza +${d.moveBonusPct.toFixed(1).replace('.',',')}% (teto 408)</small></div>
  <div class="statTile"${d.attackSpeedCapped?' style="border-color:#facc15;box-shadow:0 0 0 2px rgba(250,204,21,.55)"':''}><span>Velocidade de ataque</span><b>${d.attackSpeedMult.toFixed(2).replace('.',',')}x${d.attackSpeedCapped?' 🔒':''}</b><small>${d.attacksPerSecond.toFixed(2)}/s · teto ${String(d.attackSpeedCap).replace('.',',')}x mapa ${d.unlockedMap}${d.dualbladePassive?' · Ritmo de Batalha +25%':''}</small></div>
+ <div class="statTile"><span>Dano crítico</span><b>${Math.round(d.critDamage*100)}%</b><small>chance ${d.crit.toFixed(1)}%</small></div>
  <div class="statTile"><span>Redução de dano</span><b>${d.mitigation.toFixed(1)}%</b><small>antes da parede de nível</small></div>
  <div class="statTile"><span>Poder do personagem</span><b>${d.power}</b><small>resumo para comparar build</small></div>
  ${p.classId==='priest'?`<div class="statTile"><span>Manto da Graça (Fé)</span><b>15% do HP +${d.healFlatBonus}</b><small>+1 por Fé</small></div><div class="statTile"><span>Bênção de Dano (Devoção)</span><b>+${formatPriestPct(d.buffMult)}%</b><small>5 min, party no mapa, +0,05% por Devoção</small></div><div class="statTile"><span>Louvor Divino XP (Devoção)</span><b>+${formatPriestPct(d.louvorMult)}%</b><small>10 min, party no mapa, base 15% +0,05% por Devoção</small></div><div class="statTile"><span>Coração Sagrado HP (Fé)</span><b>+${formatPriestPct(d.heartMult)}%</b><small>5 min, party no mapa, base 15% +0,05% por Fé</small></div>`:''}
@@ -9729,7 +9529,7 @@ function dissolveGuild(player,guild){
 // Sons gerados no navegador, sem arquivo externo
 let audioCtx=null,soundOn=(()=>{try{return localStorage.getItem('rpg-fase0-sound')!=='off'}catch{return true}})();
 function updateSoundButton(){const b=$('soundBtn');if(!b)return;if(!b.querySelector('[data-ui-icon]'))b.innerHTML='<span data-ui-icon="sound"></span>';initTopMenuIcons();b.style.opacity=soundOn?'1':'.45';b.title=soundOn?'Som ligado (M)':'Som desligado (M)'}
-function toggleSound(){soundOn=!soundOn;try{localStorage.setItem('rpg-fase0-sound',soundOn?'on':'off')}catch{}updateSoundButton();if(soundOn){sfx('ui');updateMusic(true)}else updateMusic(true);if(game&&!$('settingsPanel').classList.contains('hidden')){const cb=document.querySelector('#settingsPanel input[aria-label="Som ligado"]');if(cb)cb.checked=soundOn}}
+function toggleSound(){soundOn=!soundOn;try{localStorage.setItem('rpg-fase0-sound',soundOn?'on':'off')}catch{}updateSoundButton();if(soundOn){sfx('ui');updateMusic(true)}else updateMusic(true);if(game&&!$('settingsPanel').classList.contains('hidden'))renderSettings()}
 const SOUND_RECIPES={
  hit:{notes:[[220,.055,'square',.045,0],[150,.045,'triangle',.03,.015]]},
  miss:{notes:[[180,.07,'sine',.035,0],[120,.09,'sine',.025,.04]]},
@@ -9885,8 +9685,8 @@ function setChestTab(id){uiState.chestTab=id;renderService('chest')}
 function setSmithTab(id){uiState.smithTab=id;uiState.smithArmedId=null;renderService('smith')}
 function serviceHeader(npc){
  const iconType={chest:'chest',smith:'smith',guild:'guild',vendor:'market'}[npc.id]||'bag';
- return `<div class="heroHead shellHead hasChips">${npcPortraitSvg(iconType)}<div class="shellTitle"><h2 style="text-transform:none;letter-spacing:0">${npc.name}</h2>${npc.id==='smith'?'':`<div class="small">${npc.role}</div>`}</div>
- <span class="flaskTiles shellChips"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${game.player.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${game.player.potMp}</span></span></span>
+ return `<div class="heroHead">${npcPortraitSvg(iconType)}<div><h2 style="text-transform:none;letter-spacing:0">${npc.name}</h2>${npc.id==='smith'?'':`<div class="small">${npc.role}</div>`}</div><span class="heroHeadSpacer"></span>
+ <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${game.player.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${game.player.potMp}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>`;
 }
 function listingTileHtml(listing,source,actions,hints){
@@ -10354,8 +10154,8 @@ function renderService(id){
      <div class="smithPreview">${smithFortifyPreviewHtml(sel.item,req)}</div>`
     :sel?`<div class="smithRecipe"><span class="rewardTile" title="Máximo">${typeArtHtml('crown')}</span></div>`:''}
     ${sel&&(sel.item.sockets||[]).length?`<div class="smithSocketRow">${sel.item.sockets.map(g=>g
-      ?`<button type="button" class="socketSquare" title="Gema de ${escapeHtml(g.gem)} Nv ${g.gemLevel||1} — clique para gerenciar sockets" aria-label="Gerenciar sockets" onclick="openSocketFromSmith('${onclickArg(sel.item.id)}')">${gemArtSvg(g)}</button>`
-      :`<button type="button" class="socketSquare emptySocket" title="Socket vazio — clique para encaixar gema" aria-label="Encaixar gema no socket vazio" onclick="openSocketFromSmith('${onclickArg(sel.item.id)}')" style="display:inline-flex;align-items:center;justify-content:center;border:2px dashed rgba(201,162,78,.6);background:rgba(0,0,0,.35)"><span class="socketDot empty" style="width:18px;height:18px"></span></button>`).join('')}</div>`:''}
+      ?`<span class="socketSquare" title="Gema de ${escapeHtml(g.gem)} Nv ${g.gemLevel||1}">${gemArtSvg(g)}</span>`
+      :`<span class="socketSquare emptySocket" title="Socket vazio" style="display:inline-flex;align-items:center;justify-content:center;border:2px dashed rgba(201,162,78,.6);background:rgba(0,0,0,.35)"><span class="socketDot empty" style="width:18px;height:18px"></span></span>`).join('')}</div>`:''}
     <div class="smithAnvilArt" aria-hidden="true">${smithAnvilSvg()}</div>
     ${armed?`<div class="smithConfirmRow">
       <button class="smithYes" title="Fortificar" aria-label="Confirmar fortificação" onclick="doFortifyConfirmed('${onclickArg(sel.item.id)}')">✓</button>
@@ -10432,7 +10232,7 @@ function renderService(id){
    const members=online?guild.members.filter(m=>!m.simulated):guild.members;
    html+=`<div class="listCard"><div class="listMain">${pixelIcon(emblem.id==='sword'?'sword':emblem.id==='flame'?'fire':emblem.id==='crown'?'trophy':'guild','','largeIcon')}<div class="listText"><h3 style="margin:0">${escapeHtml(guild.name)}</h3><span class="small">Emblema ${emblem.icon} ${emblem.name} • Líder <b>${escapeHtml(guild.leaderName)}</b> • ${members.length} membros</span>${online?'':'<br><span class="small">Guild local de teste, sem multiplayer real ainda.</span>'}</div></div></div>
    <h3>Membros</h3>
-   <div class="guildMemberGrid">${members.map(m=>{const i=guild.members.indexOf(m);return`<article class="guildMemberCard"><span class="guildMemberArt" role="img" aria-label="${escapeHtml(CLASSES[m.classId].name)}">${classSpriteHtml(m.classId,'guildMember')}</span><div class="listText"><b>${escapeHtml(m.name)}</b><br><span class="small">${CLASSES[m.classId].name} nível ${m.level} • ${escapeHtml(m.role)}${m.simulated&&!online?' • simulado, teste local':''}</span></div>${m.simulated&&!online?`<button onclick="doRemoveGuildTestMember(${i})">Remover teste</button>`:''}</article>`}).join('')}</div>
+   ${members.map(m=>{const i=guild.members.indexOf(m);return`<article class="listCard"><div class="listMain">${pixelIcon(m.classId==='warrior'?'shield':m.classId==='archer'?'bow':m.classId==='mage'?'staff':m.classId==='dualblade'?'sword':'holy')}<div class="listText"><b>${escapeHtml(m.name)}</b><br><span class="small">${CLASSES[m.classId].name} nível ${m.level} • ${escapeHtml(m.role)}${m.simulated&&!online?' • simulado, teste local':''}</span></div></div><div class="listActions">${m.simulated&&!online?`<button onclick="doRemoveGuildTestMember(${i})">Remover teste</button>`:''}</div></article>`}).join('')}
    <div class="toolbar">
      ${!isMember?`<button class="action" onclick="doJoinGuild()">Entrar nesta guild${online?'':' local'}</button>`:''}
      ${online?'':'<button onclick="doAddGuildTestMember()">Adicionar membro teste local</button>'}
@@ -10633,9 +10433,6 @@ function renderBigMap(){
   darkforest:plaque(118,492,'Floresta Sombria','Nv 41 a 50',202),
   bosslands:plaque(136,148,'Terras do Cálice Partido','Boss Nv 50',240,'#ef6a5e',15.5)
  };
- const npcMarkersSvg=NPCS.map(n=>{const q=project(n.x,n.y);return `<g><title>${escapeHtml(n.name)}</title><rect x="${q.x-6}" y="${q.y-6}" width="12" height="12" rx="3" transform="rotate(45 ${q.x} ${q.y})" fill="#d6b36a" stroke="#171006" stroke-width="2.5"/></g>`}).join('');
- const portalMarkersSvg=BIOMES.map(b=>{const q=project(b.portal.x,b.portal.y);return `<g><title>Portal: ${escapeHtml(b.name)}</title><circle cx="${q.x}" cy="${q.y}" r="9" fill="none" stroke="#7dd3fc" stroke-width="3.5"/><circle cx="${q.x}" cy="${q.y}" r="3" fill="#7dd3fc"/></g>`}).join('');
- const arenaSvg=(()=>{const q=project(BOSS_DOME.x,BOSS_DOME.y),r=Math.max(10,BOSS_DOME.r*640/WORLD.w);return `<g><title>Arena do Mestre Kaito</title><circle cx="${q.x}" cy="${q.y}" r="${r}" fill="rgba(239,106,94,.10)" stroke="#fca5a5" stroke-width="2.5" stroke-dasharray="7 6"/></g>`})() ;
  const dropMarkersSvg=game?(game.drops||[]).filter(d=>dropMarkerVisible(d)).map(d=>{const q=project(d.x,d.y);return dropMarkerSvg(d,q.x,q.y,12)}).join(''):'';
  let remotes=[];try{remotes=window.__remotePlayersForMinimap?window.__remotePlayersForMinimap():[]}catch{}
  const remoteMarkersSvg=remotes.filter(r=>r.party||r.friend).map(r=>{const q=project(r.x,r.y),color=r.party?'#4ade80':'#f6c453';return `<g><title>${escapeHtml(r.name||'')}</title><circle cx="${q.x}" cy="${q.y}" r="13" fill="${color}" opacity=".24"/><circle cx="${q.x}" cy="${q.y}" r="7" fill="${color}" stroke="#171006" stroke-width="3"/></g>`}).join('');
@@ -10647,9 +10444,9 @@ function renderBigMap(){
  <rect width="640" height="640" fill="url(#bmVignette)" pointer-events="none"/>
  ${Object.values(labels).join('')}
  ${plaque(320,402,'Cidade Central','Portais e NPCs',184)}
- ${arenaSvg}${portalMarkersSvg}${npcMarkersSvg}${dropMarkersSvg}${remoteMarkersSvg}${playerSvg}
+ ${dropMarkersSvg}${remoteMarkersSvg}${playerSvg}
  </svg></div>
- <div class="bigMapLegend"><span>● Você</span><span style="color:#86efac">● PT</span><span style="color:#f6c453">● Amigo</span><span style="color:#7dd3fc">◎ Portal</span><span style="color:#fca5a5">◉ Arena do Kaito</span><span style="color:#d6b36a">◆ NPC</span><span>✦ Item caído</span></div>`;
+ <div class="bigMapLegend"><span>● Você</span><span style="color:#86efac">● PT</span><span style="color:#f6c453">● Amigo</span><span>✦ Item caído</span></div>`;
 }
 
 /* ===== Aba de Habilidades (Marcelo 2026-12-16) =====
@@ -10718,7 +10515,7 @@ function renderSkillsPanel(){
    </div></article>`;
  }).join('');
  panel.innerHTML=`${panelHeader('holy','Habilidades','Tecla K abre e fecha. Valores reais do servidor, iguais no solo.')}
- <div class="skillsFormula"><b>Como o dano é calculado:</b><span class="formulaChip">dano base = classe + atributo principal x eficiência + equipamento</span><span class="formulaChip">skill = dano base x multiplicador x 90% a 112%</span><span class="formulaChip">Crítico x1,75</span><span class="formulaChip">depois: defesa, parede de nível, bênção e elixir +30%</span><span class="formulaChip"><b>${cls.name}:</b> ${mainLabel}, eficiência x${String(SKILL_CLASS_EFF[classId]).replace('.',',')}, dano base ${cls.damage}</span>${classId==='priest'?'<span>Raio sagrado alcance 420. Manto da Graça e Coração Sagrado: Fé. Louvor Divino e Bênção de Dano: Devoção.</span>':''}</div>
+ <div class="skillsFormula"><b>Como o dano é calculado:</b><span class="formulaChip">dano base = classe + atributo principal x eficiência + equipamento</span><span class="formulaChip">skill = dano base x multiplicador x 90% a 112%</span><span class="formulaChip">Crítico x1,75</span><span>Depois entram defesa do monstro, parede de nível, Bênção de Dano e Elixir de Dano (+30%).</span><span class="formulaChip"><b>${cls.name}:</b> ${mainLabel}, eficiência x${String(SKILL_CLASS_EFF[classId]).replace('.',',')}, dano base ${cls.damage}</span>${classId==='priest'?'<span>Raio sagrado alcance 420. Manto da Graça e Coração Sagrado: Fé. Louvor Divino e Bênção de Dano: Devoção.</span>':''}</div>
  <div class="skillsClassTabs" role="tablist" aria-label="Classes">${tabs}</div>
  <div class="skillDetailGrid">${cards}</div>`;
 }
@@ -10737,15 +10534,10 @@ function toggleHelp(){
  const npcCard=(id,name,desc)=>`<div class="listCard"><div class="listMain">${npcPortraitSvg(id)}<div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`; // retrato do atlas publicado ext-NPC_SPRITE_DATA
  const splashCard=(type,name,desc)=>`<div class="listCard"><div class="listMain"><span class="helpArt splash">${splashArtHtml(type)}</span><div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`;
  panel.innerHTML=`${panelHeader('map','Ajuda: War of the Holy Grail','Alpha test pessoal. Permadeath desativado por enquanto: morreu, volta para a Cidade Central sem apagar o personagem.')}
- <div class="kaitoHero"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd);background-size:1800% 1800%;background-position:11.76% 0;background-repeat:no-repeat"></span>
- <div><h3 style="margin:0">Mestre Kaito, Chefe do Mapa</h3>
- <div class="small">Samurai idoso guardião das Terras do Cálice Partido. Grande e rápido desde o começo, acelera no calor da batalha, sem marca de fase. Matar o chefe libera o próximo mapa para o servidor inteiro. É raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div>
- <div class="kaitoStats"><span class="shellChip">Nível <b>${KAITO_STATS.level}</b></span><span class="shellChip">HP <b>${KAITO_STATS.hp.toLocaleString('pt-BR')}</b></span><span class="shellChip">Defesa <b>${KAITO_STATS.defense}</b></span><span class="shellChip">Respawn <b>${KAITO_STATS.respawnSeconds/60} min</b></span><span class="shellChip">XP base <b>${KAITO_STATS.xpBase.toLocaleString('pt-BR')}</b></span><span class="shellChip">Raid <b>+${KAITO_STATS.raidExtraPct}% HP por jogador além de ${KAITO_STATS.raidPartySize}</b></span></div>
- </div></div>
  <div class="note"><b>Alpha:</b> XP fácil: nível 50 em cerca de 1 hora de jogo. No nível máximo o XP continua acumulando para o ranking, sem subir de nível. Todo mundo joga no mesmo canal. O servidor decide dano, XP, drop e itens: o navegador só manda a intenção.</div>
  <div class="helpGrid"><div class="helpCol">
  <h3>Controles</h3>
- <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash: na Cidade Central sem cooldown, para se mover livre; fora dela, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel<br>No menu lateral da direita, o retrato com ⇄ troca de personagem sem sair da conta</div></div>
+ <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel<br>No menu lateral da direita, o retrato com ⇄ troca de personagem sem sair da conta</div></div>
  <h3>Habilidades nível 10</h3>
  <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Flecha de Gelo, última skill: 465%.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Nova de Gelo, última skill: 465%.<br><b>Sacerdote ranged:</b> autoataque é um raio sagrado instantâneo, alcance 420 (2,5x os 168 do Guerreiro), mira manual no mouse. Na criação escolha a vertente: <b>Healer</b>, principal Fé, cura e dano; <b>Buffer</b>, principal Devoção, buffs, XP e dano. Fé: Manto da Graça e Coração Sagrado. Devoção: Louvor Divino e Bênção de Dano. Sacerdote antigo escolhe uma vez ao entrar.<br><b>Sacerdote, Manto da Graça (Fé):</b> cura ela e a PT no mesmo mapa por 15% do HP máximo de cada um +1 por Fé; escudo de -25% de dano por 4,2s só no Sacerdote. No solo limpa a lentidão de teia/maldição e a maldição do chefe só dele; não limpa lentidão da PT nem de duelo. Na cidade cura sem causar dano.<br><b>Sacerdote, Louvor Divino (Devoção):</b> +15% de XP +0,05% por Devoção para ela e a PT no mesmo mapa ao conjurar, por 10 minutos.<br><b>Sacerdote, Bênção de Dano (Devoção):</b> +15% de dano físico e mágico +0,05% por Devoção para ela e a PT no mesmo mapa ao conjurar, por 5 minutos. Na cidade aplica só o buff, sem causar dano.<br><b>Sacerdote, Coração Sagrado (Fé):</b> +15% de vida máxima +0,05% por Fé para ela e a PT no mesmo mapa ao conjurar, por 5 minutos; o HP atual sobe só o delta uma vez.<br><b>Espadachim (exclusivo), Dança das Lâminas:</b> 1 hit só de 320% num retângulo para frente de 356 por 190, o dobro do alcance do autoataque, com lentidão de 2s.</div></div>
  <h3>Passiva do Espadachim nível 20</h3>
@@ -10766,33 +10558,17 @@ function toggleHelp(){
  <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
  <div class="biomeGrid" style="grid-template-columns:1fr">${biomeCardsHtml()}</div>
  <h3>Regra de nível</h3>
- <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução. Mob <b>3 ou mais níveis abaixo</b> do seu personagem tem <b>debuff de 80% de XP</b>: rende só <b>20% do XP</b>. Na PT a conta é por personagem, cada membro pelo próprio nível.<br><br><b>Mob ranged não tem cast no autoataque</b>: dispara instantâneo em qualquer categoria, comum com cooldown de <b>2 segundos</b> e elite, mini-boss e boss de bioma com <b>1,75 segundo</b>. Elite, mini-boss e boss de bioma melee também batem instantâneo. Mob comum melee e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.<br><br><b>Respawn:</b> comum volta em <b>15 a 35 segundos</b>, elite em <b>15 minutos</b>, mini-boss em <b>45 minutos</b>, boss de bioma em <b>2 horas</b> e o Chefe do Mapa em <b>1 minuto</b>, com <b>HP 750.000</b> e <b>defesa 100</b>.</div></div>
+ <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução. Mob <b>3 ou mais níveis abaixo</b> do seu personagem tem <b>debuff de 80% de XP</b>: rende só <b>20% do XP</b>. Na PT a conta é por personagem, cada membro pelo próprio nível.<br><br><b>Mob ranged não tem cast no autoataque</b>: dispara instantâneo em qualquer categoria, com cooldown base de <b>2 segundos</b> no comum e <b>1,75 segundo</b> em elite, mini-boss e boss de bioma, antes da Agilidade do mob. Elite, mini-boss e boss de bioma melee também batem instantâneo. Mob comum melee e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown base de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.<br><br><b>Respawn:</b> comum volta em <b>15 a 35 segundos</b>, elite em <b>15 minutos</b>, mini-boss em <b>45 minutos</b>, boss de bioma em <b>2 horas</b> e o Chefe do Mapa em <b>1 minuto</b>, com <b>HP 750.000</b> e <b>defesa 100</b>.</div></div>
  <h3>Atributos</h3>
- <div class="listCard"><div class="listText">5 pontos por nível. <b>200 de Destreza bate o teto de velocidade de ataque em qualquer mapa, sem precisar de mais pontos</b>: <b>3x no mapa 1, 6x no mapa 2 e 9x no mapa 3</b>, subindo +3x a cada mapa novo liberado. Entre 5 e 200 de Destreza, a velocidade escala até o teto do mapa liberado. <b>Espadachim nível 20:</b> a passiva Ritmo de Batalha multiplica a velocidade de ataque de todas as fontes por 1,25 e o teto também: <b>3,75x no mapa 1, 7,5x no mapa 2 e 11,25x no mapa 3</b>. Destreza também acelera o movimento até +20%.</div></div>
+ <div class="listCard"><div class="listText">5 pontos por nível. <b>200 de Destreza bate o teto de velocidade de ataque em qualquer mapa, sem precisar de mais pontos</b>: <b>3x no mapa 1, 6x no mapa 2 e 9x no mapa 3</b>, subindo +3x a cada mapa novo liberado. Entre 5 e 200 de Destreza, a velocidade escala até o teto do mapa liberado. <b>Espadachim nível 20:</b> a passiva Ritmo de Batalha multiplica a velocidade de ataque de todas as fontes por 1,25 e o teto também: <b>3,75x no mapa 1, 7,5x no mapa 2 e 11,25x no mapa 3</b>. Destreza também acelera o movimento até +20%.<br><br><b>Monstros usam Agilidade, não Destreza.</b> Cada espécie tem Agilidade própria e ela sobe com o nível do mob: lobo e aranha são rápidos, brutamontes e cultista são lentos. Agilidade aumenta a <b>velocidade de movimento</b> e a <b>velocidade do autoataque</b> do mob, com teto. Elite, mini-boss e boss de bioma ganham Agilidade extra. O Mestre Kaito mantém a velocidade própria dele.</div></div>
  ${splashCard('elixir','Elixir de Dano','Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.')}
  <h3>Pets</h3>
- <div class="listCard"><div class="listText">São <b>15 pets</b>: 3 em cada um dos cinco biomas de farm. Mate <b>50.000 mobs comuns</b> do mesmo tipo naquele bioma para desbloquear o pet dele uma vez: <b>+1% de XP</b> para sempre, somando até <b>+15%</b>. Elite e chefe não contam. Terras do Cálice Partido só tem o Mestre Kaito, sem mob comum e sem pet. O pet segue você e ataca sozinho, ganha nível e atributos próprios e guarda itens num inventário seguro da conta com 3 espaços, expansível até 20 com a Mochila do Companheiro dropável e vendável. Aperte <kbd>P</kbd> para ver progresso, atributos e inventário.</div></div>
+ <div class="listCard"><div class="listText">São <b>15 pets</b>: 3 em cada um dos cinco biomas de farm. Mate <b>50.000 mobs comuns</b> do mesmo tipo naquele bioma para desbloquear o pet dele uma vez: <b>+1% de XP</b> para sempre, somando até <b>+15%</b>. Elite e chefe não contam. Terras do Cálice Partido só tem o Mestre Kaito, sem mob comum e sem pet. O pet aparece no HUD abaixo da sua imagem, HP e mana, com imagem, HP e mana próprios. No modo <b>Ataque</b>, mob no alcance ele vai e ataca. No modo <b>Proteção</b>, ele volta para perto de você, intercepta com taunt quem te atacar e tenta matar mesmo com você AFK. Ele tem 1 skill de <b>70% do seu dano</b>, 30 de mana e 12s de cooldown. Ganha a <b>mesma quantidade de XP</b> que você ganha do mob, mas precisa do <b>dobro de XP por nível</b> do personagem: nível 1 você precisa de 50, o pet de 100. Também ganha nível e atributos próprios e guarda itens num inventário seguro da conta com 3 espaços, expansível até 20 com a Mochila do Companheiro dropável e vendável. Aperte <kbd>P</kbd> para ver progresso, atributos e inventário.</div></div>
  <h3>Sockets, gemas e fortificação</h3>
  <div class="listCard"><div class="listText"><b>Fortificação (Ferreiro Bruno):</b> cada nível dá <b>+8% nos atributos base</b> do item, até <b>+15 (+120%)</b>. Gemas e status extras não escalam com fortify. Tentando <b>+1 a +9</b>: 1 Lágrima da Deusa, <b>85% de sucesso</b>; falha perde a Lágrima e mantém o nível. Tentando <b>+10 a +15</b>: 1 Sol Divino, <b>70% de sucesso</b>; falha perde o Sol, tentando +11 mantém +10, e tentando <b>+12 pra cima cai para +9</b>. Material travado nunca é consumido.<br><br><b>Gemas:</b> encaixe pela mochila em socket vazio. Bônus <b>dobra a cada nível</b> (Nv 1 a 10): Rubi dano +3, Safira mana +12, Esmeralda vida +28, Topázio crítico +1,2%, Ametista atributo principal +2, Ônix defesa +2,5 e Diamante um pouco de tudo (dano +1, defesa +0,8, vida +10, mana +4, principal +0,7, crítico +0,4% no Nv 1). <b>Síntese garantida:</b> 3 gemas iguais do mesmo nível viram 1 do nível seguinte no Ferreiro. <b>Alicate Imperfeito</b> remove gema com <b>40% de sucesso</b>; falha quebra a gema e gasta o alicate. Material, gema e alicate vêm de drop ou de compra de outro jogador em Glorys.</div></div>
  <h3>Chefe do Mapa</h3>
- <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd);background-size:1800% 1800%;background-position:11.76% 0;background-repeat:no-repeat"></span><div class="listText">Cada bioma tem seu chefe, 10 níveis acima da faixa dele. O <b>Mestre Kaito, Chefe do Mapa das Terras do Cálice Partido, é nível 50</b>, com <b>HP 750.000</b>, <b>defesa 100</b> e respawn de <b>1 minuto</b>. Matar o chefe libera o próximo mapa para o servidor inteiro.<br><br>Área marcada no chão é aviso: saia ou use dash. Boss muda de padrão ao longo da luta, sem marca de fase. No nível do chefe é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div></div></div>
+ <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText">Cada bioma tem seu chefe, 10 níveis acima da faixa dele. O <b>Mestre Kaito, Chefe do Mapa das Terras do Cálice Partido, é nível 50</b>, com <b>HP 750.000</b>, <b>defesa 100</b> e respawn de <b>1 minuto</b>. Matar o chefe libera o próximo mapa para o servidor inteiro.<br><br>Área marcada no chão é aviso: saia ou use dash. Boss muda de padrão ao longo da luta, sem marca de fase. No nível do chefe é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div></div></div>
  </div></div>`;
- /* MENUS_PADRONIZADOS_20261218: rail de navegacao interna; so o
-    conteudo rola, nenhuma secao se perde. */
- const heads=[...panel.querySelectorAll('.helpCol > h3')];
- heads.forEach((h,i)=>{h.id='helpSec'+i;h.dataset.helpSec=h.textContent.trim()});
- const layout=document.createElement('div');layout.className='helpLayout';
- const rail=document.createElement('nav');rail.className='helpRail';rail.setAttribute('aria-label','Seções da ajuda');
- rail.innerHTML=heads.map((h,i)=>`<button type="button" data-help-target="helpSec${i}" aria-current="${i===0}">${escapeHtml(h.textContent.trim())}</button>`).join('');
- const body=document.createElement('div');body.className='helpBody';
- const head=panel.querySelector('.panelHeader');
- const rest=[...panel.children].filter(el=>el!==head);
- for(const el of rest)body.appendChild(el);
- layout.append(rail,body);panel.appendChild(layout);
- rail.addEventListener('click',e=>{const b=e.target.closest('[data-help-target]');if(!b)return;
-  rail.querySelectorAll('button').forEach(x=>x.setAttribute('aria-current',String(x===b)));
-  const t=document.getElementById(b.dataset.helpTarget);
-  if(t)body.scrollTo({top:t.offsetTop-body.offsetTop-6,behavior:'smooth'});});
  panel.scrollTop=0;
 }
 
@@ -10812,11 +10588,10 @@ function renderAchievements(){
  const achIcon={first_level:'attributes',level_10:'map',level_25:'map',level_50:'grail',first_rare:'gem',first_elite:'sword',first_bridge:'map',boss_kill:'trophy',first_socket:'gem',synthesize:'holy',fortify_5:'smith',fortify_10:'smith',play_10m:'settings',play_1h:'settings',first_death:'achievements'};
  const chip=(type,label,value)=>`<span class="achChip">${pixelIcon(type)}${label} <b>${value}</b></span>`;
  const feitos=ACHIEVEMENTS.map(a=>{const done=account.achievements[a.id];return `<article class="achRow ${done?'done':'locked'}" title="${a.name}: ${a.desc}">${pixelIcon(achIcon[a.id]||'trophy')}<div class="achRowText"><b>${a.name}</b><span>${a.desc}</span></div><span class="achDate">${done?new Date(done).toLocaleDateString('pt-BR'):'Bloqueada'}</span><span class="achCheck" aria-label="${done?'Concluída':'Bloqueada'}">${done?'✓':'–'}</span></article>`}).join('');
- const memRows=memorial.length?memorial.slice(-5).reverse().map(m=>`<article class="achRow achMemRow" title="${escapeHtml(m.name)}"><span class="achMemPortrait" aria-hidden="true">${classSpriteHtml(m.classId,'memorial')}</span><div class="achRowText"><b>${escapeHtml(m.name)}</b><span>${CLASSES[m.classId]?.name||m.classId} nível ${m.level} • caiu para ${escapeHtml(m.cause)}</span></div><span class="achDate">${formatPlayTime(m.seconds||0)}</span></article>`).join(''):'<div class="achEmpty">Nenhuma morte ainda. Que continue assim.</div>';
- const tribList=(account.tribute||[]).slice(-3).reverse();
- const tribRows=tribList.length?tribList.map(t=>`<article class="achRow achTribRow">${pixelIcon('trophy')}<div class="achRowText"><b>${escapeHtml(t.name)}</b><span>${CLASSES[t.classId]?.name||t.classId} nível ${t.level} • sobreviveu ao Chefe do Mapa</span></div><span class="achStars" aria-label="Cinco estrelas">★★★★★</span></article>`).join('')+Array.from({length:3-tribList.length},()=>'<article class="achRow achTribRow achReserved" aria-hidden="true"><div class="achRowText"><b>—</b><span>Reservado para quem sobreviver</span></div></article>').join(''):'<div class="achEmpty">O Chefe do Mapa ainda não caiu neste navegador.</div>'+Array.from({length:2},()=>'<article class="achRow achTribRow achReserved" aria-hidden="true"><div class="achRowText"><b>—</b><span>Reservado para quem sobreviver</span></div></article>').join('');
- $('achievementsPanel').innerHTML=`
- <div class="achHead shellHead hasChips"><span class="achHeadIcon"><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true"></span></span><div class="shellTitle"><h2>Conquistas e feitos</h2><p>Seu progresso, memorial, tributo e bestiário numa tela só.</p></div><div class="achChips shellChips">${chip('trophy','Conquistas',doneCount+'/'+ACHIEVEMENTS.length)}${chip('achievements','Mortes',account.deaths||0)}${chip('map','Tempo',game?formatPlayTime(game.player.playSeconds):'0min')}</div><button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button></div>
+ const memRows=memorial.length?memorial.slice(-5).reverse().map(m=>`<article class="achRow achMemRow" title="${escapeHtml(m.name)}"><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true" style="width:34px!important;height:34px!important"></span><div class="achRowText"><b>${escapeHtml(m.name)}</b><span>${CLASSES[m.classId]?.name||m.classId} nível ${m.level} • caiu para ${escapeHtml(m.cause)}</span></div><span class="achDate">${formatPlayTime(m.seconds||0)}</span></article>`).join(''):'<div class="achEmpty">Nenhuma morte ainda. Que continue assim.</div>';
+ const tribRows=account.tribute&&account.tribute.length?account.tribute.slice(-3).reverse().map(t=>`<article class="achRow achTribRow">${pixelIcon('trophy')}<div class="achRowText"><b>${escapeHtml(t.name)}</b><span>${CLASSES[t.classId]?.name||t.classId} nível ${t.level} • sobreviveu ao Chefe do Mapa</span></div><span class="achStars" aria-label="Cinco estrelas">★★★★★</span></article>`).join(''):'<div class="achEmpty">O Chefe do Mapa ainda não caiu neste navegador.</div>';
+ $('achievementsPanel').innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
+ <div class="achHead"><span class="achHeadIcon"><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true"></span></span><div><h2>Conquistas e feitos</h2><p>Seu progresso, memorial, tributo e bestiário numa tela só.</p></div><div class="achChips">${chip('trophy','Conquistas',doneCount+'/'+ACHIEVEMENTS.length)}${chip('achievements','Mortes',account.deaths||0)}${chip('map','Tempo',game?formatPlayTime(game.player.playSeconds):'0min')}</div></div>
  <div class="achProgress"><span>${doneCount} de ${ACHIEVEMENTS.length}</span><div class="achProgressTrack"><div class="achProgressFill" style="width:${ACHIEVEMENTS.length?doneCount/ACHIEVEMENTS.length*100:0}%"></div></div><span>${ACHIEVEMENTS.length?Math.round(doneCount/ACHIEVEMENTS.length*100):0}%</span></div>
  <div class="achGrid">
   <section class="achSection grow"><h3><span class="sideMenuIcon" data-side-icon="trophy" aria-hidden="true"></span>Feitos<small>${doneCount}/${ACHIEVEMENTS.length}</small></h3><div class="achList" style="grid-template-rows:repeat(${ACHIEVEMENTS.length},minmax(0,1fr));flex:1">${feitos}</div></section>
@@ -10850,9 +10625,9 @@ function renderRanking(){
  else{
   const list=rankingTab==='guild'?rankingData.guilds:(rankingTab==='level'?rankingData.level:rankingData.kills);
   if(!list.length)body=`<div class="emptyState">${rankingTab==='guild'?'Nenhuma guild ainda.':'Nenhum personagem ainda.'}</div>`;
-  else{const parts=Array.from({length:12},(_,k)=>`<i style="left:${(k*37+11)%97}%;width:${3+(k%4)*2}px;height:${3+(k%4)*2}px;animation-duration:${5.5+(k%7)}s;animation-delay:${-(k*0.83)%8}s"></i>`).join('');body=`<div class="rankHall"><span class="rankParticles" aria-hidden="true">${parts}</span>${icon('guild','rankBannerMark left')}${icon('guild','rankBannerMark right')}${podium(list)}${list.slice(3).map((x,j)=>rankingTab==='guild'?guildRow(x,j+3):charRow(x,j+3)).join('')}</div>`}
+  else{const parts=Array.from({length:26},(_,k)=>`<i style="left:${(k*37+11)%97}%;width:${3+(k%4)*2}px;height:${3+(k%4)*2}px;animation-duration:${5.5+(k%7)}s;animation-delay:${-(k*0.83)%8}s"></i>`).join('');body=`<div class="rankHall"><span class="rankParticles" aria-hidden="true">${parts}</span>${icon('guild','rankBannerMark left')}${icon('guild','rankBannerMark right')}${podium(list)}${list.slice(3).map((x,j)=>rankingTab==='guild'?guildRow(x,j+3):charRow(x,j+3)).join('')}</div>`}
  }
- $('rankingPanel').innerHTML=`<div class="panelHeader shellHead"><span class="rankIcon guild" style="width:52px;height:52px" aria-hidden="true"></span><div class="shellTitle"><h2>Ranking</h2><p class="small">Guild • Level • Mobs — passe o mouse numa linha para as métricas</p></div><button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button></div>`+`<div class="rankTabs" role="tablist" aria-label="Tipo de ranking">${[['guild','Guild'],['level','Level'],['kills','Mobs']].map(([id,label])=>`<button role="tab" aria-selected="${rankingTab===id}" class="${rankingTab===id?'active':''}" onclick="setRankingTab('${id}')" title="${label}">${icon(id)}${label}</button>`).join('')}</div>${body}`;
+ $('rankingPanel').innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button><div class="panelHeader"><span class="rankIcon guild" style="width:72px;height:72px" aria-hidden="true"></span><div><h2>Ranking</h2><p class="small">Guild • Level • Mobs</p></div></div>`+`<div class="rankTabs" role="tablist" aria-label="Tipo de ranking">${[['guild','Guild'],['level','Level'],['kills','Mobs']].map(([id,label])=>`<button role="tab" aria-selected="${rankingTab===id}" class="${rankingTab===id?'active':''}" onclick="setRankingTab('${id}')" title="${label}">${icon(id)}${label}</button>`).join('')}</div>${body}`;
 }
 let characterSwitchBusy=false,characterSwitchCreateOpen=false,characterSwitchClass='warrior',characterSwitchName='',characterSwitchPriestBranch=null;
 function setCharacterSwitchPriestBranch(branch){const input=$('characterSwitchName');if(input)characterSwitchName=input.value;characterSwitchPriestBranch=normalizePriestBranch(branch);renderCharacterSwitch()}
@@ -10902,9 +10677,8 @@ function renderCharacterSwitch(){
  for(const entry of reviveSlots)cards+=characterSwitchCard(entry.save,entry.i,0,currentIndex,true);
  const p=game.player,currentCls=CLASSES[characterClassId(p)];
  const combatRisk=!inCity(p)&&Date.now()-(game.lastCombat||0)<10000;
- const createBox=free>0&&characterSwitchCreateOpen?`<div class="characterCreateBox shellBody">
+ const createBox=free>0&&characterSwitchCreateOpen?`<div class="characterCreateBox">
   <h3>Criar personagem no slot livre</h3>
-  <button type="button" class="secondary" ${characterSwitchBusy?'disabled':''} onclick="hideCharacterSwitchCreate()">Voltar aos personagens</button>
   <label class="fieldLabel" for="characterSwitchName">Nome</label>
   <input id="characterSwitchName" type="text" maxlength="24" autocomplete="off" placeholder="Nome do personagem" value="${escapeHtml(characterSwitchName)}" oninput="characterSwitchName=this.value">
   <div class="characterCreateClasses" role="listbox" aria-label="Classe do novo personagem">
@@ -10923,8 +10697,8 @@ function renderCharacterSwitch(){
   <p class="small">Atual: <b>${escapeHtml(p.name)}</b> • ${classDisplayName(p)} • Nível ${p.level}<br>
   Slots: ${normalCharacterCount(slots)} de ${unlocked} liberado(s), limite de ${MAX_NORMAL_CHARACTER_SLOTS}${free?` • ${free} livre(s)`:' • nenhum livre'}. Baú, anúncios, guilda e Glorys são da conta.</p></div>
  </div>
- ${combatRisk&&!characterSwitchCreateOpen?'<div class="note"><b>Combate recente:</b> se trocar agora, o personagem atual fica vulnerável no mapa por 10 segundos. Trocar não é fuga.</div>':''}
- ${characterSwitchCreateOpen&&free>0?createBox:`<div class="characterSwitchGrid">${cards}</div>`}`;
+ ${combatRisk?'<div class="note"><b>Combate recente:</b> se trocar agora, o personagem atual fica vulnerável no mapa por 10 segundos. Trocar não é fuga.</div>':''}
+ <div class="characterSwitchGrid">${cards}</div>${createBox}`;
 }
 function toggleCharacterSwitch(){
  const panel=$('characterSwitchPanel');if(!panel||!game)return;
@@ -10999,38 +10773,25 @@ function toggleSettings(){
 }
 function renderSettings(){
  const settings=game?game.settings:loadSettings();
- const row=(title,desc,control)=>`<div class="listCard"><div class="listText"><b>${title}</b><br><span class="small">${desc}</span></div><div class="settingControl">${control}</div></div>`;
- const check=(label,on,fn)=>`<input type="checkbox" aria-label="${label}" ${on?'checked':''} onchange="${fn}">`;
- const range=(key,label,val)=>`<span class="settingValue" data-setting-value="${key}">${Math.round(val*100)}%</span><input type="range" aria-label="${label}" min="0" max="100" value="${Math.round(val*100)}" oninput="setSetting('${key}',this.value/100)">`;
- $('settingsPanel').innerHTML=`${panelHeader('settings','Configurações','Som, qualidade gráfica e leitura do combate. As escolhas ficam salvas neste navegador.')}
- <div class="settingsBody">
-  <section class="settingsGroup" aria-label="Áudio"><h3>Áudio</h3>
-   ${row('Som ligado','Desligamento manual aqui nas configurações.',check('Som ligado',soundOn,'toggleSound()'))}
-   ${row('Volume dos efeitos','',range('volume','Volume dos efeitos',settings.volume))}
-   ${row('Música ambiente','Gerada no navegador. Muda na cidade, nos biomas e perto do chefe.',check('Música ambiente',settings.music,"setSetting('music',this.checked)"))}
-   ${row('Volume da música','',range('musicVolume','Volume da música',settings.musicVolume))}
-  </section>
-  <section class="settingsGroup" aria-label="Vídeo"><h3>Vídeo</h3>
-   ${row('Qualidade gráfica','Baixa reduz decoração, clima e vinheta.',`<select aria-label="Qualidade gráfica" onchange="setSetting('quality',this.value)"><option value="low" ${settings.quality==='low'?'selected':''}>Baixa</option><option value="medium" ${settings.quality==='medium'?'selected':''}>Média</option><option value="high" ${settings.quality==='high'?'selected':''}>Alta</option></select>`)}
-   ${row('Qualidade automática','Se o FPS cair, reduz partículas e clima sozinho.',check('Qualidade automática',settings.autoQuality!==false,"setSetting('autoQuality',this.checked)"))}
-   ${row('Tremer tela','Ao tomar dano e quando o chefe desperta.',check('Tremer tela',settings.screenShake,"setSetting('screenShake',this.checked)"))}
-   ${row('Mostrar pets','Só na sua tela. O bônus de XP continua valendo.',check('Mostrar pets',settings.showPets!==false,"setSetting('showPets',this.checked)"))}
-   ${row('Aura de nível máximo','Só na sua tela: completa, reduzida ou desligada.',`<select aria-label="Aura de nível máximo" onchange="setSetting('auraMode',this.value)"><option value="full" ${normalizeAuraMode(settings)==='full'?'selected':''}>Completa</option><option value="reduced" ${normalizeAuraMode(settings)==='reduced'?'selected':''}>Reduzida</option><option value="off" ${normalizeAuraMode(settings)==='off'?'selected':''}>Desligada</option></select>`)}
-  </section>
-  <section class="settingsGroup" aria-label="Combate e leitura"><h3>Combate e leitura</h3>
-   ${row('Números de dano','Desligar esconde dano, crítico e resistiu.',check('Números de dano',settings.damageNumbers,"setSetting('damageNumbers',this.checked)"))}
-   ${row('Mira e alvo destacado','Retículo no mouse e círculo no monstro mirado.',check('Mira e alvo destacado',settings.aimReticle!==false,"setSetting('aimReticle',this.checked)"))}
-   ${row('Setas da party','Direção e distância de companheiro fora da tela.',check('Setas da party',settings.partyArrows!==false,"setSetting('partyArrows',this.checked)"))}
-   ${row('Ícones de status','Queimando, sangrando, gelado e marcado acima do monstro.',check('Ícones de status',settings.statusIcons!==false,"setSetting('statusIcons',this.checked)"))}
-   <div class="note">Foco visível com Tab, alvos de clique grandes e Esc fecha o painel.</div>
-  </section>
- </div>`;
+ $('settingsPanel').innerHTML=`${panelHeader('smith','Configurações','Som, qualidade gráfica e leitura do combate. As escolhas ficam salvas neste navegador.')}
+ ${[
+  ['🔊 Som ligado','Desligamento manual aqui nas configurações.',`<input type="checkbox" aria-label="Som ligado" ${soundOn?'checked':''} onchange="toggleSound()">`],
+  ['Volume dos efeitos',Math.round(settings.volume*100)+'%',`<input type="range" aria-label="Volume dos efeitos" min="0" max="100" value="${Math.round(settings.volume*100)}" oninput="setSetting('volume',this.value/100)">`],
+  ['🎵 Música ambiente','Gerada no navegador, sem arquivo externo. Muda na cidade, nos biomas e perto do chefe.',`<input type="checkbox" aria-label="Música ambiente" ${settings.music?'checked':''} onchange="setSetting('music',this.checked)">`],
+  ['Volume da música',Math.round(settings.musicVolume*100)+'%',`<input type="range" aria-label="Volume da música" min="0" max="100" value="${Math.round(settings.musicVolume*100)}" oninput="setSetting('musicVolume',this.value/100)">`],
+  ['Qualidade gráfica','Baixa reduz decoração, clima e vinheta.',`<select aria-label="Qualidade gráfica" onchange="setSetting('quality',this.value)"><option value="low" ${settings.quality==='low'?'selected':''}>Baixa</option><option value="medium" ${settings.quality==='medium'?'selected':''}>Média</option><option value="high" ${settings.quality==='high'?'selected':''}>Alta</option></select>`],
+  ['Números de dano','Desligar esconde dano, crítico e resistiu.',`<input type="checkbox" aria-label="Números de dano" ${settings.damageNumbers?'checked':''} onchange="setSetting('damageNumbers',this.checked)">`],
+  ['Tremer tela','Ao tomar dano e quando o chefe desperta.',`<input type="checkbox" aria-label="Tremer tela" ${settings.screenShake?'checked':''} onchange="setSetting('screenShake',this.checked)">`],
+  ['Mira e alvo destacado','Mostra retículo no mouse e círculo no monstro mirado.',`<input type="checkbox" aria-label="Mira e alvo destacado" ${settings.aimReticle!==false?'checked':''} onchange="setSetting('aimReticle',this.checked)">`],
+  ['Qualidade automática','Se o FPS cair, reduz partículas e clima sozinho para não travar no farm.',`<input type="checkbox" aria-label="Qualidade automática" ${settings.autoQuality!==false?'checked':''} onchange="setSetting('autoQuality',this.checked)">`],
+  ['Setas da party','Mostra direção e distância de companheiro fora da tela, com alerta de vida baixa.',`<input type="checkbox" aria-label="Setas da party" ${settings.partyArrows!==false?'checked':''} onchange="setSetting('partyArrows',this.checked)">`],
+  ['Ícones de status','Mostra queimando, sangrando, gelado e marcado acima do monstro.',`<input type="checkbox" aria-label="Ícones de status" ${settings.statusIcons!==false?'checked':''} onchange="setSetting('statusIcons',this.checked)">`],
+  ['Mostrar pets','Só na sua tela: desligar esconde o desenho dos pets para performance. O pet ativo continua ajudando no combate e o bônus de XP continua valendo.',`<input type="checkbox" aria-label="Mostrar pets" ${settings.showPets!==false?'checked':''} onchange="setSetting('showPets',this.checked)">`],
+  ['Aura de nível máximo','Só na sua tela: Completa mostra quem fechou o mapa, Reduzida mantém anel discreto para performance e Desligada tira a aura para evitar lag. Não esconde a aura para os outros jogadores.',`<select aria-label="Aura de nível máximo" onchange="setSetting('auraMode',this.value)"><option value="full" ${normalizeAuraMode(settings)==='full'?'selected':''}>Completa</option><option value="reduced" ${normalizeAuraMode(settings)==='reduced'?'selected':''}>Reduzida</option><option value="off" ${normalizeAuraMode(settings)==='off'?'selected':''}>Desligada</option></select>`]
+ ].map(([title,desc,control])=>`<div class="listCard"><div class="listText"><b>${title}</b><br><span class="small">${desc}</span></div><div class="settingControl">${control}</div></div>`).join('')}
+ <div class="note">Interface em português, foco visível ao navegar com Tab, botões com área mínima de clique e painéis fechando com Esc.</div>`;
 }
-function setSetting(key,value){const settings=game?game.settings:loadSettings();settings[key]=value;if(key==='auraMode'){settings.auraMode=normalizeAuraMode(settings);settings.reducedAura=settings.auraMode==='reduced'}if(key==='reducedAura'){settings.auraMode=value?'reduced':'full'}saveSettings(settings);if(game)game.settings=settings;
- /* MENUS_PADRONIZADOS_20261218: nao reconstruir o painel a cada
-    slider/checkbox (destruia foco e arraste). Atualiza so o rotulo. */
- const label=document.querySelector('[data-setting-value="'+key+'"]');if(label)label.textContent=Math.round(value*100)+'%';
- if(key==='volume')sfx('ui');if(key==='music'||key==='musicVolume')updateMusic(true)}
+function setSetting(key,value){const settings=game?game.settings:loadSettings();settings[key]=value;if(key==='auraMode'){settings.auraMode=normalizeAuraMode(settings);settings.reducedAura=settings.auraMode==='reduced'}if(key==='reducedAura'){settings.auraMode=value?'reduced':'full'}saveSettings(settings);if(game)game.settings=settings;renderSettings();if(key==='volume')sfx('ui');if(key==='music'||key==='musicVolume')updateMusic(true)}
 function useInventoryItem(index){
  const p=game.player,item=p.inventory[index];if(!item)return;
  const consume=()=>{if(item.count>1)item.count--;else p.inventory.splice(index,1)};
@@ -11905,8 +11666,9 @@ function resolveMonsterTelegraph(t){
   if(m.patternState?.id===t.patternId)m.patternState=null;
   return;
  }
- const moved=Math.hypot(p.x-t.snapshotX,p.y-t.snapshotY);
- const hit=t.autoAttack?Math.hypot(p.x-m.x,p.y-m.y)<=(t.hitRange||monsterAutoAttackHitRange(m)):pointInTelegraph(p,t);
+ const victim=t.targetPet&&game.pet&&!game.pet.down?game.pet:p;
+ const moved=Math.hypot(victim.x-t.snapshotX,victim.y-t.snapshotY);
+ const hit=t.autoAttack?Math.hypot(victim.x-m.x,victim.y-m.y)<=(t.hitRange||monsterAutoAttackHitRange(m)):pointInTelegraph(p,t);
  if(t.autoAttack){m.pendingAttack=null;m.charging=false;m.chargeUntil=0}
  if(t.projectiles){
   const base=t.angle;
@@ -11922,7 +11684,8 @@ function resolveMonsterTelegraph(t){
  }
  if(t.damageMult>0&&hit){
   if(m.boss)applyBossHeat(m,2);
-  damagePlayer(m.damage*t.damageMult,m.name+' ('+t.label+')',m.level,m.category);
+  if(t.targetPet&&victim===game.pet)damagePet(m.damage*t.damageMult,m.name+' ('+t.label+')',m.level,m.category);
+  else damagePlayer(m.damage*t.damageMult,m.name+' ('+t.label+')',m.level,m.category);
   if(!game)return;
   if(m.affix?.id==='vampirico'||t.patternId==='drainCone')m.hp=clamp(m.hp+m.maxHp*.035,0,m.maxHp);
   burst(t.x,t.y,m.boss?'#ef4444':'#e879f9',28);
@@ -11945,21 +11708,9 @@ function updateHazardZones(dt){
  }
  game.hazardZones=game.hazardZones.filter(z=>now<z.until&&!z.monster?.dead);
 }
-function bestiaryKeyOf(m){return m&&m.biome?m.biome+'_'+m.type:m.type}
-function bestiaryEntry(p,key,type){
- p.bestiary=p.bestiary||{};
- if(!p.bestiary[key]){
-  const legacy=type&&key!==type?p.bestiary[type]:null;
-  /* Migracao segura biome_type: copia o progresso antigo (chave so
-     tipo) como base, sem apagar o legado. Nenhum progresso se perde;
-     contagens novas passam a ser por bioma. */
-  p.bestiary[key]=legacy?{...legacy,migratedFrom:type}:{seen:0,kills:0,eliteKills:0,bossKills:0,highestLevel:0};
- }
- return p.bestiary[key];
-}
 function recordBestiary(m,kind){
- if(!game||!game.player)return;const p=game.player;
- const entry=bestiaryEntry(p,bestiaryKeyOf(m),m.type);
+ if(!game||!game.player)return;const p=game.player;p.bestiary=p.bestiary||{};
+ const key=m.type,entry=p.bestiary[key]||(p.bestiary[key]={seen:0,kills:0,eliteKills:0,bossKills:0,highestLevel:0});
  if(kind==='seen'&&Date.now()-(entry.lastSeenAt||0)>8000){entry.seen++;entry.lastSeenAt=Date.now()}
  if(kind==='kill'){entry.kills++;if(m.elite)entry.eliteKills++;if(m.boss)entry.bossKills++;recordPetKill(m,game.account)}
  entry.highestLevel=Math.max(entry.highestLevel||0,m.level||0);
@@ -11976,15 +11727,14 @@ const BESTIARY_NOTES={
 function bestiaryHtml(){
  const p=game.player,b=p.bestiary||{};
  const entries=BIOMES.filter(biome=>!biome.bossBiome).flatMap(biome=>biome.types.map(type=>({type,def:MONSTER_TYPES[type],biome,name:biome.names[type]||MONSTER_TYPES[type].name,spriteKey:mobSpriteKey(type,biome.id)}))).concat([{type:'ogre',def:MONSTER_TYPES.ogre,biome:null,name:MONSTER_TYPES.ogre.name,spriteKey:'ogre'}]);
- const entryOf=en=>b[(en.biome?en.biome.id+'_':'')+en.type]||b[en.type]||{seen:0,kills:0,eliteKills:0,bossKills:0,highestLevel:0};
- const discovered=entries.filter(en=>(entryOf(en).seen||0)>0).length;
- const rows=entries.map(en=>{const{type,def,biome,name,spriteKey}=en;const e=entryOf(en);
+ const discovered=entries.filter(en=>(b[en.type]?.seen||0)>0).length;
+ const rows=entries.map(({type,def,biome,name,spriteKey})=>{const e=b[type]||{seen:0,kills:0,eliteKills:0,bossKills:0,highestLevel:0};
   const known=(e.seen||0)>0;
   const pet=def.boss?'sem pet':`pet ${normalizePetProgress(game.account).unlocked[(biome?biome.id+'_'+type:'')]?1:0}/1`;
-  const tip=known?`${name} • ${MONSTER_BEHAVIORS[type]||'direto'} • ${BESTIARY_NOTES[type]||'Observe o telegraph e se mova.'} • Vistos ${e.seen||0}, abates ${e.kills||0}, elites ${e.eliteKills||0}, maior nível ${e.highestLevel||0}, ${pet}`:'Monstro não visto. Explore os biomas para revelar.';
-  const spriteBg=def.boss?`background-image:url('assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd');background-size:1800% 1800%;background-position:0 0`:(MOB_SPRITE_SHEETS[spriteKey]?`background-image:url('${MOB_SPRITE_SHEETS[spriteKey]}')`:'');
-  return `<article class="achBestCard${known?'':' locked'}" title="${escapeHtml(tip)}"><div class="achBestPortrait"><span class="mobSpritePreview${known?'':' mobSilhouette'}" style="${spriteBg}" role="img" aria-label="${known?name:'Monstro não visto'}"></span></div><b>${known?name:'Não visto'}</b><span>${known?(MONSTER_BEHAVIORS[type]||'direto'):'explore para revelar'}</span><span class="achBestStats">${known?`V ${e.seen||0} • A ${e.kills||0} • E ${e.eliteKills||0}`:'? • ? • ?'}</span><span>${known?`Nv máx ${e.highestLevel||0} • ${pet}`:''}</span></article>`}).join('');
- return `<h3><span class="sideMenuIcon" data-side-icon="skills" aria-hidden="true"></span>Bestiário<small>${discovered}/${entries.length} descobertos</small></h3><p class="achBestNote">Passe o mouse numa ficha para a dica de luta. Elite e chefe defendem de frente: flanqueie, use habilidade ou espere a abertura.</p><div class="achBestGrid">${rows}</div>`;
+  const agiMin=monsterAgilityDerived(type,biome?biome.minLevel:50,def.boss?'mapBoss':'common'),agiMax=monsterAgilityDerived(type,biome?biome.maxLevel:50,def.boss?'mapBoss':'common');
+  const tip=known?`${name} • ${MONSTER_BEHAVIORS[type]||'direto'} • Agilidade ${Math.round(agiMin.agility)} a ${Math.round(agiMax.agility)} nesta faixa: acelera movimento e autoataque • ${BESTIARY_NOTES[type]||'Observe o telegraph e se mova.'} • Vistos ${e.seen||0}, abates ${e.kills||0}, elites ${e.eliteKills||0}, maior nível ${e.highestLevel||0}, ${pet}`:'Monstro não visto. Explore os biomas para revelar.';
+  return `<article class="achBestCard${known?'':' locked'}" title="${escapeHtml(tip)}"><div class="achBestPortrait">${known?(def.boss?`<span class="mobSpritePreview" style="background-image:url('assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd');background-size:1800% 1800%;background-position:0 0" role="img" aria-label="${def.name}"></span>`:`<span class="mobSpritePreview mobSprite-${spriteKey}" role="img" aria-label="${name}"></span>`):'?'}</div><b>${known?name:'Não visto'}</b><span>${known?(MONSTER_BEHAVIORS[type]||'direto'):'explore para revelar'}</span><span class="achBestStats">${known?`V ${e.seen||0} • A ${e.kills||0} • E ${e.eliteKills||0}`:'? • ? • ?'}</span><span>${known?`Nv máx ${e.highestLevel||0} • Agi ${Math.round(agiMin.agility)}-${Math.round(agiMax.agility)} • ${pet}`:''}</span></article>`}).join('');
+ return `<h3><span class="sideMenuIcon" data-side-icon="skills" aria-hidden="true"></span>Bestiário<small>${discovered}/${entries.length} descobertos</small></h3><p class="achBestNote">Passe o mouse numa ficha para a dica de luta. Agilidade do mob acelera movimento e autoataque. Elite e chefe defendem de frente: flanqueie, use habilidade ou espere a abertura.</p><div class="achBestGrid">${rows}</div>`;
 }
 let fpsSamples=0,autoQualityLevel=0,fpsSampleSum=0,autoQualityBadWindows=0,autoQualityGoodWindows=0,autoQualityLastChange=0,autoQualityWarmup=90;
 // Qualidade efetiva: manual rebaixada pela automatica (nunca o contrario).
@@ -13197,148 +12947,15 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-menus-padronizados-pets"></script>
+<script src="multiplayer-client.js?v=20261218-morte-medieval"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
 </script>
-<script>
-/* MENUS_CONTROLLER_20261218: contrato unico de telas.
-   - Normaliza cabecalhos legados para a casca em grid (fechar dentro
-     do cabecalho, sem float) e envolve o resto em .shellBody com
-     orcamento de altura/rolagem interna indicada.
-   - Re-render nao destroi foco nem rolagem: descriptor do elemento
-     focado e scrollTop dos corpos sao restaurados apos a mutacao.
-   - Esc em pilha: tooltip > convite > inspecao > social > painel.
-   - Abas com setas/Home/End; foco inicial no fechar ao abrir e
-     restauracao ao botao que abriu, ao fechar.
-   - Mapa grande: arte pre-carregada e marcadores atualizam abertos. */
-(function(){
-'use strict';
-const PANEL_IDS=['inventoryPanel','attributesPanel','achievementsPanel','rankingPanel','petsPanel','bigMapPanel','helpPanel','skillsPanel','settingsPanel','servicePanel','characterSwitchPanel'];
-const NO_SCROLL=new Set(['inventoryPanel','attributesPanel','skillsPanel','petsPanel','bigMapPanel','achievementsPanel']);
-const panels=PANEL_IDS.map(id=>document.getElementById(id)).filter(Boolean);
-let lastFocus=null,opener=null,applying=false;
-const scrollMemo=new Map();
-function descriptor(el){
- if(!el||el===document.body)return null;
- const panel=el.closest('.panel,#mpSocial,#mpInspect');if(!panel)return null;
- const attrs=['id','data-friend-remove','data-friend-pt','data-inspect-player','data-inspect-friend','data-source','data-index','data-slot','aria-label','title','onclick'];
- const parts=[];
- for(const a of attrs){const v=el.getAttribute&&el.getAttribute(a);if(v)parts.push('['+a+'="'+String(v).replace(/"/g,'\\"')+'"]')}
- if(!parts.length&&el.className)parts.push('.'+String(el.className).trim().split(/\s+/).join('.'));
- return{panelId:panel.id,selector:el.tagName.toLowerCase()+parts.join(''),
-  value:'value'in el?el.value:null,
-  selStart:typeof el.selectionStart==='number'?el.selectionStart:null,
-  selEnd:typeof el.selectionEnd==='number'?el.selectionEnd:null};
-}
-document.addEventListener('focusin',e=>{const d=descriptor(e.target);if(d)lastFocus=d;
- if(e.target.closest&&e.target.closest('#topInfo'))opener=e.target;},true);
-document.addEventListener('scroll',e=>{
- const t=e.target;if(t&&t.classList&&(t.classList.contains('shellBody')||t.classList.contains('helpBody')||t.classList.contains('settingsBody')||t.classList.contains('rankHall'))){
-  const panel=t.closest('.panel,#mpSocial');if(panel)scrollMemo.set(panel.id+':'+t.className,t.scrollTop);}
-},true);
-function normalize(panel){
- if(applying)return;applying=true;
- try{
-  const head=panel.querySelector(':scope > .panelHeader,:scope > .heroHead,:scope > .achHead,:scope > .characterSwitchHead');
-  const close=panel.querySelector(':scope > .closeBtn,:scope > .heroClose')||(head&&head.querySelector('.closeBtn,.heroClose'));
-  if(head){head.classList.add('shellHead');
-   if(head.querySelector('.achChips,.shellChips'))head.classList.add('hasChips');
-   if(close&&close.parentElement!==head)head.appendChild(close);
-   const spacer=head.querySelector('.heroHeadSpacer');if(spacer)spacer.remove();
-  }
-  let body=panel.querySelector(':scope > .shellBody');
-  const loose=[...panel.children].filter(el=>el!==head&&el!==body&&el!==close);
-  if(loose.length){
-   if(!body){body=document.createElement('div');body.className='shellBody';panel.appendChild(body);}
-   for(const el of loose)body.appendChild(el);
-  }
-  if(body&&NO_SCROLL.has(panel.id)&&innerWidth>820)body.classList.add('noScroll');
-  else if(body)body.classList.remove('noScroll');
-  // restaura rolagem memorizada do corpo
-  if(body){const memo=scrollMemo.get(panel.id+':'+body.className);
-   if(typeof memo==='number'&&Math.abs(body.scrollTop-memo)>2&&document.activeElement!==body)body.scrollTop=memo;}
- }finally{applying=false;}
-}
-function restoreFocus(panel){
- if(!lastFocus||lastFocus.panelId!==panel.id)return;
- if(document.activeElement&&document.activeElement!==document.body)return;
- let el=null;try{el=panel.querySelector(lastFocus.selector)}catch{}
- if(!el||el.disabled)return;
- el.focus({preventScroll:true});
- if(lastFocus.value!==null&&'value'in el&&el.value!==lastFocus.value&&el.id&&/search|code|name/i.test(el.id))el.value=lastFocus.value;
- if(lastFocus.selStart!==null&&el.setSelectionRange){try{el.setSelectionRange(lastFocus.selStart,lastFocus.selEnd)}catch{}}
-}
-const observer=new MutationObserver(muts=>{
- const touched=new Set();
- for(const m of muts){const p=m.target.closest&&m.target.closest('.panel');if(p)touched.add(p);}
- for(const p of touched){normalize(p);if(!p.classList.contains('hidden'))restoreFocus(p);}
-});
-for(const p of panels){normalize(p);observer.observe(p,{childList:true,subtree:false});}
-/* Foco inicial ao abrir / restauracao ao fechar (sem roubar busca) */
-const classObserver=new MutationObserver(muts=>{
- for(const m of muts){const p=m.target;
-  if(!p.classList.contains('hidden')){
-   normalize(p);
-   if(!p.contains(document.activeElement)){
-    const search=p.querySelector('input[type="text"],input[type="search"]');
-    const close=p.querySelector('.closeBtn,.heroClose');
-    const target=(search&&p.id==='inventoryPanel')?null:close;
-    if(target)setTimeout(()=>{if(!p.classList.contains('hidden')&&!p.contains(document.activeElement))target.focus({preventScroll:true})},30);
-   }
-  }else if(opener&&document.contains(opener)&&(!document.activeElement||document.activeElement===document.body)){
-   const anyOpen=panels.some(x=>!x.classList.contains('hidden'));
-   if(!anyOpen)opener.focus({preventScroll:true});
-  }
- }});
-for(const p of panels)classObserver.observe(p,{attributes:true,attributeFilter:['class']});
-/* Pilha do Esc: tooltip > convite > inspecao > social > painel */
-document.addEventListener('keydown',e=>{
- if(e.key!=='Escape')return;
- if(typeof priestBranchChoicePending==='function'&&priestBranchChoicePending())return;
- const tip=document.getElementById('itemTooltip');
- if(tip&&!tip.classList.contains('hidden')){e.preventDefault();e.stopPropagation();hideItemTooltip(true);return;}
- const invite=document.getElementById('mpInvite');
- if(invite){e.preventDefault();e.stopPropagation();
-  const cancel=[...invite.querySelectorAll('button')].find(b=>/recusar|cancelar|fechar/i.test(b.textContent));
-  if(cancel)cancel.click();else invite.remove();return;}
- const inspect=document.getElementById('mpInspect');
- if(inspect&&inspect.style.display!=='none'&&inspect.style.display!==''){e.preventDefault();e.stopPropagation();
-  const btn=inspect.querySelector('.mpInspectClose,button');if(btn)btn.click();return;}
- const social=document.getElementById('mpSocial');
- if(social&&social.classList.contains('open')){e.preventDefault();e.stopPropagation();
-  if(typeof window.toggleSocialTab==='function'){const tab=social.dataset.tab;window.toggleSocialTab(tab||'friends');}
-  social.classList.remove('open');return;}
- const open=panels.find(p=>!p.classList.contains('hidden'));
- if(open){e.preventDefault();e.stopPropagation();closePanels();if(typeof toggleTopMenu==='function')toggleTopMenu(false);}
-},true);
-/* Abas: setas, Home, End (role=tab dentro de qualquer menu) */
-document.addEventListener('keydown',e=>{
- const tab=e.target.closest&&e.target.closest('[role="tab"]');if(!tab)return;
- if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;
- const list=tab.closest('[role="tablist"]');if(!list)return;
- const tabs=[...list.querySelectorAll('[role="tab"]')].filter(t=>!t.disabled);
- const i=tabs.indexOf(tab);if(i<0)return;
- e.preventDefault();
- const next=e.key==='Home'?tabs[0]:e.key==='End'?tabs[tabs.length-1]
-  :tabs[(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];
- next.focus();next.click();
-});
-/* Mapa: pre-carrega a arte e atualiza marcadores com o painel aberto */
-try{const img=new Image();img.src='assets/mapa-grande-premium.webp?v=3a49025885e79a61';}catch{}
-setInterval(()=>{
- const p=document.getElementById('bigMapPanel');
- if(p&&!p.classList.contains('hidden')&&typeof renderBigMap==='function'&&!document.hidden)renderBigMap();
-},2500);
-window.__MENUS_SHELL__={normalize,panels:PANEL_IDS};
-})();
-</script>
-
 </body>
 </html>

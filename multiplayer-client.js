@@ -159,11 +159,11 @@
 
   const style = document.createElement('style');
   style.textContent = `
-  #mpPanel{position:fixed;right:186px;top:14px; /* Marcelo 17:13: online alinhado a esquerda do minimapa, sem sobrepor */z-index:40;width:min(340px,92vw);max-height:calc(100dvh - 212px); /* UX_CLINICAL_20261215 */overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.95),rgba(28,17,9,.95));border:2px solid #c9a45c;border-radius:14px;padding:10px 12px;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+  #mpPanel{position:fixed;right:186px;top:14px; /* Marcelo 17:13: online alinhado a esquerda do minimapa, sem sobrepor */z-index:40;width:min(340px,92vw);max-height:calc(100dvh - 212px); /* UX_CLINICAL_20261215 */overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.95),rgba(28,17,9,.95));border:2px solid #c9a45c;border-radius:14px;padding:10px 12px;font-family:Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
   #mpPanel h3{margin:0 0 6px;font-size:15px;color:#ffd978}#mpPanel h4{margin:12px 0 5px;font-size:13px;color:#ffd978}
   #mpPanel .mpRow{display:flex;justify-content:space-between;gap:6px;align-items:center;margin:4px 0;font-size:13px}
   #mpPanel .mpBtns{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-  #mpPanel button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 12px;min-height:40px;cursor:pointer;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif}
+  #mpPanel button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 12px;min-height:40px;cursor:pointer;font-family:Georgia,serif}
   #mpPanel button:disabled{opacity:.45;cursor:not-allowed}
   #mpPanel input,#mpPanel select{max-width:100%;box-sizing:border-box;background:#1c1109;color:#fff7d6;border:1px solid #c9a45c;border-radius:8px;padding:5px}
   #mpPanel .mpSmall{font-size:11px;opacity:.92;line-height:1.35}
@@ -171,10 +171,10 @@
   #mpPanel .mpForm{display:grid;gap:6px;margin:6px 0}
   .mpHp{height:7px;background:rgba(0,0,0,.65);border-radius:5px;overflow:hidden;margin:2px 0 6px}.mpHp i{display:block;height:100%;background:#22c55e}
   .mpHp.duel i{background:#ef4444}
-  #mpChat{position:fixed;left:12px;bottom:118px;z-index:40;width:min(340px,86vw);color:#fff7d6;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;pointer-events:auto}
+  #mpChat{position:fixed;left:12px;bottom:118px;z-index:40;width:min(340px,86vw);color:#fff7d6;font-family:Georgia,serif;pointer-events:auto}
   #mpChatLog{opacity:0;transition:opacity .4s;max-height:150px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;pointer-events:none;background:rgba(20,12,6,.72);border:1px solid rgba(201,164,92,.75);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.35;text-shadow:0 1px 2px #000}
   #mpChatLog.show,#mpChat:hover #mpChatLog,#mpChat:focus-within #mpChatLog{opacity:1;pointer-events:auto}
-  #mpChatNew{display:none;position:absolute;right:8px;bottom:58px;z-index:2;background:rgba(59,36,19,.95);color:#ffd978;border:1px solid #c9a45c;border-radius:999px;padding:4px 10px;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;font-size:12px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+  #mpChatNew{display:none;position:absolute;right:8px;bottom:58px;z-index:2;background:rgba(59,36,19,.95);color:#ffd978;border:1px solid #c9a45c;border-radius:999px;padding:4px 10px;font-family:Georgia,serif;font-size:12px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.5)}
   #mpChat input{opacity:.88;pointer-events:auto;min-height:44px;transition:opacity .25s;width:100%;box-sizing:border-box;margin-top:6px;background:rgba(28,17,9,.94);color:#fff7d6;border:1px solid #c9a45c;border-radius:10px;padding:8px}
   #mpChat:focus-within input{opacity:1;pointer-events:auto;outline:3px solid #ffe9ad;outline-offset:2px}
   #mpToggle{font-size:14px;min-height:44px;min-width:44px;padding:8px 14px}
@@ -185,17 +185,17 @@
   @media(max-width:760px) and (orientation:portrait){#mpPanel{top:14px;right:132px;max-height:calc(100dvh - 194px)}}
   @media(max-height:620px) and (orientation:landscape){#mpPanel{top:14px;right:138px;max-height:calc(100dvh - 154px)}}
   .mpPartyCompact{margin-top:6px;font-size:12px}.mpPartyCompact .mpRow{margin:2px 0}
-  #mpInvite{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:60;max-width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.97),rgba(42,25,11,.97));border:2px solid #ffd978;border-radius:16px;padding:14px 18px;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center}
-  #mpInvite button{margin:8px 5px 0;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 16px;cursor:pointer;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif}
-  #mpDuelBanner{position:fixed;left:50%;top:152px;transform:translateX(-50%);z-index:45;color:#fff7d6;background:linear-gradient(180deg,rgba(127,29,29,.95),rgba(69,10,10,.95));border:2px solid #fca5a5;border-radius:999px;padding:7px 16px;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;text-align:center}
-  #mpSocial{position:fixed;right:64px;top:214px;z-index:41;width:min(320px,calc(100vw - 76px));max-height:calc(100dvh - 230px);overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.97),rgba(28,17,9,.97));border:2px solid #c9a45c;border-radius:14px;padding:12px;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
+  #mpInvite{position:fixed;left:50%;top:86px;transform:translateX(-50%);z-index:60;max-width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.97),rgba(42,25,11,.97));border:2px solid #ffd978;border-radius:16px;padding:14px 18px;font-family:Georgia,serif;box-shadow:0 14px 36px rgba(0,0,0,.6);text-align:center}
+  #mpInvite button{margin:8px 5px 0;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 16px;cursor:pointer;font-family:Georgia,serif}
+  #mpDuelBanner{position:fixed;left:50%;top:152px;transform:translateX(-50%);z-index:45;color:#fff7d6;background:linear-gradient(180deg,rgba(127,29,29,.95),rgba(69,10,10,.95));border:2px solid #fca5a5;border-radius:999px;padding:7px 16px;font-family:Georgia,serif;font-size:14px;box-shadow:0 10px 28px rgba(0,0,0,.55);pointer-events:none;text-align:center}
+  #mpSocial{position:fixed;right:64px;top:214px;z-index:41;width:min(320px,calc(100vw - 76px));max-height:calc(100dvh - 230px);overflow:auto;color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.97),rgba(28,17,9,.97));border:2px solid #c9a45c;border-radius:14px;padding:12px;font-family:Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.55)}
   #mpSocial h3{margin:0;color:#ffd978;font-size:17px}#mpSocial .mpRow{display:flex;justify-content:space-between;gap:6px;align-items:center;margin:4px 0;font-size:13px}
-  #mpSocial button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 10px;min-height:38px;cursor:pointer;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif}
+  #mpSocial button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 10px;min-height:38px;cursor:pointer;font-family:Georgia,serif}
   #mpSocial button:disabled{opacity:.45}#mpSocial input{flex:1;min-width:0;background:#1c1109;color:#fff7d6;border:1px solid #c9a45c;border-radius:8px;padding:9px;font-size:16px;letter-spacing:2px}
   #mpSocial .mpCard{border:1px solid rgba(201,164,92,.55);border-radius:10px;padding:7px 8px;margin:6px 0;background:rgba(0,0,0,.22)}
   #mpSocial .mpSmall{font-size:11px;opacity:.92}.mpFriendCode{font-size:24px;font-weight:900;letter-spacing:4px;color:#ffd978}
   @media(max-width:900px){#mpSocial{top:180px;right:56px;max-height:calc(100dvh - 196px)}}
-  #mpInspect{position:fixed;left:14px;top:86px;z-index:55;width:min(438px,calc(100vw - 28px));max-height:calc(100dvh - 196px);overflow:auto;overscroll-behavior:contain;color:#fff7d6;background:linear-gradient(180deg,rgba(255,236,190,.14),transparent 30%),linear-gradient(180deg,rgba(59,36,19,.97),rgba(24,15,8,.97));border:2px solid #c9a45c;border-radius:18px;padding:14px;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;box-shadow:0 22px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,247,214,.22)}
+  #mpInspect{position:fixed;left:14px;top:86px;z-index:55;width:min(438px,calc(100vw - 28px));max-height:calc(100dvh - 196px);overflow:auto;overscroll-behavior:contain;color:#fff7d6;background:linear-gradient(180deg,rgba(255,236,190,.14),transparent 30%),linear-gradient(180deg,rgba(59,36,19,.97),rgba(24,15,8,.97));border:2px solid #c9a45c;border-radius:18px;padding:14px;font-family:Georgia,serif;box-shadow:0 22px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,247,214,.22)}
   #mpInspect h3{margin:0;font-size:22px;color:#ffd978;line-height:1.15;overflow-wrap:anywhere}
   #mpInspect h4{margin:14px 0 7px;font-size:14px;color:#ffd978;letter-spacing:.04em;text-transform:uppercase}
   #mpInspect .mpInspectHead{display:flex;gap:12px;align-items:center}
@@ -207,7 +207,7 @@
   #mpInspect .waterRings i{border-width:2px}
   #mpInspect .mpInspectMeta{font-size:13px;line-height:1.45;opacity:.96}
   #mpInspect .mpInspectWho{min-width:0;flex:1}#mpInspect .mpInspectBtns{margin-left:auto;display:flex;gap:6px;align-self:flex-start;flex:0 0 auto}
-  #mpInspect button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 11px;min-height:38px;cursor:pointer;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif}
+  #mpInspect button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 11px;min-height:38px;cursor:pointer;font-family:Georgia,serif}
   #mpInspect .mpInspectClose{font-size:19px;line-height:1;padding:5px 12px}
   #mpInspect .mpInspectGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
   #mpInspect .mpInspectBag{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-menus-padronizados-pets';
+  const BUILD_ID = '20261218-morte-medieval';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -2646,94 +2646,37 @@
     canvas.style.cursor=remoteAtClientPoint(e.clientX,e.clientY)?'pointer':'';
   },{passive:true});
 
-  const CLASS_LABELS={warrior:'Guerreiro',archer:'Arqueira',mage:'Mago',priest:'Sacerdote',dualblade:'Espadachim'};
-  function mapLabel(mapId){
-    if(!mapId)return '';
-    if(mapId==='city')return 'Cidade Central';
-    try{const b=(typeof BIOMES!=='undefined'?BIOMES:[]).find(x=>x.id===mapId);if(b)return b.name;}catch{}
-    return String(mapId).startsWith('bridge:')?'Ponte':'';
-  }
-  function hpBarColored(hp,maxHp){
-    const max=Math.max(1,num(maxHp,1)),pct=clampNum(num(hp)/max*100,0,100);
-    const cls=pct>50?'hpHigh':pct>25?'hpMid':'hpLow';
-    return '<div class="mpHp" role="img" aria-label="HP '+Math.round(pct)+'%"><i class="'+cls+'" style="width:'+pct+'%"></i></div>';
-  }
-  function confirmSocial(title,text,label,run){
-    if(typeof uxConfirm==='function')return uxConfirm(title,text,label,run);
-    if(confirm(title+'\n'+text))run();
-  }
-  let socialOwnerKey=null;
-  function clearSocialState(){
-    socialTab=null;friendsState={code:null,friends:[]};socialOwnerKey=null;
-    socialPanel.classList.remove('open');socialPanel.style.display='none';socialPanel.innerHTML='';
-  }
-  window.__MP_CLEAR_SOCIAL__=clearSocialState;
   function renderSocial() {
-    if (!socialTab || !game) { socialPanel.classList.remove('open'); socialPanel.style.display='none'; return; }
-    const ownerKey=(game.player&&game.player.name)||'';
-    if(socialOwnerKey&&ownerKey&&socialOwnerKey!==ownerKey){friendsState={code:null,friends:[]};}
-    socialOwnerKey=ownerKey;
-    socialPanel.dataset.tab=socialTab;
-    socialPanel.style.display='';
-    socialPanel.classList.add('open');
-    const prevCode=document.getElementById('mpFriendCode')?.value||'';
-    const prevScroll=socialPanel.querySelector('.shellBody')?.scrollTop||0;
-    const wasFocused=document.activeElement&&socialPanel.contains(document.activeElement);
-    const focusSel=wasFocused?(document.activeElement.id?'#'+document.activeElement.id:
-      document.activeElement.dataset.friendRemove?'[data-friend-remove="'+document.activeElement.dataset.friendRemove+'"]':
-      document.activeElement.dataset.friendPt?'[data-friend-pt="'+document.activeElement.dataset.friendPt+'"]':null):null;
-    const head='<div class="shellHead"><span class="shellHeadIcon" aria-hidden="true"><span class="sideMenuIcon" data-side-icon="'+(socialTab==='friends'?'friends':'party')+'"></span></span>'+
-      '<div class="shellTitle"><h2>'+(socialTab==='friends'?'Amigos':'Party')+'</h2><p class="small">'+
-      (socialTab==='friends'?'Adicione pelo código de 7 dígitos do personagem.':'PT de até 10 personagens. Item de PT é vendável normalmente.')+'</p></div>'+
-      '<button id="mpSocialClose" class="closeBtn" aria-label="Fechar">Fechar (Esc)</button></div>'+
-      '<div class="mpTabs" role="tablist" aria-label="Social">'+
-      '<button role="tab" aria-selected="'+(socialTab==='friends')+'" data-social-tab="friends">Amigos</button>'+
-      '<button role="tab" aria-selected="'+(socialTab==='party')+'" data-social-tab="party">PT'+(party?' '+party.members.length+'/10':'')+'</button></div>';
-    let body='';
+    if (!socialTab || !game) { socialPanel.style.display='none'; return; }
+    socialPanel.style.display='block';
+    const close='<button id="mpSocialClose" aria-label="Fechar">×</button>';
+    let html='';
     if (socialTab==='friends') {
-      body='<div class="mpCard"><div class="mpSmall">Seu código de amigo</div><div class="mpRow"><span class="mpFriendCode">'+esc(friendsState.code||'-------')+'</span><button id="mpCopyCode">Copiar</button></div>'+
+      html='<div class="mpRow"><h3>Amigos</h3>'+close+'</div>'+
+        '<div class="mpCard"><div class="mpSmall">Seu código de amigo</div><div class="mpRow"><span class="mpFriendCode">'+esc(friendsState.code||'-------')+'</span><button id="mpCopyCode">Copiar</button></div>'+
         '<div class="mpSmall">Passe esse código para seu amigo adicionar este personagem.</div></div>'+
-        '<div class="mpRow" style="margin-bottom:10px"><input id="mpFriendCode" inputmode="numeric" maxlength="7" placeholder="Código de 7 dígitos" aria-label="Código de amigo de 7 dígitos"><button id="mpAddFriend">Adicionar</button></div>';
-      const seen=new Set(),friends=[];
-      for(const f of friendsState.friends||[]){const k=f.code||f.name;if(seen.has(k))continue;seen.add(k);friends.push(f);}
-      if (!friends.length) body+='<div class="mpCard">Nenhum amigo ainda.</div>';
-      for (const f of friends) {
-        const meta=[CLASS_LABELS[f.classId]||'', 'Nv '+esc(f.level), f.online?'online':'offline', f.online?mapLabel(f.mapId):''].filter(Boolean).join(' • ');
-        body+='<div class="mpCard"><div class="mpRow"><span class="mpWho"><span class="mpDot'+(f.online?' on':'')+'" aria-hidden="true"></span>'+
-          '<button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'"><b>'+esc(f.name)+'</b></button>'+
-          '<br><span class="mpSmall">'+esc(meta)+' • clique no nome para ver itens</span></span><span>'+
-          (f.online&&!f.sameParty?'<button data-friend-pt="'+esc(f.playerId)+'">Convidar PT</button> ':'')+
-          '<button data-friend-remove="'+esc(f.code)+'" data-friend-name="'+esc(f.name)+'">Remover</button></span></div></div>';
-      }
+        '<div class="mpRow"><input id="mpFriendCode" inputmode="numeric" maxlength="7" placeholder="Código de 7 dígitos" aria-label="Código de amigo de 7 dígitos"><button id="mpAddFriend">Adicionar</button></div>';
+      if (!friendsState.friends?.length) html+='<div class="mpCard">Nenhum amigo ainda.</div>';
+      for (const f of friendsState.friends||[]) html+='<div class="mpCard"><div class="mpRow"><span>'+(f.online?'🟢':'⚪')+' <button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'"><b>'+esc(f.name)+'</b></button> • Nv '+esc(f.level)+'<br><span class="mpSmall">'+esc(f.code)+' • '+(f.online?'online':'offline')+' • clique no nome para ver itens</span></span><span>'+
+        (f.online&&!f.sameParty?'<button data-friend-pt="'+esc(f.playerId)+'">PT</button> ':'')+'<button data-friend-remove="'+esc(f.code)+'">Remover</button></span></div></div>';
     } else {
       const members=party?.members||[];
+      html='<div class="mpRow"><h3>PT '+(party?members.length+'/10':'0/10')+'</h3>'+close+'</div>';
       if (party) {
-        const seen=new Set();
-        for (const m of members) {
-          if(seen.has(m.id))continue;seen.add(m.id);
-          const meta=[CLASS_LABELS[m.classId]||'','Nv '+esc(m.level??'?'),mapLabel(m.mapId)].filter(Boolean).join(' • ');
-          body+='<div class="mpCard"><div class="mpRow"><span class="mpWho">'+
-            (m.id===party.leaderId?'<span class="mpLeaderTag">Líder</span> ':'')+
-            (m.id===myId?'<b>'+esc(m.name)+' (você)</b>':'<button class="mpInspectName" data-inspect-player="'+esc(m.id)+'" data-inspect-label="'+esc(m.name)+'" title="Ver itens de '+esc(m.name)+'"><b>'+esc(m.name)+'</b></button>')+
-            '<br><span class="mpSmall">'+esc(meta)+'</span></span><span>'+hpText(m)+'</span></div>'+hpBarColored(m.hp,m.maxHp)+'</div>';
-        }
-        body+='<div class="mpSmall" style="margin:8px 0">Transferência de item de PT só para quem já estava nela quando o item dropou: clique direito nele na mochila.</div><button id="mpLeaveParty" style="width:100%">Sair da PT</button>';
-      } else body+='<div class="mpCard">Você não está em uma PT. Convide um amigo online ou um jogador perto de você.</div>';
+        for (const m of members) html+='<div class="mpCard"><div class="mpRow"><span>'+(m.id===party.leaderId?'👑 ':'')+(m.id===myId?'<b>'+esc(m.name)+'</b>':'<button class="mpInspectName" data-inspect-player="'+esc(m.id)+'" data-inspect-label="'+esc(m.name)+'" title="Ver itens de '+esc(m.name)+'"><b>'+esc(m.name)+'</b></button>')+' • Nv '+esc(m.level??'?')+'</span><span>'+hpText(m)+'</span></div>'+hpBar(m.hp,m.maxHp)+'</div>';
+        html+='<div class="mpSmall">Limite da PT: 10 personagens. Item dropado em PT é vendável normalmente. Transferência só enquanto estiver na PT e só para quem já estava nela quando o item dropou: clique direito nele na mochila.</div><button id="mpLeaveParty">Sair da PT</button>';
+      } else html+='<div class="mpCard">Você não está em uma PT. Convide um amigo online ou um jogador abaixo. Limite: 10 personagens.</div>';
       const onlineFriends=(friendsState.friends||[]).filter(f=>f.online&&!f.sameParty);
-      const seenIds=new Set();
-      if (onlineFriends.length) { body+='<h3 style="font-size:15px;margin:12px 0 6px">Amigos online</h3>';
-        for (const f of onlineFriends) { if(seenIds.has(f.playerId))continue;seenIds.add(f.playerId);
-          body+='<div class="mpRow"><span class="mpWho"><span class="mpDot on" aria-hidden="true"></span><button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'">'+esc(f.name)+'</button> <span class="mpSmall">'+esc([CLASS_LABELS[f.classId]||'','Nv '+esc(f.level),mapLabel(f.mapId)].filter(Boolean).join(' • '))+'</span></span><button data-friend-pt="'+esc(f.playerId)+'">Convidar</button></div>'; } }
-      const others=[...remotes.values()].filter(p=>!p.ghost&&!seenIds.has(p.id));
-      if (others.length) { body+='<h3 style="font-size:15px;margin:12px 0 6px">Online perto de você</h3>';
-        for (const p of others) body+='<div class="mpRow"><span class="mpWho"><button class="mpInspectName" data-inspect-player="'+esc(p.id)+'" data-inspect-label="'+esc(p.name)+'" title="Ver itens de '+esc(p.name)+'">'+esc(p.name)+'</button> <span class="mpSmall">'+esc([CLASS_LABELS[p.classId]||'','Nv '+esc(p.level??'?')].filter(Boolean).join(' • '))+'</span></span><button data-friend-pt="'+esc(p.id)+'">Convidar</button></div>'; }
+      if (onlineFriends.length) { html+='<h3 style="font-size:14px;margin-top:10px">Amigos online</h3>';
+        for (const f of onlineFriends) html+='<div class="mpRow"><span>🟢 <button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'">'+esc(f.name)+'</button></span><button data-friend-pt="'+esc(f.playerId)+'">Convidar</button></div>'; }
+      const others=[...remotes.values()].filter(p=>!p.ghost);
+      if (others.length) { html+='<h3 style="font-size:14px;margin-top:10px">Online perto de você</h3>';
+        for (const p of others) html+='<div class="mpRow"><span><button class="mpInspectName" data-inspect-player="'+esc(p.id)+'" data-inspect-label="'+esc(p.name)+'" title="Ver itens de '+esc(p.name)+'">'+esc(p.name)+'</button> • Nv '+esc(p.level??'?')+'</span><button data-friend-pt="'+esc(p.id)+'">Convidar</button></div>'; }
     }
-    socialPanel.innerHTML=head+'<div class="shellBody">'+body+'</div>';
-    const bodyEl=socialPanel.querySelector('.shellBody');if(bodyEl&&prevScroll)bodyEl.scrollTop=prevScroll;
+    const prevCode=document.getElementById('mpFriendCode')?.value||'';
+    socialPanel.innerHTML=html;
     const codeInput=document.getElementById('mpFriendCode'); if(codeInput)codeInput.value=prevCode;
-    if(focusSel){const el=socialPanel.querySelector(focusSel);if(el)el.focus({preventScroll:true});}
     document.getElementById('mpSocialClose').onclick=()=>{socialTab=null;renderSocial();};
-    socialPanel.querySelectorAll('[data-social-tab]').forEach(b=>b.onclick=()=>{socialTab=b.dataset.socialTab;sendGuarded({type:'friendsSync'});renderSocial();});
     const copy=document.getElementById('mpCopyCode'); if(copy)copy.onclick=()=>{navigator.clipboard?.writeText(friendsState.code||'');toastSafe('Código copiado: '+(friendsState.code||''));};
     const add=document.getElementById('mpAddFriend');
     const doAdd=()=>{const code=(document.getElementById('mpFriendCode')?.value||'').replace(/\D/g,'');
@@ -2741,21 +2684,17 @@
       sendGuarded({type:'friendAdd',code});};
     if(add)add.onclick=doAdd;
     if(codeInput)codeInput.onkeydown=e=>{if(e.key==='Enter')doAdd();e.stopPropagation();};
-    socialPanel.querySelectorAll('[data-friend-remove]').forEach(b=>b.onclick=()=>{
-      confirmSocial('Remover amigo?','Remover '+(b.dataset.friendName||'este amigo')+' da sua lista? Dá para adicionar de novo pelo código.','Remover',
-        ()=>sendGuarded({type:'friendRemove',code:b.dataset.friendRemove}));});
+    socialPanel.querySelectorAll('[data-friend-remove]').forEach(b=>b.onclick=()=>sendGuarded({type:'friendRemove',code:b.dataset.friendRemove}));
     socialPanel.querySelectorAll('[data-friend-pt]').forEach(b=>b.onclick=()=>sendGuarded({type:'partyInvite',targetId:b.dataset.friendPt}));
     socialPanel.querySelectorAll('[data-inspect-player]').forEach(b=>b.onclick=()=>requestInspect({targetId:b.dataset.inspectPlayer},false,b.dataset.inspectLabel||''));
     socialPanel.querySelectorAll('[data-inspect-friend]').forEach(b=>b.onclick=()=>requestInspect({friendCode:b.dataset.inspectFriend},false,b.dataset.inspectLabel||''));
-    const leave=document.getElementById('mpLeaveParty');
-    if(leave)leave.onclick=()=>confirmSocial('Sair da PT?','Você sai da party agora. Item de PT continua vendável; a transferência para aliados encerra.','Sair da PT',
-      ()=>sendGuarded({type:'partyLeave'}));
+    const leave=document.getElementById('mpLeaveParty'); if(leave)leave.onclick=()=>sendGuarded({type:'partyLeave'});
   }
   function toggleSocial(tab){socialTab=socialTab===tab?null:tab;if(socialTab)sendGuarded({type:'friendsSync'});renderSocial();}
   window.toggleSocialTab=toggleSocial;
   function renderPanel(force = false) {
     duelBanner.style.display = activeDuel ? 'block' : 'none';
-    if (activeDuel) duelBanner.textContent = 'DUELO contra ' + activeDuel.opponentName + ' • sem permadeath • mire nele para atacar';
+    if (activeDuel) duelBanner.textContent = '⚔️ DUELO contra ' + activeDuel.opponentName + ' • sem permadeath • mire nele para atacar';
     if (!game || (!myId && !isConnecting())) {
       if (panelRenderTimer) { clearTimeout(panelRenderTimer); panelRenderTimer = null; }
       panel.style.display = 'none'; chat.style.display = 'none'; lastPanelSignature = ''; return;
@@ -2797,7 +2736,7 @@
       if (party) {
         compact += '<div class="mpPartyCompact">';
         for (const m of party.members) {
-          compact += '<div class="mpRow"><span>' + (m.id === party.leaderId ? '<span class="mpLeaderTag">Líder</span> ' : '') + esc(m.name) +
+          compact += '<div class="mpRow"><span>' + (m.id === party.leaderId ? '👑 ' : '') + esc(m.name) +
             (m.contributionPct !== undefined ? ' <span class="mpSmall">Boss ' + num(m.contributionPct).toFixed(1) + '%</span>' : '') +
             '</span><span>' + hpText(m) + '</span></div>' + hpBar(m.hp, m.maxHp);
         }
@@ -2831,7 +2770,7 @@
     html += '<h4>👥 Party' + (party ? ' (' + party.members.length + '/10)' : '') + '</h4>';
     if (party) {
       for (const m of party.members) {
-        html += '<div class="mpRow"><span>' + (m.id === party.leaderId ? '<span class="mpLeaderTag">Líder</span> ' : '') + esc(m.name) + ' • Nv ' + esc(m.level ?? '?') +
+        html += '<div class="mpRow"><span>' + (m.id === party.leaderId ? '👑 ' : '') + esc(m.name) + ' • Nv ' + esc(m.level ?? '?') +
           (m.contributionPct !== undefined ? '<br><span class="mpSmall">Contribuição no Boss: ' + num(m.contributionPct).toFixed(1) + '%</span>' : '') +
           '</span><span>' + hpText(m) + '</span></div>' + hpBar(m.hp, m.maxHp);
       }
@@ -2865,7 +2804,7 @@
         (serverGuildKnown ? '<br>Resumo confirmado pelo servidor.' : '<br>Resumo local antigo. Aguardando servidor.') + '</div></div>';
       for (const m of g.members || []) {
         const isMe = m.playerId === myId || m.name === game.player.name;
-        html += '<div class="mpRow"><span>' + '<span class="mpDot' + (m.online ? ' on' : '') + '" aria-hidden="true"></span>' + ' ' + esc(m.name) + ' • Nv ' + esc(m.level) +
+        html += '<div class="mpRow"><span>' + (m.online ? '🟢' : '⚪') + ' ' + esc(m.name) + ' • Nv ' + esc(m.level) +
           '<br><span class="mpSmall">' + esc(m.role) + (m.simulated ? ' • teste local' : '') + '</span></span>';
         if (serverGuildKnown && !isMe && (m.playerId || m.accountId)) {
           html += '<span class="mpBtns">';
@@ -3023,32 +2962,15 @@
       });
     };
   }
-  const promptQueue = [];
-  let promptOpen = null;
   function showPrompt(html, actions) {
-    promptQueue.push({ html, actions });
-    renderPromptQueue();
-  }
-  function renderPromptQueue() {
-    if (promptOpen || !promptQueue.length) return;
-    const current = promptQueue.shift();
-    promptOpen = current;
+    document.getElementById('mpInvite')?.remove();
     const box = document.createElement('div'); box.id = 'mpInvite';
-    box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-label', 'Convite');
-    const queueNote = promptQueue.length
-      ? '<span class="mpInviteQueue">Convite atual • mais ' + promptQueue.length + ' na fila</span>' : '';
-    box.innerHTML = current.html + '<br>' + current.actions.map((a, i) => '<button data-prompt-action="' + i + '">' + esc(a.label) + '</button>').join('') + queueNote;
+    box.innerHTML = html + '<br>' + actions.map((a, i) => '<button data-prompt-action="' + i + '">' + esc(a.label) + '</button>').join('');
     document.body.appendChild(box);
-    const done = run => {
-      clearTimeout(timer); box.remove(); promptOpen = null;
-      if (run) run();
-      renderPromptQueue();
-    };
     box.querySelectorAll('[data-prompt-action]').forEach(btn => {
-      btn.onclick = () => done(current.actions[Number(btn.dataset.promptAction)]?.run);
+      btn.onclick = () => { const action = actions[Number(btn.dataset.promptAction)]; box.remove(); if (action.run) action.run(); };
     });
-    const timer = setTimeout(() => done(null), 30000);
-    const first = box.querySelector('button'); if (first) first.focus({ preventScroll: true });
+    setTimeout(() => box.remove(), 30000);
   }
   // Transferencia de item dropado na PT: so aliado atual que ja estava
   // na PT no drop. Venda no Vendedor segue normal p/ qualquer item.
@@ -3105,9 +3027,9 @@
     box.setAttribute('role', 'alertdialog');
     box.setAttribute('aria-live', 'assertive');
     box.dataset.reasonCode = reasonCode || 'same-account';
-    box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9998;width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.98),rgba(42,25,11,.98));border:2px solid #ffd978;border-radius:16px;padding:20px 22px;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;box-shadow:0 18px 44px rgba(0,0,0,.68);text-align:center';
+    box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9998;width:min(440px,92vw);color:#fff7d6;background:linear-gradient(180deg,rgba(88,52,20,.98),rgba(42,25,11,.98));border:2px solid #ffd978;border-radius:16px;padding:20px 22px;font-family:Georgia,serif;box-shadow:0 18px 44px rgba(0,0,0,.68);text-align:center';
     box.innerHTML = '<b style="font-size:19px">Sessão encerrada</b><br><span style="font-size:14px;line-height:1.45;display:block;margin-top:8px">' + esc(text) + '</span>'
-      + '<button id="mpSessionBack" style="margin-top:16px;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:11px 22px;min-height:46px;cursor:pointer;font-family:Trebuchet MS,Segoe UI,Verdana,sans-serif;font-weight:700">Voltar para a entrada</button>';
+      + '<button id="mpSessionBack" style="margin-top:16px;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:11px 22px;min-height:46px;cursor:pointer;font-family:Georgia,serif;font-weight:700">Voltar para a entrada</button>';
     document.body.appendChild(box);
     const back = box.querySelector('#mpSessionBack');
     if (back) { back.focus(); back.onclick = () => {
@@ -3355,6 +3277,9 @@
     if (Number.isFinite(+sm.damage)) m.damage = +sm.damage;
     if (Number.isFinite(+sm.defense)) m.defense = +sm.defense;
     if (Number.isFinite(+sm.speed)) m.speed = +sm.speed;
+    if (Number.isFinite(+sm.agility)) m.agility = +sm.agility;
+    if (Number.isFinite(+sm.attackCooldownMs)) { m.attackCooldownMs = +sm.attackCooldownMs; m.attackCooldownS = +sm.attackCooldownMs / 1000; m.attackCd = m.attackCooldownS; }
+    if (Number.isFinite(+sm.attackSpeedMult)) m.agilityAttackMult = +sm.attackSpeedMult;
     if (Number.isFinite(+sm.range)) m.range = +sm.range;
     if (Number.isFinite(+sm.radius)) m.radius = +sm.radius;
     if (Number.isFinite(+sm.xp)) m.xp = +sm.xp;
@@ -3533,6 +3458,40 @@
     if (!p.ghost) delete merged.ghost;
     remotes.set(p.id, merged);
   }
+  function applyPetState(msg) {
+    if (!game || !msg) return;
+    game.petServerAuthoritative = true;
+    const rawPets = game.account?.pets && typeof game.account.pets === 'object' ? game.account.pets : null;
+    const pets = rawPets?.unlocked && rawPets?.progress ? rawPets
+      : game.account && typeof normalizePetProgress === 'function' ? normalizePetProgress(game.account) : null;
+    if (pets && msg.mode) pets.mode = msg.mode === 'protect' ? 'protect' : 'attack';
+    if (!msg.petType) {
+      if (pets) { pets.active = null; pets.recalled = true; }
+      game.pet = null; game._petTypeCache = null;
+      if (typeof updatePetHud === 'function') updatePetHud();
+      return;
+    }
+    if (pets) {
+      pets.unlocked[msg.petType] = true; pets.active = msg.petType; pets.recalled = false;
+      game._petTypeCache = { account: game.account, type: msg.petType };
+    }
+    const pet = typeof ensurePetState === 'function' ? ensurePetState(true) : (game.pet || (game.pet = { type: msg.petType }));
+    if (!pet) return;
+    pet.type = msg.petType; pet.mode = msg.mode === 'protect' ? 'protect' : 'attack';
+    pet.level = Math.max(1, Math.round(num(msg.level, pet.level || 1)));
+    pet.hp = Math.max(0, num(msg.hp, pet.hp || 0)); pet.maxHp = Math.max(1, num(msg.maxHp, pet.maxHp || 1));
+    pet.mana = Math.max(0, num(msg.mana, pet.mana || 0)); pet.maxMana = Math.max(1, num(msg.maxMana, pet.maxMana || 1));
+    pet.serverX = num(msg.x, pet.x); pet.serverY = num(msg.y, pet.y);
+    if (!Number.isFinite(pet.x) || Math.hypot(pet.serverX - pet.x, pet.serverY - pet.y) > 620) { pet.x = pet.serverX; pet.y = pet.serverY; }
+    pet.facing = num(msg.facing, pet.facing || 0); pet.serverMoving = !!msg.moving; pet.moving = !!msg.moving;
+    if (msg.attacking) pet.attackAnimUntil = Date.now() + 360;
+    pet.down = !!msg.down;
+    pet.downUntil = Date.now() + Math.max(0, num(msg.downRemainingMs, 0));
+    pet.skillReadyAt = Date.now() + Math.max(0, num(msg.skillReadyInMs, 0));
+    pet.targetId = msg.targetNetId || null;
+    if (typeof updatePetHud === 'function') updatePetHud();
+    if (typeof renderPets === 'function' && game.serviceId === 'pets') renderPets();
+  }
   function onMessage(msg, socketScope = null) {
     const profileScope = socketScope || captureAuthScope();
     if (!msg || typeof msg.type !== 'string') return;
@@ -3553,6 +3512,7 @@
       if (msg.protocol >= 2) { serverProtocol = msg.protocol; capabilities.add('authoritative'); }
       if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       applyBuffSync(msg); // reconexao: buff herdado volta, expirado nao vira fantasma
+      if (msg.petState) applyPetState(msg.petState); else if (game) game.petServerAuthoritative = true;
       if (game && Array.isArray(msg.skillReadyAt)) {
         const skew = Number.isFinite(+msg.serverTime) ? Date.now() - +msg.serverTime : 0;
         game.skillCds = [0, 1, 2, 3].map(i => Math.max(0, (+msg.skillReadyAt[i] || 0) + skew - Date.now()) / 1000);
@@ -3651,6 +3611,26 @@
     else if (msg.type === 'chat') logChat(msg.name || 'Sistema', msg.text || '');
     else if (msg.type === 'domeCountdown') {
       if (game) { if (msg.seconds == null) { game.dome.countdown = 10; game.dome.active = false; } else game.dome.countdown = msg.seconds; }
+    }
+    else if (msg.type === 'petState') applyPetState(msg);
+    else if (msg.type === 'petAttack') {
+      if (game) {
+        const def = typeof PET_DEFS !== 'undefined' ? PET_DEFS[msg.petType] : null;
+        if (msg.ownerId === myId && game.pet) game.pet.attackAnimUntil = Date.now() + 360;
+        if (def && typeof burst === 'function') burst(msg.tx, msg.ty - 12, def.color, msg.skill ? 18 : 8);
+        if (msg.skill && typeof ringFx === 'function') ringFx(msg.x, msg.y, def?.color || '#facc15', 58);
+        if (msg.ranged && Array.isArray(game.projectiles)) {
+          const a = Math.atan2(msg.ty - msg.y, msg.tx - msg.x), speed = msg.skill ? 620 : 520;
+          game.projectiles.push({ x: msg.x, y: msg.y - 14, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+            damage: 0, crit: false, r: msg.skill ? 8 : 6, life: .75, pierce: false, explode: 0, slow: 0,
+            color: def?.color || '#facc15', kind: 'petVisual', visualOnly: true, hit: new Set() });
+        }
+        if (typeof sfx === 'function') sfx('petAttack', .25, msg.skill ? 1 : .75);
+      }
+    }
+    else if (msg.type === 'petDamage') {
+      if (game && typeof addText === 'function') addText(msg.x, msg.y - 42, '-' + Math.round(num(msg.damage)), '#fca5a5', 13, .9);
+      if (game && typeof burst === 'function') burst(msg.x, msg.y - 12, '#ef4444', 7);
     }
     else if (msg.type === 'petUnlocked') {
       if (game?.account && msg.petType) {
@@ -4119,6 +4099,7 @@
     socket.onclose = () => {
       if (ws !== socket) return; // socket substituido: nao mexe na sessao nova
       ws = null;
+      if (game) game.petServerAuthoritative = false;
       const wasOnline = !!myId;
       myId = null; party = null; partyTarget = null; remotes.clear(); syncRequestedFor = null; activeDuel = null; pendingDuelOut = null; serverOnlineCount = null;
       itemActionInFlight = false; clearTimeout(itemActionTimer); itemActionTimer = null; // disconnect nao trava o Ferreiro
@@ -4162,6 +4143,7 @@
     }
     if (!m.netId) m.netId = 'm' + game.monsters.indexOf(m);
     const kind = opts.pet ? 'pet' : opts.skill ? 'skill' : 'basic';
+    if (kind === 'pet' && serverProtocol >= 2) return; // IA do servidor ataca; cliente nao duplica dano do pet
     if (serverProtocol >= 2 && kind !== 'pet' && (Date.now() < (suppressMonsterIntentUntilByKind?.[kind] || 0))) { // pet envia intent: antes dano zero online
       m.state = 'chase'; m.lastHitAt = Date.now(); m.hurtUntil = Date.now() + 180;
       return;
@@ -4410,6 +4392,11 @@
   globalThis.__MP_PET_ACTION__ = function (action, fields = {}) {
     if (serverProtocol >= 2 && isOnline()) return sendItemAction(action, fields);
     if (isOnline()) { toastSafe('Conecte ao servidor para mexer no pet.'); return true; }
+    return false;
+  };
+  globalThis.__MP_PET_COMMAND__ = function (command, fields = {}) {
+    if (serverProtocol >= 2 && isOnline()) return send({ type: 'petCommand', command, ...fields });
+    if (isOnline() || isConnecting()) { toastSafe('Conecte ao servidor para comandar o pet.'); return true; }
     return false;
   };
   const originalUseInventoryItem2 = useInventoryItem;
@@ -4779,7 +4766,7 @@
       fake.remoteAnim.moving = !!p.moving;
       if (p.petType && typeof drawPet === 'function') {
         drawPet({ type: p.petType, x: p.petX ?? p.x - 54, y: p.petY ?? p.y + 34, facing: p.petFacing || p.facing,
-          moving: p.petMoving, attackAnimUntil: p.petAttacking ? Date.now() + 180 : 0, seed: 1 }, fake);
+          moving: p.petMoving, attackAnimUntil: p.petAttacking ? Date.now() + 180 : 0, down: !!p.petDown, level: p.petLevel || 1, seed: 1 }, fake);
       }
       // Aura de nível máximo é pública no mapa: todo remoto na tela passa por
       // drawPlayer, esteja ou não na party/guild.
@@ -4876,10 +4863,7 @@
     const isEnter = e.code === 'Enter' || e.code === 'NumpadEnter';
     const editingOther = editing && document.activeElement !== input;
     if (document.activeElement === input && !chatTyping) closeChatTyping(); // foco sem Enter: revoga e a tecla segue para o jogo
-    const buttonFocused = document.activeElement && (document.activeElement.tagName === 'BUTTON' ||
-      document.activeElement.tagName === 'A' || document.activeElement.getAttribute?.('role') === 'button' ||
-      document.activeElement.getAttribute?.('role') === 'tab');
-    if (isEnter && game && myId && document.activeElement !== input && !editingOther && !buttonFocused) { e.preventDefault(); openChatTyping(); }
+    if (isEnter && game && myId && document.activeElement !== input && !editingOther) { e.preventDefault(); openChatTyping(); }
     else if (document.activeElement === input && chatTyping) {
       e.stopPropagation();
       if (isEnter) {
