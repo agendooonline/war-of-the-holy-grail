@@ -361,7 +361,15 @@ const SKILLS = {
   archer: [{ name: 'Flecha Perfurante', mana: 12, cd: 5, mult: 1.8, range: 700, projectile: { speed: 980, r: 8, life: 1.2, pierce: true } }, { name: 'Chuva de Flechas', mana: 34, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arrows' } }, { name: 'Tiro em Leque', mana: 18, cd: 7, mult: 0.95, range: 700, fan: 5, projectile: { speed: 820, r: 7, life: 1.1 } }, { name: 'Flecha de Gelo', mana: 16, cd: 8, mult: 1.55, range: 700, slow: 3.5, projectile: { speed: 900, r: 9, life: 1.1 } }],
   mage: [{ name: 'Bola de Fogo', mana: 18, cd: 6, mult: 1.7, range: 700, explode: 120, projectile: { speed: 650, r: 14, life: 1.4 } }, { name: 'Fúria Arcana', mana: 38, cd: 18, mult: 0.85, range: 640, rain: { hits: 5, intervalMs: 750, radius: 170, kind: 'arcane' } }, { name: 'Raio em Cadeia', mana: 22, cd: 8, mult: 1.65, range: 560, chain: 4 }, { name: 'Nova de Gelo', mana: 24, cd: 11, mult: 1.55, range: 260, radius: 220, slow: 3 }],
   priest: [{ name: 'Cura em Área', mana: 22, cd: 9, mult: 1.05, range: 280, radius: 230, radiusExact: true, heal: 0.34 }, { name: 'Louvor Divino', mana: 30, cd: 60, mult: 0, range: 0, louvor: true }, { name: 'Bênção de Dano', mana: 18, cd: 14, mult: 0.9, range: 300, radius: 240, radiusExact: true, buff: true }, { name: 'Luz Sagrada', mana: 26, cd: 10, mult: 2.25, range: 700, explode: 150, delayMs: 450, xpBuff: true }],
-  dualblade: [{ name: 'Corte Cruzado', mana: 12, cd: 5, mult: 1.55, range: 165, cone: 1.5 }, { name: 'Dança das Lâminas', mana: 30, cd: 16, mult: 0.95, range: 195, radius: 195, slow: 2, spin: { hits: 3, intervalMs: 450 } }, { name: 'Ritmo de Batalha', mana: 0, cd: 0, mult: 0, range: 0, passive: true, attackSpeedMult: DUALBLADE_PASSIVE_ATTACK_SPEED_MULT }, { name: 'Juramento do Cálice', mana: 42, cd: 24, mult: 2.1, range: 260, radius: 260, slow: 2.5 }],
+  dualblade: [{ name: 'Corte Cruzado', mana: 12, cd: 5, mult: 1.55, range: 165, cone: 1.5 }, { name: 'Dança das Lâminas', mana: 30, cd: 16, mult: 3.2, range: 356, slow: 2, rect: { length: 356, width: 190 } }, { name: 'Ritmo de Batalha', mana: 0, cd: 0, mult: 0, range: 0, passive: true, attackSpeedMult: DUALBLADE_PASSIVE_ATTACK_SPEED_MULT }, { name: 'Juramento do Cálice', mana: 42, cd: 24, mult: 2.1, range: 260, radius: 260, slow: 2.5 }],
+};
+// Dança das Lâminas: retângulo orientado a partir do conjurador, centro do
+// alvo dentro da área desenhada (356 = 2x o alcance 178 do autoataque).
+const pointInSkillRect = (origin, point, angle, rect) => {
+  const dx = point.x - origin.x, dy = point.y - origin.y;
+  const forward = dx * Math.cos(angle) + dy * Math.sin(angle);
+  const lateral = -dx * Math.sin(angle) + dy * Math.cos(angle);
+  return forward >= -1e-6 && forward <= rect.length + 1e-6 && Math.abs(lateral) <= rect.width / 2 + 1e-6;
 };
 // Marcelo 2026-12-16: skill nova de cada classe (Egide/Chuva/Furia/Louvor)
 // e nivel 10 e fica na tecla 2: barra em ordem 1/10/20/40.
@@ -556,7 +564,7 @@ function characterExtraStats(char){ const raw={xp:0,hp:0,defense:0,allAttrs:0}; 
 const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
 const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers']);
 const PET_KEYS = new Set();
-for (const b of BIOMES) for (const t of b.types) PET_KEYS.add(b.id + '_' + t); // 18, so mob comum
+for (const b of BIOMES) if (!b.bossBiome) for (const t of b.types) PET_KEYS.add(b.id + '_' + t); // 15, so mob comum; Terras do Calice so tem Kaito, sem pet
 const GUILD_EMBLEMS = new Set(['shield', 'sword', 'leaf', 'flame', 'moon', 'crown']);
 // Vendedor em Glorys (Marcelo, 2026-12-16): NAO ha troca item por item.
 // Quem anuncia escolhe o preco em Glorys (inteiro positivo). Na venda o
@@ -2474,7 +2482,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-mobs-diversidade-biomas');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-pets-sem-calice');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -3654,8 +3662,8 @@ export function createGameServer(options = {}) {
         for (const g of a.server.lootGuards) if (g.stackKey) g.stackKey = canonicalStackKey(g.stackKey);
       }
       if (la.server?.pets && a.server?.pets) {
-        for (const [pet, v] of Object.entries(la.server.pets.unlocked || {})) if (v) a.server.pets.unlocked[pet] = true;
-        for (const [pet, v] of Object.entries(la.server.pets.kills || {})) a.server.pets.kills[pet] = Math.max(a.server.pets.kills[pet] || 0, v || 0);
+        for (const [pet, v] of Object.entries(la.server.pets.unlocked || {})) if (v && PET_KEYS.has(pet)) a.server.pets.unlocked[pet] = true;
+        for (const [pet, v] of Object.entries(la.server.pets.kills || {})) if (PET_KEYS.has(pet)) a.server.pets.kills[pet] = Math.max(a.server.pets.kills[pet] || 0, v || 0);
       }
       a.revision = Math.max(a.revision || 0, la.revision || 0);
     }
@@ -7333,9 +7341,11 @@ export function createGameServer(options = {}) {
       if (!duel || (duel.a !== target.id && duel.b !== target.id)) return send(c, { type: 'error', message: 'PvP só em duelo aceito pelos dois lados.' });
       if (clientMapId(c) !== clientMapId(target)) return send(c, { type: 'error', message: 'Alvo em outro mapa.' });
       if (inCity(c.player) || inCity(target.player)) return send(c, { type: 'error', message: 'Duelo fora da cidade.' });
-      const range = (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + 90;
+      const duelSkill = skillIndex >= 0 ? SKILLS[char.classId][skillIndex] : null;
+      const range = (duelSkill ? duelSkill.range : CLASSES[char.classId].range) + (duelSkill?.rect ? 0 : 90);
       if (Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > range) return send(c, { type: 'error', message: 'Alvo fora de alcance.' });
       const duelAim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : (c.player.aimAngle || c.player.facing || 0);
+      if (duelSkill?.rect && !pointInSkillRect(c.player, target.player, duelAim, duelSkill.rect)) return send(c, { type: 'error', message: 'Alvo fora do retângulo da Dança das Lâminas.' });
       if (Math.hypot(target.player.x - c.player.x, target.player.y - c.player.y) > 80 && angleDiff(duelAim, Math.atan2(target.player.y - c.player.y, target.player.x - c.player.x)) > 0.8)
         return send(c, { type: 'error', message: 'Mira fora do alvo.' });
       const d = derived(char, store.world?.unlockedMap || 1);
@@ -7628,32 +7638,23 @@ export function createGameServer(options = {}) {
       broadcastState(c, true);
       return;
     }
-    if (skill.spin) {
-      // Danca das Laminas (Marcelo 2026-12-17): 3 giros de 95% ao
-      // redor do Espadachim, um a cada 0,45s, total 285%. Centro segue
-      // o conjurador em cada giro; sair do raio 195 desvia dos hits
-      // seguintes. Timers no pendingSkillPoints: morte/desconexao
-      // limpam (clearPendingCombat) e troca de mapa cancela.
-      const spin = skill.spin, spinMap = clientMapId(c);
-      c.pendingSkillPoints = c.pendingSkillPoints || new Set();
-      for (let hitIndex = 0; hitIndex < spin.hits; hitIndex++) {
-        const timer = setTimeout(() => {
-          c.pendingSkillPoints.delete(timer);
-          if (!c.player || c.superseded || c.dead || clients.get(c.id) !== c) return;
-          if (clientMapId(c) !== spinMap || inCity(c.player)) return;
-          sendNearby(c.player.x, c.player.y, { type: 'skillSpin', x: Math.round(c.player.x), y: Math.round(c.player.y), r: skill.radius, hitIndex, hits: spin.hits, skillIndex, casterId: c.id }, 2600);
-          for (const m of monsters.values()) {
-            if (Date.now() < m.deadUntil || monsterMapId(m) !== spinMap) continue;
-            if (Math.hypot(m.x - c.player.x, m.y - c.player.y) > skill.radius + m.radius) continue;
-            if (domeGate(c, m) || (inDome(c.player) && !m.boss)) continue;
-            if (skill.slow && m.state !== 'return') m.slowUntil = Math.max(m.slowUntil || 0, Date.now() + skill.slow * 1000);
-            applyMonsterDamage(c, m, { mult: skill.mult });
-          }
-          broadcastState(c, true);
-        }, hitIndex * spin.intervalMs);
-        if (timer.unref) timer.unref();
-        c.pendingSkillPoints.add(timer);
+    if (skill.rect) {
+      // Dança das Lâminas (Marcelo 2026-12-17): 1 hit só de 320% num
+      // retângulo para frente, 356 de comprimento (dobro do autoataque
+      // 178) por 190 de largura, na direção da mira. Servidor valida a
+      // geometria orientada; lentidão de 2s mantida.
+      const rect = skill.rect, rectMap = clientMapId(c);
+      sendNearby(origin.x, origin.y, { type: 'skillRect', x: Math.round(origin.x), y: Math.round(origin.y), angle: aim, length: rect.length, width: rect.width, skillIndex, casterId: c.id }, 2600);
+      let hit = false;
+      for (const m of monsters.values()) {
+        if (Date.now() < m.deadUntil || monsterMapId(m) !== rectMap) continue;
+        if (!pointInSkillRect(origin, m, aim, rect)) continue;
+        if (domeGate(c, m) || (inDome(c.player) && !m.boss)) continue;
+        if (skill.slow && m.state !== 'return') m.slowUntil = Math.max(m.slowUntil || 0, Date.now() + skill.slow * 1000);
+        applyMonsterDamage(c, m, { mult: skill.mult });
+        hit = true;
       }
+      if (!hit) send(c, { type: 'error', message: 'Skill não acertou nenhum alvo.' });
       broadcastState(c, true);
       return;
     }

@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-mobs-diversidade-biomas';
+  const BUILD_ID = '20261217-pets-sem-calice';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3185,7 +3185,7 @@
     applyBuffSync(msg);
     if (!msg.buffs) { p.buffUntil = 0; p.xpBuffUntil = 0; p.elixirUntil = 0; p.egideUntil = 0; p.louvorUntil = 0; game.priestShieldUntil = 0; }
     game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0, 0]; game.attackTimer = 0;
-    game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = []; game.pendingSpins = [];
+    game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = []; game.skillRectFx = [];
     if (game.dome) { game.dome.inside = false; game.dome.active = false; }
     for (const m of game.monsters) if (m.state === 'chase' || m.state === 'alert') { m.state = 'return'; m.pendingAttack = null; }
     if (typeof resetHeldInput === 'function') resetHeldInput();
@@ -3414,8 +3414,9 @@
           game.telegraphs.push({ x: msg.x, y: msg.y, r: msg.r || 170, timer: .45 + h * ((msg.intervalMs || 750) / 1000), duration: .45 + h * ((msg.intervalMs || 750) / 1000), friendly: true, rain: msg.kind, damage: 0, color: msg.kind === 'arrows' ? '132,204,22' : '192,132,252' });
       }
     }
-    else if (msg.type === 'skillSpin') {
-      if (game && msg.casterId !== myId && typeof ringFx === 'function') { ringFx(msg.x, msg.y, '#dc2626', msg.r || 195); if (typeof burst === 'function') burst(msg.x, msg.y - 10, '#fca5a5', 18); }
+    else if (msg.type === 'skillRect') {
+      if (game && msg.casterId !== myId && typeof spawnBladeDanceFx === 'function')
+        spawnBladeDanceFx(msg.x, msg.y, msg.angle || 0, msg.length || 356, msg.width || 190);
     }
     else if (msg.type === 'skillAck') {
       if (msg.seq != null) pendingSkillPredictions.delete(msg.seq);
