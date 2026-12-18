@@ -212,7 +212,6 @@
   #mpInspect .mpInspectGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
   #mpInspect .mpInspectBag{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
   #mpInspect .mpInspectSlotLabel{font-size:10px;text-align:center;margin-top:3px;color:#e7d8ae;line-height:1.1}
-  #mpInspect .mpInspectFoot{margin-top:11px;font-size:11.5px;opacity:.88;line-height:1.4}
   #mpInspect .mpInspectPots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-width:220px}
   #mpSocial .mpInspectName{background:none;border:0;color:#fff7d6;padding:2px 0;min-height:0;font:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted rgba(255,217,120,.65);text-underline-offset:3px}
   #mpSocial .mpInspectName:hover,#mpSocial .mpInspectName:focus-visible{color:#ffd978}
@@ -378,7 +377,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-sti-xp-pet-vda';
+  const BUILD_ID = '20261218-sti-limpeza-pet-protect';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -2541,8 +2540,7 @@
   const INSPECT_LABELS={visual:'Manto (skin)'};
   function inspectTile(item,slotLabel){
     if(!item)return '<div>'+emptyTileHtml({ghostType:INSPECT_GHOST[slotLabel]||'bag'})+(slotLabel?'<div class="mpInspectSlotLabel">'+esc(INSPECT_LABELS[slotLabel]||(INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
-    const tile=itemTileHtml(item,{source:'inspect',slot:item.slot||slotLabel||'',id:'inspect',noDrag:true,
-      hints:['<kbd>Somente leitura</kbd> item de outro personagem']});
+    const tile=itemTileHtml(item,{source:'inspect',slot:item.slot||slotLabel||'',id:'inspect',noDrag:true});
     return '<div>'+tile+(slotLabel?'<div class="mpInspectSlotLabel">'+esc(INSPECT_LABELS[slotLabel]||(INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
   }
   function renderInspect(){
@@ -2575,9 +2573,7 @@
         '<h4>Equipamentos</h4><div class="mpInspectGrid">'+equip+'</div>'+
         '<h4>Cosméticos</h4><div class="mpInspectGrid">'+inspectTile(d.equipment?.visual||null,'visual')+'</div>'+
         '<h4>Mochila ('+esc(d.inventoryTotal??bagItems.length)+'/'+esc(d.inventoryCap||40)+')</h4><div class="mpInspectBag">'+bag+'</div>'+
-        '<h4>Poções</h4><div class="mpInspectPots">'+pots+'</div>'+
-        '<div class="mpInspectFoot">Somente leitura: passe o mouse ou toque num item para ver os detalhes. Nada aqui equipa, usa ou move item do outro personagem.'+
-        (d.online?' Atualiza sozinho enquanto estiver aberto.':' Amigo offline: itens como estavam salvos.')+'</div>';
+        '<h4>Poções</h4><div class="mpInspectPots">'+pots+'</div>';
     }
     inspectPanel.scrollTop=scrollTop;
     const close=document.getElementById('mpInspectClose');if(close)close.onclick=()=>closeInspect();
@@ -2656,22 +2652,24 @@
     if (socialTab==='friends') {
       html='<div class="mpRow"><h3>Amigos</h3>'+close+'</div>'+
         '<div class="mpCard"><div class="mpSmall">Seu código de amigo</div><div class="mpRow"><span class="mpFriendCode">'+esc(friendsState.code||'-------')+'</span><button id="mpCopyCode">Copiar</button></div>'+
-        '<div class="mpSmall">Passe esse código para seu amigo adicionar este personagem.</div></div>'+
+        '</div>'+
         '<div class="mpRow"><input id="mpFriendCode" inputmode="numeric" maxlength="7" placeholder="Código de 7 dígitos" aria-label="Código de amigo de 7 dígitos"><button id="mpAddFriend">Adicionar</button></div>';
       if (!friendsState.friends?.length) html+='<div class="mpCard">Nenhum amigo ainda.</div>';
-      for (const f of friendsState.friends||[]) html+='<div class="mpCard"><div class="mpRow"><span>'+(f.online?'🟢':'⚪')+' <button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'"><b>'+esc(f.name)+'</b></button> • Nv '+esc(f.level)+'<br><span class="mpSmall">'+esc(f.code)+' • '+(f.online?'online':'offline')+' • clique no nome para ver itens</span></span><span>'+
+      for (const f of friendsState.friends||[]) html+='<div class="mpCard"><div class="mpRow"><span>'+(f.online?'🟢':'⚪')+' <button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'"><b>'+esc(f.name)+'</b></button> • Nv '+esc(f.level)+'</span><span>'+
         (f.online&&!f.sameParty?'<button data-friend-pt="'+esc(f.playerId)+'">PT</button> ':'')+'<button data-friend-remove="'+esc(f.code)+'">Remover</button></span></div></div>';
     } else {
       const members=party?.members||[];
       html='<div class="mpRow"><h3>PT '+(party?members.length+'/10':'0/10')+'</h3>'+close+'</div>';
       if (party) {
         for (const m of members) html+='<div class="mpCard"><div class="mpRow"><span>'+(m.id===party.leaderId?'👑 ':'')+(m.id===myId?'<b>'+esc(m.name)+'</b>':'<button class="mpInspectName" data-inspect-player="'+esc(m.id)+'" data-inspect-label="'+esc(m.name)+'" title="Ver itens de '+esc(m.name)+'"><b>'+esc(m.name)+'</b></button>')+' • Nv '+esc(m.level??'?')+'</span><span>'+hpText(m)+'</span></div>'+hpBar(m.hp,m.maxHp)+'</div>';
-        html+='<div class="mpSmall">Limite da PT: 10 personagens. Item dropado em PT é vendável normalmente. Transferência só enquanto estiver na PT e só para quem já estava nela quando o item dropou: clique direito nele na mochila.</div><button id="mpLeaveParty">Sair da PT</button>';
-      } else html+='<div class="mpCard">Você não está em uma PT. Convide um amigo online ou um jogador abaixo. Limite: 10 personagens.</div>';
+        html+='<button id="mpLeaveParty">Sair da PT</button>';
+      } else html+='<div class="mpCard">Você não está em uma PT.</div>';
       const onlineFriends=(friendsState.friends||[]).filter(f=>f.online&&!f.sameParty);
       if (onlineFriends.length) { html+='<h3 style="font-size:14px;margin-top:10px">Amigos online</h3>';
         for (const f of onlineFriends) html+='<div class="mpRow"><span>🟢 <button class="mpInspectName" data-inspect-friend="'+esc(f.code)+'" data-inspect-label="'+esc(f.name)+'" title="Ver itens de '+esc(f.name)+'">'+esc(f.name)+'</button></span><button data-friend-pt="'+esc(f.playerId)+'">Convidar</button></div>'; }
-      const others=[...remotes.values()].filter(p=>!p.ghost);
+      const friendIds=new Set((friendsState.friends||[]).filter(f=>f.online).map(f=>f.playerId));
+      const partyIds=new Set(members.map(x=>x.id));
+      const others=[...remotes.values()].filter(p=>!p.ghost&&!friendIds.has(p.id)&&!partyIds.has(p.id));
       if (others.length) { html+='<h3 style="font-size:14px;margin-top:10px">Online perto de você</h3>';
         for (const p of others) html+='<div class="mpRow"><span><button class="mpInspectName" data-inspect-player="'+esc(p.id)+'" data-inspect-label="'+esc(p.name)+'" title="Ver itens de '+esc(p.name)+'">'+esc(p.name)+'</button> • Nv '+esc(p.level??'?')+'</span><button data-friend-pt="'+esc(p.id)+'">Convidar</button></div>'; }
     }
@@ -3478,7 +3476,16 @@
     const rawPets = game.account?.pets && typeof game.account.pets === 'object' ? game.account.pets : null;
     const pets = rawPets?.unlocked && rawPets?.progress ? rawPets
       : game.account && typeof normalizePetProgress === 'function' ? normalizePetProgress(game.account) : null;
-    if (pets && msg.mode) pets.mode = msg.mode === 'protect' ? 'protect' : 'attack';
+    if (pets && msg.mode) {
+      const serverMode = msg.mode === 'protect' ? 'protect' : 'attack';
+      // Persiste no espelho local so quando muda: snapshot periodico le
+      // o localStorage e modo velho ali desfazia a Protecao no servidor.
+      if (pets.mode !== serverMode) {
+        pets.mode = serverMode;
+        if (game.account && typeof saveAccount === 'function') saveAccount(game.account);
+        if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
+      }
+    }
     if (!msg.petType) {
       if (pets) { pets.active = null; pets.recalled = true; }
       game.pet = null; game._petTypeCache = null;

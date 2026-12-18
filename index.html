@@ -1564,8 +1564,6 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 .tipActions{display:none;gap:7px;flex-wrap:wrap;padding-top:10px}
 #itemTooltip.pinned .tipActions{display:flex}
 .tipActions button{min-height:42px;border-radius:11px!important}
-.tipFoot{margin-top:10px;padding-top:9px;border-top:1px solid rgba(201,162,78,.45);font-size:12.5px;color:#d8c69c;line-height:1.9}
-.tipFoot kbd{min-width:22px;padding:1px 5px;font-size:11.5px}
 @media(max-width:760px){
  #inventoryPanel{right:6px;width:calc(100vw - 12px);padding:12px}
  .dollStage{height:338px}
@@ -1615,7 +1613,6 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 .dollSlot.pos-armor{transform:none!important;opacity:1}
 .dollSlot.pos-armor:hover{transform:translateY(-3px) scale(1.04)!important}
 .stashGridChest{grid-template-columns:repeat(5,minmax(0,1fr))}
-.tipFoot{white-space:normal}.tipFoot kbd{white-space:nowrap}
 
 /* NEXT2_VISUAL_POLISH_20261215: inventario aprovado, leitura e arte mais ricas */
 .itemTile{border-radius:16px;background:
@@ -2044,7 +2041,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #skillsPanel .skillsClassTabs .tabBtn:hover{transform:translateY(-1px)}
 #skillsPanel .skillsClassTabs .tabBtn[aria-selected="true"]{background:linear-gradient(180deg,#7a5a24,#4a3517);box-shadow:inset 0 1px 0 rgba(255,244,214,.35),0 0 0 1px rgba(242,201,109,.55),0 8px 20px rgba(0,0,0,.35);color:#fff3c4}
 #skillsPanel .skillsClassTabs .tabArt{width:34px;height:34px;flex-basis:34px;border-radius:50%}
-#skillsPanel .skillDetailGrid{gap:10px;height:calc(100% - 178px);grid-template-rows:1fr 1fr}
+#skillsPanel .skillDetailGrid{gap:10px;height:calc(100% - 118px);grid-template-rows:1fr 1fr}
 #skillsPanel .skillDetail{position:relative;gap:13px;padding:12px;border-radius:24px;overflow:hidden;background:radial-gradient(420px 220px at 12% 0%,rgba(242,201,109,.14),transparent 60%),linear-gradient(180deg,rgba(255,236,190,.08),transparent 42%),linear-gradient(180deg,#2e2113,#191108);transition:transform .16s ease,box-shadow .16s ease}
 #skillsPanel .skillDetail:hover{transform:translateY(-2px);box-shadow:var(--ui-bevel),0 16px 30px rgba(0,0,0,.42)}
 #skillsPanel .skillDetailArt{flex:0 0 clamp(104px,19dvh,152px);width:clamp(104px,19dvh,152px);height:clamp(104px,19dvh,152px);border-radius:20px}
@@ -2055,7 +2052,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #skillsPanel .skillDamage{margin:6px 0;padding:7px 10px;border-left:0;border:1px solid rgba(217,168,63,.35);border-radius:14px;font-size:12.5px;line-height:1.35}
 #skillsPanel .skillEffect{font-size:12.5px;line-height:1.42;color:#dccdaa;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
 #skillsPanel .skillKeyBadge{position:absolute;top:10px;right:12px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(180deg,#f2c96d,#a87c2c);color:#2b1d08;font-weight:900;box-shadow:0 5px 14px rgba(0,0,0,.45),inset 0 1px 0 #fff6d8}
-@media(max-height:760px){#skillsPanel .panelHeader>:first-child{width:42px!important;height:42px!important;flex-basis:42px}#skillsPanel .panelHeader h2{font-size:26px}#skillsPanel .skillsFormula{font-size:11.5px;padding:6px 10px}#skillsPanel .skillDetailGrid{height:calc(100% - 154px)}#skillsPanel .skillDetailBody{font-size:12.5px}#skillsPanel .skillDetailBody h3{font-size:19px}#skillsPanel .skillEffect{-webkit-line-clamp:3;font-size:11.8px}}
+@media(max-height:760px){#skillsPanel .panelHeader>:first-child{width:42px!important;height:42px!important;flex-basis:42px}#skillsPanel .panelHeader h2{font-size:26px}#skillsPanel .skillsFormula{font-size:11.5px;padding:6px 10px}#skillsPanel .skillDetailGrid{height:calc(100% - 104px)}#skillsPanel .skillDetailBody{font-size:12.5px}#skillsPanel .skillDetailBody h3{font-size:19px}#skillsPanel .skillEffect{-webkit-line-clamp:3;font-size:11.8px}}
 @media(max-width:820px){#skillsPanel{overflow:auto!important;height:calc(100dvh - 10px)!important}#skillsPanel .skillsClassTabs{flex-wrap:wrap}#skillsPanel .skillsClassTabs .tabBtn{flex:1 1 30%}#skillsPanel .skillDetailGrid{height:auto;grid-template-rows:none}#skillsPanel .skillDetailArt{flex-basis:82px;width:82px;height:82px}}
 
 /* TROCAR_PERSONAGEM_20261217: menu lateral direito + painel de slots.
@@ -2094,9 +2091,6 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .priestBranchBox{position:relative;margin:12px 0;padding:22px 22px 20px;border:1px solid #c9a24e;border-radius:20px;background:radial-gradient(ellipse 70% 46% at 50% -6%,rgba(242,201,109,.22),transparent 62%),linear-gradient(180deg,#211709,#120c06 58%,#0d0905);box-shadow:inset 0 0 0 1px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,236,190,.22),0 24px 54px rgba(0,0,0,.55);overflow:hidden}
 .priestBranchBox:before{content:"";position:absolute;inset:7px;border:1px solid rgba(201,162,78,.34);border-radius:15px;pointer-events:none}
 .priestBranchHead{position:relative;text-align:center;margin:0 0 17px}
-.priestBranchEyebrow{display:flex;align-items:center;justify-content:center;gap:12px;color:#c9a24e;font-size:11px;font-weight:900;letter-spacing:.34em;text-transform:uppercase}
-.priestBranchEyebrow:before,.priestBranchEyebrow:after{content:"";width:64px;height:1px;background:linear-gradient(90deg,transparent,#c9a24e)}
-.priestBranchEyebrow:after{background:linear-gradient(90deg,#c9a24e,transparent)}
 .priestBranchBox h3{margin:7px 0 5px;color:#fff3c4;font-size:clamp(24px,3.4vw,32px);line-height:1.08;letter-spacing:.01em;text-shadow:0 2px 14px rgba(0,0,0,.65)}
 .priestBranchBox .priestBranchSub{margin:0;color:#d8c9a3;font-size:14px}
 .priestBranchGrid{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:16px}
@@ -2123,8 +2117,6 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .priestBranchBtn.healer .priestBranchMain{border:1px solid rgba(126,226,160,.65);background:rgba(20,83,45,.55);color:#bbf7d0}
 .priestBranchBtn.buffer .priestBranchMain{border:1px solid rgba(196,161,255,.65);background:rgba(76,29,149,.55);color:#e9d5ff}
 .priestBranchDesc{position:relative;z-index:2;max-width:270px;margin-top:10px;padding:0 16px;color:#e7d8ae;font-size:14.5px;line-height:1.42}
-.priestBranchTags{position:relative;z-index:2;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px;padding:0 12px}
-.priestBranchTags i{font-style:normal;padding:3px 10px;border:1px solid rgba(201,162,78,.45);border-radius:999px;background:rgba(0,0,0,.42);color:#ffe2a0;font-size:11.5px;font-weight:800;letter-spacing:.04em}
 .priestBranchPick{position:absolute;z-index:3;top:12px;right:12px;padding:4px 11px;border:1px solid #f2c96d;border-radius:999px;background:rgba(20,13,5,.82);color:#fff3c4;font-size:10.5px;font-weight:900;letter-spacing:.14em;opacity:0;transform:translateY(-4px);transition:opacity .18s ease,transform .18s ease}
 .priestBranchBtn[aria-selected=true]{transform:translateY(-4px)}
 .priestBranchBtn[aria-selected=true] .priestBranchPick{opacity:1;transform:none}
@@ -2136,7 +2128,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .priestBranchModalCard .priestBranchBox{margin:0}
 .priestBranchNote{position:relative;margin-top:12px;padding:12px 18px;border:1px solid rgba(201,162,78,.4);border-radius:14px;background:linear-gradient(180deg,rgba(36,26,14,.94),rgba(18,12,6,.96));color:#d8c9a3;text-align:center;font-size:13.5px;line-height:1.45;box-shadow:0 14px 30px rgba(0,0,0,.45)}
 .priestBranchNote b{color:#ffe2a0}
-@media(max-width:620px){#priestBranchModal{padding:10px}.priestBranchBox{padding:13px 11px 11px}.priestBranchHead{margin:0 0 10px}.priestBranchBox h3{font-size:22px;margin:4px 0 3px}.priestBranchBox .priestBranchSub{font-size:12.5px}.priestBranchGrid{grid-template-columns:1fr;gap:10px}.priestBranchBtn{min-height:0;padding-bottom:11px}.priestBranchArt{height:84px;flex-basis:84px;background-position-y:57%}.priestBranchSprite{width:72px;height:72px;margin:-38px auto -6px}.priestBranchSprite .spritePreview{width:84px;height:84px}.priestBranchName{font-size:23px}.priestBranchMain{margin-top:5px;font-size:11.5px}.priestBranchDesc{margin-top:6px;font-size:13px;line-height:1.32}.priestBranchTags{margin-top:7px}.priestBranchNote{margin-top:9px;padding:9px 12px;font-size:12.5px}}
+@media(max-width:620px){#priestBranchModal{padding:10px}.priestBranchBox{padding:13px 11px 11px}.priestBranchHead{margin:0 0 10px}.priestBranchBox h3{font-size:22px;margin:4px 0 3px}.priestBranchBox .priestBranchSub{font-size:12.5px}.priestBranchGrid{grid-template-columns:1fr;gap:10px}.priestBranchBtn{min-height:0;padding-bottom:11px}.priestBranchArt{height:84px;flex-basis:84px;background-position-y:57%}.priestBranchSprite{width:72px;height:72px;margin:-38px auto -6px}.priestBranchSprite .spritePreview{width:84px;height:84px}.priestBranchName{font-size:23px}.priestBranchMain{margin-top:5px;font-size:11.5px}.priestBranchDesc{margin-top:6px;font-size:13px;line-height:1.32}.priestBranchNote{margin-top:9px;padding:9px 12px;font-size:12.5px}}
 @media(max-width:620px){@supports(width:1cqw){.priestBranchArt{background-position-y:calc(-300cqw + (84px - 100cqw)*.38)}}}
 @media(prefers-reduced-motion:reduce){.priestBranchBtn,.priestBranchPick{transition:none}.priestBranchSprite .spritePreview{animation:none}}
 
@@ -2666,7 +2658,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
     <div id="buffBar" aria-label="Buffs ativos"></div>
   </div>
   <section id="petHud" class="hidden" aria-label="Pet ativo">
-    <div class="petIdentity"><span class="hudPortrait" id="petHudPortrait"></span><span class="hudMeta"><span class="hudName" id="petHudName">Pet</span><span class="hudClass" id="petHudModeLabel">Ataque</span></span></div>
+    <div class="petIdentity"><span class="hudPortrait" id="petHudPortrait"></span><span class="hudMeta"><span class="hudName" id="petHudName">Pet</span></span></div>
     <div class="hudBars">
       <div class="barWrap"><div id="petHpBar" class="bar"></div><div class="barText" id="petHpText"></div></div>
       <div class="barWrap"><div id="petMpBar" class="bar"></div><div class="barText" id="petMpText"></div></div>
@@ -3195,7 +3187,7 @@ function renderAuth(){
  const inv=f=>authErrorField===f?' aria-invalid="true" aria-describedby="authMessage"':'';
  if(user&&incomplete){
   const missing=accountMissingFieldsClient(user);
-  panel.innerHTML=`<div class="authHead"><h2>Completar cadastro</h2><span class="small">Falta pouco para jogar. Seus personagens, baú, anúncios, guild e Glorys continuam guardados.</span></div>
+  panel.innerHTML=`<div class="authHead"><h2>Completar cadastro</h2></div>
   <div class="accountBar"><div><span class="small">Conta conectada</span><br><b>${escapeHtml(user.name||user.login)}</b><br><span class="small">${user.email?escapeHtml(user.email):''}</span></div><button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></div>
   <form id="accountDetailsForm" novalidate><div class="authGrid">
    ${missing.includes('cpf')?`<label for="accountCpf">CPF<input id="accountCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" required placeholder="000.000.000-00" value=""${inv('cpf')}></label>`
@@ -3203,7 +3195,7 @@ function renderAuth(){
    ${missing.includes('birthDate')?`<label for="accountBirthDate">Data de nascimento<input id="accountBirthDate" name="birthDate" type="date" autocomplete="bday" max="${maxBirthDateClient()}" enterkeyhint="next" required value=""${inv('birthDate')}></label>
    <label class="authDeclaration authFull" for="accountAdultDeclaration"><input id="accountAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
    ${authErrorField==='currentPassword'?`<label for="accountCurrentPassword">Senha atual<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="done" required placeholder="Sua senha atual" value=""${inv('currentPassword')}></label>`:''}
-  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action">Salvar e jogar</button><button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></div></form>
+  </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action">Salvar e jogar</button></div></form>
   ${deleteAccountFormHtml()}
   <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
   const form=$('accountDetailsForm');if(form)form.onsubmit=submitAccountDetails;
@@ -3216,7 +3208,7 @@ function renderAuth(){
   const detailsOpen=accountDetailsOpen||user.mustChangePassword===true;
   if(accountFooter)accountFooter.innerHTML=`<button type="button" class="action secondary accountDetailsBtn" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${detailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button>
   ${user.mustChangePassword?'<div class="note" role="alert" style="margin:10px 0"><b>Troque sua senha temporária agora.</b> Informe a senha que o suporte passou e crie uma senha nova sua.</div>':''}
-  ${detailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada<br>Personagens, baú, anúncios e guild desta conta.</div>
+  ${detailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada</div>
   <form id="accountDetailsForm" novalidate>`:'<form id="accountDetailsForm" class="hidden" novalidate>'}<div class="authGrid">
    ${user.name?'':`<label for="accountName">Nome<input id="accountName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Seu nome" value="${escapeHtml(accountFormValues.name)}"${inv('name')}></label>`}
    ${user.email?'':`<label for="accountEmail">Email<input id="accountEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" placeholder="voce@email.com" value="${escapeHtml(accountFormValues.email)}"${inv('email')}></label>`}
@@ -3233,7 +3225,7 @@ function renderAuth(){
  }
  if(authMode==='forgot'||authMode==='reset'){
   const resetting=authMode==='reset';
-  panel.innerHTML=`<div class="authHead"><h2>${resetting?'Criar senha nova':'Esqueci minha senha'}</h2><span class="small">${resetting?'Digite a senha nova duas vezes. O link vale por 30 minutos e só pode ser usado uma vez.':'Informe seu nome, personagem ou email. Enviamos o link para o email cadastrado.'}</span></div>
+  panel.innerHTML=`<div class="authHead"><h2>${resetting?'Criar senha nova':'Esqueci minha senha'}</h2>${resetting?'<span class="small">Link válido por 30 minutos, uso único.</span>':''}</div>
   <form id="authForm" novalidate><div class="authGrid">
   ${resetting?`<label for="authPassword">Senha nova<input id="authPassword" name="password" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" required placeholder="Senha nova"></label>
   <label for="authPasswordConfirm">Confirmar senha nova<input id="authPasswordConfirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="done" required placeholder="Repita a senha nova"></label>`
@@ -3246,7 +3238,7 @@ function renderAuth(){
   return;
  }
  const creating=authMode==='create';const hasLegacy=legacyProfileExists()&&!loadAuthStore().legacyClaimedBy;
- panel.innerHTML=`<div class="authHead"><h2>${creating?'Criar conta':'Entrar na conta'}</h2><span class="small">${creating?'Nome, email, CPF, nascimento e senha. Só para maiores de 18 anos.':'Entre com seu nome, personagem ou email.'}</span></div>
+ panel.innerHTML=`<div class="authHead"><h2>${creating?'Criar conta':'Entrar na conta'}</h2>${creating?'<span class="small">Só para maiores de 18 anos.</span>':''}</div>
  ${hasLegacy?'<div class="note">Achamos um salvamento antigo neste navegador. Ao criar sua conta, personagens, baú, anúncios e guild antigos passam para ela, sem apagar nada.</div>':''}
  <form id="authForm" novalidate>
  <div class="authGrid">
@@ -3267,8 +3259,7 @@ function renderAuth(){
  </div>
  </form>
  <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>
- <div class="small">Conta local deste protótipo, salva neste navegador. Conta real do multiplayer exigirá servidor.</div>
- <div class="small">Esqueceu a senha? Use Esqueci minha senha e receba o link no email cadastrado.</div>`;
+`;
  const form=$('authForm');if(form)form.onsubmit=submitAuth;
  bindCpfMask();
 }
@@ -3403,7 +3394,7 @@ function priestBranchOf(save){return save?.classId==='priest'?normalizePriestBra
 function priestBranchLabel(save){const b=priestBranchOf(save);return b?PRIEST_BRANCHES[b].name:'pendente'} // pendente: texto nunca fica 'vertente )' quebrado
 function mainAttrFor(save){if(save?.classId==='priest'){const b=priestBranchOf(save);return b?PRIEST_BRANCHES[b].main:'fe'}return CLASSES[save?.classId]?.main||'forca'}
 function classDisplayName(save){const id=characterClassId(save);const branch=id==='priest'?priestBranchLabel(save):'';return CLASSES[id].name+(branch&&branch!=='pendente'?' '+branch:'')}
-function priestBranchCardsHtml(selected,onClickName){const tags={healer:['Cura','Vida máxima','Raio sagrado'],buffer:['Buff de dano','XP da party','Raio sagrado']};return `<div class="priestBranchBox" role="radiogroup" aria-label="Vertente do Sacerdote"><div class="priestBranchHead"><div class="priestBranchEyebrow">Sacerdote</div><h3>Escolha a vertente do Sacerdote</h3><p class="priestBranchSub">Escolha uma vez: <b>não dá para trocar depois</b>. Ela define seu atributo principal.</p></div><div class="priestBranchGrid">${Object.values(PRIEST_BRANCHES).map(b=>`<button type="button" class="priestBranchBtn ${b.id}" role="radio" aria-checked="${selected===b.id}" aria-selected="${selected===b.id}" aria-label="${b.name}, atributo principal ${b.mainLabel}. ${b.desc}" onclick="${onClickName}('${b.id}')"><span class="priestBranchArt" aria-hidden="true"></span><span class="priestBranchPick">ESCOLHIDO</span><span class="priestBranchSprite" aria-hidden="true">${typeof classSpriteHtml==='function'?classSpriteHtml('priest','branch'):''}</span><b class="priestBranchName">${b.name}</b><strong class="priestBranchMain">Atributo principal: ${b.mainLabel}</strong><span class="priestBranchDesc">${b.desc}</span><span class="priestBranchTags">${tags[b.id].map(t=>`<i>${t}</i>`).join('')}</span></button>`).join('')}</div></div>`}
+function priestBranchCardsHtml(selected,onClickName){return `<div class="priestBranchBox" role="radiogroup" aria-label="Vertente do Sacerdote"><div class="priestBranchHead"><h3>Escolha a vertente</h3><p class="priestBranchSub">Escolha uma vez: <b>não dá para trocar depois</b>.</p></div><div class="priestBranchGrid">${Object.values(PRIEST_BRANCHES).map(b=>`<button type="button" class="priestBranchBtn ${b.id}" role="radio" aria-checked="${selected===b.id}" aria-selected="${selected===b.id}" aria-label="${b.name}, atributo principal ${b.mainLabel}. ${b.desc}" onclick="${onClickName}('${b.id}')"><span class="priestBranchArt" aria-hidden="true"></span><span class="priestBranchPick">ESCOLHIDO</span><span class="priestBranchSprite" aria-hidden="true">${typeof classSpriteHtml==='function'?classSpriteHtml('priest','branch'):''}</span><b class="priestBranchName">${b.name}</b><strong class="priestBranchMain">Atributo principal: ${b.mainLabel}</strong><span class="priestBranchDesc">${b.desc}</span></button>`).join('')}</div></div>`}
 // Identidade de classe do personagem salvo. Aba antiga/profileSaved de
 // antes da classe exclusiva podia mostrar o Espadachim como Guerreiro
 // com icone vazio (fallback). Nome fixo Espadachim e aliases sempre
@@ -3469,7 +3460,7 @@ function monsterAgilityDerived(type,level=1,category='common'){
 }
 // ===== Pets: cada mob tem um pet, 50 mil abates daquele tipo desbloqueiam =====
 // Regra de persistência: progresso, coleção e pet ativo ficam na CONTA, como baú,
-// guild e conquistas. Personagem morre e apaga no permadeath; a coleção de pets e
+// guild e conquistas. Com permadeath ligado personagem apagaria; a coleção de pets e
 // a contagem permanecem para o próximo personagem. Cada pet desbloqueado soma
 // +1% de XP para sempre, mesmo com outro pet ativo andando junto.
 const PET_KILL_GOAL=50000,PET_XP_BONUS_PER_PET=.01,PET_DAMAGE_RATIO=.07,PET_BOSS_DAMAGE_RATIO=.05,PET_ATTACK_COOLDOWN=1.25;
@@ -3539,12 +3530,17 @@ function petVitalsDerived(type,progRaw,ownerMaxHp=500,ownerMaxMana=100){
 function petMode(account=game?game.account:loadAccount()){return normalizePetMode(normalizePetProgress(account).mode)}
 function setPetMode(mode){
  const next=normalizePetMode(mode);
- if(typeof globalThis.__MP_PET_COMMAND__==='function'&&globalThis.__MP_PET_COMMAND__('mode',{mode:next}))return true;
+ // Online tambem grava local ANTES do comando: o snapshot periodico le
+ // o localStorage e, com o modo velho, desfazia a Protecao no servidor
+ // (pet nao ficava em Protecao, Marcelo 2026-12-18). HUD/aba redesenham
+ // na hora; o petState do servidor confirma e corrige se divergir.
  const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
  pets.mode=next;saveAccount(account);
  if(game?.pet){game.pet.mode=next;if(next==='attack')for(const m of game.monsters)m.petTauntUntil=0}
- toast(next==='protect'?'Pet em Proteção: volta para perto de você e intercepta quem te atacar.':'Pet em Ataque: mob no alcance, ele vai e ataca.');
- updatePetHud();if(!$('petsPanel').classList.contains('hidden'))renderPets();return true;
+ toast(next==='protect'?'Pet: Proteção':'Pet: Ataque');
+ updatePetHud();if(!$('petsPanel').classList.contains('hidden'))renderPets();
+ if(typeof globalThis.__MP_PET_COMMAND__==='function')globalThis.__MP_PET_COMMAND__('mode',{mode:next});
+ return true;
 }
 function castPetSkill(){
  if(typeof globalThis.__MP_PET_COMMAND__==='function'&&globalThis.__MP_PET_COMMAND__('skill'))return true;
@@ -3621,20 +3617,20 @@ function recordPetKill(m,account=game?game.account:loadAccount()){
  const newlyUnlocked=!wasUnlocked&&pets.kills[key]>=PET_KILL_GOAL;
  if(newlyUnlocked){pets.unlocked[key]=true;if(!pets.active)pets.active=key}
  saveAccount(account);
- if(newlyUnlocked&&game){game._petTypeCache=null;toast(`🐾 Pet desbloqueado: ${PET_DEFS[key].icon} ${PET_DEFS[key].name}! +1% de XP para sempre. Total de pets: +${petUnlockedCount(account)}% de XP.`,7000);sfx('petUnlock');burst(game.player.x,game.player.y-24,PET_DEFS[key].color,42);ringFx(game.player.x,game.player.y,PET_DEFS[key].color,105)}
+ if(newlyUnlocked&&game){game._petTypeCache=null;toast(`🐾 Pet desbloqueado: ${PET_DEFS[key].name}! Bônus +${petUnlockedCount(account)}% XP.`,7000);sfx('petUnlock');burst(game.player.x,game.player.y-24,PET_DEFS[key].color,42);ringFx(game.player.x,game.player.y,PET_DEFS[key].color,105)}
  return{type:key,mobType:m.type,biome:m.biome,kills:pets.kills[key],unlocked:!!pets.unlocked[key],newlyUnlocked,bonus:petXpBonus(account)};
 }
 let petFilter='all';
 function petMilestone(kills){const pct=clamp(kills/PET_KILL_GOAL*100,0,100);return pct>=100?'Desbloqueado':pct>=90?'Reta final':pct>=75?'Quase lá':pct>=50?'Metade do caminho':pct>=25?'Farm ganhando corpo':pct>=10?'Primeiros passos':'Começo da caçada'}
 function closestLockedPet(account=game?game.account:loadAccount()){const pets=normalizePetProgress(account);const keys=Object.keys(PET_DEFS).filter(k=>!pets.unlocked[k]);if(!keys.length)return null;const key=keys.sort((a,b)=>(pets.kills[b]||0)-(pets.kills[a]||0))[0];return{key,pet:PET_DEFS[key],kills:pets.kills[key]||0,remaining:Math.max(0,PET_KILL_GOAL-(pets.kills[key]||0)),pct:clamp((pets.kills[key]||0)/PET_KILL_GOAL*100,0,100)}}
 function setPetFilter(filter){petFilter=['all','unlocked','locked','closest'].includes(filter)?filter:'all';renderPets();return petFilter}
-function recallPet(){if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petRecall'))return true;const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);if(!pets.active)return false;pets.active=null;pets.recalled=true;saveAccount(account);if(game){game.pet=null;game._petTypeCache=null;toast('🐾 Pet recolhido. O bônus de XP dos pets desbloqueados continua valendo.')}renderPets();return true}
+function recallPet(){if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petRecall'))return true;const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);if(!pets.active)return false;pets.active=null;pets.recalled=true;saveAccount(account);if(game){game.pet=null;game._petTypeCache=null;toast('🐾 Pet recolhido.')}renderPets();return true}
 function selectPet(type){
  if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petSelect',{petType:type}))return true;
  const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
- if(!PET_DEFS[type]||!pets.unlocked[type]){toast('Esse pet ainda está bloqueado. Mate 50.000 mobs daquele tipo para desbloquear.');return false}
+ if(!PET_DEFS[type]||!pets.unlocked[type]){toast('Pet bloqueado: 50.000 abates daquele tipo.');return false}
  pets.active=type;pets.recalled=false;saveAccount(account);
- if(game){game.pet=null;ensurePetState(true);toast(`🐾 ${PET_DEFS[type].name} agora anda com você e ajuda no combate. Bônus total continua +${petUnlockedCount(account)}% de XP.`)}
+ if(game){game.pet=null;ensurePetState(true);toast(`🐾 ${PET_DEFS[type].name} ativo.`)}
  renderPets();return true;
 }
 function allocatePetAttr(type,attr){
@@ -3701,27 +3697,27 @@ function renderPets(){
  const attrRows=activeKey?PET_ATTR_KEYS.map(k=>{
   const def=PET_ATTR_DEFS[k],value=activeDerived.attrs[k],allocated=activeDerived.allocated[k]||0;
   const vda=k==='agilidade'?` <span class="small">• VDA ${activeDerived.attacksPerSecond.toFixed(2).replace('.',',')}/s</span>`:''; // Marcelo 2026-12-18: VDA por segundo junto da Agilidade
-  return `<div class="petAttrRow"><div><b>${def.label}</b> <span class="small">${String(value).replace('.',',')}${allocated&&k!=='agilidade'?' (+'+allocated+')':''}</span>${vda}</div><span class="small">${allocated} pts</span><button type="button" onclick="allocatePetAttr('${activeKey}','${k}')" ${activeDerived.points<1?'disabled':''} aria-label="Aumentar ${def.label} do pet">+</button></div>`;
+  return `<div class="petAttrRow"><div><b>${def.label}</b> <span class="small">${String(value).replace('.',',')}</span>${vda}</div><span class="small">${allocated} pts</span><button type="button" onclick="allocatePetAttr('${activeKey}','${k}')" ${activeDerived.points<1?'disabled':''} aria-label="Aumentar ${def.label} do pet">+</button></div>`;
  }).join(''):'';
  const hero=activePet?`<div class="petHero">${portrait(activePet,true)}<div><span class="petLevelBadge">Nível ${activeDerived.level}</span><h3 style="margin:6px 0 2px">${escapeHtml(activePet.name)}</h3></div></div>
-  <div class="petProgress" role="progressbar" aria-label="XP do pet" aria-valuemin="0" aria-valuemax="${activeDerived.xpNext||activeDerived.xp}" aria-valuenow="${activeDerived.xp}"><i style="width:${xpPct}%"></i><span>${activeDerived.level>=PET_MAX_LEVEL?'Nível Maximo (50)':formatPetNumber(activeDerived.xp)+' / '+formatPetNumber(activeDerived.xpNext)+' XP do pet'}</span></div>
+  <div class="petProgress" role="progressbar" aria-label="XP do pet" aria-valuemin="0" aria-valuemax="${activeDerived.xpNext||activeDerived.xp}" aria-valuenow="${activeDerived.xp}"><i style="width:${xpPct}%"></i><span>${activeDerived.level>=PET_MAX_LEVEL?'Nível Maximo (50)':formatPetNumber(activeDerived.xp)+' / '+formatPetNumber(activeDerived.xpNext)+' XP'}</span></div>
   <div class="small">Pontos livres: <b>${activeDerived.points}</b></div>
   <div class="petAttrRows">${attrRows}</div>
   <div class="petModeBtns" style="margin-top:8px"><button type="button" class="${pets.mode==='attack'?'active':''}" onclick="setPetMode('attack')">Ataque</button><button type="button" class="${pets.mode==='protect'?'active':''}" onclick="setPetMode('protect')">Proteção</button></div>
   <button onclick="recallPet()" style="margin-top:10px">Recolher pet</button>`
  :closest?`<div class="petHero">${portrait(closest.pet,true)}<div><span class="petLevelBadge">Sem pet ativo</span><h3 style="margin:6px 0 2px">${escapeHtml(closest.pet.name)}</h3><div class="small">Mais perto de desbloquear<br>${formatPetNumber(closest.kills)} / 50.000 abates comuns</div></div></div>
   <div class="petProgress"><i style="width:${closest.pct}%"></i><span>${closest.pct.toFixed(closest.pct>=10?0:1)}% • faltam ${formatPetNumber(closest.remaining)}</span></div>
-  <div class="small">Mate 50.000 mobs comuns do mesmo tipo e bioma para desbloquear. Cada pet desbloqueado soma +1% de XP para sempre, até +15%.</div>`
+`
  :`<div class="small">Coleção completa. Chame um pet na coleção.</div>`;
  const inv=pets.inventory,used=physicalCount(inv.items);
  const safeTiles=inv.items.map(item=>itemTileHtml(item,{source:'petInventory',id:item.id,noDrag:true,
-  hints:['<kbd>Clique direito</kbd> ações'],
+  
   actions:[{label:'Retirar para mochila',onclick:`hideItemTooltip(true);withdrawPetItem('${onclickArg(item.id)}')`},
    ...(item.kind==='pet_inventory_expansion'?[{label:'Usar expansão',disabled:!!item.locked,onclick:'hideItemTooltip(true);expandPetInventoryFromPet()'}]:[])]}));
  while(safeTiles.length<inv.capacity)safeTiles.push(emptyTileHtml({ghostType:'bag'}));
  const bagItems=game?game.player.inventory.slice(0,12):[];
  const bagTiles=bagItems.map(item=>itemTileHtml(item,{source:'petBag',id:item.id,noDrag:true,
-  hints:['<kbd>Clique direito</kbd> guardar'],
+  
   actions:[{label:'Guardar no pet',onclick:`hideItemTooltip(true);depositPetItem('${onclickArg(item.id)}')`}]}));
  const collection=Object.keys(PET_DEFS).map(key=>{
   const pet=PET_DEFS[key],isUnlocked=!!pets.unlocked[key],isActive=activeKey===key,kills=pets.kills[key]||0;
@@ -3730,9 +3726,9 @@ function renderPets(){
   const label=isUnlocked?`Nível ${derived.level}${derived.points?' • '+derived.points+' pts':''}`:`${formatPetNumber(kills)}/50.000`;
   return `<button class="petMini${isUnlocked?'':' locked'}${isActive?' active':''}" onclick="${isUnlocked?`selectPet('${key}')`:''}" ${isUnlocked?'':'disabled'} title="${escapeHtml(pet.name)} • ${escapeHtml(pet.biomeName)}">${portrait(pet)}<b>${escapeHtml(pet.name)}</b><span>${label}</span><div class="petMiniBar"><i style="width:${pct}%"></i></div></button>`;
  }).join('');
- $('petsPanel').innerHTML=`${panelHeader('bag','Pets',`Coleção ${unlocked}/15 • bônus total de XP +${unlocked}% • inventário seguro ${used}/${inv.capacity}`,``)}
+ $('petsPanel').innerHTML=`${panelHeader('bag','Pets',`Bônus de XP +${unlocked}%`,``)}
  <div class="petScreen">
-  <section class="petPanelCard"><h3>Companheiro ativo</h3>${hero}</section>
+  <section class="petPanelCard">${activePet?'<h3>Companheiro ativo</h3>':''}${hero}</section>
   <section class="petPanelCard"><h3>Inventário seguro do pet</h3>
    <div class="petSafeGrid">${safeTiles.join('')}</div>
    <div class="small" style="text-align:center"><b>${used}/${inv.capacity}</b></div>
@@ -3901,7 +3897,6 @@ function updatePetHud(){
   portrait.innerHTML=`<span class="hudPortraitClip"><span class="mobSpritePreview mobSprite-${def.spriteKey||def.mobType}" role="img" aria-label="${escapeHtml(def.name)}"></span></span><em>Lv. ${pet.level}</em>`;
   portrait.title=`${def.name} • nível ${pet.level}`;}
  hudSetText(hudEl('petHudName'),pet.down?def.name+' caído':def.name);
- hudSetText(hudEl('petHudModeLabel'),mode==='protect'?'Proteção':'Ataque');
  hudSetWidth(hudEl('petHpBar'),clamp(pet.hp/Math.max(1,pet.maxHp)*100,0,100)+'%');
  hudSetText(hudEl('petHpText'),pet.down?`Revive em ${Math.floor(Math.max(0,(pet.downUntil-now)/1000)/60)}:${String(Math.ceil(Math.max(0,(pet.downUntil-now)/1000))%60).padStart(2,'0')}`:`HP ${Math.ceil(pet.hp)} / ${pet.maxHp}`);
  hudSetWidth(hudEl('petMpBar'),clamp(pet.mana/Math.max(1,pet.maxMana)*100,0,100)+'%');
@@ -4520,15 +4515,15 @@ function derived(p){
  return{maxHp,maxMana,damage,defense,crit,rate,mainKey,priestBranch:priestBranchOf(p),extraStats:extra,attacksPerSecond,critDamage,mitigation,power,mainValue,healPct,healFlatBonus,buffMult,heartMult,louvorMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,dualbladePassive),dualbladePassive,unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap,dualbladePassive)};
 }
 function attributeHint(p,key){
- const cls=CLASSES[p.classId],main=key===mainAttrFor(p),d0=derived(p);
- const hints={forca:p.classId==='priest'?`Sem dano para o Sacerdote ${priestBranchLabel(p)||''}. O raio sagrado escala com ${PRIEST_BRANCHES[priestBranchOf(p)]?.mainLabel||'Fé'}.`:p.classId==='dualblade'?'Sem dano para o Espadachim. O dano dele é Destreza.':main?'Próximo ponto: +1,4 de dano do Guerreiro.':'Sem dano para esta classe. Força é dano do Guerreiro.',
- destreza:`200 Destreza = teto em qualquer mapa: 3x no mapa 1, 6x no mapa 2, 9x no mapa 3, sem mais pontos${d0.dualbladePassive?' (3,75x com Ritmo de Batalha)':''}. Ataque ${d0.attackSpeedMult.toFixed(2).replace('.',',')}x/${String(d0.attackSpeedCap).replace('.',',')}x${d0.attackSpeedCapped?' 🔒 teto do mapa':''}${d0.dualbladePassive?' · passiva +25% ativa':p.classId==='dualblade'?' · no nível 20, Ritmo de Batalha dá +25% e teto 3,75x no mapa 1':''} · Movimento +${dexMoveBonus(p.attrs.destreza)*100<10?(dexMoveBonus(p.attrs.destreza)*100).toFixed(1).replace('.',','):Math.round(dexMoveBonus(p.attrs.destreza)*100)}% (${Math.round(moveSpeedForDex(p.attrs.destreza))} px/s, teto 408). Próximo: +0,35% crítico${CLASSES[p.classId].main==='destreza'?', dano':''}`,
- inteligencia:main?'Próximo ponto: +1,45 de dano do Mago e +4 de mana máxima.':'Próximo ponto: +4 de mana máxima. Não dá dano para esta classe.',
- fe:p.classId==='priest'?`Fé é cura e vida máxima nas duas vertentes: Manto da Graça 15% do HP +${d0.healFlatBonus} (+1 por Fé) e Coração Sagrado +${formatPriestPct(d0.heartMult)}% de HP máximo (+0,05% por Fé), +5 de mana máxima por ponto.${priestBranchOf(p)==='healer'?' Healer: próximo ponto também dá +1,45 de dano do raio e das skills.':' Buffer: Fé não dá dano, seu dano é Devoção.'}`:'Próximo ponto: +5 de mana máxima. Cura com Fé é só do Sacerdote.',
- devocao:p.classId==='priest'?`Devoção é buff nas duas vertentes: dano +${formatPriestPct(d0.buffMult)}% e XP +${formatPriestPct(d0.louvorMult)}% (+0,05% por ponto, +0,25% a cada 5).${priestBranchOf(p)==='buffer'?' Buffer: próximo ponto também dá +1,45 de dano do raio e das skills.':' Healer: Devoção não dá dano, seu dano é Fé.'}`:'Sem efeito para esta classe. Devoção só aumenta buff de dano e XP do Sacerdote.',
- defesa:'Próximo ponto: +0,75 de Defesa e +2 de HP máximo. Defesa reduz o dano recebido.',
- vitalidade:'Próximo ponto: +13 de HP máximo.'};
- return hints[key]||'Próximo ponto melhora o personagem.';
+ const main=key===mainAttrFor(p),d0=derived(p);
+ const hints={forca:main?'+1,4 dano/ponto.':'Sem dano nesta classe.',
+ destreza:`200 = teto • ataque ${d0.attackSpeedMult.toFixed(2).replace('.',',')}x/${String(d0.attackSpeedCap).replace('.',',')}x • +0,35% crítico/ponto${main?', dano':''}`,
+ inteligencia:main?'+1,45 dano • +4 mana/ponto.':'+4 mana/ponto. Sem dano nesta classe.',
+ fe:p.classId==='priest'?`Cura 15% +${d0.healFlatBonus} • HP máx +${formatPriestPct(d0.heartMult)}% • +5 mana/ponto${priestBranchOf(p)==='healer'?' • +1,45 dano/ponto':' • sem dano (Buffer)'}`:'+5 mana/ponto. Sem cura nesta classe.',
+ devocao:p.classId==='priest'?`Dano +${formatPriestPct(d0.buffMult)}% • XP +${formatPriestPct(d0.louvorMult)}%${priestBranchOf(p)==='buffer'?' • +1,45 dano/ponto':' • sem dano (Healer)'}`:'Sem efeito nesta classe.',
+ defesa:'+0,75 Defesa • +2 HP/ponto.',
+ vitalidade:'+13 HP/ponto.'};
+ return hints[key]||'';
 }
 function itemPower(item){
  if(!item||item.kind!=='equipment')return 0;const e=itemEffectiveStats(item);
@@ -4540,10 +4535,10 @@ function socketPipsHtml(item){
 }
 
 function npcLine(npc,now=Date.now()){
- const lines={chest:['Guarde o raro. Morte apaga o personagem, não o baú.','Poção guardada hoje salva a caçada de amanhã.','Baú compartilhado da conta, sempre aqui na praça.'],
- smith:['Traga Lágrima ou Sol. Eu só fortaleço, não vendo nada.','Falhar tentando +12 pra cima volta para +9. No +11 você mantém o +10. Pense antes do martelo.','Gema boa muda a luta. Socket vazio é poder dormindo.'],
- guild:['Guild forte atravessa ponte sem medo.','Nome e emblema primeiro. O resto é coragem.','Sozinho dá para farmar. Junto dá para sonhar com o Boss.'],
- vendor:['Poção de HP por 3 Glorys e de Mana por 4, do meu estoque.','Aqui também é venda de player para player, em Glorys.','Taxa de 3% só de quem vende, mínimo de 1 Glory.']};
+ const lines={chest:['Morte não apaga o baú.'],
+ smith:['Falhar tentando +12 pra cima volta para +9. No +11 mantém +10.'],
+ guild:['Crie e cuide da sua guild.'],
+ vendor:['Poção de HP 3 Glorys, Mana 4 Glorys.','Taxa de 3% só de quem vende, mínimo de 1 Glory.']};
  const list=lines[npc.id]||['Boa caçada.'];return list[Math.floor(now/6500)%list.length];
 }
 function aimTarget(){
@@ -4820,15 +4815,13 @@ initTopMenuIcons();
 function starsHtml(n){return `<span class="stars" aria-label="Dificuldade ${n} de 5">${'★'.repeat(n)}<span class="off">${'★'.repeat(5-n)}</span></span>`}
 function rewardChip(type,label,qty=''){return `<span class="rewardTile" title="${label}" role="img" aria-label="${label}${qty!==''?' '+qty:''}">${typeArtHtml(type)}${qty!==''&&qty!==null&&qty!==undefined?`<span class="iconQty">${qty}</span>`:''}</span>`}
 function biomeCardsHtml(){
- const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'}; // nomes publicados (ext-), iguais as texturas do jogo
- return BIOMES.map((b,i)=>{
-  const monsters=b.bossBiome?'Sem outros mobs: só o Mestre Kaito, numa arena 30% maior':b.types.map(t=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><span class="mobSpritePreview mobSprite-${mobSpriteKey(t,b.id)}" style="width:42px;height:42px" role="img" aria-label="${b.names[t]||MONSTER_TYPES[t].name}"></span>${b.names[t]||MONSTER_TYPES[t].name}</span>`).join('');
-  const drops=(b.bossBiome?'Equipamento do Kaito: raro para cima, até Mítico. Chefe do Mapa: volta 1 minuto depois de cair. HP 750.000 e defesa 100. Baú individual só para quem contribuiu com dano ou cura efetiva em grupo com 5% ou mais e estiver vivo no domo. Roll do Chefe: poção HP 75% e mana 45%, equipamento 47,37%, com lendário e mítico possíveis.':'Equipamento até '+RARITIES[biomeRarityCap(b.id)].name+'. No mesmo nível: poção 20% (média 1/5, sem garantia), equipamento cerca de 1/158, gema e material raros. Na PT, cada membro no mesmo mapa rola o próprio drop. Cada jogador pode receber até 3 itens do mesmo mob, em rolagens independentes com as mesmas taxas por item.');
-  const rewards=b.bossBiome
-    ? `${rewardChip('potionHp','Poção do Chefe','75% HP')}${rewardChip('sword','Equipamento do Chefe','47,37%')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`
-    : `${rewardChip('potionHp','Poção','1/5')}${rewardChip('sword','Equipamento','1/158')}${rewardChip('gemDiamante','Gema')}${rewardChip('tear','Material')}`;
-  return `<article class="biomeCard"><div class="biomeArt" role="img" aria-label="Arte de ${b.name}" style="background-image:url(${tex[b.id]||tex.forest})"></div><div><h3>${b.name} ${starsHtml(Math.min(5,i+1))}</h3><p><b>${b.bossBiome?'Bioma do Boss • nível 50':'Níveis '+b.minLevel+' a '+b.maxLevel}</b> • ponte e portal a partir da Cidade Central</p><p>${monsters}${b.bossBiome?' • Chefe do Mapa nível 50 no domo vermelho':''}</p><div class="rewardRow">${rewards}</div><p class="small">${drops}</p></div></article>`;
+ const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'};
+ const cards=BIOMES.map(b=>{
+  const monsters=b.bossBiome?'Mestre Kaito':b.types.map(t=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><span class="mobSpritePreview mobSprite-${mobSpriteKey(t,b.id)}" style="width:42px;height:42px" role="img" aria-label="${b.names[t]||MONSTER_TYPES[t].name}"></span>${b.names[t]||MONSTER_TYPES[t].name}</span>`).join('');
+  const meta=b.bossBiome?'<b>Boss Nv 50</b> • raro até Mítico':'<b>Níveis '+b.minLevel+' a '+b.maxLevel+'</b> • até '+RARITIES[biomeRarityCap(b.id)].name;
+  return `<article class="biomeCard"><div class="biomeArt" role="img" aria-label="Arte de ${b.name}" style="background-image:url(${tex[b.id]||tex.forest})"></div><div><h3>${b.name}</h3><p>${meta}</p><p>${monsters}</p></div></article>`;
  }).join('');
+ return cards+'<p class="small">Drops no mesmo nível: poção 20%, equipamento ~1/158, gema e material raros. Na PT cada um rola o seu, até 3 itens por mob. Kaito: poção HP 75% / mana 45%, equipamento 47,37%.</p>';
 }
 const uiTooltipRegistry=new Map();let uiTooltipSeq=0,uiTooltipPinned=false;
 function registerTooltip(item,extra='',ctx=null){
@@ -4840,16 +4833,9 @@ function isOnlineMode(){try{return !!(globalThis.__MP_TEST__&&globalThis.__MP_TE
 const GEM_COLORS={Rubi:'#ef4444',Safira:'#3b82f6',Esmeralda:'#22c55e','Topázio':'#eab308',Ametista:'#a855f7','Ônix':'#4b5563',Diamante:'#e0f2fe'};
 function cleanItemName(item){return String(item?.name||'Item').replace(/^[^\p{L}\p{N}+✦]+/u,'').trim()||'Item'}
 function tipAttrRows(item){
- const e=itemEffectiveStats(item),gems=itemGemTotals(item),mult=fortifyMultiplier(item),rows=[];
+ const e=itemEffectiveStats(item),rows=[];
  const fmt=(v,suffix)=>suffix==='%'?String(Math.round(v*10)/10).replace('.',','):String(Math.round(v));
- // Decomposicao honesta: base do item, ganho da fortificacao sobre a base
- // e parcela das gemas (gema nao escala com fortify).
- const add=(label,key,suffix='')=>{const total=e[key]||0;if(!total)return;
-  const base=item[key]||0,fortGain=base*(mult-1),gem=gems[key]||0;
-  const parts=[`base ${fmt(base,suffix)}`];
-  if(item.fortify&&fortGain)parts.push(`fortify +${item.fortify} +${fmt(fortGain,suffix)}`);
-  if(gem)parts.push(`gemas +${fmt(gem,suffix)}`);
-  rows.push(`<div class="tipRow"><span class="tipMark">▸</span><span>${label}<br><span class="small">${parts.join(' • ')}</span></span><span class="tipVal">+${fmt(total,suffix)}${suffix}</span></div>`)};
+ const add=(label,key,suffix='')=>{const total=e[key]||0;if(total)rows.push(`<div class="tipRow"><span>${label}</span><span class="tipVal">+${fmt(total,suffix)}${suffix}</span></div>`)};
  add('Dano','damage');add('Defesa','defense');add('Vida Máx.','hp');add('Mana Máx.','mana');add('Atributo principal','main');add('Crítico','crit','%');
  return rows.join('');
 }
@@ -4863,63 +4849,37 @@ function itemTooltipHtml(item,extra='',ctx={}){
  if(!item)return'';
  const rarity=RARITIES[item.rarity]?RARITIES[item.rarity].name:(item.rarity||'Especial');
  const isEquip=item.kind==='equipment';
- const slotLabel=isEquip?(SLOTS.find(s=>s[0]===item.slot)?.[1]||item.slot):({gem:'Gema de socket',material_tear:'Material de fortificação',material_sun:'Material de fortificação',reset:'Consumível',chest_expansion:'Expansão',pet_inventory_expansion:'Expansão do pet',character_slot:'Slot de personagem',elixir_damage:'Consumível',food:'Consumível',pliers:'Ferramenta',visual_boss:'Cosmético (skin)',potion_hp:'Poção',potion_mp:'Poção'}[item.kind]||'Item');
- const powerLabel=!isEquip?(item.count>1?'Quantidade':'Efeito'):item.slot==='weapon'?'Poder de Ataque':['offhand','helmet','armor','gloves','boots'].includes(item.slot)?'Poder de Defesa':'Poder do item';
- const powerValue=!isEquip?((item.kind==='material_tear'||item.kind==='material_sun')?'x'+(item.count||1)+' / 50':item.count>1?'x'+item.count:(item.kind==='gem'?'Nv '+(item.gemLevel||1):item.kind==='elixir_damage'?'+30%':item.kind==='visual_boss'?'Visual':'—')):itemPower(item);
- const grade=`Grau ${rarity} • ${slotLabel}${isEquip&&item.level?' • item de nível '+item.level:''}${item.perfect?' • ✦ Perfeito':''}`;
- let html=`<button class="tipClose" onclick="hideItemTooltip(true)" aria-label="Fechar detalhes">×</button><div class="tipHead"><div class="tipArt">${itemTileHtml(item,{staticTile:true})}</div><div><h3 class="${item.rarity||''}">${escapeHtml(cleanItemName(item))}${item.fortify?' +'+item.fortify:''}</h3><div class="tipGrade">${grade}</div><div class="tipPower">${powerLabel}<b>${powerValue}</b></div></div></div>`;
+ let html=`<button class="tipClose" onclick="hideItemTooltip(true)" aria-label="Fechar detalhes">×</button><div class="tipHead"><div class="tipArt">${itemTileHtml(item,{staticTile:true})}</div><div><h3 class="${item.rarity||''}">${escapeHtml(cleanItemName(item))}${item.fortify?' +'+item.fortify:''}</h3><div class="tipGrade">${rarity}</div></div></div>`;
+ const rows=[];
  if(isEquip){
-  const rows=tipAttrRows(item);
-  html+=`<div class="tipSec"><h4>Atributos Inerentes</h4>${rows||'<div class="tipRow"><span class="tipMark">▸</span><span>Sem bônus de atributo</span></div>'}</div>`;
-  const extraLines=normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot);
-  if(extraLines.length){const filled=(item.sockets||[]).filter(Boolean).length,eff=itemExtraStats(item),totals=game&&ctx.context!=='inspect'?characterExtraStats(game.player):null;
-   html+=`<div class="tipSec"><h4>Status extras</h4>${extraLines.map(e=>`<div class="tipRow"><span class="tipMark">✦</span><span>${EXTRA_STAT_DEFS[e.stat].label}</span><span class="tipVal">+${fmtPct(e.pct*(1+filled*.10))}%</span></div>`).join('')}<div class="tipRow"><span class="tipMark">▸</span><span>Conta</span><span class="tipVal">linha até 5%${filled?' + '+filled+' gema(s) x10%':''}</span></div>${totals?[...new Map(extraLines.map(e=>[e.stat,e])).values()].map(e=>`<div class="tipRow"><span class="tipMark">▸</span><span>Total equipado: ${EXTRA_STAT_DEFS[e.stat].label}</span><span class="tipVal">${fmtPct(totals[e.stat])}% / teto ${EXTRA_STAT_DEFS[e.stat].cap}%${totals.raw[e.stat]>totals[e.stat]?' (excesso ignorado)':''}</span></div>`).join(''):''}</div>`;}
-  if(item.fortify)html+=`<div class="tipSec"><h4>Fortificação +${item.fortify}</h4><div class="tipRow"><span class="tipMark">▸</span><span>Atributos base</span><span class="tipVal">+${item.fortify*8}%</span></div></div>`;
-  const sockets=item.sockets||[];
-  if(sockets.length){
-   html+=`<div class="tipSec"><h4>Sockets e gemas (${sockets.filter(Boolean).length}/${sockets.length})</h4>${sockets.map(g=>{
-    if(!g)return`<div class="tipRow"><span class="tipGemDot empty"></span><span>Socket vazio</span><span class="tipVal">—</span></div>`;
-    const def=GEM_DEFS[g.gem];
-    return`<div class="tipRow"><span class="tipGemDot" style="background:radial-gradient(circle at 35% 28%,#fff,${GEM_COLORS[g.gem]||'#facc15'} 55%,rgba(0,0,0,.55))"></span><span>Gema de ${escapeHtml(g.gem)} Nv ${g.gemLevel} • ${def.label}<br><span class="small">${gemBonusText(g)}</span></span></div>`;
-   }).join('')}</div>`;
-  }
-  if(ctx.context==='inspect'){
-   html+=`<div class="tipSec"><div class="tipRow"><span class="tipMark">▸</span><span>Item de outro personagem</span><span class="tipVal">somente leitura</span></div></div>`;
-  }else if(game){
-   const cur=game.player.equipment[item.slot];
-   if(cur&&cur.id===item.id)html+=`<div class="tipSec"><h4>Comparação</h4><div class="tipRow"><span class="tipMark">▸</span><span>Equipado agora</span><span class="tipVal good">✓</span></div></div>`;
-   else{
-    const delta=itemPowerDelta(item),eff=itemEffectiveStats(item),curEff=cur?itemEffectiveStats(cur):{};
-    const parts=[['damage','Dano'],['defense','Defesa'],['hp','Vida Máx.'],['mana','Mana Máx.'],['main','Principal'],['crit','Crítico']]
-     .map(([k,label])=>{const d=k==='crit'?Math.round(((eff[k]||0)-(curEff[k]||0))*10)/10:Math.round((eff[k]||0)-(curEff[k]||0));return d?`<div class="tipRow"><span class="tipMark">▸</span><span>${label}</span><span class="tipVal ${d>0?'good':'bad'}">${d>0?'+':''}${d}${k==='crit'?'%':''}</span></div>`:''}).join('');
-    const extraEff=itemExtraStats(item),curExtra=cur?itemExtraStats(cur):{},extraParts=Object.keys(EXTRA_STAT_DEFS).map(k=>{const d=Math.round(((extraEff[k]||0)-(curExtra[k]||0))*10)/10;return d?`<div class="tipRow"><span class="tipMark">✦</span><span>${EXTRA_STAT_DEFS[k].label}</span><span class="tipVal ${d>0?'good':'bad'}">${d>0?'+':''}${fmtPct(d)}%</span></div>`:''}).join('');
-    html+=`<div class="tipSec"><h4>Comparação com o equipado <span class="tipVerdict ${delta>0?'good':delta<0?'bad':'same'}">${delta>0?'Melhor':delta<0?'Pior':'Igual'}</span></h4><div class="tipRow"><span class="tipMark">▸</span><span>Poder total</span><span class="tipVal ${delta>0?'good':delta<0?'bad':''}">${delta>0?'+':''}${delta}</span></div>${parts+extraParts||'<div class="tipRow"><span class="tipMark">▸</span><span>Atributos iguais</span></div>'}</div>`;
-   }
-  }
+  rows.push(tipAttrRows(item));
+  const filled=(item.sockets||[]).filter(Boolean).length;
+  for(const g of (item.sockets||[]).filter(Boolean))rows.push(`<div class="tipRow"><span>${escapeHtml(gemBonusText(g))}</span></div>`);
+  for(const e of normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot))
+   rows.push(`<div class="tipRow"><span>${EXTRA_STAT_DEFS[e.stat].label}</span><span class="tipVal">+${fmtPct(e.pct*(1+filled*.10))}%</span></div>`);
  }else{
-  const desc=item.kind==='elixir_damage'?'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.':item.kind==='character_slot'?'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.':String(item.desc||'').replace(/^[^\p{L}\p{N}+✦]+/u,'');
-  let slotRows='';
-  if(item.kind==='character_slot'){
-   const slotsNow=typeof loadCharacters==='function'?loadCharacters():[];
-   const current=characterSlotsUnlocked(game?game.account:null,slotsNow);
-   slotRows=`<div class="tipRow"><span class="tipMark">▸</span><span>Slots liberados agora</span><span class="tipVal">${current} de ${MAX_NORMAL_CHARACTER_SLOTS}</span></div>`
-    +(current>=MAX_NORMAL_CHARACTER_SLOTS
-      ?'<div class="tipRow"><span class="tipMark">▸</span><span>Limite atingido. A chave não é consumida.</span></div>'
-      :`<div class="tipRow"><span class="tipMark">▸</span><span>Efeito ao usar</span><span class="tipVal">+1 slot, de ${current} para ${current+1}</span></div>`);
-  }
-  html+=`<div class="tipSec"><h4>Atributos Inerentes</h4>${desc?`<div class="tipRow tipDesc"><span class="tipMark">▸</span><span>${escapeHtml(desc)}</span></div>`:''}${slotRows}${item.kind==='gem'?`<div class="tipRow"><span class="tipMark">▸</span><span>Ao encaixar: ${gemBonusText(item)}</span></div><div class="tipRow"><span class="tipMark">▸</span><span>3 iguais sintetizam a próxima (bônus dobra)</span><span class="tipVal">Nv ${Math.min(10,(item.gemLevel||1)+1)}</span></div>`:''}</div>`;
+  const effect=item.kind==='potion_hp'?'HP +32% • Q • recarga 10s'
+   :item.kind==='potion_mp'?'Mana +40% • R • recarga 10s'
+   :item.kind==='material_tear'?'+1 a +9 • 85% • falha perde a Lágrima'
+   :item.kind==='material_sun'?'+10 a +15 • 70% • falha perde o Sol; +11 mantém +10, +12+ cai para +9'
+   :item.kind==='visual_boss'?'Cosmético, sem atributo'
+   :item.kind==='gem'?gemBonusText(item)
+   :item.kind==='elixir_damage'?'Dano +30% por 30 minutos'
+   :item.kind==='food'?'HP +55% fora de combate'
+   :item.kind==='pliers'?'Remover gema: 40%'
+   :item.kind==='reset'?'Redistribuir pontos de atributo'
+   :item.kind==='chest_expansion'?'Baú +1 espaço'
+   :item.kind==='pet_inventory_expansion'?'Inventário do pet +1 espaço'
+   :item.kind==='character_slot'?'Personagens +1 slot'
+   :'';
+  if(effect)rows.push(`<div class="tipRow"><span>${escapeHtml(effect)}</span></div>`);
+  if((item.count||1)>1)rows.push(`<div class="tipRow"><span>Quantidade</span><span class="tipVal">x${item.count}</span></div>`);
  }
- if(extra)html+=`<div class="tipSec"><h4>Venda</h4><div class="tipRow"><span class="tipMark">▸</span><span>${extra}</span></div></div>`;
- const ptNow=(()=>{try{return window.__MP_TEST__?.party||null}catch{return null}})();
- const ptEligibleNames=(item.ptDrop?.eligible||[]).map(e=>e.name).filter(Boolean);
- const ptCanTransfer=item.ptDrop?.partyId&&ptNow?.id===item.ptDrop.partyId&&(ptNow.members||[]).some(m=>m.id!==window.__MP_TEST__?.myId&&(item.ptDrop.eligible||[]).some(e=>e.accountId===m.accountId&&e.slotIndex===m.slotIndex));
- const ptDropLine=item.ptDrop?.partyId?(ptCanTransfer
-  ?`<div class="tipRow"><span class="tipMark">▸</span><span>Dropou com a PT</span><span class="tipVal good">transferível p/ quem estava</span></div>${ptEligibleNames.length?`<div class="tipRow"><span class="tipMark">▸</span><span>Estavam no drop</span><span class="tipVal">${escapeHtml(ptEligibleNames.join(', '))}</span></div>`:''}`
-  :'<div class="tipRow"><span class="tipMark">▸</span><span>Dropou com a PT</span><span class="tipVal">transferência só naquela PT, p/ quem estava</span></div>'):'';
- html+=`<div class="tipSec">${ptDropLine}<div class="tipRow"><span class="tipTrade">Vendável entre jogadores</span><span class="tipVal">em Glorys</span></div>${item.locked?'<div class="tipRow"><span class="tipMark">▸</span><span>Travado: destrave para equipar, mover ou anunciar</span></div>':''}${itemClassRequirement(item)?`<div class="tipRow"><span class="${ctx.context!=='inspect'&&game&&itemClassRequirement(item)===game.player.classId?'tipReqOk':'tipReq'}">${ctx.context==='inspect'?'':game&&itemClassRequirement(item)===game.player.classId?'✓ ':'✕ '}Requer ${CLASSES[itemClassRequirement(item)].name}</span><span class="tipVal">sem nível mínimo</span></div>`:isEquip?'<div class="tipRow"><span class="tipMark">▸</span><span>Sem restrição de classe</span><span class="tipVal">sem nível mínimo</span></div>':''}</div>`;
+ const req=itemClassRequirement(item);
+ if(req)rows.push(`<div class="tipRow"><span class="tipReq">Requer ${CLASSES[req].name}</span></div>`);
+ if(extra)rows.push(`<div class="tipRow"><span>Preço</span><span class="tipVal">${escapeHtml(extra)}</span></div>`);
+ if(rows.filter(Boolean).length)html+=`<div class="tipSec">${rows.filter(Boolean).join('')}</div>`;
  if(ctx.actions&&ctx.actions.length)html+=`<div class="tipActions">${ctx.actions.map(a=>`<button ${a.disabled?'disabled':''} onclick="${a.onclick}">${a.label}</button>`).join('')}</div>`;
- const hints=ctx.hints&&ctx.hints.length?ctx.hints:['<kbd>Clique direito</kbd> ações'];
- html+=`<div class="tipFoot">${hints.join(' &nbsp; ')}</div>`;
  return html;
 }
 function placeItemTooltip(box,anchorRect,x,y){
@@ -5070,7 +5030,7 @@ addEventListener('resize',()=>{
 });
 
 function panelHeader(iconType,title,subtitle,extra=''){
- return `<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button><div class="panelHeader">${npcPortraitSvg(iconType)}<div><h2>${title}</h2><p class="small">${subtitle}</p>${extra}</div></div>`;
+ return `<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button><div class="panelHeader">${npcPortraitSvg(iconType)}<div><h2>${title}</h2>${subtitle?`<p class="small">${subtitle}</p>`:''}${extra}</div></div>`;
 }
 function tabsHtml(tabs,active,fnName,countText=''){
  const idx=Math.max(0,tabs.findIndex(t=>t.id===active));
@@ -5135,7 +5095,7 @@ const LOADING_TIPS=[
  'Dica: monstro acima do seu nível é parede. Farme no seu nível e atravesse a ponte quando estiver pronto.',
  'Dica: poção é rara. Guarde para luta séria ou venda em Glorys no Vendedor.',
  'Dica: dash atravessa monstro, mas encostar durante o dash ainda machuca.',
- 'Dica: o baú da cidade continua mesmo se o personagem morrer. O que está no personagem, não.',
+ 'Dica: permadeath desativado por enquanto: morreu, volta para a Cidade Central sem apagar o personagem.',
  'Dica: são seis biomas. O sexto é o do Boss, com domo vermelho e contagem de 10 segundos.'
 ];
 let loadingStartedAt=Date.now(),loadingTimer=null,loadingProgress=0;
@@ -5352,7 +5312,7 @@ function drawBiomePortal(br,now){
 
 let selectedPriestBranch=null;
 function setSelectedPriestBranch(branch){selectedPriestBranch=normalizePriestBranch(branch);buildClassChoices()}
-function showPriestBranchChoice(){if(!game||game.player.classId!=='priest'||priestBranchOf(game.player))return false;game.paused=true;const modal=$('priestBranchModal');if(!modal)return false;modal.innerHTML=`<div class="priestBranchModalCard">${priestBranchCardsHtml(null,'choosePriestBranchExisting')}<div class="priestBranchNote">Seu Sacerdote já existia antes das vertentes. <b>Escolha agora para continuar: é uma vez só e não dá para trocar depois.</b></div></div>`;modal.classList.remove('hidden');const first=modal.querySelector('.priestBranchBtn');if(first)first.focus();return true}
+function showPriestBranchChoice(){if(!game||game.player.classId!=='priest'||priestBranchOf(game.player))return false;game.paused=true;const modal=$('priestBranchModal');if(!modal)return false;modal.innerHTML=`<div class="priestBranchModalCard">${priestBranchCardsHtml(null,'choosePriestBranchExisting')}<div class="priestBranchNote">Seu Sacerdote já existia antes das vertentes.</div></div>`;modal.classList.remove('hidden');const first=modal.querySelector('.priestBranchBtn');if(first)first.focus();return true}
 function choosePriestBranchExisting(branch){const b=normalizePriestBranch(branch);if(!game||game.player.classId!=='priest'||!b||priestBranchOf(game.player))return false;game.player.priestBranch=b;const modal=$('priestBranchModal');if(modal){modal.classList.add('hidden');modal.innerHTML=''}game.paused=false;const d=derived(game.player);game.player.hp=clamp(game.player.hp,1,d.maxHp);game.player.mana=clamp(game.player.mana,0,d.maxMana);saveGame(true);buildSkills();updateHud();if(!$('attributesPanel').classList.contains('hidden'))renderAttributes();toast(`Vertente escolhida: Sacerdote ${PRIEST_BRANCHES[b].name}. Atributo principal: ${PRIEST_BRANCHES[b].mainLabel}.`,6500);return true}
 let characterCreateMode=false;
 function showCharacterCreate(){characterCreateMode=true;selectedPriestBranch=null;buildClassChoices();const el=$('charName');if(el)el.focus()}
@@ -5400,11 +5360,11 @@ function buildClassChoices(){
    const entry=normalSlots[ordinal];
    if(entry){
     const save=entry.save;
-    cards+=`<span class="slotCard occupied"><span class="slotArt">${classSpriteHtml(characterClassId(save),'slot')}</span><b>${escapeHtml(save.name)}</b><span>${classDisplayName(save)} Nv ${save.level}</span><span>Slot ${ordinal+1}${ordinal>=MAX_NORMAL_CHARACTER_SLOTS?' • preservado':' de '+MAX_NORMAL_CHARACTER_SLOTS}</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
+    cards+=`<span class="slotCard occupied"><span class="slotArt">${classSpriteHtml(characterClassId(save),'slot')}</span><b>${escapeHtml(save.name)}</b><span>${classDisplayName(save)} Nv ${save.level}${ordinal>=MAX_NORMAL_CHARACTER_SLOTS?' • preservado':''}</span><button onclick="continueCharacter(${entry.i})">Continuar</button><button class="slotDelete" onclick="deleteCharacter(${entry.i})" aria-label="Apagar ${escapeHtml(save.name)}">Apagar</button></span>`;
    }else if(ordinal<unlocked){
-    cards+=`<span class="slotCard free"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>Slot livre</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Escolha classe e nome para criar</span></span>`;
+    cards+=`<span class="slotCard free"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>Slot livre</b></span>`;
    }else{
-    cards+=`<span class="slotCard locked" aria-label="Slot ${ordinal+1} bloqueado"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>🔒 Bloqueado</b><span>Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span><span>Use uma Chave do Novo Herói para liberar</span></span>`;
+    cards+=`<span class="slotCard locked" aria-label="Slot ${ordinal+1} bloqueado"><span class="slotArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span><b>🔒 Bloqueado</b><span>Chave do Novo Herói</span></span>`;
    }
   }
   for(const entry of reviveSlots){
@@ -5446,8 +5406,8 @@ function showDeathScreen(opts={}){
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
-  ?`<b>${escapeHtml(name)}</b>, ${escapeHtml(classLabel)} nível ${level}, caiu para <b>${escapeHtml(cause)}</b>.<br><span class="small">Nome reservado para você por 2 horas. Memorial atualizado. Baú, anúncios no mercado, guild e pets da conta permanecem.</span>`
-  :`<b>${escapeHtml(name)}</b>, ${escapeHtml(classLabel)} nível ${level}, caiu para <b>${escapeHtml(cause)}</b> e voltou para a Cidade Central.`;
+  ?`<span class="small">Nome reservado para você por 2 horas. Memorial atualizado. Baú, anúncios, guild e pets da conta permanecem.</span>`
+  :`Voltou para a Cidade Central. Personagem, itens e XP intactos.`;
  if($('deathStats'))$('deathStats').innerHTML=`<div class="statTile"><span>Nível</span><b>${level}</b></div><div class="statTile"><span>Abates</span><b>${Number(kills||0).toLocaleString('pt-BR')}</b></div><div class="statTile"><span>Tempo de vida</span><b>${formatPlayTime(seconds||0)}</b></div>`;
  const back=$('deathReturnBtn'),fresh=$('newCharBtn');
  if(back){back.textContent=permadeath?'Voltar para a Cidade Central':'Voltar para a Cidade Central';back.classList.toggle('hidden',false)}
@@ -5670,7 +5630,7 @@ function updateTargetHud(now=Date.now(),bossArg){
  const target=boss?null:hudTarget(now);
  hudSetHidden(box,!target);
  if(target){
-  hudSetText(hudEl('targetName'),`${target.name} • Nv ${target.level} • Agilidade ${Math.round(target.agility||monsterAgilityDerived(target.type,target.level,target.category).agility)}`);
+  hudSetText(hudEl('targetName'),`${target.name} • Nv ${target.level}`);
   hudSetWidth(hudEl('targetBar'),clamp(target.hp/target.maxHp*100,0,100)+'%');
   hudSetText(hudEl('targetText'),`${Math.max(0,Math.ceil(target.hp))} / ${target.maxHp}`);
  }
@@ -6537,7 +6497,7 @@ function updateDome(dt){
  const boss=game.monsters.find(m=>m.boss);if(!boss||boss.dead){game.dome.inside=false;game.dome.active=false;return}
  if(isOnlineMode()){game.dome.inside=pointInBossDome(game.player);if(game.dome.inside&&game.dome.countdown>0){game.dome.countdown=Math.max(0,game.dome.countdown-dt);if(game.dome.countdown<=0)game.dome.active=true}if(!game.dome.inside){game.dome.active=false;game.dome.countdown=10}return} // contagem online nao fica presa em 10s
  const before=game.dome;game.dome=domeTransition(before,pointInBossDome(game.player),dt);
- if(game.dome.event==='entered')toast(raidParticipants()<=1?'🔴 Conteúdo de raid: no nível 50 precisa tanque, Mago, Arqueira e Sacerdote. Solo nível 60 a 80 só com muita habilidade e bons itens, risco alto; nível 100 tem folga. Saia em 10s ou lute e arrisque apagar o personagem.':'🔴 Domo de raid: tanque segura, dano foca o chefe, Sacerdote cura e limpa. Morte apaga o personagem.',6500);
+ if(game.dome.event==='entered')toast('🔴 Domo do Chefe: saia em 10s ou lute. Permadeath desativado.',6500);
  if(game.dome.event==='left_countdown'){toast('Você saiu do domo antes da contagem. O Chefe não atacou.');boss.state='idle';boss.hp=boss.maxHp;game.telegraphs=game.telegraphs.filter(t=>t.monster!==boss)}
  if(game.dome.event==='left_active'){toast('Você saiu do domo. O Chefe voltou ao centro e recuperou toda a vida.');game.telegraphs=game.telegraphs.filter(t=>t.monster!==boss);resetMonster(boss)}
  if(game.dome.event==='activated'){scaleBossForRaid(boss,raidParticipants());boss.state='chase';boss.alertTimer=0;toast(boss.name+': Mostrem que merecem passar.',4200);boss.introSeen=true;boss.introAt=Date.now();ringFx(boss.x,boss.y,'#ef4444',320);burst(boss.x,boss.y-30,'#fca5a5',70);addText(boss.x,boss.y-boss.radius-90,boss.name,'#fca5a5',30,2);if(game.settings.screenShake)game.shake=.45;sfx('boss')}
@@ -8994,7 +8954,7 @@ function lockBadgeHtml(item){
    quantidade e trava. Nome/ações vivem no tooltip. */
 function itemTileHtml(item,opts={}){
  if(!item)return emptyTileHtml(opts);
- const tip=opts.staticTile?'':registerTooltip(item,opts.extra||'',{actions:opts.actions||[],hints:opts.hints||[],context:opts.context||(opts.source==='inspect'?'inspect':'')});
+ const tip=opts.staticTile?'':registerTooltip(item,opts.extra||'',{actions:opts.actions||[],context:opts.context||(opts.source==='inspect'?'inspect':'')});
  const wrong=game&&item.kind==='equipment'&&!canEquipItem(game.player,item);
  const attrs=opts.staticTile?'':` tabindex="0" draggable="${opts.noDrag?'false':'true'}" data-tooltip-key="${escapeHtml(tip)}" data-source="${escapeHtml(opts.source||'bag')}" data-index="${escapeHtml(opts.index??'')}" data-slot="${escapeHtml(opts.slot||item.slot||'')}" data-id="${escapeHtml(opts.id||item.id||'')}" ${opts.drop?`data-drop="${escapeHtml(opts.drop)}"`:''} onclick="tilePrimary(event,this)" ondragstart="tileDragStart(event,this)" ondragend="tileDragEnd(event,this)" onkeydown="tileKey(event,this)"`;
  return `<article class="itemTile ${RARITIES[item.rarity]?item.rarity:'common'}${item.perfect?' perfect':''}${wrong?' wrongClass':''}${opts.selected?' selected':''} ${opts.className||''}"${attrs} role="button" aria-label="${escapeHtml(cleanItemName(item))}, ${escapeHtml(RARITIES[item.rarity]?.name||'Especial')}${item.locked?', travado':''}">
@@ -9019,7 +8979,7 @@ function dollSlotHtml(slot,label){
  const ghost={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet',visual:'guardianMantle'}[slot];
  if(!i)return emptyTileHtml({ghostType:ghost,className:'dollSlot pos-'+slot,drop:'slot:'+slot});
  return itemTileHtml(i,{source:'equipped',slot,className:'dollSlot pos-'+slot,drop:'slot:'+slot,
-  hints:['<kbd>Clique</kbd> desequipar','<kbd>Alt</kbd>+clique travar','<kbd>Clique direito</kbd> ações'],
+  
   actions:[{label:'Desequipar',onclick:`hideItemTooltip(true);unequip('${slot}')`},
            ...(slot===VISUAL_SLOT?[]:[{label:'Sockets',onclick:`hideItemTooltip(true);selectSocketItem('${onclickArg(i.id)}')`}]),
            {label:i.locked?'Destravar':'Travar',onclick:`hideItemTooltip(true);toggleLockById('${onclickArg(i.id)}')`}]});
@@ -9043,12 +9003,6 @@ function bagTileActions(item,index,context){
  acts.push({label:item.locked?'Destravar':'Travar',onclick:`hideItemTooltip(true);${context==='chest'?`toggleChestLock(${index})`:`toggleLockById('${onclickArg(item.id)}')`}`});
  return acts;
 }
-function bagTileHints(item,context){
- if(context==='chestBag')return['<kbd>Clique</kbd> guardar','<kbd>Ctrl</kbd>+clique guardar','<kbd>Alt</kbd>+clique travar','<kbd>Direito</kbd> ações'];
- if(context==='chest')return['<kbd>Clique</kbd> retirar','<kbd>Ctrl</kbd>+clique retirar','<kbd>Alt</kbd>+clique travar','<kbd>Direito</kbd> ações'];
- const primary=item.kind==='equipment'||isVisualItem(item)?'equipar':['reset','chest_expansion','pet_inventory_expansion','character_slot','elixir_damage','food'].includes(item.kind)?'usar':'detalhes';
- return[`<kbd>Clique</kbd> ${primary}`,'<kbd>Alt</kbd>+clique travar','<kbd>Direito</kbd> ações'];
-}
 function socketStripHtml(){
  const selected=findPlayerItemById(uiState.socketItemId);
  if(!selected||selected.item.kind!=='equipment')return'';
@@ -9059,8 +9013,8 @@ function socketStripHtml(){
  <div class="socketSquares">${(item.sockets||[]).map((g,i)=>g
    ?`<button class="socketSquare" title="Remover com alicate (40%)" aria-label="Remover gema de ${escapeHtml(g.gem)} com alicate" onclick="doRemoveGem(${i})">${gemArtSvg(g)}</button>`
    :`<span class="socketSquare emptySocket" title="Socket vazio" style="display:inline-flex;align-items:center;justify-content:center;border:2px dashed rgba(201,162,78,.6);background:rgba(0,0,0,.35)"><span class="socketDot empty" style="width:18px;height:18px"></span></span>`).join('')||'<span class="small">Sem sockets neste item. Arma primária até 3, conjunto até 12.</span>'}</div>
- ${gems.length?`<div class="socketGemRow">${gems.map(({g,idx})=>itemTileHtml(g,{source:'socketGem',index:idx,hints:['<kbd>Clique</kbd> encaixar'],actions:[{label:'Encaixar',onclick:`hideItemTooltip(true);doSocketGem(${idx})`}]})).join('')}</div>`:''}
- <div class="small">Clique numa gema para encaixar. Clique numa gema encaixada para remover com alicate: 40% de sucesso, falha perde a gema.</div></div>`;
+ ${gems.length?`<div class="socketGemRow">${gems.map(({g,idx})=>itemTileHtml(g,{source:'socketGem',index:idx,actions:[{label:'Encaixar',onclick:`hideItemTooltip(true);doSocketGem(${idx})`}]})).join('')}</div>`:''}
+ <div class="small">Remover com alicate: 40%, falha perde a gema.</div></div>`;
 }
 /* Render idempotente da mochila (Marcelo 2026-12-16): item unico
    (nao empilhavel) com mesmo id aparecia 2-6x ao abrir/fechar, copias
@@ -9143,14 +9097,14 @@ function cosmeticsHtml(p){
  const chestOwned=(game.chest||[]).map((item,index)=>({item,index})).filter(({item})=>isVisualItem(item));
  const stars=Array.from({length:26},(_,i)=>`<span class="cosmeticStar" style="left:${(i*37)%96+2}%;top:${(i*53)%78+4}%;font-size:${9+(i%4)*5}px;animation-delay:${(i%9)*.27}s">✦</span>`).join('');
  const wear=worn?`<span class="dollVisualWear ${visualTypeOf(worn)}" style="background-image:url('${visualTypeOf(worn)==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:'';
- const slotTile=worn?itemTileHtml(worn,{source:'equipped',slot:VISUAL_SLOT,hints:['<kbd>Clique</kbd> desequipar o cosmético'],actions:[{label:'Desequipar',onclick:`hideItemTooltip(true);unequip('${VISUAL_SLOT}')`}]})
+ const slotTile=worn?itemTileHtml(worn,{source:'equipped',slot:VISUAL_SLOT,actions:[{label:'Desequipar',onclick:`hideItemTooltip(true);unequip('${VISUAL_SLOT}')`}]})
    :emptyTileHtml({ghostType:'guardianMantle'});
- const collection=[...owned.map(({item,index})=>itemTileHtml(item,{source:'bag',index,hints:['<kbd>Clique</kbd> equipar cosmético'],actions:[{label:'Equipar',onclick:`hideItemTooltip(true);equipItem(${index})`}]}) ),
-   ...chestOwned.map(({item,index})=>itemTileHtml(item,{source:'chest',index,hints:['<kbd>Clique</kbd> equipar do baú'],actions:[{label:'Equipar do baú',onclick:`hideItemTooltip(true);equipVisualFromChest(${index})`}]}) )].join('');
+ const collection=[...owned.map(({item,index})=>itemTileHtml(item,{source:'bag',index,actions:[{label:'Equipar',onclick:`hideItemTooltip(true);equipItem(${index})`}]}) ),
+   ...chestOwned.map(({item,index})=>itemTileHtml(item,{source:'chest',index,actions:[{label:'Equipar do baú',onclick:`hideItemTooltip(true);equipVisualFromChest(${index})`}]}) )].join('');
  return `<div class="cosmeticStage" aria-label="Prévia do cosmético no personagem"><div class="cosmeticGlow"></div>${stars}<div class="dollFigure">${wear}${worn&&visualTypeOf(worn)==='guardianMantle'?waterRingsHtml():''}${classSpriteHtml(p.classId,'doll')}</div><div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div></div>
- <div class="cosmeticSlotRow">${slotTile}<div><h3 style="margin:0">Slot Manto</h3><div class="small">${worn?`<b>${escapeHtml(cleanItemName(worn))}</b> equipado. No mundo ele flui atrás de você com bordado dourado, estrelas, rastro de luz e dois anéis de água girando ao redor do corpo. Clique no tile para desequipar.`:'Nenhum manto equipado. Escolha um na coleção abaixo.'}</div><div class="small">Cosmético é skin: não é armadura, não dá atributo e não ocupa espaço da mochila.</div>${worn?`<button onclick="hideItemTooltip(true);unequip('${VISUAL_SLOT}')">Desequipar</button>`:''}</div></div>
- <div class="bagHead"><h3>Coleção de cosméticos</h3><span class="bagHint">clique equipa • outros jogadores veem no mundo e na inspeção</span></div>
- ${collection?`<div class="cosmeticGrid">${collection}</div>`:'<div class="emptyState">Nenhum cosmético ainda. O Manto do Último Guardião vem da primeira vitória sobre o Mestre Kaito.</div>'}`;
+ <div class="cosmeticSlotRow">${slotTile}${worn?`<button onclick="hideItemTooltip(true);unequip('${VISUAL_SLOT}')">Desequipar</button>`:''}</div>
+ <div class="bagHead"><h3>Coleção de cosméticos</h3></div>
+ ${collection?`<div class="cosmeticGrid">${collection}</div>`:'<div class="emptyState">Nenhum cosmético ainda.</div>'}`;
 }
 function renderInventory(keepSearchFocus){
  if(!game)return;
@@ -9158,10 +9112,10 @@ function renderInventory(keepSearchFocus){
  hideItemTooltip(true);
  const p=game.player,visibleRows=visibleBagRows(p),filtered=filterItemRows(visibleRows,uiState.invSearch,uiState.invFilter);
  const showEmpties=uiState.invFilter==='all'&&!uiState.invSearch.trim();
- const tiles=filtered.map(({item,index})=>itemTileHtml(item,{source:'bag',index,drop:'bagTile:'+index,selected:uiState.socketItemId===item.id,actions:bagTileActions(item,index,'bag'),hints:bagTileHints(item,'bag')})).join('');
+ const tiles=filtered.map(({item,index})=>itemTileHtml(item,{source:'bag',index,drop:'bagTile:'+index,selected:uiState.socketItemId===item.id,actions:bagTileActions(item,index,'bag')})).join('');
  const empties=showEmpties?Array.from({length:Math.max(0,40-visibleRows.length)},()=>emptyTileHtml({drop:'bag'})).join(''):'';
  $('inventoryPanel').innerHTML=`
- <div class="heroHead"><span class="rewardTile">${typeArtHtml('bag')}</span><h2>Herói</h2><span class="heroHeadSpacer"></span>
+ <div class="heroHead"><span class="rewardTile">${typeArtHtml('bag')}</span><span class="heroHeadSpacer"></span>
  <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${p.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${p.potMp}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>
  <div class="invTabs" role="tablist" aria-label="Abas do inventário"><button class="invTab" role="tab" aria-selected="${uiState.invTab!=='cosmetics'}" onclick="setInventoryTab('hero')">Herói</button><button class="invTab" role="tab" aria-selected="${uiState.invTab==='cosmetics'}" onclick="setInventoryTab('cosmetics')">✦ Cosméticos</button></div>
@@ -9173,7 +9127,7 @@ function renderInventory(keepSearchFocus){
   <div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div>
  </div>
  ${filterBarHtml(uiState.invFilter,'setInventoryFilter','invSearch',uiState.invSearch,"uiState.invSearch=this.value;renderInventory(true)",'<button class="sortBtn" title="Ordenar por raridade" aria-label="Ordenar mochila" onclick="sortInventory()">⇅</button>')}
- <div class="bagHead"><h3>Mochila ${visibleRows.length}/40</h3><span class="bagHint">clique equipa • arraste para o corpo • passe o mouse para ver o item</span></div>
+ <div class="bagHead"><h3>Mochila ${visibleRows.length}/40</h3></div>
  <div class="bagGrid" data-drop="bag">${tiles}${empties}${!filtered.length&&!showEmpties?'<div class="emptyState" style="grid-column:1/-1">Nada neste filtro. <button onclick="uiState.invSearch=\'\';uiState.invFilter=\'all\';renderInventory()">Limpar busca</button></div>':''}</div>
  ${socketStripHtml()}`}`;
  if(keepSearchFocus){const input=$('invSearch');if(input){input.focus();input.setSelectionRange(input.value.length,input.value.length)}}
@@ -9354,22 +9308,19 @@ function fitAttributesPanel(){
 addEventListener('resize',()=>{if(!$('attributesPanel')?.classList.contains('hidden'))fitAttributesPanel()});
 function renderAttributes(){
  const p=game.player;syncFreePoints(p);const d=derived(p);
- $('attributesPanel').innerHTML=`${panelHeader(p.classId==='warrior'?'shield':p.classId==='archer'?'bow':p.classId==='mage'?'staff':p.classId==='dualblade'?'sword':'holy','Atributos',`${classDisplayName(p)} nível ${p.level}. Todos começam iguais, sem teto por atributo. Atributo principal: ${ATTRS.find(a=>a[0]===mainAttrFor(p))[1]}${p.classId==='priest'?' (vertente '+priestBranchLabel(p)+')':''}.`,`<div class="rewardRow" style="margin-top:8px">${rewardChip('trophy','Pontos livres',p.points)}${p.priestFreeRespec?`<button onclick="usePriestFreeRespec()">Redistribuir grátis (Sacerdote ${priestBranchLabel(p)}: principal ${PRIEST_BRANCHES[priestBranchOf(p)]?.mainLabel||'Fé'})</button>`:''}</div>`)}
- <div class="panelGrid"><div><h3>Distribuir pontos</h3>${ATTRS.map(([k,label])=>`<div class="attrRow"><div class="listMain">${pixelIcon(k==='forca'?'sword':k==='destreza'?'bow':k==='inteligencia'?'staff':k==='fe'?'holy':k==='defesa'?'shield':k==='vitalidade'?'potionHp':'gem')}<div class="listText"><b>${label}</b>${k===mainAttrFor(p)?`<br><span class="small">★ Atributo principal${p.classId==='priest'?' da vertente '+priestBranchLabel(p):' da classe'}</span>`:''}<span class="attrHint">${attributeHint(p,k)}</span></div></div><span class="attrValue">${p.attrs[k]}</span><button class="plus" ${p.points<=0?'disabled':''} onclick="addAttr('${k}')" aria-label="Adicionar ponto em ${label}">+</button></div>`).join('')}</div>
+ $('attributesPanel').innerHTML=`${panelHeader(p.classId==='warrior'?'shield':p.classId==='archer'?'bow':p.classId==='mage'?'staff':p.classId==='dualblade'?'sword':'holy','Atributos','',`<div class="rewardRow" style="margin-top:8px">${rewardChip('trophy','Pontos livres',p.points)}${p.priestFreeRespec?`<button onclick="usePriestFreeRespec()">Redistribuir grátis</button>`:''}</div>`)}
+ <div class="panelGrid"><div><h3>Distribuir pontos</h3>${ATTRS.map(([k,label])=>`<div class="attrRow"><div class="listMain">${pixelIcon(k==='forca'?'sword':k==='destreza'?'bow':k==='inteligencia'?'staff':k==='fe'?'holy':k==='defesa'?'shield':k==='vitalidade'?'potionHp':'gem')}<div class="listText"><b>${label}</b>${k===mainAttrFor(p)?`<br><span class="small">★ Principal</span>`:''}<span class="attrHint">${attributeHint(p,k)}</span></div></div><span class="attrValue">${p.attrs[k]}</span><button class="plus" ${p.points<=0?'disabled':''} onclick="addAttr('${k}')" aria-label="Adicionar ponto em ${label}">+</button></div>`).join('')}</div>
  <div><h3>Números atuais</h3><div class="statGrid">
  <div class="statTile"><span>HP máximo</span><b>${d.maxHp}</b></div><div class="statTile"><span>Mana máxima</span><b>${d.maxMana}</b></div>
  <div class="statTile"><span>Dano base</span><b>${d.damage.toFixed(1)}</b></div><div class="statTile"><span>DPS básico</span><b>${(d.damage/d.rate).toFixed(1)}</b></div>
  <div class="statTile"><span>Defesa</span><b>${d.defense.toFixed(1)}</b></div><div class="statTile"><span>Crítico</span><b>${d.crit.toFixed(1)}%</b></div>
- <div class="statTile"><span>Movimento</span><b>${Math.round(d.moveSpeed)} px/s</b><small>Destreza +${d.moveBonusPct.toFixed(1).replace('.',',')}% (teto 408)</small></div>
+ <div class="statTile"><span>Movimento</span><b>${Math.round(d.moveSpeed)} px/s</b></div>
  <div class="statTile"${d.attackSpeedCapped?' style="border-color:#facc15;box-shadow:0 0 0 2px rgba(250,204,21,.55)"':''}><span>Velocidade de ataque</span><b>${d.attackSpeedMult.toFixed(2).replace('.',',')}x${d.attackSpeedCapped?' 🔒':''}</b><small>${d.attacksPerSecond.toFixed(2)}/s · teto ${String(d.attackSpeedCap).replace('.',',')}x mapa ${d.unlockedMap}${d.dualbladePassive?' · Ritmo de Batalha +25%':''}</small></div>
- <div class="statTile"><span>Dano crítico</span><b>${Math.round(d.critDamage*100)}%</b><small>chance ${d.crit.toFixed(1)}%</small></div>
- <div class="statTile"><span>Redução de dano</span><b>${d.mitigation.toFixed(1)}%</b><small>antes da parede de nível</small></div>
- <div class="statTile"><span>Poder do personagem</span><b>${d.power}</b><small>resumo para comparar build</small></div>
- ${p.classId==='priest'?`<div class="statTile"><span>Manto da Graça (Fé)</span><b>15% do HP +${d.healFlatBonus}</b><small>+1 por Fé</small></div><div class="statTile"><span>Bênção de Dano (Devoção)</span><b>+${formatPriestPct(d.buffMult)}%</b><small>5 min, party no mapa, +0,05% por Devoção</small></div><div class="statTile"><span>Louvor Divino XP (Devoção)</span><b>+${formatPriestPct(d.louvorMult)}%</b><small>10 min, party no mapa, base 15% +0,05% por Devoção</small></div><div class="statTile"><span>Coração Sagrado HP (Fé)</span><b>+${formatPriestPct(d.heartMult)}%</b><small>5 min, party no mapa, base 15% +0,05% por Fé</small></div>`:''}
- <div class="statTile"><span>Próxima habilidade</span><b>${p.level>=40?'Completa no mapa':('Nv '+(p.level<20?20:40))}</b><small>regra final 1, 20 e 40</small></div>
- <div class="statTile"><span>${p.level>=MAX_LEVEL?'XP':'XP para o próximo nível'}</span><b>${p.level>=MAX_LEVEL?'Nível Maximo (50)':Math.max(0,xpForLevel(p.level)-p.xp)}</b><div class="progressTrack"><div class="progressFill" style="width:${p.level>=MAX_LEVEL?100:clamp(p.xp/xpForLevel(p.level)*100,0,100)}%"></div></div></div><div class="statTile"><span>Sockets equipados</span><b>${Object.values(p.equipment).reduce((a,i)=>a+((i&&i.sockets)||[]).filter(Boolean).length,0)}/${totalSocketCapacity()}</b></div>
- <div class="statTile"><span>Tempo jogado</span><b>${formatPlayTime(p.playSeconds)}</b></div><div class="statTile"><span>Abates</span><b>${p.kills}</b></div></div>
- <p class="small">Destreza: ataque até ${String(d.attackSpeedCap).replace('.',',')}x no mapa ${d.unlockedMap} liberado${d.dualbladePassive?' (teto +25% da passiva Ritmo de Batalha)':''}, crítico e movimento (teto +20%, 408 px/s)${CLASSES[p.classId].main==='destreza'?', além do dano da classe de Destreza':''}. Força é dano, sem velocidade.</p></div></div>`;
+ <div class="statTile"><span>Dano crítico</span><b>${Math.round(d.critDamage*100)}%</b></div>
+ <div class="statTile"><span>Redução de dano</span><b>${d.mitigation.toFixed(1)}%</b></div>
+ <div class="statTile"><span>Poder</span><b>${d.power}</b></div>
+ ${p.classId==='priest'?`<div class="statTile"><span>Manto da Graça (Fé)</span><b>15% do HP +${d.healFlatBonus}</b><small>Fé</small></div><div class="statTile"><span>Bênção de Dano (Devoção)</span><b>+${formatPriestPct(d.buffMult)}%</b><small>5 min • PT no mapa</small></div><div class="statTile"><span>Louvor Divino XP (Devoção)</span><b>+${formatPriestPct(d.louvorMult)}%</b><small>10 min • PT no mapa</small></div><div class="statTile"><span>Coração Sagrado HP (Fé)</span><b>+${formatPriestPct(d.heartMult)}%</b><small>5 min • PT no mapa</small></div>`:''}
+ </div></div>`;
  requestAnimationFrame(()=>fitAttributesPanel());setTimeout(()=>fitAttributesPanel(),60);
 }
 function addAttr(k){const p=game.player;if(!ATTRS.some(([key])=>key===k))return;syncFreePoints(p);if(p.points<=0){renderAttributes();return}p.attrs[k]++;syncFreePoints(p);const d=derived(p);p.hp=clamp(p.hp,0,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(true);renderAttributes();updateHud()} // save na hora: throttle de 1,5s com painel pausado perdia cliques rapidos; ponto nao cura, so clamp
@@ -9469,7 +9420,7 @@ const isSafeId=v=>typeof v==='string'&&SAFE_ID_RE.test(v);
 /* Id fora da whitelist vira id deterministico (mesmo algoritmo do
    servidor): identidade preservada, payload nunca volta executavel. */
 function sanitizedItemId(raw){const text=String(raw??'');if(isSafeId(text))return text;let h1=0x811c9dc5n,h2=0x1000193n;for(let i=0;i<text.length;i++){const c=BigInt(text.charCodeAt(i));h1=((h1^c)*0x01000193n)&0xffffffffffffffffn;h2=((h2+c)*0x85ebca6bn)&0xffffffffffffffffn}return 'item-'+h1.toString(16).padStart(16,'0')+h2.toString(16).slice(0,8)}
-// Baú: fica salvo separado do personagem. A morte apaga o personagem, não o baú.
+// Baú: fica salvo separado do personagem; morte não apaga o baú.
 function loadChestData(){
  try{const raw=JSON.parse(localStorage.getItem(profileKey(CHEST_KEY)));
    if(Array.isArray(raw))return{items:normalizeStackList(raw.map(normalizeItem).filter(Boolean)),capacity:CHEST_BASE_CAPACITY};
@@ -9958,17 +9909,17 @@ function setChestTab(id){uiState.chestTab=id;renderService('chest')}
 function setSmithTab(id){uiState.smithTab=id;uiState.smithArmedId=null;renderService('smith')}
 function serviceHeader(npc){
  const iconType={chest:'chest',smith:'smith',guild:'guild',vendor:'market'}[npc.id]||'bag';
- return `<div class="heroHead">${npcPortraitSvg(iconType)}<div><h2 style="text-transform:none;letter-spacing:0">${npc.name}</h2>${npc.id==='smith'?'':`<div class="small">${npc.role}</div>`}</div><span class="heroHeadSpacer"></span>
+ return `<div class="heroHead">${npcPortraitSvg(iconType)}<div><h2 style="text-transform:none;letter-spacing:0">${npc.name}</h2></div><span class="heroHeadSpacer"></span>
  <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${game.player.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${game.player.potMp}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>`;
 }
-function listingTileHtml(listing,source,actions,hints){
+function listingTileHtml(listing,source,actions){
  const price=listing.priceGlorys,fee=marketFeeGlorys(price||0),net=marketSellerNetGlorys(price||0);
  const sellerClass=CLASSES[listing.sellerClassId]||CLASSES[listing.ownerClassId]||null;
  const sellerLabel=sellerClass?`${listing.ownerName} • ${sellerClass.name}`:listing.ownerName;
- const extra=`<b>${escapeHtml(sellerLabel)}</b> vende por <b>${price} Glorys</b> (quantidade ${listing.quantity||listing.item.count||1}). Taxa do vendedor ${MARKET_FEE_PERCENT}% (mínimo de 1 Glory): ${fee} Glorys. Vendedor recebe ${net} Glorys. Seu saldo: ${marketGlorysBalance()} Glorys, depois da compra: ${marketGlorysBalance()-price} Glorys.`;
+ const extra=`${price} Glorys`;
  const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Vendedor ${escapeHtml(sellerLabel)}" title="Vendedor: ${escapeHtml(sellerLabel)}">${classSpriteHtml(listing.sellerClassId||listing.ownerClassId,'seller')}</span>`:'';
- return `<div class="listingWrap"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions,hints})}${badge}<span class="priceSeal" aria-label="Preço ${price} Glorys">${price} G</span></div><span class="sellerNameUnder" title="Vendedor: ${escapeHtml(sellerLabel)}">${escapeHtml(listing.ownerName)}</span></div>`;
+ return `<div class="listingWrap"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}<span class="priceSeal" aria-label="Preço ${price} Glorys">${price} G</span></div><span class="sellerNameUnder" title="Vendedor: ${escapeHtml(sellerLabel)}">${escapeHtml(listing.ownerName)}</span></div>`;
 }
 function selectSmithItem(id){uiState.smithItemId=id;uiState.smithTab='fortify';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
 function selectSmithGem(index){uiState.smithGemIndex=index;uiState.smithTab='gems';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
@@ -10352,7 +10303,7 @@ function smithDollSlotHtml(slot,selId){
  const ghost={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet'}[slot];
  if(!i)return emptyTileHtml({ghostType:ghost,className:'dollSlot pos-'+slot});
  return itemTileHtml(i,{source:'smithEquip',slot,className:'dollSlot pos-'+slot,selected:selId===i.id,
-  hints:['<kbd>Clique</kbd> pôr na bigorna','<kbd>Direito</kbd> ações'],
+  
   actions:[{label:'Pôr na bigorna',onclick:`hideItemTooltip(true);selectSmithItem('${onclickArg(i.id)}')`},
            {label:'Sockets',onclick:`hideItemTooltip(true);openSocketFromSmith('${onclickArg(i.id)}')`}]});
 }
@@ -10364,7 +10315,7 @@ function smithFortifyPreviewHtml(item,req){
  const fail=req.next>=12?`Falha: perde 1 ${mat} e <span class="risk">cai para +9</span>.`
   :req.next===11?`Falha: perde 1 ${mat} e mantém +10.`
   :`Falha: perde 1 ${mat} e mantém +${item.fortify||0}.`;
- return `+${item.fortify||0} ➜ <b>+${req.next}</b> (${Math.round(req.successChance*100)}%): ${gains||'sem ganho de atributo'}<br>${fail} Material travado não é usado.`;
+ return `${gains||'sem ganho de atributo'}<br>${fail}`;
 }
 function renderService(id){
  game.serviceId=id;hideItemTooltip(true);
@@ -10383,7 +10334,6 @@ function renderService(id){
     <div class="dollPedestal"></div>
     <div class="dollFigure">${p.equipment[VISUAL_SLOT]?`<span class="dollVisualWear ${visualTypeOf(p.equipment[VISUAL_SLOT])}" style="background-image:url('${visualTypeOf(p.equipment[VISUAL_SLOT])==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:''}${p.equipment[VISUAL_SLOT]&&visualTypeOf(p.equipment[VISUAL_SLOT])==='guardianMantle'?waterRingsHtml():''}${classSpriteHtml(p.classId,'doll')}</div>
     ${SLOTS.map(([slot])=>smithDollSlotHtml(slot,sel&&sel.item.id)).join('')}
-    <div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div>
    </div>
    <div class="smithMats">
     <span class="rewardTile${tears?'':' dim'}" title="Lágrima da Deusa: ${tears}">${typeArtHtml('tear')}<span class="iconQty">${tears}</span></span>
@@ -10392,13 +10342,13 @@ function renderService(id){
    </div></div>`;
   const bagTiles=smithBagRows.map(({item,index})=>{
    if(item.kind==='equipment')return itemTileHtml(item,{source:'smith',index,selected:!!sel&&sel.item.id===item.id,
-    hints:['<kbd>Clique</kbd> pôr na bigorna','<kbd>Direito</kbd> ações'],
+    
     actions:[{label:'Pôr na bigorna',onclick:`hideItemTooltip(true);selectSmithItem('${onclickArg(item.id)}')`},
              {label:'Sockets',onclick:`hideItemTooltip(true);openSocketFromSmith('${onclickArg(item.id)}')`}]});
    if(item.kind==='gem')return itemTileHtml(item,{source:'smithGemPick',index,selected:mode==='gems'&&!!gemSel&&gemSel.index===index,
-    hints:['<kbd>Clique</kbd> pôr na bigorna'],
+    
     actions:[{label:'Pôr na bigorna',onclick:`hideItemTooltip(true);selectSmithGem(${index})`}]});
-   return itemTileHtml(item,{source:'smithBag',index,className:'dim',hints:['<kbd>Direito</kbd> detalhes'],actions:[]});
+   return itemTileHtml(item,{source:'smithBag',index,className:'dim',actions:[]});
   }).join('');
   const bagEmpties=Array.from({length:Math.max(0,25-smithBagRows.length)},()=>emptyTileHtml({})).join('');
   const bagCol=`<div class="smithCol"><p class="smithBagCount">${smithBagRows.length}/40</p>
@@ -10453,7 +10403,7 @@ function renderService(id){
       <span class="smithArrow" aria-hidden="true">➜</span>
       ${nextGem?itemTileHtml(nextGem,{staticTile:true,className:'smithNextTile'}):`<span class="rewardTile" title="Máximo">${typeArtHtml('crown')}</span>`}
      </div>
-     <div class="smithPreview">${g.gemLevel>=10?'Gema no nível máximo (Nv 10).':`Síntese <b>garantida</b>: consome 3× Gema de ${escapeHtml(g.gem)} Nv ${g.gemLevel} e entrega 1× Nv ${g.gemLevel+1} (${gemBonusText(nextGem)}). Sem chance de falha.`}</div>`:''}
+     <div class="smithPreview">${g.gemLevel>=10?'Nv máximo (10).':`3× Nv ${g.gemLevel} ➜ 1× Nv ${g.gemLevel+1}: ${gemBonusText(nextGem)}`}</div>`:''}
     <div class="smithAnvilArt" aria-hidden="true">${smithAnvilSvg()}</div>
     ${armed?`<div class="smithConfirmRow">
       <button class="smithYes" title="Sintetizar" aria-label="Confirmar síntese" onclick="doSynthesizeSmith(${gemSel.index})">✓</button>
@@ -10473,20 +10423,20 @@ function renderService(id){
   const invFiltered=filterItemRows(bagRows,uiState.chestSearch,uiState.chestFilter);
   const chestFiltered=filterItemRows(chestRows,uiState.chestSearch,uiState.chestFilter)
    .filter(({index})=>uiState.chestSearch||uiState.chestFilter!=='all'||(index>=(uiState.chestPage-1)*pageSize&&index<uiState.chestPage*pageSize));
-  const chestTiles=chestFiltered.map(({item,index})=>itemTileHtml(item,{source:'chest',index,drop:'chestTile:'+index,actions:bagTileActions(item,index,'chest'),hints:bagTileHints(item,'chest')})).join('');
+  const chestTiles=chestFiltered.map(({item,index})=>itemTileHtml(item,{source:'chest',index,drop:'chestTile:'+index,actions:bagTileActions(item,index,'chest')})).join('');
   const chestEmpties=(!uiState.chestSearch&&uiState.chestFilter==='all')
    ?Array.from({length:Math.max(0,Math.min(pageSize,game.chestCapacity-(uiState.chestPage-1)*pageSize)-chestFiltered.length)},()=>emptyTileHtml({drop:'chest'})).join(''):'';
-  const bagTiles=invFiltered.map(({item,index})=>itemTileHtml(item,{source:'chestBag',index,drop:'bagTile:'+index,actions:bagTileActions(item,index,'chestBag'),hints:bagTileHints(item,'chestBag')})).join('');
+  const bagTiles=invFiltered.map(({item,index})=>itemTileHtml(item,{source:'chestBag',index,drop:'bagTile:'+index,actions:bagTileActions(item,index,'chestBag')})).join('');
   const bagEmpties=(!uiState.chestSearch&&uiState.chestFilter==='all')
    ?Array.from({length:Math.max(0,40-bagRows.length)},()=>emptyTileHtml({drop:'chestBag'})).join(''):'';
-  html+=`<div class="serviceNote">Baú da conta <b>${chestRows.length}/${game.chestCapacity}</b> • Mochila <b>${bagRows.length}/40</b>. Morte não apaga o baú.</div>
+  html+=`<div class="serviceNote">Morte não apaga o baú.</div>
   ${filterBarHtml(uiState.chestFilter,'setChestFilter','chestSearch',uiState.chestSearch,"uiState.chestSearch=this.value;renderService('chest');const el=document.getElementById('chestSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)")}
   <div class="stashLayout">
    <div class="stashCol"><h3>Baú ${chestRows.length}/${game.chestCapacity}</h3>
     <div class="stashTabs">${Array.from({length:pages},(_,i)=>`<button class="stashTab" aria-selected="${uiState.chestPage===i+1}" onclick="setChestPage(${i+1})" aria-label="Página ${i+1} do baú">${i+1}</button>`).join('')}</div>
     <div class="stashGrid stashGridChest" data-drop="chest">${chestTiles}${chestEmpties}${!chestFiltered.length&&!chestEmpties?'<div class="emptyState" style="grid-column:1/-1">Baú vazio neste filtro.</div>':''}</div></div>
    <div class="stashCol"><h3>Mochila ${bagRows.length}/40</h3>
-    <div class="stashTabs"><span class="small" style="align-self:center">clique guarda • arraste para o baú</span></div>
+    <div class="stashTabs"></div>
     <div class="stashGrid" data-drop="chestBag">${bagTiles}${bagEmpties}${!invFiltered.length&&!bagEmpties?'<div class="emptyState" style="grid-column:1/-1">Mochila vazia neste filtro.</div>':''}</div></div>
   </div>
   <div class="stashBulk"><button onclick="doWithdrawAll()">Pegar Tudo</button><button onclick="doDepositAll()">Guardar Tudo</button></div>`;
@@ -10494,8 +10444,7 @@ function renderService(id){
  if(id==='guild'){
   const guild=game.guild;
   if(!guild){
-   html+=`<div class="serviceNote">${online?'Crie sua guild e reúna jogadores para atravessar as pontes e enfrentar o Chefe do Mapa.':'Crie a guild local do protótipo. Ainda não é multiplayer real: membros de teste são simulados e ficam marcados.'}</div>
-   <div class="toolbar"><label for="guildName">Nome</label><input id="guildName" type="text" maxlength="24" placeholder="Nome da guild">
+   html+=`<div class="toolbar"><label for="guildName">Nome</label><input id="guildName" type="text" maxlength="24" placeholder="Nome da guild">
    <label for="guildEmblem">Emblema</label><select id="guildEmblem">${GUILD_EMBLEMS.map(e=>`<option value="${e.id}">${e.icon} ${e.name}</option>`).join('')}</select>
    <button class="action" style="width:auto;min-width:190px" onclick="doCreateGuild()">Criar guild</button></div>`;
   }else{
@@ -10503,16 +10452,15 @@ function renderService(id){
    const isMember=guild.members.some(m=>m.name===p.name&&!m.simulated);
    const isLeader=guild.leaderName===p.name;
    const members=online?guild.members.filter(m=>!m.simulated):guild.members;
-   html+=`<div class="listCard"><div class="listMain">${pixelIcon(emblem.id==='sword'?'sword':emblem.id==='flame'?'fire':emblem.id==='crown'?'trophy':'guild','','largeIcon')}<div class="listText"><h3 style="margin:0">${escapeHtml(guild.name)}</h3><span class="small">Emblema ${emblem.icon} ${emblem.name} • Líder <b>${escapeHtml(guild.leaderName)}</b> • ${members.length} membros</span>${online?'':'<br><span class="small">Guild local de teste, sem multiplayer real ainda.</span>'}</div></div></div>
+   html+=`<div class="listCard"><div class="listMain">${pixelIcon(emblem.id==='sword'?'sword':emblem.id==='flame'?'fire':emblem.id==='crown'?'trophy':'guild','','largeIcon')}<div class="listText"><h3 style="margin:0">${escapeHtml(guild.name)}</h3><span class="small">Emblema ${emblem.icon} ${emblem.name} • Líder <b>${escapeHtml(guild.leaderName)}</b> • ${members.length} membros</span></div></div></div>
    <h3>Membros</h3>
-   ${members.map(m=>{const i=guild.members.indexOf(m);return`<article class="listCard"><div class="listMain">${pixelIcon(m.classId==='warrior'?'shield':m.classId==='archer'?'bow':m.classId==='mage'?'staff':m.classId==='dualblade'?'sword':'holy')}<div class="listText"><b>${escapeHtml(m.name)}</b><br><span class="small">${CLASSES[m.classId].name} nível ${m.level} • ${escapeHtml(m.role)}${m.simulated&&!online?' • simulado, teste local':''}</span></div></div><div class="listActions">${m.simulated&&!online?`<button onclick="doRemoveGuildTestMember(${i})">Remover teste</button>`:''}</div></article>`}).join('')}
+   ${members.map(m=>{const i=guild.members.indexOf(m);return`<article class="listCard"><div class="listMain">${pixelIcon(m.classId==='warrior'?'shield':m.classId==='archer'?'bow':m.classId==='mage'?'staff':m.classId==='dualblade'?'sword':'holy')}<div class="listText"><b>${escapeHtml(m.name)}</b><br><span class="small">${CLASSES[m.classId].name} nível ${m.level} • ${escapeHtml(m.role)}</span></div></div></article>`}).join('')}
    <div class="toolbar">
-     ${!isMember?`<button class="action" onclick="doJoinGuild()">Entrar nesta guild${online?'':' local'}</button>`:''}
-     ${online?'':'<button onclick="doAddGuildTestMember()">Adicionar membro teste local</button>'}
+     ${!isMember&&!online?`<button class="action" onclick="doJoinGuild()">Entrar nesta guild</button>`:''}
      ${isMember&&!isLeader?`<button onclick="doLeaveGuild()">Sair da guild</button>`:''}
      ${isLeader?`<button onclick="doDissolveGuild()">Dissolver guild</button>`:''}
    </div>
-   <p class="small">Se o líder sair, a guild dissolve. Membro comum pode sair sem dissolver.</p>`;
+`;
   }
  }
  if(id==='vendor'){
@@ -10525,19 +10473,17 @@ function renderService(id){
    .filter(l=>{const q=normalizeSearchText(uiState.marketSearch).trim();if(!q)return true;return (itemSearchText(l.item)+' '+normalizeSearchText(l.ownerName)+' '+l.priceGlorys).includes(q)})
    .filter(l=>!uiState.marketOnlyAffordable||glorys>=l.priceGlorys)
    .sort((a,b)=>(rarityRank[b.item.rarity]||0)-(rarityRank[a.item.rarity]||0)||a.priceGlorys-b.priceGlorys);
-  html+=`<div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b><button type="button" class="buyGlorysCta" onclick="setMarketTab('buyGlorys')">💎 Comprar Glorys</button><span class="small">Vendas entre jogadores. Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory.</span></div>
-  ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab',others.length+' anúncios')}`;
+  html+=`<div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b></div>
+  ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}`;
   if(uiState.marketTab==='others'){
    html+=npcPotionShopHtml(glorys);
    html+=`<div class="toolbar"><input id="marketSearch" type="text" placeholder="Buscar item ou jogador" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
    <label><input type="checkbox" ${uiState.marketOnlyAffordable?'checked':''} onchange="uiState.marketOnlyAffordable=this.checked;renderService('vendor')"> Só o que meu saldo paga</label></div>
    <div class="marketGrid">${others.map(listing=>listingTileHtml(listing,'marketOthers',
-      [{label:glorys>=listing.priceGlorys?`Comprar por ${listing.priceGlorys} Glorys`:'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}],
-      ['<kbd>Clique</kbd> detalhes e comprar','<kbd>Direito</kbd> ações'])).join('')||'<div class="emptyState" style="grid-column:1/-1">Nenhum anúncio de outro jogador agora.</div>'}</div>`;
+      [{label:glorys>=listing.priceGlorys?`Comprar por ${listing.priceGlorys} Glorys`:'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="emptyState" style="grid-column:1/-1">Nenhum anúncio de outro jogador agora.</div>'}</div>`;
   }else if(uiState.marketTab==='mine'){
    html+=`<div class="marketGrid">${own.map(listing=>listingTileHtml(listing,'marketMine',
-     [{label:'Retirar anúncio',onclick:`hideItemTooltip(true);doCancelListing('${onclickArg(listing.id)}')`}],
-     ['<kbd>Clique</kbd> detalhes e retirar','<kbd>Direito</kbd> ações'])).join('')||'<div class="emptyState" style="grid-column:1/-1">Você ainda não anunciou nada. Use a aba Anunciar item.</div>'}</div>`;
+     [{label:'Retirar anúncio',onclick:`hideItemTooltip(true);doCancelListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="emptyState" style="grid-column:1/-1">Nenhum anúncio seu.</div>'}</div>`;
   }else if(uiState.marketTab==='create'){
    const sel=uiState.marketCreate||{kind:'item',index:0};
    const selItem=sel.kind==='potion'?potionListingItem(sel.potion,1):p.inventory[sel.index];
@@ -10546,16 +10492,15 @@ function renderService(id){
    html+=`<div class="createGrid">
     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potHp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de HP, você tem ${p.potHp}" onclick="selectMarketCreatePotion('potHp')"><span class="itemArt">${typeArtHtml('potionHp')}</span><span class="tileQty">${p.potHp}</span></article>
     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potMp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de Mana, você tem ${p.potMp}" onclick="selectMarketCreatePotion('potMp')"><span class="itemArt">${typeArtHtml('potionMp')}</span><span class="tileQty">${p.potMp}</span></article>
-    ${[...visibleBagRows(p),...cosmeticRows(p)].map(({item,index})=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,hints:['<kbd>Clique</kbd> anunciar este'],actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
+    ${[...visibleBagRows(p),...cosmeticRows(p)].map(({item,index})=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
    </div>
    ${selItem?`<div class="marketCreateBar">${itemTileHtml(selItem,{staticTile:true})}
     <div><b>${escapeHtml(cleanItemName(selItem))}</b>${selItem.locked?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
-    <div class="small">Você escolhe o preço. Sugerido: ${suggestedUnit} Glorys por unidade, ${suggested} Glorys por ${suggestedQty} unidade(s). Ao vender, taxa de ${MARKET_FEE_PERCENT}% (mínimo de 1 Glory) sai do seu lado.</div>
     <div class="small" id="marketPricePreview" role="status">${escapeHtml(marketFeePreviewText(Number(uiState.marketPrice??suggested),Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty))))}</div></div>
     <div><label>Quantidade<input id="marketQtySel" type="number" min="1" max="${Math.max(1,maxQty)}" value="${suggestedQty}" data-suggested-unit="${suggestedUnit}" oninput="uiState.marketQty=Number(this.value)||1;if(uiState.marketPrice===null||uiState.marketPrice===undefined){const priceInput=document.getElementById('marketPriceSel');if(priceInput)priceInput.value=Number(this.dataset.suggestedUnit||1)*Math.max(1,Number(this.value)||1)}updateMarketPricePreview()"></label></div>
     <div><label>Preço em Glorys<input id="marketPriceSel" type="number" min="1" step="1" value="${escapeHtml(uiState.marketPrice??suggested)}" oninput="uiState.marketPrice=this.value;updateMarketPricePreview()"></label></div>
     <button ${(selItem.locked)||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar venda</button></div>`
-   :'<div class="emptyState">Mochila vazia. Item para vender vem de drop.</div>'}`;
+   :'<div class="emptyState">Mochila vazia.</div>'}`;
   }else if(uiState.marketTab==='withdrawGlorys'){
    html+=glorysWithdrawTabHtml(glorys);
   }else{
@@ -10663,8 +10608,8 @@ function buyNpcPotion(kind,quantity=1){
  refreshService('vendor');
 }
 function npcPotionShopHtml(glorys){
- const tile=(kind,art,name,unit,have)=>`<article class="npcPotionCard" aria-label="${name}, ${unit} Glorys cada, você tem ${have}"><button type="button" class="npcPotionArt" ${glorys<unit?'disabled':''} onclick="buyNpcPotion('${kind}',1)" title="Comprar 1 ${name} por ${unit} Glorys" aria-label="Comprar 1 ${name} por ${unit} Glorys"><span class="itemArt">${typeArtHtml(art)}</span><span class="tileQty">${have}</span></button><div class="npcPotionName">${name}</div><div class="npcPotionPrice">${unit} Glorys</div><div class="npcPotionHave">Você tem: ${have}</div><button type="button" class="npcPotionBuy" ${glorys<unit?'disabled':''} onclick="buyNpcPotion('${kind}',1)">Comprar x1 · ${unit} Glorys</button><div class="npcPotionQty">${[5,10].map(q=>`<button type="button" ${glorys<unit*q?'disabled':''} onclick="buyNpcPotion('${kind}',${q})">Comprar x${q} · ${unit*q} Glorys</button>`).join('')}</div></article>`;
- return `<h3>🧪 Poções do Vendedor</h3><div class="small">Clique na poção ou em Comprar. Estoque do sistema, para começar a caçar.</div><div class="npcPotionBalance">Seu saldo: ${glorys} Glorys</div><div class="npcPotionGrid">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,game.player.potMp)}</div><h3>🏪 Anúncios de jogadores</h3>`;
+ const tile=(kind,art,name,unit,have)=>`<article class="npcPotionCard" aria-label="${name}, ${unit} Glorys cada, você tem ${have}"><button type="button" class="npcPotionArt" ${glorys<unit?'disabled':''} onclick="buyNpcPotion('${kind}',1)" title="Comprar 1 ${name} por ${unit} Glorys" aria-label="Comprar 1 ${name} por ${unit} Glorys"><span class="itemArt">${typeArtHtml(art)}</span><span class="tileQty">${have}</span></button><div class="npcPotionName">${name}</div><div class="npcPotionQty">${[1,5,10].map(q=>`<button type="button" ${glorys<unit*q?'disabled':''} onclick="buyNpcPotion('${kind}',${q})">x${q} · ${unit*q} Glorys</button>`).join('')}</div></article>`;
+ return `<h3>🧪 Poções do Vendedor</h3><div class="npcPotionGrid">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,game.player.potMp)}</div><h3>🏪 Anúncios de jogadores</h3>`;
 }
 function doBuyListing(id){
  const listing=game.market.listings.find(l=>l.id===id);
@@ -10672,7 +10617,7 @@ function doBuyListing(id){
  if(isServerMarketListing(listing)&&!isOnlineMode())return toast('Anúncio do servidor só compra online, com confirmação do servidor.');
  const price=listing.priceGlorys,fee=marketFeeGlorys(price),net=marketSellerNetGlorys(price);
  const qty=listing.quantity||listing.item.count||1,balance=marketGlorysBalance();
- return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} de ${listing.ownerName} por ${price} Glorys. Taxa de ${MARKET_FEE_PERCENT}% do vendedor (mínimo de 1 Glory): ${fee} Glorys. Vendedor recebe ${net} Glorys. Seu saldo: ${balance} Glorys, depois da compra: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
+ return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} de ${listing.ownerName} por ${price} Glorys. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
 }
 function doBuyListingConfirmed(id){triggerNpcAnim('vendor','wave',1400);
  const result=buyMarketListing(game.player,game.market,id,game.account.ownerId);
@@ -10710,7 +10655,7 @@ function renderBigMap(){
  let remotes=[];try{remotes=window.__remotePlayersForMinimap?window.__remotePlayersForMinimap():[]}catch{}
  const remoteMarkersSvg=remotes.filter(r=>r.party||r.friend).map(r=>{const q=project(r.x,r.y),color=r.party?'#4ade80':'#f6c453';return `<g><title>${escapeHtml(r.name||'')}</title><circle cx="${q.x}" cy="${q.y}" r="13" fill="${color}" opacity=".24"/><circle cx="${q.x}" cy="${q.y}" r="7" fill="${color}" stroke="#171006" stroke-width="3"/></g>`}).join('');
  const playerSvg=p?(()=>{const q=project(p.x,p.y),labelY=q.y<54?q.y+30:q.y-19;return `<g><circle cx="${q.x}" cy="${q.y}" r="17" fill="#fff" opacity=".22"><animate attributeName="r" values="12;19;12" dur="1.8s" repeatCount="indefinite"/><animate attributeName="opacity" values=".32;.10;.32" dur="1.8s" repeatCount="indefinite"/></circle><circle cx="${q.x}" cy="${q.y}" r="8" fill="#fff" stroke="#111" stroke-width="3"/><text x="${q.x}" y="${labelY}" text-anchor="middle" fill="#fff" font-size="15" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="#111" stroke-width="4">Você</text></g>`})():'';
- $('bigMapPanel').innerHTML=`${panelHeader('map','Mapa','Tecla M abre e fecha.')}
+ $('bigMapPanel').innerHTML=`${panelHeader('map','Mapa','')}
  <div class="bigMapWrap"><svg viewBox="0 0 640 640" role="img" aria-label="Mapa pintado da Cidade Central e dos seis biomas">
  <defs><filter id="bmShadow" x="-20%" y="-30%" width="140%" height="160%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity=".55"/></filter><radialGradient id="bmVignette" cx="50%" cy="46%" r="72%"><stop offset="68%" stop-color="rgba(0,0,0,0)"/><stop offset="100%" stop-color="rgba(2,10,20,.38)"/></radialGradient></defs>
  <image href="assets/mapa-grande-premium.webp?v=3a49025885e79a61" x="0" y="0" width="640" height="640" preserveAspectRatio="xMidYMid slice"/>
@@ -10730,30 +10675,30 @@ function renderBigMap(){
    classes), antes da defesa do mob e da parede de nivel. */
 const SKILL_DETAILS={
  warrior:[
-  {mult:1.65,damage:'165% do dano base em cada monstro atingido',effect:'Arco à frente, alcance 150. Mira com o mouse: quem estiver fora do arco não toma.'},
-  {mult:0,damage:'Sem dano. É buff de defesa',effect:'+10% de defesa e +15% de HP máximo por 5 minutos. O HP extra entra uma vez ao conjurar. Recast renova o prazo, não empilha. Pode conjurar na cidade.'},
-  {mult:1.45,damage:'145% do dano base em cada monstro atingido',effect:'Avança 230 na direção do cursor e bate em área de raio 105 ao redor. Lentidão de 2s: monstro anda a 45% da velocidade.'},
-  {mult:.75,damage:'75% do dano base em cada monstro atingido',effect:'Raio 340 ao redor. Puxa o aggro para você por 6s e postura de tanque por 4,5s: você recebe 62% do dano (-38%).'}],
+  {mult:1.65,damage:'165%',effect:'Arco à frente, alcance 150.'},
+  {mult:0,damage:'Buff',effect:'+10% defesa e +15% HP máximo por 5 min.'},
+  {mult:1.45,damage:'145%',effect:'Avança 230 ao cursor, raio 105. Lentidão 2s (45% velocidade).'},
+  {mult:.75,damage:'75%',effect:'Raio 340. Aggro 6s, recebe 62% do dano por 4,5s.'}],
  archer:[
-  {mult:1.8,damage:'180% do dano base',effect:'Flecha que atravessa monstros em linha, alcance 700. Mira manual: pode errar.'},
-  {mult:1.7,hits:5,damage:'170% do dano base por hit, 5 hits: até 850% se o monstro ficar dentro o tempo todo',effect:'Círculo de raio 170 no chão, no cursor (alcance 800). Primeiro hit após 0,45s, depois um a cada 0,75s. Sair do círculo desvia dos hits seguintes.'},
-  {mult:.95,damage:'95% do dano base por flecha, 5 flechas: até 475% se todas acertarem',effect:'Cinco flechas em leque, alcance 700. Cada flecha acerta o primeiro monstro no caminho.'},
-  {mult:4.65,damage:'465% do dano base',effect:'Flecha de gelo, alcance 700. Lentidão de 3,5s: monstro anda a 45% da velocidade.'}],
+  {mult:1.8,damage:'180%',effect:'Atravessa em linha, alcance 700.'},
+  {mult:1.7,hits:5,damage:'170% x5',effect:'Círculo raio 170 no cursor, alcance 800. Hits a cada 0,75s.'},
+  {mult:.95,damage:'95% x5',effect:'Leque, alcance 700.'},
+  {mult:4.65,damage:'465%',effect:'Alcance 700. Lentidão 3,5s (45% velocidade).'}],
  mage:[
-  {mult:1.7,damage:'170% do dano base em cada monstro na explosão',effect:'Projétil até o cursor, alcance 700. Explode em raio 120 no impacto.'},
-  {mult:1.7,hits:5,damage:'170% do dano base por hit, 5 hits: até 850% se o monstro ficar dentro o tempo todo',effect:'Círculo de raio 170 no chão, no cursor (alcance 800). Primeiro hit após 0,45s, depois raios de energia a cada 0,75s. Sair do círculo desvia dos hits seguintes.'},
-  {mult:1.65,damage:'165% no 1º alvo, 147% no 2º, 129% no 3º e 111% no 4º: até 551% somando os 4',effect:'Salta entre até 4 monstros mais perto de você, alcance 560.'},
-  {mult:4.65,damage:'465% do dano base em cada monstro atingido',effect:'Nova ao redor de você, raio 220. Lentidão de 3s: monstro anda a 45% da velocidade.'}],
+  {mult:1.7,damage:'170%',effect:'Projétil ao cursor, alcance 700, explosão raio 120.'},
+  {mult:1.7,hits:5,damage:'170% x5',effect:'Círculo raio 170 no cursor, alcance 800. Hits a cada 0,75s.'},
+  {mult:1.65,damage:'165/147/129/111%',effect:'Salta entre até 4 monstros, alcance 560.'},
+  {mult:4.65,damage:'465%',effect:'Raio 220 ao redor. Lentidão 3s (45% velocidade).'}],
  priest:[
-  {mult:1.05,damage:'105% do dano base em monstros a até 230 de você, fora da cidade',effect:'Cura você e todo mundo da PT no mesmo mapa, sem limite de distância dentro dele. Outro mapa não cura: 15% do HP máximo de cada um +1 por ponto de Fé do Sacerdote. No solo, limpa a lentidão de teia/maldição e a maldição do chefe só do Sacerdote; não limpa lentidão da PT nem de duelo. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
-  {mult:0,damage:'Sem dano. É buff de XP',effect:'XP por 10 minutos para você e a party no mesmo mapa no momento da conjuração: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Recast mais fraco não rebaixa buff maior. Pode conjurar na cidade.'},
-  {mult:.9,damage:'90% do dano base em monstros a até 240 de você, fora da cidade',effect:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Quem entrar depois não recebe. Na cidade aplica só o buff, sem causar dano; fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.'},
-  {mult:0,damage:'Sem dano. É buff de vida máxima',effect:'Vida máxima sua e da party no mesmo mapa ao conjurar aumenta por 5 minutos: +15% +0,05% por ponto de Fé (+0,25% a cada 5). HP atual sobe só o delta uma vez; recast igual ou mais fraco não cura de novo e não rebaixa buff maior. Quem entrar depois não recebe. Pode conjurar na cidade.'}],
+  {mult:1.05,damage:'105%',effect:'Cura você e a PT no mapa: 15% HP máximo +1/Fé. Escudo -25% dano 4,2s só no Sacerdote.'},
+  {mult:0,damage:'Buff XP',effect:'+15% XP +0,05%/Devoção, você e PT no mapa, 10 min.'},
+  {mult:.9,damage:'90%',effect:'+15% dano +0,05%/Devoção, você e PT no mapa, 5 min.'},
+  {mult:0,damage:'Buff HP',effect:'+15% HP máximo +0,05%/Fé, você e PT no mapa, 5 min.'}],
  dualblade:[
-  {mult:1.55,damage:'155% do dano base em cada monstro atingido',effect:'Arco largo à frente, alcance 165. Mira com o mouse: quem estiver fora do arco não toma.'},
-  {mult:3.2,damage:'320% do dano base num hit só, em cada monstro dentro do retângulo',effect:'Retângulo para frente na direção da mira: 356 de comprimento, o dobro do alcance 178 do autoataque, por 190 de largura. Quem estiver atrás ou fora das laterais não toma. Lentidão de 2s: monstro anda a 45% da velocidade.'},
-  {mult:0,passive:true,damage:'Sem dano direto. É passiva de velocidade de ataque',effect:'+25% de velocidade de ataque de todas as fontes, sempre ativa a partir do nível 20. O teto do mapa também sobe 25%: mapa 1 vai de 3x para 3,75x, mapa 2 para 7,5x, mapa 3 para 11,25x. Sem mana, sem cooldown, não precisa apertar.'},
-  {mult:2.1,damage:'210% do dano base em cada monstro ao redor',effect:'Raio 260 ao redor do Espadachim. Lentidão de 2,5s: monstro anda a 45% da velocidade.'}]
+  {mult:1.55,damage:'155%',effect:'Arco largo à frente, alcance 165.'},
+  {mult:3.2,damage:'320%',effect:'Retângulo 356x190 à frente. Lentidão 2s (45% velocidade).'},
+  {mult:0,passive:true,damage:'Passiva',effect:'+25% velocidade de ataque e teto do mapa (3,75x mapa 1).'},
+  {mult:2.1,damage:'210%',effect:'Raio 260 ao redor. Lentidão 2,5s (45% velocidade).'}]
 };
 const SKILL_CLASS_EFF={warrior:1.4,archer:1.35,mage:1.45,priest:1.45,dualblade:1.18};
 let skillsPanelClass=null;
@@ -10777,18 +10722,16 @@ function renderSkillsPanel(){
  const cards=SKILLS[classId].map((sk,i)=>{
   const det=SKILL_DETAILS[classId][i],unlock=skillUnlockLevel(i,false);
   const locked=game&&game.player&&classId===own&&game.player.level<unlock;
-  const tooltip=sk.passive?`${sk.name} | Passiva nível ${unlock} | Efeito: ${det.effect}`:`${sk.name} | Dano: ${det.damage} | Mana: ${sk.mana} | Cooldown: ${sk.cd}s | Efeito: ${det.effect}`;
-  return `<article class="skillDetail${locked?' lockedSkill':''}" title="${escapeHtml(tooltip)}"><span class="skillKeyBadge">${i+1}</span>
-   <div class="skillDetailArt" title="${escapeHtml(tooltip)}"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 500%;background-position:${skillSplashPos(classId,i)}" role="img" aria-label="${escapeHtml(tooltip)}"></span></div>
+  const tooltip=`${sk.name} | ${det.damage} | ${det.effect}`;
+  return `<article class="skillDetail${locked?' lockedSkill':''}"><span class="skillKeyBadge">${i+1}</span>
+   <div class="skillDetailArt"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 500%;background-position:${skillSplashPos(classId,i)}" role="img" aria-label="${escapeHtml(tooltip)}"></span></div>
    <div class="skillDetailBody"><h3>${sk.name}</h3>
-   <div class="skillMeta"><span>Tecla ${i+1}</span><span>Libera nível ${unlock}${locked?' (bloqueada)':''}</span>${sk.passive?'<span>Passiva</span><span>Sem mana</span><span>Sem cooldown</span>':`<span>Mana ${sk.mana}</span><span>Cooldown ${sk.cd}s</span>`}</div>
-   <div><b>Dano:</b> ${det.damage}.</div>
-   ${skillDamageEstimate(classId,i)}
+   <div class="skillMeta"><span>Nv ${unlock}${locked?' (bloqueada)':''}</span>${sk.passive?'<span>Passiva</span>':`<span>Mana ${sk.mana}</span><span>Cooldown ${sk.cd}s</span>`}</div>
+   <div><b>${det.damage}</b></div>
    <div class="skillEffect">${det.effect}</div>
    </div></article>`;
  }).join('');
- panel.innerHTML=`${panelHeader('holy','Habilidades','Tecla K abre e fecha. Valores reais do servidor, iguais no solo.')}
- <div class="skillsFormula"><b>Como o dano é calculado:</b><span class="formulaChip">dano base = classe + atributo principal x eficiência + equipamento</span><span class="formulaChip">skill = dano base x multiplicador x 90% a 112%</span><span class="formulaChip">Crítico x1,75</span><span>Depois entram defesa do monstro, parede de nível, Bênção de Dano e Elixir de Dano (+30%).</span><span class="formulaChip"><b>${cls.name}:</b> ${mainLabel}, eficiência x${String(SKILL_CLASS_EFF[classId]).replace('.',',')}, dano base ${cls.damage}</span>${classId==='priest'?'<span>Raio sagrado alcance 420. Manto da Graça e Coração Sagrado: Fé. Louvor Divino e Bênção de Dano: Devoção.</span>':''}</div>
+ panel.innerHTML=`${panelHeader('holy','Habilidades','')}
  <div class="skillsClassTabs" role="tablist" aria-label="Classes">${tabs}</div>
  <div class="skillDetailGrid">${cards}</div>`;
 }
@@ -10806,41 +10749,35 @@ function toggleHelp(){
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;
  const npcCard=(id,name,desc)=>`<div class="listCard"><div class="listMain">${npcPortraitSvg(id)}<div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`; // retrato do atlas publicado ext-NPC_SPRITE_DATA
  const splashCard=(type,name,desc)=>`<div class="listCard"><div class="listMain"><span class="helpArt splash">${splashArtHtml(type)}</span><div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`;
- panel.innerHTML=`${panelHeader('map','Ajuda: War of the Holy Grail','Alpha test pessoal. Permadeath desativado por enquanto: morreu, volta para a Cidade Central sem apagar o personagem.')}
- <div class="note"><b>Alpha:</b> XP fácil: nível 50 em cerca de 1 hora de jogo. No nível máximo o XP continua acumulando para o ranking, sem subir de nível. Todo mundo joga no mesmo canal. O servidor decide dano, XP, drop e itens: o navegador só manda a intenção.</div>
+ panel.innerHTML=`${panelHeader('map','Ajuda','Permadeath desativado: morreu, volta para a Cidade Central sem apagar o personagem.')}
  <div class="helpGrid"><div class="helpCol">
  <h3>Controles</h3>
- <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar<br>Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash, cooldown de 15s. Atravessa monstro, mas contato machuca<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana<br><kbd>E</kbd> falar com NPC ou pegar drop<br><kbd>Enter</kbd> abrir o chat. Sem Enter, tecla nenhuma vira digitação<br><kbd>I</kbd> mochila e equipamentos • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas e memorial • <kbd>P</kbd> pets<br><kbd>M</kbd> mapa grande • <kbd>O</kbd> configurações<br><kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar painel<br>No menu lateral da direita, o retrato com ⇄ troca de personagem sem sair da conta</div></div>
- <h3>Habilidades nível 10</h3>
- <div class="listCard"><div class="listText"><b>Guerreiro, Égide Solar:</b> +10% de defesa e +15% de HP máximo por 5 minutos, mana altíssima.<br><b>Arqueira, Chuva de Flechas:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Flecha de Gelo, última skill: 465%.<br><b>Mago, Fúria Arcana:</b> círculo no chão, 5 hits de 170% do dano base, um a cada 0,75s, até 850%. Nova de Gelo, última skill: 465%.<br><b>Sacerdote ranged:</b> autoataque é um raio sagrado instantâneo, alcance 420 (2,5x os 168 do Guerreiro), mira manual no mouse. Na criação escolha a vertente: <b>Healer</b>, principal Fé, cura e dano; <b>Buffer</b>, principal Devoção, buffs, XP e dano. Fé: Manto da Graça e Coração Sagrado. Devoção: Louvor Divino e Bênção de Dano. Sacerdote antigo escolhe uma vez ao entrar.<br><b>Sacerdote, Manto da Graça (Fé):</b> cura ela e a PT no mesmo mapa por 15% do HP máximo de cada um +1 por Fé; escudo de -25% de dano por 4,2s só no Sacerdote. No solo limpa a lentidão de teia/maldição e a maldição do chefe só dele; não limpa lentidão da PT nem de duelo. Na cidade cura sem causar dano.<br><b>Sacerdote, Louvor Divino (Devoção):</b> +15% de XP +0,05% por Devoção para ela e a PT no mesmo mapa ao conjurar, por 10 minutos.<br><b>Sacerdote, Bênção de Dano (Devoção):</b> +15% de dano físico e mágico +0,05% por Devoção para ela e a PT no mesmo mapa ao conjurar, por 5 minutos. Na cidade aplica só o buff, sem causar dano.<br><b>Sacerdote, Coração Sagrado (Fé):</b> +15% de vida máxima +0,05% por Fé para ela e a PT no mesmo mapa ao conjurar, por 5 minutos; o HP atual sobe só o delta uma vez.<br><b>Espadachim (exclusivo), Dança das Lâminas:</b> 1 hit só de 320% num retângulo para frente de 356 por 190, o dobro do alcance do autoataque, com lentidão de 2s.</div></div>
- <h3>Passiva do Espadachim nível 20</h3>
- <div class="listCard"><div class="listText"><b>Espadachim, Ritmo de Batalha (tecla 3, nível 20):</b> passiva sempre ativa, sem mana nem cooldown. <b>+25% de velocidade de ataque de todas as fontes</b> e o <b>teto do mapa sobe 25%</b>: mapa 1 vai de 3x para <b>3,75x</b>, mapa 2 para 7,5x e mapa 3 para 11,25x. Com os mesmos 200 de Destreza, o Espadachim nível 20 bate a 3,75x no mapa 1, 7,5x no mapa 2 e 11,25x no mapa 3, sem precisar de mais pontos.</div></div>
+ <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar • Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash (15s)<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana • <kbd>E</kbd> NPC ou drop<br><kbd>Enter</kbd> chat • <kbd>I</kbd> mochila • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas • <kbd>P</kbd> pets • <kbd>M</kbd> mapa • <kbd>O</kbd> configurações • <kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar</div></div>
+ <h3>Habilidades e vertente</h3>
+ <div class="listCard"><div class="listText">Detalhes na aba <kbd>K</kbd>. Sacerdote escolhe a vertente na criação, uma vez: <b>Healer</b> (Fé) ou <b>Buffer</b> (Devoção).</div></div>
  <h3>Cidade e NPCs</h3>
- ${npcCard('chest','Baú da Cidade','Guardar e retirar. Compartilhado entre os personagens da conta e preservado na morte. Item travado não move: destrave com Alt+clique ou clique direito. Se não couber de verdade, o aviso diz que encheu.')}
- ${splashCard('guardianMantle','Cosméticos','Manto do Último Guardião é skin, não armadura: fica na aba Cosméticos do inventário, sem ocupar mochila e sem atributo de combate. Equipado, vira manto celeste animado fluindo atrás do personagem, com bordado dourado, estrelas e rastro de luz. Outros jogadores veem no mundo e na inspeção. Travado não equipa: destrave antes.')}
- ${npcCard('smith','Ferreiro Bruno','Fortificação até +15, sockets, gemas e síntese, com materiais de drop. Detalhes e chances na seção Sockets, gemas e fortificação.')}
+ ${npcCard('chest','Baú da Cidade','Guardar e retirar. Compartilhado da conta, morte não apaga.')}
+ ${npcCard('smith','Ferreiro Bruno','Fortificação, sockets, gemas e síntese com materiais de drop.')}
  ${npcCard('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
- ${npcCard('vendor','Vendedor do Mercado','Vende poção de HP por 3 Glorys e de mana por 4 Glorys. Também é onde jogadores anunciam itens para outros jogadores, em Glorys. Taxa de 3% de quem vende, mínimo de 1 Glory.')}
- <div class="note">Fora as poções do Vendedor, equipamento, material, gema e consumível vêm de drop e circulam entre jogadores. Nenhum NPC compra item.</div>
+ ${npcCard('vendor','Vendedor do Mercado','Poção de HP por 3 Glorys e de mana por 4 Glorys. Anúncios entre jogadores em Glorys, taxa de 3% de quem vende (mínimo 1).')}
  <h3>Morte e personagens</h3>
- <div class="listCard"><div class="listText"><b>Permadeath desativado por enquanto</b> neste alpha teste pessoal. Morreu, você volta para a Cidade Central com HP e mana cheios: personagem, nível, XP, itens e equipamentos ficam intactos, sem entrar no memorial. Baú, anúncios, guilda e Glorys da conta também ficam.<br><br>Conta nova começa com <b>1 slot</b> de personagem. A Chave do Novo Herói libera +1 slot permanente, até o limite de <b>5 slots</b>. Ela dropa raríssimo e pode ser vendida no Vendedor.<br><br><b>Trocar de personagem:</b> no menu lateral da direita, toque no retrato com ⇄. O painel mostra ícone, nome, classe e nível de cada personagem, marca o atual, mostra slot livre e bloqueado e permite criar no slot livre. Em combate recente, o personagem que saiu fica vulnerável por 10 segundos: trocar não é fuga.</div></div>
- <h3>Party, amigos e drops</h3>
- <div class="listCard"><div class="listText">PT de até <b>10 jogadores</b>. Amigos se adicionam pelo código de 7 dígitos do personagem, na barra da direita.<br><br><b>Ver itens de outro personagem:</b> clique curto nele no mundo, ou no nome dele na PT e nos Amigos. Abre equipamentos e mochila em modo leitura, sem mexer em nada. Segurar o clique continua atacando e arrastar não abre.<br><br><b>XP de PT:</b> vale no <b>mapa inteiro</b>, mesmo com a PT separada, e é <b>dividido igualmente</b> entre quem está ativo e entre <b>5 níveis abaixo e 5 acima do líder</b>. Fora dessa faixa não entra na divisão e não ganha XP da PT. Tem que estar batendo: ficou <b>10 segundos sem bater</b> em monstro desse mapa, para de receber XP da PT. Bateu de novo, volta a receber na hora. Quem não faz nada não ganha.<br><br><b>Cura do Sacerdote:</b> pega <b>todo mundo da PT no mesmo mapa</b>, mesmo separados dentro dele. Outro mapa não cura, igual ao buff de XP.<br><br><b>Drop de PT:</b> o mob morreu, <b>todos da PT no mesmo mapa rolam drop</b>, cada um com a própria chance. Não é só quem deu o último hit: o Sacerdote rola igual. <b>Cada jogador pode receber até 3 itens do mesmo mob</b>, em rolagens independentes, cada tipo na própria taxa. No mesmo nível, poção 20% e equipamento cerca de 1/158. Os drops de cada um nascem reservados para o dono.<br><br><b>Item dropado em PT:</b> é <b>negociável e vendável normalmente</b> no Vendedor, pelo preço que você escolher. A única diferença é a transferência: enquanto estiver na PT, clique direito no item e escolha <b>Transferir p/ aliado da PT</b> para passar a quem <b>já estava na PT quando o item dropou</b>, se a pessoa aceitar e tiver espaço. Quem entrou depois não recebe. Item antigo, comprado ou de outra PT não transfere, e quem compra perde a transferência. Sair da PT encerra a transferência, nunca a venda.</div></div>
+ <div class="listCard"><div class="listText"><b>Permadeath desativado.</b> Morreu, volta para a Cidade Central com personagem, nível, XP e itens intactos.<br>Conta começa com <b>1 slot</b>; Chave do Novo Herói libera +1, até <b>5 slots</b>.<br>Trocar de personagem em combate recente deixa o anterior vulnerável por 10s.</div></div>
+ <h3>Party e drops</h3>
+ <div class="listCard"><div class="listText">PT até <b>10</b>. XP dividido igualmente entre ativos na faixa de <b>5 níveis do líder</b>, no mapa inteiro; 10s sem bater para de receber.<br>Drop: <b>todos da PT no mapa rolam</b>, até 3 itens por mob. Transferência só para quem já estava na PT quando dropou.</div></div>
  </div><div class="helpCol">
- <h3>Mapa, pontes e portais</h3>
- <p class="small">Cidade Central no meio, seis biomas ao redor. Saia pela ponte e encoste no portal no fim dela para carregar e entrar no bioma. Cada mapa é separado: você só vê jogadores, mobs e drops do mapa onde está. Aperte <kbd>M</kbd> para o mapa grande.</p>
+ <h3>Mapa e portais</h3>
+ <p class="small">Saia pela ponte e encoste no portal no fim dela para entrar no bioma.</p>
  <div class="biomeGrid" style="grid-template-columns:1fr">${biomeCardsHtml()}</div>
  <h3>Regra de nível</h3>
- <div class="listCard"><div class="listText">Monstro comum 1 nível acima é parede: você causa <b>18% do dano</b>, acerta <b>55%</b> e recebe <b>190%</b>. <b>Elite, mini-boss e boss de bioma não têm essa restrição</b>: eles nascem acima dos mobs normais do mapa, então seu dano neles é integral, mas eles têm <b>HP dobrado sobre o atual</b> e <b>+25% de dano</b>. O <b>boss de bioma</b> ainda tem <b>HP +500% sobre esse valor</b> (6x) e <b>defesa +50% e depois +10% sobre o total</b>: é luta de PT, não farm solo. Se conseguir matar acima do seu nível, o XP vem integral, sem redução. Mob <b>3 ou 4 níveis abaixo</b> do seu personagem rende só <b>20% do XP</b>. Mob <b>5 ou mais níveis abaixo</b> rende só <b>5% do XP</b> (queda de 95%), e a <b>chance de drop continua a mesma</b>. Na PT, a parte igual de quem está na faixa do líder só sofre essa queda de 95% quando o mob está 5 ou mais níveis abaixo daquele personagem.<br><br><b>Mob ranged não tem cast no autoataque</b>: dispara instantâneo em qualquer categoria, com cooldown base de <b>2 segundos</b> no comum e <b>1,75 segundo</b> em elite, mini-boss e boss de bioma, antes da Agilidade do mob. Elite, mini-boss e boss de bioma melee também batem instantâneo. Mob comum melee e o Chefe do Mapa carregam o autoataque antes de bater, com cooldown base de <b>2 segundos</b>: saia do círculo durante a carga para não tomar o golpe. Mob até nível 20 só agride se você atacar primeiro.<br><br><b>Respawn:</b> comum volta em <b>15 a 35 segundos</b>, elite em <b>15 minutos</b>, mini-boss em <b>45 minutos</b>, boss de bioma em <b>2 horas</b> e o Chefe do Mapa em <b>1 minuto</b>, com <b>HP 750.000</b> e <b>defesa 100</b>.</div></div>
+ <div class="listCard"><div class="listText">Mob comum 1 nível acima é parede: você causa <b>18%</b>, acerta <b>55%</b>, recebe <b>190%</b>. Elite e boss não têm parede, mas têm HP e dano maiores.<br>Mob 3-4 níveis abaixo: <b>20% do XP</b>. 5+ abaixo: <b>5% do XP</b>, drop igual.<br>Agilidade do mob sobe movimento e autoataque dele.</div></div>
  <h3>Atributos</h3>
- <div class="listCard"><div class="listText">5 pontos por nível. <b>200 de Destreza bate o teto de velocidade de ataque em qualquer mapa, sem precisar de mais pontos</b>: <b>3x no mapa 1, 6x no mapa 2 e 9x no mapa 3</b>, subindo +3x a cada mapa novo liberado. Entre 5 e 200 de Destreza, a velocidade escala até o teto do mapa liberado. <b>Espadachim nível 20:</b> a passiva Ritmo de Batalha multiplica a velocidade de ataque de todas as fontes por 1,25 e o teto também: <b>3,75x no mapa 1, 7,5x no mapa 2 e 11,25x no mapa 3</b>. Destreza também acelera o movimento até +20%.<br><br><b>Monstros usam Agilidade, não Destreza.</b> Cada espécie tem Agilidade própria e ela sobe com o nível do mob: lobo e aranha são rápidos, brutamontes e cultista são lentos. Agilidade aumenta a <b>velocidade de movimento</b> e a <b>velocidade do autoataque</b> do mob, com teto. Elite, mini-boss e boss de bioma ganham Agilidade extra. O Mestre Kaito mantém a velocidade própria dele.</div></div>
- ${splashCard('elixir','Elixir de Dano','Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.')}
+ <div class="listCard"><div class="listText">5 pontos por nível. <b>200 de Destreza</b> bate o teto de ataque: <b>3x mapa 1, 6x mapa 2, 9x mapa 3</b>. Destreza também dá até +20% de movimento.</div></div>
  <h3>Pets</h3>
- <div class="listCard"><div class="listText">São <b>15 pets</b>: 3 em cada um dos cinco biomas de farm. Mate <b>50.000 mobs comuns</b> do mesmo tipo naquele bioma para desbloquear o pet dele uma vez: <b>+1% de XP</b> para sempre, somando até <b>+15%</b>. Elite e chefe não contam. Terras do Cálice Partido só tem o Mestre Kaito, sem mob comum e sem pet. O pet aparece no HUD abaixo da sua imagem, HP e mana, com imagem, HP e mana próprios. No modo <b>Ataque</b>, mob no alcance ele vai e ataca. No modo <b>Proteção</b>, ele volta para perto de você, intercepta com taunt quem te atacar e tenta matar mesmo com você AFK. Ele tem 1 skill de <b>70% do seu dano</b>, 30 de mana e 12s de cooldown. Ganha <b>metade do XP normal do mob</b> (pet caído não ganha XP até reviver) e precisa do <b>dobro de XP por nível</b> do personagem: nível 1 você precisa de 50, o pet de 100. Também ganha nível e atributos próprios e guarda itens num inventário seguro da conta com 3 espaços, expansível até 20 com a Mochila do Companheiro dropável e vendável. Aperte <kbd>P</kbd> para ver progresso, atributos e inventário.</div></div>
- <h3>Sockets, gemas e fortificação</h3>
- <div class="listCard"><div class="listText"><b>Fortificação (Ferreiro Bruno):</b> cada nível dá <b>+8% nos atributos base</b> do item, até <b>+15 (+120%)</b>. Gemas e status extras não escalam com fortify. Tentando <b>+1 a +9</b>: 1 Lágrima da Deusa, <b>85% de sucesso</b>; falha perde a Lágrima e mantém o nível. Tentando <b>+10 a +15</b>: 1 Sol Divino, <b>70% de sucesso</b>; falha perde o Sol, tentando +11 mantém +10, e tentando <b>+12 pra cima cai para +9</b>. Material travado nunca é consumido.<br><br><b>Gemas:</b> encaixe pela mochila em socket vazio. Bônus <b>dobra a cada nível</b> (Nv 1 a 10): Rubi dano +3, Safira mana +12, Esmeralda vida +28, Topázio crítico +1,2%, Ametista atributo principal +2, Ônix defesa +2,5 e Diamante um pouco de tudo (dano +1, defesa +0,8, vida +10, mana +4, principal +0,7, crítico +0,4% no Nv 1). <b>Síntese garantida:</b> 3 gemas iguais do mesmo nível viram 1 do nível seguinte no Ferreiro. <b>Alicate Imperfeito</b> remove gema com <b>40% de sucesso</b>; falha quebra a gema e gasta o alicate. Material, gema e alicate vêm de drop ou de compra de outro jogador em Glorys.</div></div>
+ <div class="listCard"><div class="listText"><b>50.000</b> abates comuns do mesmo tipo desbloqueiam o pet: <b>+1% XP</b> cada, até +15%.<br>Ataque: ataca mob no alcance. Proteção: fica perto, intercepta quem te atacar.<br>Skill 70% do dano dele. Ganha metade do XP do mob, curva dobrada. Inventário seguro 3 espaços, até 20.</div></div>
+ <h3>Fortificação e gemas</h3>
+ <div class="listCard"><div class="listText"><b>+1 a +9:</b> Lágrima, <b>85%</b>; falha perde a Lágrima, mantém o nível.<br><b>+10 a +15:</b> Sol, <b>70%</b>; falha perde o Sol, +11 mantém +10, <b>+12+ cai para +9</b>.<br>Gema encaixa em socket vazio; 3 iguais sintetizam a próxima. Alicate remove com <b>40%</b>, falha perde a gema.</div></div>
  <h3>Chefe do Mapa</h3>
- <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText">Cada bioma tem seu chefe, 10 níveis acima da faixa dele. O <b>Mestre Kaito, Chefe do Mapa das Terras do Cálice Partido, é nível 50</b>, com <b>HP 750.000</b>, <b>defesa 100</b> e respawn de <b>1 minuto</b>. Matar o chefe libera o próximo mapa para o servidor inteiro.<br><br>Área marcada no chão é aviso: saia ou use dash. Boss muda de padrão ao longo da luta, sem marca de fase. No nível do chefe é raid: Guerreiro segura, Arqueira e Mago batem, Sacerdote cura.</div></div></div>
+ <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText"><b>Mestre Kaito, Nv 50</b>: HP 750.000, defesa 100, volta em 1 minuto. Matar libera o próximo mapa para o servidor. Área marcada no chão: saia ou use dash.</div></div></div>
  </div></div>`;
  panel.scrollTop=0;
 }
@@ -10860,17 +10797,17 @@ function renderAchievements(){
  const doneCount=ACHIEVEMENTS.filter(a=>account.achievements[a.id]).length;
  const achIcon={first_level:'attributes',level_10:'map',level_25:'map',level_50:'grail',first_rare:'gem',first_elite:'sword',first_bridge:'map',boss_kill:'trophy',first_socket:'gem',synthesize:'holy',fortify_5:'smith',fortify_10:'smith',play_10m:'settings',play_1h:'settings',first_death:'achievements'};
  const chip=(type,label,value)=>`<span class="achChip">${pixelIcon(type)}${label} <b>${value}</b></span>`;
- const feitos=ACHIEVEMENTS.map(a=>{const done=account.achievements[a.id];return `<article class="achRow ${done?'done':'locked'}" title="${a.name}: ${a.desc}">${pixelIcon(achIcon[a.id]||'trophy')}<div class="achRowText"><b>${a.name}</b><span>${a.desc}</span></div><span class="achDate">${done?new Date(done).toLocaleDateString('pt-BR'):'Bloqueada'}</span><span class="achCheck" aria-label="${done?'Concluída':'Bloqueada'}">${done?'✓':'–'}</span></article>`}).join('');
- const memRows=memorial.length?memorial.slice(-5).reverse().map(m=>`<article class="achRow achMemRow" title="${escapeHtml(m.name)}"><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true" style="width:34px!important;height:34px!important"></span><div class="achRowText"><b>${escapeHtml(m.name)}</b><span>${CLASSES[m.classId]?.name||m.classId} nível ${m.level} • caiu para ${escapeHtml(m.cause)}</span></div><span class="achDate">${formatPlayTime(m.seconds||0)}</span></article>`).join(''):'<div class="achEmpty">Nenhuma morte ainda. Que continue assim.</div>';
- const tribRows=account.tribute&&account.tribute.length?account.tribute.slice(-3).reverse().map(t=>`<article class="achRow achTribRow">${pixelIcon('trophy')}<div class="achRowText"><b>${escapeHtml(t.name)}</b><span>${CLASSES[t.classId]?.name||t.classId} nível ${t.level} • sobreviveu ao Chefe do Mapa</span></div><span class="achStars" aria-label="Cinco estrelas">★★★★★</span></article>`).join(''):'<div class="achEmpty">O Chefe do Mapa ainda não caiu neste navegador.</div>';
+ const feitos=ACHIEVEMENTS.map(a=>{const done=account.achievements[a.id];return `<article class="achRow ${done?'done':'locked'}">${pixelIcon(achIcon[a.id]||'trophy')}<div class="achRowText"><b>${a.name}</b><span>${a.desc}</span></div><span class="achDate">${done?new Date(done).toLocaleDateString('pt-BR'):''}</span><span class="achCheck" aria-label="${done?'Concluída':'Não concluída'}">${done?'✓':'–'}</span></article>`}).join('');
+ const memRows=memorial.length?memorial.slice(-5).reverse().map(m=>`<article class="achRow achMemRow"><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true" style="width:34px!important;height:34px!important"></span><div class="achRowText"><b>${escapeHtml(m.name)}</b><span>${CLASSES[m.classId]?.name||m.classId} nível ${m.level} • caiu para ${escapeHtml(m.cause)}</span></div><span class="achDate">${formatPlayTime(m.seconds||0)}</span></article>`).join(''):'<div class="achEmpty">Nenhuma morte ainda.</div>';
+ const tribRows=account.tribute&&account.tribute.length?account.tribute.slice(-3).reverse().map(t=>`<article class="achRow achTribRow">${pixelIcon('trophy')}<div class="achRowText"><b>${escapeHtml(t.name)}</b><span>${CLASSES[t.classId]?.name||t.classId} nível ${t.level} • sobreviveu ao Chefe do Mapa</span></div><span class="achStars" aria-label="Cinco estrelas">★★★★★</span></article>`).join(''):'<div class="achEmpty">O Chefe do Mapa ainda não caiu.</div>';
  $('achievementsPanel').innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="achHead"><span class="achHeadIcon"><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true"></span></span><div><h2>Conquistas e feitos</h2><p>Seu progresso, memorial, tributo e bestiário numa tela só.</p></div><div class="achChips">${chip('trophy','Conquistas',doneCount+'/'+ACHIEVEMENTS.length)}${chip('achievements','Mortes',account.deaths||0)}${chip('map','Tempo',game?formatPlayTime(game.player.playSeconds):'0min')}</div></div>
+ <div class="achHead"><span class="achHeadIcon"><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true"></span></span><div><h2>Conquistas e feitos</h2></div><div class="achChips">${chip('achievements','Mortes',account.deaths||0)}${chip('map','Tempo',game?formatPlayTime(game.player.playSeconds):'0min')}</div></div>
  <div class="achProgress"><span>${doneCount} de ${ACHIEVEMENTS.length}</span><div class="achProgressTrack"><div class="achProgressFill" style="width:${ACHIEVEMENTS.length?doneCount/ACHIEVEMENTS.length*100:0}%"></div></div><span>${ACHIEVEMENTS.length?Math.round(doneCount/ACHIEVEMENTS.length*100):0}%</span></div>
  <div class="achGrid">
   <section class="achSection grow"><h3><span class="sideMenuIcon" data-side-icon="trophy" aria-hidden="true"></span>Feitos<small>${doneCount}/${ACHIEVEMENTS.length}</small></h3><div class="achList" style="grid-template-rows:repeat(${ACHIEVEMENTS.length},minmax(0,1fr));flex:1">${feitos}</div></section>
   <div class="achCol">
-   <section class="achSection grow"><h3><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true"></span>Memorial<small>${memorial.length} ${memorial.length===1?'morte':'mortes'}</small></h3><div class="achList">${memRows}</div><div class="achSummary"><div><span>Mortes</span><b>${memorial.length}</b></div><div><span>Maior nível</span><b>${memorial.length?Math.max(...memorial.map(m=>m.level||0)):0}</b></div><div><span>Tempo de vida</span><b>${formatPlayTime(memorial.reduce((a,m)=>a+(m.seconds||0),0))}</b></div><div><span>Última causa</span><b style="font-size:12px">${memorial.length?escapeHtml(memorial[memorial.length-1].cause):'—'}</b></div></div>${memorial.length>5?`<div class="achEmpty" style="margin-top:6px">Mostrando as 5 mortes mais recentes.</div>`:''}</section>
-   <section class="achSection"><h3><span class="sideMenuIcon" data-side-icon="trophy" aria-hidden="true"></span>Tributo da primeira derrota</h3><div class="achList">${tribRows}</div><div class="achTribNote">Quem sobrevive à primeira queda do Mestre Kaito fica registrado aqui para sempre, com cinco estrelas.</div></section>
+   <section class="achSection grow"><h3><span class="sideMenuIcon" data-side-icon="achievements" aria-hidden="true"></span>Memorial<small>${memorial.length} ${memorial.length===1?'morte':'mortes'}</small></h3><div class="achList">${memRows}</div>${memorial.length>5?`<div class="achEmpty" style="margin-top:6px">Mostrando as 5 mortes mais recentes.</div>`:''}</section>
+   <section class="achSection"><h3><span class="sideMenuIcon" data-side-icon="trophy" aria-hidden="true"></span>Tributo da primeira derrota</h3><div class="achList">${tribRows}</div></section>
   </div>
   <section class="achSection grow">${game?bestiaryHtml():'<h3>Bestiário</h3><div class="achEmpty">Entre no mundo para ver o bestiário.</div>'}</section>
  </div>`;
@@ -10895,11 +10832,11 @@ function renderRanking(){
  const rankWear=c=>{const visual=['guardianMantle','crown'].includes(c.visualType)?c.visualType:null;const wear=visual?`<span class="rankSkinWear ${visual}" aria-hidden="true" style="background-image:url('${visual==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:'';return wear+(visual==='guardianMantle'?waterRingsHtml():'')};
  // 1o com Coroa Carmesim equipada: so a skin, sem rankCrown decorativa
  // empilhada. rankFigure balanca sprite+skin+coroa+aneis juntos (bob unico).
- const charPodium=(c,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage" title="${c.level>=MAX_LEVEL?'Aura de nível máximo':''}${c.visualType==='guardianMantle'?' • Manto do Último Guardião':c.visualType==='crown'?' • Coroa Carmesim':''}">${rankAura(c,i)}<div class="rankFigure">${rankWear(c)}${i===0&&c.visualType!=='crown'?icon('crown','rankCrown'):''}${classSpriteHtml(c.classId,'rank')}</div></div><div class="rankPodiumName rankPodiumNameOnly" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</div>`,i);
- const guildPodium=(g,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage">${i===0?icon('crown','rankCrown'):''}${icon('guild','rankGuildShield')}</div><div class="rankPodiumName" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</div><div class="rankPodiumClass">${g.members} membros • líder ${escapeHtml(g.leaderName||'')}</div><div class="rankPodiumStats">${stat('level','Nível total','Nv '+g.level)}${stat('kills','Mobs mortos',fmt(g.kills))}${stat('drops','Drops',fmt(g.drops))}</div>`,i);
+ const charPodium=(c,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage" title="${c.level>=MAX_LEVEL?'Aura de nível máximo':''}${c.visualType==='guardianMantle'?' • Manto do Último Guardião':c.visualType==='crown'?' • Coroa Carmesim':''}">${rankAura(c,i)}<div class="rankFigure">${rankWear(c)}${i===0&&c.visualType!=='crown'?icon('crown','rankCrown'):''}${classSpriteHtml(c.classId,'rank')}</div></div><div class="rankPodiumName rankPodiumNameOnly">${escapeHtml(c.name)}</div>`,i);
+ const guildPodium=(g,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage">${i===0?icon('crown','rankCrown'):''}${icon('guild','rankGuildShield')}</div><div class="rankPodiumName">${escapeHtml(g.name)}</div><div class="rankPodiumClass">${g.members} membros • líder ${escapeHtml(g.leaderName||'')}</div><div class="rankPodiumStats">${stat('level','Nível total','Nv '+g.level)}${stat('kills','Mobs mortos',fmt(g.kills))}</div>`,i);
  const podium=list=>{const order=[1,0,2].filter(i=>list[i]);return `<div class="rankPodium">${order.map(i=>rankingTab==='guild'?guildPodium(list[i],i):charPodium(list[i],i)).join('')}</div>`};
- const charRow=(c,i)=>`<article style="--d:${Math.min(.55,.3+(i-3)*.07)}s" class="rankRow${c.name===meName?' me':''}" title="${escapeHtml(c.name)} • ${cls(c.classId)} • Nv ${c.level} • ${xpLabel(c)} • ${fmt(c.kills)} mobs • ${fmt(c.drops)} drops"><div class="rankPos">${i+1}º</div><div class="rankMain"><b>${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</b><span class="small">${cls(c.classId)} • ${xpLabel(c)}</span><div class="rankXpBar" role="img" aria-label="${xpLabel(c)}"><div class="rankXpFill" style="width:${xpPct(c)}%"></div></div></div><div class="rankNums"><span class="rankBig">${rankingTab==='level'?'Nv '+c.level:fmt(c.kills)}</span>${stat('kills','Mobs mortos',fmt(c.kills))}${stat('drops','Drops',fmt(c.drops))}</div></article>`;
- const guildRow=(g,i)=>`<article style="--d:${Math.min(.55,.3+(i-3)*.07)}s" class="rankRow" title="${escapeHtml(g.name)} • ${g.members} membros • Nv total ${g.level} • ${fmt(g.kills)} mobs • ${fmt(g.drops)} drops"><div class="rankPos">${i+1}º</div><div class="rankMain"><b>${escapeHtml(g.name)}</b><span class="small">Líder ${escapeHtml(g.leaderName||'')} • ${g.members} membros • ${g.top.map(m=>escapeHtml(m.name)+' Nv'+m.level).join(' • ')}</span></div><div class="rankNums"><span class="rankBig">Nv ${g.level}</span>${stat('kills','Mobs mortos',fmt(g.kills))}${stat('drops','Drops',fmt(g.drops))}</div></article>`;
+ const charRow=(c,i)=>`<article style="--d:${Math.min(.55,.3+(i-3)*.07)}s" class="rankRow${c.name===meName?' me':''}"><div class="rankPos">${i+1}º</div><div class="rankMain"><b>${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</b><span class="small">${cls(c.classId)} • ${xpLabel(c)}</span><div class="rankXpBar" role="img" aria-label="${xpLabel(c)}"><div class="rankXpFill" style="width:${xpPct(c)}%"></div></div></div><div class="rankNums"><span class="rankBig">${rankingTab==='level'?'Nv '+c.level:fmt(c.kills)}</span>${rankingTab==='level'?stat('kills','Mobs mortos',fmt(c.kills)):''}</div></article>`;
+ const guildRow=(g,i)=>`<article style="--d:${Math.min(.55,.3+(i-3)*.07)}s" class="rankRow"><div class="rankPos">${i+1}º</div><div class="rankMain"><b>${escapeHtml(g.name)}</b><span class="small">Líder ${escapeHtml(g.leaderName||'')} • ${g.members} membros</span></div><div class="rankNums"><span class="rankBig">Nv ${g.level}</span>${stat('kills','Mobs mortos',fmt(g.kills))}</div></article>`;
  let body;
  if(!rankingData)body='<div class="emptyState">Carregando ranking…</div>';
  else{
@@ -10907,7 +10844,7 @@ function renderRanking(){
   if(!list.length)body=`<div class="emptyState">${rankingTab==='guild'?'Nenhuma guild ainda.':'Nenhum personagem ainda.'}</div>`;
   else{const parts=Array.from({length:26},(_,k)=>`<i style="left:${(k*37+11)%97}%;width:${3+(k%4)*2}px;height:${3+(k%4)*2}px;animation-duration:${5.5+(k%7)}s;animation-delay:${-(k*0.83)%8}s"></i>`).join('');body=`<div class="rankHall"><span class="rankParticles" aria-hidden="true">${parts}</span>${icon('guild','rankBannerMark left')}${icon('guild','rankBannerMark right')}${podium(list)}${list.slice(3).map((x,j)=>rankingTab==='guild'?guildRow(x,j+3):charRow(x,j+3)).join('')}</div>`}
  }
- $('rankingPanel').innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button><div class="panelHeader"><span class="rankIcon guild" style="width:72px;height:72px" aria-hidden="true"></span><div><h2>Ranking</h2><p class="small">Guild • Level • Mobs</p></div></div>`+`<div class="rankTabs" role="tablist" aria-label="Tipo de ranking">${[['guild','Guild'],['level','Level'],['kills','Mobs']].map(([id,label])=>`<button role="tab" aria-selected="${rankingTab===id}" class="${rankingTab===id?'active':''}" onclick="setRankingTab('${id}')" title="${label}">${icon(id)}${label}</button>`).join('')}</div>${body}`;
+ $('rankingPanel').innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button><div class="panelHeader"><span class="rankIcon guild" style="width:72px;height:72px" aria-hidden="true"></span><div><h2>Ranking</h2></div></div>`+`<div class="rankTabs" role="tablist" aria-label="Tipo de ranking">${[['guild','Guild'],['level','Level'],['kills','Mobs']].map(([id,label])=>`<button role="tab" aria-selected="${rankingTab===id}" class="${rankingTab===id?'active':''}" onclick="setRankingTab('${id}')">${icon(id)}${label}</button>`).join('')}</div>${body}`;
 }
 let characterSwitchBusy=false,characterSwitchCreateOpen=false,characterSwitchClass='warrior',characterSwitchName='',characterSwitchPriestBranch=null;
 function setCharacterSwitchPriestBranch(branch){const input=$('characterSwitchName');if(input)characterSwitchName=input.value;characterSwitchPriestBranch=normalizePriestBranch(branch);renderCharacterSwitch()}
@@ -10924,7 +10861,7 @@ function characterSwitchCard(save,index,ordinal,currentIndex,reviveExtra=false){
   <span class="characterSwitchArt">${classSpriteHtml(classId,'switchCard')}</span>
   <b class="characterSwitchName">${escapeHtml(save.name)}</b>
   <span class="characterSwitchMeta"><span>${classDisplayName(save)}</span><span>Nível ${save.level}</span></span>
-  <span class="characterSwitchSlot">${reviveExtra?'Slot extra de revive':ordinal>=MAX_NORMAL_CHARACTER_SLOTS?'Slot '+(ordinal+1)+' • preservado':'Slot '+(ordinal+1)+' de '+MAX_NORMAL_CHARACTER_SLOTS}</span>
+  ${reviveExtra?'<span class="characterSwitchSlot">Slot extra de revive</span>':ordinal>=MAX_NORMAL_CHARACTER_SLOTS?'<span class="characterSwitchSlot">Preservado</span>':''}
   <button type="button" ${current||characterSwitchBusy?'disabled':''} onclick="switchCharacter(${index})">${current?'Personagem atual':'Trocar para este'}</button>
  </article>`;
 }
@@ -10942,16 +10879,13 @@ function renderCharacterSwitch(){
   else if(ordinal<unlocked)cards+=`<article class="characterSwitchCard free" aria-label="Slot ${ordinal+1} livre">
    <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span>
    <b class="characterSwitchName">Slot livre</b>
-   <span class="characterSwitchMeta"><span>Sem personagem</span><span>Nível 1 ao criar</span></span>
-   <span class="characterSwitchSlot">Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span>
+
    <button type="button" ${characterSwitchBusy?'disabled':''} onclick="showCharacterSwitchCreate()">Criar personagem</button>
   </article>`;
   else cards+=`<article class="characterSwitchCard locked" aria-label="Slot ${ordinal+1} bloqueado">
    <span class="characterSwitchArt"><img src="assets/item-chave-novo-heroi.webp?v=c743c7e479b25fe9" alt=""></span>
    <b class="characterSwitchName">Bloqueado</b>
-   <span class="characterSwitchMeta"><span>Chave do Novo Herói</span></span>
-   <span class="characterSwitchSlot">Slot ${ordinal+1} de ${MAX_NORMAL_CHARACTER_SLOTS}</span>
-   <button type="button" disabled>Use a chave para liberar</button>
+   <button type="button" disabled>Chave do Novo Herói</button>
   </article>`;
  }
  for(const entry of reviveSlots)cards+=characterSwitchCard(entry.save,entry.i,0,currentIndex,true);
@@ -10962,7 +10896,7 @@ function renderCharacterSwitch(){
   <label class="fieldLabel" for="characterSwitchName">Nome</label>
   <input id="characterSwitchName" type="text" maxlength="24" autocomplete="off" placeholder="Nome do personagem" value="${escapeHtml(characterSwitchName)}" oninput="characterSwitchName=this.value">
   <div class="characterCreateClasses" role="listbox" aria-label="Classe do novo personagem">
-   ${visibleClassIds().map(id=>[id,CLASSES[id]]).map(([id,cls])=>`<button type="button" class="characterCreateClass" role="option" aria-selected="${id===characterSwitchClass}" aria-label="Criar ${cls.name}" ${characterSwitchBusy?'disabled':''} onclick="setCharacterSwitchClass('${id}')"><span class="characterSwitchArt">${classSpriteHtml(id,'switchCreate')}</span><b>${cls.name}</b><span class="small">Nível 1</span></button>`).join('')}
+   ${visibleClassIds().map(id=>[id,CLASSES[id]]).map(([id,cls])=>`<button type="button" class="characterCreateClass" role="option" aria-selected="${id===characterSwitchClass}" aria-label="Criar ${cls.name}" ${characterSwitchBusy?'disabled':''} onclick="setCharacterSwitchClass('${id}')"><span class="characterSwitchArt">${classSpriteHtml(id,'switchCreate')}</span><b>${cls.name}</b></button>`).join('')}
   </div>
   ${characterSwitchClass==='priest'?priestBranchCardsHtml(characterSwitchPriestBranch,'setCharacterSwitchPriestBranch'):''}
   <div class="characterCreateActions">
@@ -10974,8 +10908,7 @@ function renderCharacterSwitch(){
  <div class="characterSwitchHead">
   <span class="characterSwitchHeadArt">${classSpriteHtml(characterClassId(p),'switchHead')}</span>
   <div><h2>Trocar de personagem</h2>
-  <p class="small">Atual: <b>${escapeHtml(p.name)}</b> • ${classDisplayName(p)} • Nível ${p.level}<br>
-  Slots: ${normalCharacterCount(slots)} de ${unlocked} liberado(s), limite de ${MAX_NORMAL_CHARACTER_SLOTS}${free?` • ${free} livre(s)`:' • nenhum livre'}. Baú, anúncios, guilda e Glorys são da conta.</p></div>
+  <p class="small">Slots: ${normalCharacterCount(slots)} de ${unlocked} liberado(s), limite de ${MAX_NORMAL_CHARACTER_SLOTS}${free?` • ${free} livre(s)`:' • nenhum livre'}.</p></div>
  </div>
  ${combatRisk?'<div class="note"><b>Combate recente:</b> se trocar agora, o personagem atual fica vulnerável no mapa por 10 segundos. Trocar não é fuga.</div>':''}
  <div class="characterSwitchGrid">${cards}</div>${createBox}`;
@@ -11053,11 +10986,11 @@ function toggleSettings(){
 }
 function renderSettings(){
  const settings=game?game.settings:loadSettings();
- $('settingsPanel').innerHTML=`${panelHeader('smith','Configurações','Som, qualidade gráfica e leitura do combate. As escolhas ficam salvas neste navegador.')}
+ $('settingsPanel').innerHTML=`${panelHeader('smith','Configurações','')}
  ${[
-  ['🔊 Som ligado','Desligamento manual aqui nas configurações.',`<input type="checkbox" aria-label="Som ligado" ${soundOn?'checked':''} onchange="toggleSound()">`],
+  ['🔊 Som ligado','',`<input type="checkbox" aria-label="Som ligado" ${soundOn?'checked':''} onchange="toggleSound()">`],
   ['Volume dos efeitos',Math.round(settings.volume*100)+'%',`<input type="range" aria-label="Volume dos efeitos" min="0" max="100" value="${Math.round(settings.volume*100)}" oninput="setSetting('volume',this.value/100)">`],
-  ['🎵 Música ambiente','Gerada no navegador, sem arquivo externo. Muda na cidade, nos biomas e perto do chefe.',`<input type="checkbox" aria-label="Música ambiente" ${settings.music?'checked':''} onchange="setSetting('music',this.checked)">`],
+  ['🎵 Música ambiente','Muda por área.',`<input type="checkbox" aria-label="Música ambiente" ${settings.music?'checked':''} onchange="setSetting('music',this.checked)">`],
   ['Volume da música',Math.round(settings.musicVolume*100)+'%',`<input type="range" aria-label="Volume da música" min="0" max="100" value="${Math.round(settings.musicVolume*100)}" oninput="setSetting('musicVolume',this.value/100)">`],
   ['Qualidade gráfica','Baixa reduz decoração, clima e vinheta.',`<select aria-label="Qualidade gráfica" onchange="setSetting('quality',this.value)"><option value="low" ${settings.quality==='low'?'selected':''}>Baixa</option><option value="medium" ${settings.quality==='medium'?'selected':''}>Média</option><option value="high" ${settings.quality==='high'?'selected':''}>Alta</option></select>`],
   ['Números de dano','Desligar esconde dano, crítico e resistiu.',`<input type="checkbox" aria-label="Números de dano" ${settings.damageNumbers?'checked':''} onchange="setSetting('damageNumbers',this.checked)">`],
@@ -11066,10 +10999,10 @@ function renderSettings(){
   ['Qualidade automática','Se o FPS cair, reduz partículas e clima sozinho para não travar no farm.',`<input type="checkbox" aria-label="Qualidade automática" ${settings.autoQuality!==false?'checked':''} onchange="setSetting('autoQuality',this.checked)">`],
   ['Setas da party','Mostra direção e distância de companheiro fora da tela, com alerta de vida baixa.',`<input type="checkbox" aria-label="Setas da party" ${settings.partyArrows!==false?'checked':''} onchange="setSetting('partyArrows',this.checked)">`],
   ['Ícones de status','Mostra queimando, sangrando, gelado e marcado acima do monstro.',`<input type="checkbox" aria-label="Ícones de status" ${settings.statusIcons!==false?'checked':''} onchange="setSetting('statusIcons',this.checked)">`],
-  ['Mostrar pets','Só na sua tela: desligar esconde o desenho dos pets para performance. O pet ativo continua ajudando no combate e o bônus de XP continua valendo.',`<input type="checkbox" aria-label="Mostrar pets" ${settings.showPets!==false?'checked':''} onchange="setSetting('showPets',this.checked)">`],
-  ['Aura de nível máximo','Só na sua tela: Completa mostra quem fechou o mapa, Reduzida mantém anel discreto para performance e Desligada tira a aura para evitar lag. Não esconde a aura para os outros jogadores.',`<select aria-label="Aura de nível máximo" onchange="setSetting('auraMode',this.value)"><option value="full" ${normalizeAuraMode(settings)==='full'?'selected':''}>Completa</option><option value="reduced" ${normalizeAuraMode(settings)==='reduced'?'selected':''}>Reduzida</option><option value="off" ${normalizeAuraMode(settings)==='off'?'selected':''}>Desligada</option></select>`]
+  ['Mostrar pets','Só desenho, na sua tela. Combate e bônus continuam.',`<input type="checkbox" aria-label="Mostrar pets" ${settings.showPets!==false?'checked':''} onchange="setSetting('showPets',this.checked)">`],
+  ['Aura de nível máximo','Só na sua tela.',`<select aria-label="Aura de nível máximo" onchange="setSetting('auraMode',this.value)"><option value="full" ${normalizeAuraMode(settings)==='full'?'selected':''}>Completa</option><option value="reduced" ${normalizeAuraMode(settings)==='reduced'?'selected':''}>Reduzida</option><option value="off" ${normalizeAuraMode(settings)==='off'?'selected':''}>Desligada</option></select>`]
  ].map(([title,desc,control])=>`<div class="listCard"><div class="listText"><b>${title}</b><br><span class="small">${desc}</span></div><div class="settingControl">${control}</div></div>`).join('')}
- <div class="note">Interface em português, foco visível ao navegar com Tab, botões com área mínima de clique e painéis fechando com Esc.</div>`;
+`;
 }
 function setSetting(key,value){const settings=game?game.settings:loadSettings();settings[key]=value;if(key==='auraMode'){settings.auraMode=normalizeAuraMode(settings);settings.reducedAura=settings.auraMode==='reduced'}if(key==='reducedAura'){settings.auraMode=value?'reduced':'full'}saveSettings(settings);if(game)game.settings=settings;renderSettings();if(key==='volume')sfx('ui');if(key==='music'||key==='musicVolume')updateMusic(true)}
 function useInventoryItem(index){
@@ -11432,11 +11365,11 @@ function formatPlayTime(seconds){const s=Math.max(0,Math.floor(seconds||0)),h=Ma
 // Tutorial guiado curto.
 const TUTORIAL_STEPS=[
  {id:'npc',text:'🏰 Bem-vindo à Cidade Central. Só há quatro NPCs: Baú, Ferreiro, Mestre das Guildas e Vendedor. Aproxime-se de um deles e aperte E.'},
- {id:'market',text:'🏪 Fale com o Vendedor do Mercado. Ele não tem estoque: você anuncia seu item pelo seu preço em Glorys e outro player compra. Taxa de 3% do vendedor, mínimo de 1 Glory. Item vem de drop.'},
+ {id:'market',text:'🏪 Vendedor: poção de HP 3 Glorys, mana 4 Glorys. Também anuncia item para outro player, taxa de 3% de quem vende.'},
  {id:'bridge',text:'🌉 Saia pela ponte da Floresta Verde, ao norte. Cada bioma fica numa ilha e só se chega por ponte.'},
  {id:'kill',text:'⚔️ Farme monstros do seu nível. Segure o clique para atacar, mire com o mouse e use Espaço para dash.'},
  {id:'loot',text:'🎒 Pegue drops com E. Item caído ganha estrela pulsante no mundo, no minimapa e no mapa grande (M), na cor da raridade. Poção tem 20% de chance, média de 1 a cada 5 monstros, sem garantia. Equipamento cerca de 1 a cada 158 no mesmo nível. Q usa poção de HP e R usa mana.'},
- {id:'inventory',text:'🎒 Aperte I para inventário e C para atributos. Guarde o que importa no baú da cidade, porque morte apaga o personagem.'},
+ {id:'inventory',text:'🎒 Aperte I para inventário e C para atributos. O baú da cidade guarda itens entre personagens da conta.'},
  {id:'done',text:'✅ Tutorial concluído. Respeite a parede de nível: monstro acima de você não é desafio, é morte.'}];
 function advanceTutorial(player,stepId){
  if(!player.tutorial||player.tutorial.done)return false;
@@ -12013,9 +11946,9 @@ function bestiaryHtml(){
   const known=(e.seen||0)>0;
   const pet=def.boss?'sem pet':`pet ${normalizePetProgress(game.account).unlocked[(biome?biome.id+'_'+type:'')]?1:0}/1`;
   const agiMin=monsterAgilityDerived(type,biome?biome.minLevel:50,def.boss?'mapBoss':'common'),agiMax=monsterAgilityDerived(type,biome?biome.maxLevel:50,def.boss?'mapBoss':'common');
-  const tip=known?`${name} • ${MONSTER_BEHAVIORS[type]||'direto'} • Agilidade ${Math.round(agiMin.agility)} a ${Math.round(agiMax.agility)} nesta faixa: acelera movimento e autoataque • ${BESTIARY_NOTES[type]||'Observe o telegraph e se mova.'} • Vistos ${e.seen||0}, abates ${e.kills||0}, elites ${e.eliteKills||0}, maior nível ${e.highestLevel||0}, ${pet}`:'Monstro não visto. Explore os biomas para revelar.';
-  return `<article class="achBestCard${known?'':' locked'}" title="${escapeHtml(tip)}"><div class="achBestPortrait">${known?(def.boss?`<span class="mobSpritePreview" style="background-image:url('assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd');background-size:1800% 1800%;background-position:0 0" role="img" aria-label="${def.name}"></span>`:`<span class="mobSpritePreview mobSprite-${spriteKey}" role="img" aria-label="${name}"></span>`):'?'}</div><b>${known?name:'Não visto'}</b><span>${known?(MONSTER_BEHAVIORS[type]||'direto'):'explore para revelar'}</span><span class="achBestStats">${known?`V ${e.seen||0} • A ${e.kills||0} • E ${e.eliteKills||0}`:'? • ? • ?'}</span><span>${known?`Nv máx ${e.highestLevel||0} • Agi ${Math.round(agiMin.agility)}-${Math.round(agiMax.agility)} • ${pet}`:''}</span></article>`}).join('');
- return `<h3><span class="sideMenuIcon" data-side-icon="skills" aria-hidden="true"></span>Bestiário<small>${discovered}/${entries.length} descobertos</small></h3><p class="achBestNote">Passe o mouse numa ficha para a dica de luta. Agilidade do mob acelera movimento e autoataque. Elite e chefe defendem de frente: flanqueie, use habilidade ou espere a abertura.</p><div class="achBestGrid">${rows}</div>`;
+  const tip=known?`${BESTIARY_NOTES[type]||'Observe o telegraph e se mova.'}`:'';
+  return `<article class="achBestCard${known?'':' locked'}" title="${escapeHtml(tip)}"><div class="achBestPortrait">${known?(def.boss?`<span class="mobSpritePreview" style="background-image:url('assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd');background-size:1800% 1800%;background-position:0 0" role="img" aria-label="${def.name}"></span>`:`<span class="mobSpritePreview mobSprite-${spriteKey}" role="img" aria-label="${name}"></span>`):'?'}</div><b>${known?name:'Não visto'}</b><span>${known?(MONSTER_BEHAVIORS[type]||'direto'):''}</span><span class="achBestStats">${known?`A ${e.kills||0} • E ${e.eliteKills||0}`:''}</span><span>${known?`Nv máx ${e.highestLevel||0} • Agi ${Math.round(agiMin.agility)}-${Math.round(agiMax.agility)} • ${pet}`:''}</span></article>`}).join('');
+ return `<h3><span class="sideMenuIcon" data-side-icon="skills" aria-hidden="true"></span>Bestiário<small>${discovered}/${entries.length} descobertos</small></h3><div class="achBestGrid">${rows}</div>`;
 }
 let fpsSamples=0,autoQualityLevel=0,fpsSampleSum=0,autoQualityBadWindows=0,autoQualityGoodWindows=0,autoQualityLastChange=0,autoQualityWarmup=90;
 // Qualidade efetiva: manual rebaixada pela automatica (nunca o contrario).
@@ -13233,7 +13166,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-sti-xp-pet-vda"></script>
+<script src="multiplayer-client.js?v=20261218-sti-limpeza-pet-protect"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
