@@ -2161,6 +2161,7 @@ const storePayloadOf = (src, storeRevision) => ({
   ...(isObj(src.glorysOrders) && Object.keys(src.glorysOrders).length ? { glorysOrders: src.glorysOrders } : {}),
   ...(isObj(src.glorysWithdrawals) && Object.keys(src.glorysWithdrawals).length ? { glorysWithdrawals: src.glorysWithdrawals } : {}),
   ...(isObj(src.glorysLedger) ? { glorysLedger: src.glorysLedger } : {}),
+  ...(Array.isArray(src.deathLogs) && src.deathLogs.length ? { deathLogs: src.deathLogs } : {}),
 });
 const storeChecksum = payload => canonicalHash(payload);
 // Formula antiga da frente de banco: checksum so sobre accounts sanitizadas.
@@ -2557,7 +2558,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-ranking-podio-tela-morte');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-morte-primeira-tela-completa');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2686,7 +2687,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null, monsterRespawns: {} } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null, monsterRespawns: {} } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -2954,7 +2955,7 @@ export function createGameServer(options = {}) {
     const cached = memorialSummaryCache.get(accountKey);
     if (cached && cached.signature === signature) return clone(cached.entries);
     const entries = store.memorial.filter(m => m.accountKey === accountKey).slice(-100)
-      .map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId, deathLog: sanitizeDeathLog(m.deathLog) }));
+      .map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, seconds: m.seconds, at: m.at, reservedUntil: m.reservedUntil, ownerId: m.accountId })); // deathLog: so admin (dashboard), nunca no perfil do jogador
     memorialSummaryCache.set(accountKey, { signature, entries });
     return clone(entries);
   }
@@ -3162,6 +3163,7 @@ export function createGameServer(options = {}) {
       s.memorial = (Array.isArray(raw.memorial) ? raw.memorial.filter(isObj) : []).slice(-1000);
       for (const m of s.memorial) { const snap = m.snapshot?.character || m.snapshot || m.character; if (snap && !(snap.xpCurveVersion >= XP_CURVE_VERSION)) { snap.xp = migrateXpToCurrent(snap.level || m.level || 1, snap.xp, snap.xpCurveVersion); snap.xpCurveVersion = XP_CURVE_VERSION; } if (snap && snap.attrs && !(snap.attackSpeedVersion >= ATTACK_SPEED_VERSION)) recalcCharacterPoints(snap); }
       s.tombstones = (Array.isArray(raw.tombstones) ? raw.tombstones.filter(isObj) : []).slice(-1000);
+      s.deathLogs = (Array.isArray(raw.deathLogs) ? raw.deathLogs.filter(isObj) : []).slice(-300);
       s.items = isObj(raw.items) ? Object.fromEntries(Object.entries(raw.items).filter(([, v]) => isObj(v))) : {};
       s.pendingDrops = {};
       if (isObj(raw.pendingDrops)) for (const [dropId, d] of Object.entries(raw.pendingDrops)) {
@@ -3442,6 +3444,7 @@ export function createGameServer(options = {}) {
       ...(isObj(store.glorysOrders) && Object.keys(store.glorysOrders).length ? { glorysOrders: store.glorysOrders } : {}),
       ...(isObj(store.glorysWithdrawals) && Object.keys(store.glorysWithdrawals).length ? { glorysWithdrawals: store.glorysWithdrawals } : {}),
       ...(isObj(store.glorysLedger) ? { glorysLedger: store.glorysLedger } : {}),
+      ...(Array.isArray(store.deathLogs) && store.deathLogs.length ? { deathLogs: store.deathLogs } : {}),
     };
     // JSON compacto: o envelope e relido por JSON.parse (checksum e sobre o
     // payload, nao sobre o texto) e viaja inteiro p/ o banco externo a cada
@@ -5095,7 +5098,8 @@ export function createGameServer(options = {}) {
           reservedUntil: atMs + 2 * 60 * 60 * 1000, createdAt: old.createdAt,
           slotIndex: slot, snapshot: clone(old),
           deathLog: sanitizeDeathLog(localMemorial?.deathLog) };
-        store.memorial.push(entry);
+        recordAdminDeathLog(c, char, entry.cause, deathLog, true);
+    store.memorial.push(entry);
         if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
         const { snapshot: _snap, deathLog: _log, ...tombstone } = entry;
         store.tombstones.push({ ...tombstone, reason: 'death' });
@@ -7162,9 +7166,10 @@ export function createGameServer(options = {}) {
     if (c.sessionStartedAt) char.playSeconds = (char.playSeconds || 0) + Math.max(0, Math.round((now - c.sessionStartedAt) / 1000));
     c.sessionStartedAt = now;
     const cleanCause = clean(cause, 80) || 'monstro';
+    recordAdminDeathLog(c, char, cleanCause, deathLog, false);
     bumpRevision(c.accountKey, 'respawn');
     saveSoon(true);
-    send(c, { type: 'respawn', permadeath: false, permadeathEnabled: false, name: char.name, cause: cleanCause, slotIndex: c.slotIndex, x: CITY_RESPAWN.x, y: CITY_RESPAWN.y, hp: d.maxHp, maxHp: d.maxHp, mana: d.maxMana, maxMana: d.maxMana, level: char.level, xp: Math.round((char.xp || 0) * 10) / 10, deathLog, teleport: true, revision: account.revision, serverTime: now, buffs: buffStateFor(c, now), message: 'Você caiu para ' + cleanCause + ' e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.' });
+    send(c, { type: 'respawn', permadeath: false, permadeathEnabled: false, name: char.name, cause: cleanCause, slotIndex: c.slotIndex, x: CITY_RESPAWN.x, y: CITY_RESPAWN.y, hp: d.maxHp, maxHp: d.maxHp, mana: d.maxMana, maxMana: d.maxMana, level: char.level, xp: Math.round((char.xp || 0) * 10) / 10, teleport: true, revision: account.revision, serverTime: now, buffs: buffStateFor(c, now), message: 'Você caiu para ' + cleanCause + ' e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.' });
     pushChat({ type: 'chat', fromId: c.id, name: 'Sistema', text: char.name + ' caiu para ' + cleanCause + ' e voltou para a Cidade Central (permadeath desativado).', at: now });
     broadcastState(c, true);
     if (c.cleanupDone || c.socket?.destroyed) { // ghost morto por mob: sem isso vira clone imortal online
@@ -7172,6 +7177,11 @@ export function createGameServer(options = {}) {
       broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
     }
     return true;
+  }
+  function recordAdminDeathLog(c, char, cause, deathLog, permadeath) {
+    if (!Array.isArray(store.deathLogs)) store.deathLogs = [];
+    store.deathLogs.push({ id: newId('deathlog'), accountId: store.accounts[c.accountKey]?.id || null, name: char.name, classId: char.classId, level: char.level, cause: clean(cause, 80) || 'monstro', permadeath: !!permadeath, at: new Date().toISOString(), deathLog: sanitizeDeathLog(deathLog) });
+    if (store.deathLogs.length > 300) store.deathLogs = store.deathLogs.slice(-300);
   }
   function deathLogKey(c, char) { return [c.accountKey, c.slotIndex, char?.createdAt || '', char?.name || ''].join('|'); }
   function recordDeathHit(c, char, hit) {
@@ -7220,6 +7230,7 @@ export function createGameServer(options = {}) {
     const guildSnapshot = deathGuild ? { id: deathGuild.id, name: deathGuild.name, role: deathGuild.members[c.accountKey]?.role || 'member', leader: deathGuild.leaderAccountKey === c.accountKey } : null;
     const deathLog = deathLogFor(c, char);
     const entry = { id: newId('memorial'), accountKey: c.accountKey, accountId: account.id, name: char.name, classId: char.classId, level: char.level, cause: clean(cause, 80) || 'monstro', seconds: snapshot.playSeconds, at: new Date(now).toISOString(), reservedUntil: now + 2 * 60 * 60 * 1000, createdAt: char.createdAt, slotIndex: c.slotIndex, snapshot, guildSnapshot, deathLog };
+    recordAdminDeathLog(c, char, entry.cause, deathLog, true);
     store.memorial.push(entry);
     if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
     const { snapshot: _privateSnapshot, guildSnapshot: _privateGuild, deathLog: _privateDeathLog, ...tombstone } = entry;
@@ -7243,7 +7254,7 @@ export function createGameServer(options = {}) {
     bumpRevision(c.accountKey, 'death');
     recomputeLedger();
     saveSoon(true);
-    send(c, { type: 'death', name: deadName, cause: entry.cause, deathLog, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil, deathLog }, revision: account.revision });
+    send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
     c.recentHits = []; c.deathLogKey = null;
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
     broadcastMap(c.mapId, { type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
@@ -9599,7 +9610,8 @@ export function createGameServer(options = {}) {
           accepted.push({ name: existing.name, level: existing.level, at: existing.at, existing: true, hasSnapshot: isObj(existing.snapshot) });
           continue;
         }
-        store.memorial.push(entry);
+        recordAdminDeathLog(c, char, entry.cause, deathLog, true);
+    store.memorial.push(entry);
         if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
         changed = true;
         accepted.push({ name: entry.name, level: entry.level, at: entry.at, existing: false, hasSnapshot: isObj(entry.snapshot) });
@@ -11481,7 +11493,7 @@ export function createGameServer(options = {}) {
             // entrada do memorial se perdeu. Rota publica sem deathLog.
             const recoverable = await recoverableMemorialEntries();
             const all = [...store.memorial.slice(-200), ...recoverable];
-            return json(200, { ok: true, diagnostics: recoverableCache.diagnostics,
+            return json(200, { ok: true, diagnostics: recoverableCache.diagnostics, deathLogs: (Array.isArray(store.deathLogs) ? store.deathLogs.slice(-100) : []).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, permadeath: !!m.permadeath, at: m.at, deathLog: sanitizeDeathLog(m.deathLog) })),
               memorial: all.map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at, recoverable: !!m.recoverable, source: m.source || (m.recoverable ? 'backup' : 'server'), hasSnapshot: isObj(m.snapshot), deathLog: sanitizeDeathLog(m.deathLog) })) });
           }
           if (req.method === 'GET' && url.pathname === '/api/admin/dashboard') {

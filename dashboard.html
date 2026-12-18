@@ -93,6 +93,9 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <section class="panel"><h2>Reviver personagem (memorial)</h2>
 <p class="small"><b>Permadeath desativado por enquanto</b> neste alpha teste pessoal: morte normal respawna na Cidade Central sem apagar personagem e sem criar entrada nova no memorial. Este painel fica só para mortes antigas. Restaura exatamente o snapshot da morte na conta original, sem duplicar itens nem Glorys. Entrada vinda do memorial local do navegador do dono vem marcada: confira antes de reviver. Sem snapshot, só recria no nível do memorial, sem itens.</p>
 <div id="memorialList">Carregando…</div>
+<h3>Log de mortes (só admin)</h3>
+<p class="small">Causa e últimos hits de cada morte. Jogador não vê isso.</p>
+<div id="deathLogList">Carregando…</div>
 <p class="small" id="reviveHint" role="status"></p>
 <p class="error" id="reviveError" role="alert"></p>
 </section>
@@ -534,6 +537,18 @@ async function loadMemorial() {
       (d.diagnostics ? ' Backups lidos: ' + esc(d.diagnostics.backupsRead) +
         ' (formato antigo: ' + esc(d.diagnostics.backupsRawFallback) + '), contas sem personagem: ' +
         esc(d.diagnostics.emptyAccounts) + '.' : '') + '</p>';
+    const logs = (d.deathLogs || []).slice().reverse();
+    $('deathLogList').innerHTML = logs.length ? logs.map(m => {
+      const hits = Array.isArray(m.deathLog) ? m.deathLog : [];
+      const hitsHtml = hits.length ? '<details style="margin:4px 0 10px"><summary class="small">Últimos ' + hits.length + ' hits</summary>' +
+        table(['Hora', 'Fonte', 'Dano', 'HP antes → depois', 'Defesa'], hits.map(h => [
+          esc(h.at ? new Date(h.at).toLocaleTimeString('pt-BR') : '-'),
+          esc(h.source || '-') + (h.sourceLevel ? ' nv ' + esc(h.sourceLevel) : ''),
+          '-' + esc(h.damage), esc(h.hpBefore) + ' → ' + esc(h.hpAfter) + ' / ' + esc(h.maxHp),
+          esc(h.effectiveDefense ?? h.defense)])) + '</details>' : '';
+      return '<p style="margin:0 0 8px"><b>' + esc(m.name) + '</b> nível ' + esc(m.level) +
+        ' <span class="small">morreu para ' + esc(m.cause || '') + ' em ' + esc(when(m.at)) + (m.permadeath ? ' (permadeath)' : '') + '</span></p>' + hitsHtml;
+    }).join('') : '<p class="small">Nenhuma morte registrada ainda.</p>';
     document.querySelectorAll('[data-revive-name]').forEach(el => el.onclick = () => reviveCharacter(el));
   } catch (err) { $('memorialList').textContent = err.message; }
 }

@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-ranking-podio-tela-morte';
+  const BUILD_ID = '20261218-morte-medieval';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3393,7 +3393,7 @@
     if (typeof saveGame === 'function') saveGame(true);
     queueProfileSync(true);
     scheduleHudUpdate();
-    if (typeof showDeathScreen === 'function' && (msg.cause || msg.message)) showDeathScreen({ cause: msg.cause || 'desconhecida', permadeath: false, name: msg.name || p.name, classId: p.classId, level: p.level, kills: p.kills, seconds: p.playSeconds, deathLog: msg.deathLog || [] });
+    if (typeof showDeathScreen === 'function' && (msg.cause || msg.message)) showDeathScreen({ cause: msg.cause || 'desconhecida', permadeath: false, name: msg.name || p.name, classId: p.classId, level: p.level, kills: p.kills, seconds: p.playSeconds });
     else toastSafe(msg.message || 'Você voltou para a Cidade Central.', 5200);
     logSystem(msg.message || 'Respawn na Cidade Central (permadeath desativado).');
     renderPanel(true);
@@ -3409,7 +3409,7 @@
       return;
     }
     applyingServerDeath = true;
-    try { die(msg.cause || msg.source || 'servidor', msg.deathLog || msg.memorial?.deathLog); } finally { applyingServerDeath = false; }
+    try { die(msg.cause || msg.source || 'servidor'); } finally { applyingServerDeath = false; }
   }
 
   function requestSystemSync() {
