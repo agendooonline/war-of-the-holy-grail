@@ -141,6 +141,20 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="error" id="renameCharError" role="alert"></p>
 </section>
 
+<section class="panel"><h2>Resetar atributos do personagem</h2>
+<p class="small">Busque a conta, confira os atributos atuais e confirme em dois cliques. Todos os atributos voltam para a <b>base 5</b> e os pontos do nível voltam livres para redistribuir. Nível, XP, itens, skills e classe ficam. HP e mana atuais só ajustam ao teto novo, sem matar nem curar.</p>
+<label for="resetAttrsAccount">Conta, personagem ou email</label><input id="resetAttrsAccount" autocomplete="off" placeholder="Ex.: Akihiko Kayaba">
+<button id="resetAttrsSearchBtn" type="button">Buscar conta</button>
+<div id="resetAttrsResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="resetAttrsAccountLabel"></b></p>
+<label for="resetAttrsReason">Motivo (opcional, fica na auditoria)</label><input id="resetAttrsReason" autocomplete="off" placeholder="Ex.: pedido do Marcelo">
+<div id="resetAttrsList" style="margin-top:12px"></div>
+<div id="resetAttrsAudit"></div>
+</div>
+<p class="small" id="resetAttrsHint" role="status"></p>
+<p class="error" id="resetAttrsError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Apagar personagem (permanente)</h2>
 <p class="small">Busque a conta e apague <b>um</b> personagem de vez: ele não volta por merge do navegador, memorial local nem backup, e o snapshot do memorial dele sai junto. Baú, anúncios, Glorys, slots e os outros personagens ficam. Exige dois cliques no mesmo personagem.</p>
 <label for="deleteCharAccount">Conta, personagem ou email</label><input id="deleteCharAccount" autocomplete="off" placeholder="Ex.: Kazuto Kirigaya">
@@ -892,6 +906,139 @@ async function renameCharacterAdmin(el) {
 $('renameCharSearchBtn').onclick = () => searchRenameCharAccount();
 $('renameCharAccount').addEventListener('keydown', ev => {
   if (ev.key === 'Enter') { ev.preventDefault(); searchRenameCharAccount(); }
+});
+
+
+// Reset de atributos: busca reaproveita a rota de slots (conta sem
+// ambiguidade, personagens com atributos/pontos/identidade) e o reset
+// exige dois cliques no mesmo personagem em 30s. Servidor zera p/ base
+// 5, devolve os pontos do nivel e registra auditoria.
+const ATTR_LABELS = { forca: 'Força', destreza: 'Destreza', inteligencia: 'Inteligência',
+  fe: 'Fé', devocao: 'Devoção', defesa: 'Defesa', vitalidade: 'Vitalidade' };
+let resetAttrsTarget = null; // { term, login }
+let resetAttrsArmed = null; // { login, name, slotIndex, createdAt, expiresAt }
+let resetAttrsArmTimer = null;
+function disarmResetAttrs() {
+  resetAttrsArmed = null;
+  if (resetAttrsArmTimer) { clearTimeout(resetAttrsArmTimer); resetAttrsArmTimer = null; }
+}
+function renderResetAttrsAccount(account) {
+  resetAttrsTarget = { term: $('resetAttrsAccount').value.trim(), login: account.login };
+  $('resetAttrsResult').hidden = false;
+  $('resetAttrsAccountLabel').textContent = account.login +
+    (account.emailMasked ? ' (' + account.emailMasked + ')' : '');
+  const chars = account.characters || [];
+  $('resetAttrsList').innerHTML = chars.length ? chars.map(c => {
+    const attrs = c.attrs || {};
+    const attrText = Object.keys(ATTR_LABELS)
+      .map(k => ATTR_LABELS[k] + ' ' + esc(attrs[k] ?? 5)).join(' · ');
+    const alreadyBase = Object.keys(ATTR_LABELS).every(k => (attrs[k] ?? 5) === 5);
+    return '<div style="margin:0 0 14px"><b>' + esc(c.name) + '</b> ' +
+      '<span class="small">' + esc(c.classId) + ' nível ' + esc(c.level) +
+      ' - slot ' + esc((c.slotIndex ?? 0) + 1) + (c.reviveExtra ? ' (extra de revive)' : '') + '</span>' +
+      '<p class="small" style="margin:4px 0">' + attrText +
+      ' · <b>' + esc(c.points ?? 0) + ' pontos livres</b></p>' +
+      (alreadyBase
+        ? '<p class="small">Atributos já na base 5, nada para resetar.</p>'
+        : '<button type="button" data-reset-attrs="' + esc(c.name) + '"' +
+          ' data-reset-slot="' + esc(c.slotIndex ?? '') + '"' +
+          ' data-reset-created="' + esc(c.createdAt ?? '') + '"' +
+          ' data-reset-points="' + esc(c.points ?? 0) + '">Resetar atributos de ' + esc(c.name) + '</button>') +
+      '</div>';
+  }).join('') : '<p class="small">Nenhum personagem vivo nesta conta.</p>';
+  const audit = account.characterAttrResetAudit || [];
+  $('resetAttrsAudit').innerHTML = audit.length
+    ? '<h3>Últimos resets de atributos</h3>' + table(['Quando', 'Personagem', 'Pontos', 'Admin', 'Motivo'],
+        audit.slice().reverse().map(e => [new Date(e.at).toLocaleString('pt-BR'),
+          e.character?.name || '-', (e.pointsBefore ?? '-') + ' -> ' + (e.pointsAfter ?? '-'),
+          e.adminLogin || '-', e.reason || '-']))
+    : '';
+  document.querySelectorAll('[data-reset-attrs]').forEach(el =>
+    el.onclick = () => resetCharacterAttrsAdmin(el));
+}
+async function searchResetAttrsAccount(termOverride) {
+  const term = (termOverride || $('resetAttrsAccount').value).trim();
+  $('resetAttrsError').textContent = ''; $('resetAttrsHint').textContent = '';
+  disarmResetAttrs();
+  if (!term) { $('resetAttrsError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('resetAttrsAccount').value = term;
+  $('resetAttrsSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/character-slots?account=' + encodeURIComponent(term));
+    renderResetAttrsAccount(d.account);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.code === 'account_ambiguous' && Array.isArray(err.data.candidates)) {
+      resetAttrsTarget = null;
+      $('resetAttrsResult').hidden = false;
+      $('resetAttrsAccountLabel').textContent = 'Escolha a conta exata:';
+      $('resetAttrsList').innerHTML = err.data.candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-reset-login="' + esc(c.login) + '">' +
+        esc(c.login) + (c.emailMasked ? ' (' + esc(c.emailMasked) + ')' : '') +
+        ' - ' + esc((c.characters || []).map(x => x.name).join(', ') || 'sem personagem') +
+        '</button></p>').join('');
+      $('resetAttrsAudit').innerHTML = '';
+      document.querySelectorAll('[data-reset-login]').forEach(el =>
+        el.onclick = () => searchResetAttrsAccount(el.dataset.resetLogin));
+    } else $('resetAttrsError').textContent = err.message;
+  } finally { $('resetAttrsSearchBtn').disabled = false; }
+}
+async function resetCharacterAttrsAdmin(el) {
+  $('resetAttrsError').textContent = '';
+  if (!resetAttrsTarget) { $('resetAttrsError').textContent = 'Busque a conta primeiro.'; return; }
+  const name = el.dataset.resetAttrs;
+  const slotIndex = el.dataset.resetSlot === '' ? null : Number(el.dataset.resetSlot);
+  const createdAt = el.dataset.resetCreated === '' ? null : Number(el.dataset.resetCreated);
+  const armed = resetAttrsArmed && resetAttrsArmed.login === resetAttrsTarget.login &&
+    resetAttrsArmed.name === name && resetAttrsArmed.slotIndex === slotIndex &&
+    resetAttrsArmed.createdAt === createdAt && resetAttrsArmed.expiresAt > Date.now();
+  if (!armed) {
+    disarmResetAttrs();
+    resetAttrsArmed = { login: resetAttrsTarget.login, name, slotIndex, createdAt,
+      expiresAt: Date.now() + 30000 };
+    resetAttrsArmTimer = setTimeout(() => { disarmResetAttrs();
+      if (resetAttrsTarget) searchResetAttrsAccount(resetAttrsTarget.login); }, 30000);
+    document.querySelectorAll('[data-reset-attrs]').forEach(other => {
+      other.removeAttribute('aria-pressed');
+      other.textContent = 'Resetar atributos de ' + other.dataset.resetAttrs;
+    });
+    el.setAttribute('aria-pressed', 'true');
+    el.textContent = 'Confirmar reset de ' + name;
+    $('resetAttrsHint').textContent = 'Clique de novo em "Confirmar reset de ' + name +
+      '" para voltar todos os atributos dele para a base 5 e devolver os pontos do nível na conta ' +
+      resetAttrsTarget.login + '. Nível, XP, itens, skills e classe ficam. Expira em 30 segundos.';
+    return;
+  }
+  const login = resetAttrsTarget.login;
+  disarmResetAttrs();
+  el.disabled = true;
+  el.textContent = 'Resetando atributos de ' + name + '…';
+  try {
+    const d = await api('/api/admin/accounts/reset-character-attrs', { method: 'POST',
+      body: JSON.stringify({ account: login, characterName: name, confirmation: name,
+        slotIndex, createdAt, reason: $('resetAttrsReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('resetAttrsAccount').value = login;
+    renderResetAttrsAccount(d.account);
+    $('resetAttrsHint').textContent = d.changed
+      ? 'Pronto: atributos de ' + d.character.name + ' resetados para a base 5, com ' +
+        d.character.points + ' pontos livres (' + d.character.classId + ' nível ' +
+        d.character.level + ', slot ' + ((d.character.slotIndex ?? 0) + 1) + ').'
+      : d.character.name + ' já estava na base 5, com ' + d.character.points +
+        ' pontos livres. Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('resetAttrsError').textContent = err.message;
+      if (err.data?.account) { $('resetAttrsAccount').value = login; renderResetAttrsAccount(err.data.account); }
+      else { el.disabled = false; el.textContent = 'Resetar atributos de ' + name; }
+    }
+  }
+}
+$('resetAttrsSearchBtn').onclick = () => searchResetAttrsAccount();
+$('resetAttrsAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchResetAttrsAccount(); }
 });
 
 // Apagar personagem permanente: busca reaproveita a rota de slots

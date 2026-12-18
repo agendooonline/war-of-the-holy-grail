@@ -353,7 +353,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261217-sem-toast-conquista';
+  const BUILD_ID = '20261217-reset-atributos-admin';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -944,7 +944,11 @@
       const attrsDiffer = JSON.stringify(lc.attrs || {}) !== JSON.stringify(sc.attrs || {});
       const resetIntent = attrsDiffer && resetCount(lc) < resetCount(sc);
       const freeRespecIntent = attrsDiffer && lc.priestFreeRespec === false && sc.priestFreeRespec === true;
-      if (sum(lc) > sum(sc) || resetIntent || freeRespecIntent) merged.attrs = clone(lc.attrs);
+      // Reset de atributos pelo dashboard: marcador novo no servidor
+      // vence a soma maior do espelho velho, sem desfazer o reset.
+      const adminAttrReset = !!(sc.attrResetId && sc.attrResetId !== lc.attrResetId);
+      if (!adminAttrReset && (sum(lc) > sum(sc) || resetIntent || freeRespecIntent)) merged.attrs = clone(lc.attrs);
+      merged.attrResetId = sc.attrResetId || null;
       merged.priestFreeRespec = freeRespecIntent ? false : sc.priestFreeRespec;
       merged.inventory = clone(sc.inventory || []);
       // Equip/desequip local: mesmo conjunto de itens na mochila+corpo,
@@ -1106,7 +1110,7 @@
     const unsavedAttrSpend = isCurrent && game?.player ? {
       slot: Number.isInteger(game.player.slotIndex) ? game.player.slotIndex : 0,
       name: game.player.name, classId: game.player.classId, createdAt: game.player.createdAt ?? null,
-      attrs: clone(game.player.attrs || {}),
+      attrs: clone(game.player.attrs || {}), attrResetId: game.player.attrResetId || null,
     } : null;
     if (isCurrent && !authoritative && game && typeof saveGame === 'function') saveGame(true); // memoria entra no snapshot antes do merge
     // Com corrections o servidor ja reconciliou: adota direto, sem merge
@@ -1127,6 +1131,7 @@
       const saved = (merged.characters || [])[unsavedAttrSpend.slot];
       if (!saved || saved.classId !== unsavedAttrSpend.classId ||
           (saved.createdAt ?? null) !== unsavedAttrSpend.createdAt) return false; // nome pode ter sido renomeado no servidor
+      if (saved.attrResetId && saved.attrResetId !== unsavedAttrSpend.attrResetId) return false; // reset admin nao reaplica gasto velho
       const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade'];
       const level = Math.min(50, Math.max(1, Math.floor(saved.level || 1)));
       const budget = 5 * keys.length + 5 + 5 * (level - 1);

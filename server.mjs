@@ -1661,6 +1661,10 @@ function normalizeCharacter(raw, slotIndex) {
     priestBuildVersion: raw.classId === 'priest' ? 3 : 0,
     priestFreeRespec: raw.classId === 'priest' && (!(raw.priestBuildVersion >= 3) || raw.priestFreeRespec === true),
     points: 0, attrs, attackSpeedVersion: ATTACK_SPEED_VERSION,
+    // Marcador do reset de atributos pelo dashboard: snapshot velho sem
+    // este id nao redistribui de volta; quem ja viu o reset (id igual)
+    // gasta os pontos normalmente, inclusive igual a build antiga.
+    attrResetId: /^attrreset-[A-Za-z0-9-]{8,60}$/.test(String(raw.attrResetId || '')) ? String(raw.attrResetId) : null,
     x: clamp(num(raw.x, CITY_CENTER.x), 30, WORLD.w - 30), y: clamp(num(raw.y, CITY_CENTER.y + 360), 30, WORLD.h - 30),
     radius: 23, hp: clamp(num(raw.hp, 1), 0, 10_000_000), mana: clamp(num(raw.mana, 0), 0, 10_000_000),
     potHp: int(raw.potHp, 0, 100000, 0), potMp: int(raw.potMp, 0, 100000, 0),
@@ -2470,7 +2474,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-sem-toast-conquista');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-reset-atributos-admin');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -4927,6 +4931,7 @@ export function createGameServer(options = {}) {
     for (let slot = 0; slot < MAX_CHARACTER_SLOTS; slot++) {
       const old = stored.characters[slot], inc = incoming.characters[slot];
       if (!old || !inc || inc.name !== old.name || inc.classId !== old.classId || inc.createdAt !== old.createdAt) continue;
+      if (old.attrResetId && inc.attrResetId !== old.attrResetId) continue; // snapshot de antes do reset admin
       const rawDecreased = ATTRS.some(k => rawAttrOf(slot, k) < old.attrs[k]);
       const effectiveDecreased = ATTRS.some(k => inc.attrs[k] < old.attrs[k]);
       if (rawDecreased && effectiveDecreased) decreasingSlots.push(slot);
@@ -5066,7 +5071,13 @@ export function createGameServer(options = {}) {
       const attrDecreased = ATTRS.some(k => inc.attrs[k] < old.attrs[k]);
       const rawDecreased = ATTRS.some(k => rawAttrOf(slot, k) < old.attrs[k]);
       const rawAttrSum = ATTRS.reduce((sum, k) => sum + rawAttrOf(slot, k), 0);
-      if (rawAttrSum > attrBudget(old.level)) { inc.attrs = clone(old.attrs); corr(`atributos do slot ${slot} restaurados: soma acima do orcamento do nivel nao redistribui pelo clamp`); }
+      if (old.attrResetId && inc.attrResetId !== old.attrResetId) {
+        // Reset admin manda: snapshot de antes do reset (sem o marcador)
+        // nao gasta os pontos devolvidos de volta nem consome pergaminho.
+        inc.attrs = clone(old.attrs); inc.attrResetId = old.attrResetId;
+        corr(`atributos do slot ${slot} mantidos do reset do dashboard: snapshot velho nao redistribui`);
+      }
+      else if (rawAttrSum > attrBudget(old.level)) { inc.attrs = clone(old.attrs); corr(`atributos do slot ${slot} restaurados: soma acima do orcamento do nivel nao redistribui pelo clamp`); }
       else if (attrDecreased && !rawDecreased) { inc.attrs = clone(old.attrs); corr(`atributos do slot ${slot} restaurados: clamp nao diminui atributo sem Pergaminho de Reset`); }
       else if (attrDecreased && freeRespecSlots.has(slot)) inc.priestFreeRespec = false; // gratis consumida uma vez, sem pergaminho junto
       else if (attrDecreased && !scrollRespecSlots.has(slot)) { inc.attrs = clone(old.attrs); corr(`atributos do slot ${slot} restaurados: redistribuir exige 1 Pergaminho de Reset por personagem`); }
@@ -9666,7 +9677,10 @@ export function createGameServer(options = {}) {
   };
   const charactersOfAccount = account => (account.profile?.characters || [])
     .map((c, slotIndex) => c ? { name: c.name, classId: c.classId, level: c.level,
-      slotIndex, createdAt: c.createdAt || null, reviveExtra: !!c.reviveExtra } : null)
+      slotIndex, createdAt: c.createdAt || null, reviveExtra: !!c.reviveExtra,
+      attrs: Object.fromEntries(ATTRS.map(k => [k, c.attrs?.[k] || 5])),
+      points: Math.max(0, 5 + 5 * (clamp(c.level, 1, MAX_LEVEL) - 1) -
+        ATTRS.reduce((s, k) => s + Math.max(0, (c.attrs?.[k] || 5) - 5), 0)) } : null)
     .filter(Boolean);
   function onlineAdminList() {
     return [...clients.values()]
@@ -9691,6 +9705,7 @@ export function createGameServer(options = {}) {
       reviveExtraCharacters: chars.filter(c => c && c.reviveExtra).length,
       slotAdminAudit: slotAdminAuditOf(account).slice(-10).map(e => ({ ...e })),
       characterRenameAudit: (Array.isArray(account.server?.characterRenameAudit) ? account.server.characterRenameAudit : []).slice(-10).map(e => ({ ...e })),
+      characterAttrResetAudit: (Array.isArray(account.server?.characterAttrResetAudit) ? account.server.characterAttrResetAudit : []).slice(-10).map(e => ({ ...e })),
       online: onlineLogins ? onlineLogins.has(account.login) : false,
       createdAt: account.createdAt || null };
   }
@@ -10066,6 +10081,109 @@ export function createGameServer(options = {}) {
       notifyProfile(result.accountKey, 'character-renamed-admin');
       for (const c of clients.values()) if (c.player && !c.superseded) sendFriends(c);
       broadcast({ type: 'marketState', listings: marketListingsPublic(), feePercent: MARKET_FEE_PERCENT });
+      saveSoon(true);
+    }
+    return result;
+  }
+
+
+  // Reset de atributos pelo dashboard (Marcelo, 2026-12-17): zera o
+  // distribuido para base 5 e devolve todos os pontos do nivel
+  // (5 + 5 por nivel acima do 1). Nivel/XP/itens/skills/classe ficam.
+  // HP/mana atuais so clampam no teto novo, sem matar nem curar.
+  // attrResetId novo marca o reset: snapshot velho sem o marcador nao
+  // redistribui de volta no reconcile nem no merge do cliente; quem
+  // ja recebeu o reset gasta normalmente. Repetir ja zerado e
+  // idempotente, sem auditoria falsa.
+  async function resetCharacterAttrsAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const characterName = clean(body.characterName || body.name || body.character || '', 24).trim();
+    const confirmation = clean(body.confirmation || body.confirm || '', 24).trim();
+    if (characterName.length < 2)
+      return { ok: false, status: 400, code: 'character_name_required', reason: 'Informe o nome do personagem.' };
+    if (normalizeLoginName(confirmation) !== normalizeLoginName(characterName))
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: confirme o nome exato do personagem.' };
+    const wantedSlot = Number.isInteger(body.slotIndex) ? body.slotIndex : null;
+    const wantedCreatedAt = Number.isFinite(body.createdAt) && body.createdAt > 0 ? body.createdAt : null;
+    const reason = clean(body.reason || '', 240) || null;
+    const summaryOf = (char, slot) => ({ name: char.name, classId: char.classId,
+      level: char.level, xp: char.xp, slotIndex: slot,
+      createdAt: char.createdAt || null,
+      attrs: Object.fromEntries(ATTRS.map(k => [k, char.attrs?.[k] || 5])),
+      points: Math.max(0, 5 + 5 * (clamp(char.level, 1, MAX_LEVEL) - 1) -
+        ATTRS.reduce((s, k) => s + Math.max(0, (char.attrs?.[k] || 5) - 5), 0)) });
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      const chars = account.profile?.characters || [];
+      const matches = chars.map((char, slotIndex) => ({ char, slotIndex }))
+        .filter(({ char, slotIndex }) => char &&
+          normalizeLoginName(char.name) === normalizeLoginName(characterName) &&
+          (wantedSlot === null || slotIndex === wantedSlot) &&
+          (wantedCreatedAt === null || char.createdAt === wantedCreatedAt));
+      if (!matches.length)
+        return { ok: false, status: 404, code: 'character_not_found',
+          reason: 'Personagem não encontrado nesta conta. Nada foi resetado.',
+          account: accountAdminPublic(accountKey, account) };
+      if (matches.length > 1)
+        return { ok: false, status: 409, code: 'character_ambiguous',
+          reason: 'Mais de um personagem com esse nome nesta conta. Confira o slot antes de resetar.',
+          account: accountAdminPublic(accountKey, account) };
+      const { char, slotIndex: slot } = matches[0];
+      const before = summaryOf(char, slot);
+      const alreadyBase = ATTRS.every(k => (char.attrs?.[k] || 5) === 5);
+      if (alreadyBase)
+        return { ok: true, changed: false, existing: true, alreadyReset: true, accountKey,
+          character: before, before, after: before,
+          account: accountAdminPublic(accountKey, account), __noSave: true };
+      const online = [...clients.values()].find(c => c.accountKey === accountKey &&
+        c.slotIndex === slot && c.player && !c.superseded);
+      const hpBefore = online ? online.player.hp : char.hp;
+      const manaBefore = online ? online.player.mana : char.mana;
+      char.attrs = Object.fromEntries(ATTRS.map(k => [k, 5]));
+      char.points = 5 + 5 * (clamp(char.level, 1, MAX_LEVEL) - 1);
+      char.attrResetId = newId('attrreset');
+      const d = derived(char, store.world?.unlockedMap || 1);
+      const maxHp = online && Date.now() < (online.egideUntil || 0)
+        ? Math.round(d.maxHp * EGIDE_HP_MULT) : d.maxHp;
+      char.hp = clamp(hpBefore || maxHp, 1, maxHp);
+      char.mana = clamp(manaBefore || 0, 0, d.maxMana);
+      if (!isObj(account.server)) account.server = {};
+      const audit = Array.isArray(account.server.characterAttrResetAudit)
+        ? account.server.characterAttrResetAudit : [];
+      const auditEntry = { id: newId('attrreset-audit'), at: Date.now(),
+        action: 'admin-reset-character-attrs', source: 'admin-dashboard',
+        adminLogin: adminLoginUsed,
+        character: { name: char.name, classId: char.classId, level: char.level,
+          slotIndex: slot, createdAt: char.createdAt || null },
+        beforeAttrs: before.attrs, afterAttrs: { ...char.attrs },
+        pointsBefore: before.points, pointsAfter: char.points, reason };
+      audit.push(auditEntry);
+      account.server.characterAttrResetAudit = audit.slice(-20);
+      account.updatedAt = Date.now();
+      bumpRevision(accountKey, 'character-attrs-reset-admin', false); // avisa depois do commit salvar
+      return { ok: true, changed: true, existing: false, accountKey,
+        character: summaryOf(char, slot), before, after: summaryOf(char, slot),
+        vitals: { hp: Math.round(char.hp), maxHp, mana: Math.round(char.mana), maxMana: d.maxMana },
+        audit: auditEntry, account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      // Online com o personagem resetado: vitais clampam na hora, sem
+      // derrubar sessao, posicao, HP alem do teto novo nem PT.
+      for (const c of clients.values()) {
+        if (c.accountKey !== result.accountKey || !c.player || c.superseded) continue;
+        if (c.slotIndex === result.character.slotIndex &&
+            normalizeLoginName(c.player.name) === normalizeLoginName(result.character.name)) {
+          c.player.maxHp = result.vitals.maxHp; c.player.maxMana = result.vitals.maxMana;
+          c.player.hp = clamp(c.player.hp, 1, result.vitals.maxHp);
+          c.player.mana = clamp(c.player.mana, 0, result.vitals.maxMana);
+          send(c, { type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp,
+            mana: Math.round(c.player.mana), maxMana: c.player.maxMana,
+            serverTime: Date.now(), buffs: buffStateFor(c) });
+          broadcastState(c, true);
+        }
+      }
+      notifyProfile(result.accountKey, 'character-attrs-reset-admin');
       saveSoon(true);
     }
     return result;
@@ -11024,6 +11142,32 @@ export function createGameServer(options = {}) {
               account: result.account });
             const { accountKey: _hiddenRenameAccountKey, ...publicRename } = result;
             return json(200, publicRename);
+          }
+
+
+          if (req.method === 'POST' && url.pathname === '/api/admin/accounts/reset-character-attrs') {
+            // Reset de atributos de UM personagem pelo dashboard: conta
+            // resolvida sem ambiguidade (conta/personagem/email), nome +
+            // confirmacao exatos, slot/createdAt conferidos. Auth admin
+            // + header CSRF ja foram exigidos acima.
+            const body = await readBody(16_384);
+            if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+            const target = clean(body.account || body.login || body.email ||
+              body.characterName || body.character || '', 254).trim();
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe conta, personagem ou email.' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira conta, personagem ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            const result = await resetCharacterAttrsAdmin(accountKey, body,
+              adminCookieSession(req) ? adminLogin : 'admin-token');
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              account: result.account });
+            const { accountKey: _hiddenResetAccountKey, ...publicReset } = result;
+            return json(200, publicReset);
           }
 
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/delete-character') {
