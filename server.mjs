@@ -2533,7 +2533,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-manto-fortify-gemas');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-manto-cosmetico-tecido');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -6428,7 +6428,7 @@ export function createGameServer(options = {}) {
     const equippedIds = new Set(Object.values(char.equipment || {}).filter(i => i && i.id && !i.stackable).map(i => i.id));
     const seenIds = new Set(equippedIds);
     const inventoryUnique = inventoryAll.filter(item => {
-      if (!item) return false;
+      if (!item || isVisualItem(item)) return false; // cosmetico nao ocupa mochila; vai em equipment.visual / aba Cosmeticos
       if (item.id && !item.stackable) { if (seenIds.has(item.id)) return false; seenIds.add(item.id); }
       return true;
     });
@@ -11105,7 +11105,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, visualSlot: true, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, visualSlot: true, cosmeticsTab: true, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda

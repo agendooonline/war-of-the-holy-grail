@@ -376,7 +376,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-manto-fortify-gemas';
+  const BUILD_ID = '20261218-manto-cosmetico-tecido';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -2499,13 +2499,14 @@
   // no jogador no mundo, ou no nome na PT/Amigos. Segurar continua
   // atacando e arrastar nao abre: o clique so vale ao soltar rapido e
   // sem arrastar, entao combate, mira e andar nao mudam.
-  const INSPECT_SLOTS=[['weapon','Arma'],['offhand','Secundária'],['helmet','Capacete'],['armor','Armadura'],['gloves','Luvas'],['boots','Botas'],['amulet','Amuleto'],['earring','Brinco'],['ring','Anel'],['bracelet','Braçadeira'],['visual','Visual']];
+  const INSPECT_SLOTS=[['weapon','Arma'],['offhand','Secundária'],['helmet','Capacete'],['armor','Armadura'],['gloves','Luvas'],['boots','Botas'],['amulet','Amuleto'],['earring','Brinco'],['ring','Anel'],['bracelet','Braçadeira']]; // cosmetico fora dos equipamentos: secao propria
   const INSPECT_GHOST={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet',visual:'guardianMantle'};
+  const INSPECT_LABELS={visual:'Manto (skin)'};
   function inspectTile(item,slotLabel){
-    if(!item)return '<div>'+emptyTileHtml({ghostType:INSPECT_GHOST[slotLabel]||'bag'})+(slotLabel?'<div class="mpInspectSlotLabel">'+esc((INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
+    if(!item)return '<div>'+emptyTileHtml({ghostType:INSPECT_GHOST[slotLabel]||'bag'})+(slotLabel?'<div class="mpInspectSlotLabel">'+esc(INSPECT_LABELS[slotLabel]||(INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
     const tile=itemTileHtml(item,{source:'inspect',slot:item.slot||slotLabel||'',id:'inspect',noDrag:true,
       hints:['<kbd>Somente leitura</kbd> item de outro personagem']});
-    return '<div>'+tile+(slotLabel?'<div class="mpInspectSlotLabel">'+esc((INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
+    return '<div>'+tile+(slotLabel?'<div class="mpInspectSlotLabel">'+esc(INSPECT_LABELS[slotLabel]||(INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
   }
   function renderInspect(){
     if(!inspectState||!game){inspectPanel.style.display='none';return;}
@@ -2523,7 +2524,7 @@
       const relation=d.relation==='party'?'na sua PT':d.relation==='friend'?'seu amigo':'no mesmo mapa';
       const status=d.online?(d.sameMap?'online aqui':'online em outro mapa'):'offline';
       const equip=INSPECT_SLOTS.map(([slot])=>inspectTile(d.equipment?.[slot]||null,slot)).join('');
-      const bagItems=Array.isArray(d.inventory)?d.inventory:[];
+      const bagItems=(Array.isArray(d.inventory)?d.inventory:[]).filter(i=>i&&i.kind!=='visual_boss');
       const bag=bagItems.map(item=>inspectTile(item)).join('')+
         Array.from({length:Math.max(0,(d.inventoryCap||40)-bagItems.length)},()=>'<div>'+emptyTileHtml({})+'</div>').join('');
       const pots=[['potion_hp','Poção de HP',d.potHp],['potion_mp','Poção de Mana',d.potMp]].map(([kind,name,count])=>
@@ -2535,6 +2536,7 @@
         '<span class="mpInspectBtns"><button id="mpInspectRefresh" title="Atualizar itens">Atualizar</button>'+
         '<button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button></span></div>'+
         '<h4>Equipamentos</h4><div class="mpInspectGrid">'+equip+'</div>'+
+        '<h4>Cosméticos</h4><div class="mpInspectGrid">'+inspectTile(d.equipment?.visual||null,'visual')+'</div>'+
         '<h4>Mochila ('+esc(d.inventoryTotal??bagItems.length)+'/'+esc(d.inventoryCap||40)+')</h4><div class="mpInspectBag">'+bag+'</div>'+
         '<h4>Poções</h4><div class="mpInspectPots">'+pots+'</div>'+
         '<div class="mpInspectFoot">Somente leitura: passe o mouse ou toque num item para ver os detalhes. Nada aqui equipa, usa ou move item do outro personagem.'+

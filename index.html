@@ -1741,6 +1741,24 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .smithDoll .pos-gloves{left:8px;top:136px}.smithDoll .pos-bracelet{right:8px;top:136px}
 .smithDoll .pos-armor{left:8px;top:200px}.smithDoll .pos-ring{right:8px;top:200px}
 .pos-visual{left:16px;top:252px}
+.invTabs{display:flex;gap:8px;margin:2px 0 10px}
+.invTab{flex:1;padding:10px;border-radius:14px;border:1px solid rgba(201,162,78,.45);background:rgba(20,16,10,.75);color:#e6d9ae;font-weight:900;letter-spacing:.06em;cursor:pointer}
+.invTab[aria-selected="true"]{background:linear-gradient(180deg,#3a2c14,#241a0c);color:#ffe9a8;border-color:#f2c96d;box-shadow:0 0 18px rgba(242,201,109,.35)}
+.cosmeticStage{position:relative;min-height:340px;border-radius:22px;overflow:hidden;border:1px solid rgba(147,197,253,.45);background:radial-gradient(ellipse at 50% 78%,rgba(59,90,246,.45),transparent 55%),radial-gradient(ellipse at 50% 20%,rgba(147,51,234,.35),transparent 60%),linear-gradient(180deg,#070b24,#101a3d 60%,#1b1030)}
+.cosmeticStage .cosmeticGlow{position:absolute;left:50%;bottom:34px;width:300px;height:74px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse,rgba(125,211,252,.55),rgba(242,201,109,.22) 55%,transparent 72%);animation:cosmeticPulse 2.6s ease-in-out infinite}
+.cosmeticStage .dollFigure{position:absolute;inset:18px 0 30px;display:flex;align-items:center;justify-content:center}
+.cosmeticStage .dollVisualWear{left:50%;top:2%;width:330px;height:330px;transform:translateX(-58%);animation:cosmeticSway 3.4s ease-in-out infinite;filter:drop-shadow(0 0 22px rgba(96,165,250,.75)) drop-shadow(0 14px 18px rgba(0,0,0,.6))}
+.cosmeticStage .spritePreview{transform:scale(1.55)}
+.cosmeticStar{position:absolute;color:#ffe9a8;text-shadow:0 0 10px #f2c96d,0 0 22px #60a5fa;animation:cosmeticTwinkle 2.2s ease-in-out infinite;pointer-events:none}
+@keyframes cosmeticSway{0%,100%{transform:translateX(-58%) rotate(-2.2deg)}50%{transform:translateX(-54%) rotate(2.4deg) translateY(-6px)}}
+@keyframes cosmeticPulse{0%,100%{opacity:.65;transform:translateX(-50%) scale(1)}50%{opacity:1;transform:translateX(-50%) scale(1.12)}}
+@keyframes cosmeticTwinkle{0%,100%{opacity:.25;transform:scale(.7) rotate(0)}50%{opacity:1;transform:scale(1.25) rotate(35deg)}}
+.cosmeticSlotRow{display:flex;gap:14px;align-items:center;margin:14px 0;padding:12px;border-radius:18px;border:1px solid rgba(242,201,109,.5);background:linear-gradient(180deg,rgba(58,44,20,.55),rgba(20,16,10,.8))}
+.cosmeticSlotRow .itemTile{width:84px;height:84px;flex:0 0 auto}
+.cosmeticGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px}
+.cosmeticGrid .itemTile{width:100%;height:84px}
+@media(prefers-reduced-motion:reduce){.cosmeticStage .dollVisualWear,.cosmeticStar,.cosmeticGlow{animation:none}}
+
 .dollVisualWear{position:absolute;left:11%;top:4%;width:78%;height:78%;z-index:0;pointer-events:none;filter:drop-shadow(0 10px 14px rgba(0,0,0,.55));background-size:contain;background-repeat:no-repeat;background-position:center}
 .dollVisualWear .splashIcon{width:100%;height:100%;display:block}
 .dollVisualWear.crown{left:29%;top:-3%;width:42%;height:42%;z-index:3}
@@ -2695,7 +2713,7 @@ function requireAuth(){
 const ATTRS=[['forca','Força'],['destreza','Destreza'],['inteligencia','Inteligência'],['fe','Fé'],['devocao','Devoção'],['defesa','Defesa'],['vitalidade','Vitalidade']];
 const SLOTS=[['weapon','Arma primária'],['offhand','Arma secundária'],['helmet','Capacete'],['armor','Armadura'],['gloves','Luvas'],['boots','Botas'],['amulet','Amuleto'],['earring','Brinco'],['ring','Anel'],['bracelet','Braçadeira']];
 const VISUAL_SLOT='visual';
-const DISPLAY_SLOTS=[...SLOTS,[VISUAL_SLOT,'Visual']]; // doll/inspecao; SLOTS continua so combate p/ drop aleatorio
+const DISPLAY_SLOTS=[...SLOTS]; // cosmetico NAO e armadura: aba Cosmeticos propria, fora do doll de equipamentos
 const visualTypeOf=item=>/Manto/.test(String(item?.name||''))||item?.visualType==='guardianMantle'?'guardianMantle':'crown';
 const isVisualItem=item=>item?.kind==='visual_boss';
 const SLOT_SOCKET_CAPACITY={weapon:3,offhand:0,helmet:1,armor:2,gloves:1,boots:1,amulet:1,earring:1,ring:1,bracelet:1};
@@ -3358,8 +3376,8 @@ function makeSpecialItem(kind,level,rng=Math.random){
  if(kind==='elixir_damage')return{...base,name:'⚗️ Elixir de Dano',desc:'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.',rarity:'uncommon'};
  if(kind==='food')return{...base,name:'🍖 Banquete de Caçador',desc:'Use no inventário: recupera 55% do HP fora de combate.',rarity:'uncommon'};
  if(kind==='pliers')return{...base,name:'🗜️ Alicate Imperfeito',desc:'Remove gema de socket com 40% de sucesso. Se falhar, perde a gema e o alicate.',rarity:'rare'};
- if(kind==='visual_guardian')return{...base,kind:'visual_boss',slot:VISUAL_SLOT,visualType:'guardianMantle',name:'Manto do Último Guardião',desc:'Item visual exclusivo do Mestre Kaito. Equipa no slot visual, sem atributo de combate.',rarity:'mythic',stackable:false,locked:false};
- if(kind==='visual_boss')return{...base,slot:VISUAL_SLOT,visualType:'crown',name:'👑 Coroa Carmesim do Primeiro Abate',desc:'Item visual exclusivo da primeira derrota do Chefe do Mapa. Equipa no slot visual, sem atributo de combate.',rarity:'mythic',stackable:false,locked:false};
+ if(kind==='visual_guardian')return{...base,kind:'visual_boss',slot:VISUAL_SLOT,visualType:'guardianMantle',name:'Manto do Último Guardião',desc:'Item visual exclusivo do Mestre Kaito. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate.',rarity:'mythic',stackable:false,locked:false};
+ if(kind==='visual_boss')return{...base,slot:VISUAL_SLOT,visualType:'crown',name:'👑 Coroa Carmesim do Primeiro Abate',desc:'Item visual exclusivo da primeira derrota do Chefe do Mapa. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate.',rarity:'mythic',stackable:false,locked:false};
  return{...base,name:'Item misterioso',desc:''};
 }
 // Marcelo (2026-12-17): drop 200% mais fácil, taxas x3 no total,
@@ -3769,7 +3787,7 @@ function itemTooltipHtml(item,extra='',ctx={}){
  if(!item)return'';
  const rarity=RARITIES[item.rarity]?RARITIES[item.rarity].name:(item.rarity||'Especial');
  const isEquip=item.kind==='equipment';
- const slotLabel=isEquip?(SLOTS.find(s=>s[0]===item.slot)?.[1]||item.slot):({gem:'Gema de socket',material_tear:'Material de fortificação',material_sun:'Material de fortificação',reset:'Consumível',chest_expansion:'Expansão',character_slot:'Slot de personagem',elixir_damage:'Consumível',food:'Consumível',pliers:'Ferramenta',visual_boss:'Slot visual',potion_hp:'Poção',potion_mp:'Poção'}[item.kind]||'Item');
+ const slotLabel=isEquip?(SLOTS.find(s=>s[0]===item.slot)?.[1]||item.slot):({gem:'Gema de socket',material_tear:'Material de fortificação',material_sun:'Material de fortificação',reset:'Consumível',chest_expansion:'Expansão',character_slot:'Slot de personagem',elixir_damage:'Consumível',food:'Consumível',pliers:'Ferramenta',visual_boss:'Cosmético (skin)',potion_hp:'Poção',potion_mp:'Poção'}[item.kind]||'Item');
  const powerLabel=!isEquip?(item.count>1?'Quantidade':'Efeito'):item.slot==='weapon'?'Poder de Ataque':['offhand','helmet','armor','gloves','boots'].includes(item.slot)?'Poder de Defesa':'Poder do item';
  const powerValue=!isEquip?((item.kind==='material_tear'||item.kind==='material_sun')?'x'+(item.count||1)+' / 50':item.count>1?'x'+item.count:(item.kind==='gem'?'Nv '+(item.gemLevel||1):item.kind==='elixir_damage'?'+30%':item.kind==='visual_boss'?'Visual':'—')):itemPower(item);
  const grade=`Grau ${rarity} • ${slotLabel}${isEquip&&item.level?' • item de nível '+item.level:''}${item.perfect?' • ✦ Perfeito':''}`;
@@ -5709,24 +5727,165 @@ function drawMapCapAura(p,now=Date.now()){
 }
 const VISUAL_WEAR_ASSETS={guardianMantle:'assets/visual-guardian-mantle.webp?v=6da81ff2ed4fab9d',crown:'assets/visual-crown.webp?v=0888b4cc1836c8d7'}; // recorte transparente da arte do atlas, sem quadrado de fundo
 const visualWearImages={};
-function drawEquippedVisual(p,bob=0,phase='back'){
+function drawCelestialMantle(p,bob,anim){
+ // Manto do Ultimo Guardiao: tecido pintado, nao bandeira. A gravidade manda:
+ // nasce nos ombros, cai ondulando atras do corpo e afunila em pontas
+ // irregulares; o movimento so inclina a cauda para tras, nunca estica
+ // o manto na horizontal. Dobras longitudinais de sombra/luz dao o volume.
+ const now=Date.now(),low=typeof effectiveQuality==='function'&&effectiveQuality()==='low';
+ const moving=!!anim?.moving,dashing=!!anim?.dashing,attacking=!!anim?.attacking;
+ const face=p.moveAngle??p.facing??p.aimAngle??Math.PI/2;
+ const fx=Math.cos(face),fy=Math.sin(face);
+ const ax=p.x,ay=p.y-bob-38; // linha dos ombros
+ const flow=(dashing?58:moving?40:16)+(attacking?14:0); // inclinacao da cauda
+ const drop=(dashing?76:moving?84:88)+(attacking?6:0); // comprimento caindo
+ const swayAmp=moving?7:4.5,swaySpeed=moving?now/210:now/430,seed=(p.x||0)*.013+(p.y||0)*.007;
+ const seg=low?8:14,center=[],half=[];
+ for(let i=0;i<=seg;i++){
+  const t=i/seg;
+  const sway=Math.sin(swaySpeed-t*3.4+seed)*swayAmp*t*t;
+  const cx=ax-fx*flow*Math.pow(t,1.35)+sway;
+  const cy=ay+drop*t-fy*flow*.16*t*t; // de costas cai mais, de frente encurta atras
+  // largura: ombros estreitos, abre no meio das costas, afunila na barra
+  const w=(38+42*Math.sin(Math.min(1,t*1.15)*Math.PI*.72))*(1-t*.34)+(attacking?10*Math.sin(t*Math.PI):0);
+  center.push([cx,cy]);half.push(w/2);
+ }
+ const left=center.map((c,i)=>[c[0]-half[i],c[1]+Math.sin(i*1.7+seed)*2.2*t01(i,seg)]);
+ const right=center.map((c,i)=>[c[0]+half[i],c[1]+Math.cos(i*1.9+seed)*2.2*t01(i,seg)]);
+ function t01(i,n){return i/n}
+ const hemC=center[seg],hemL=left[seg],hemR=right[seg];
+ // barra irregular: tres pontas com vales entre elas, nunca reta
+ const hemPts=[hemL,
+  [hemC[0]-half[seg]*.55,hemC[1]+5+Math.sin(swaySpeed+seed)*2],
+  [hemC[0]-half[seg]*.18,hemC[1]-3],
+  [hemC[0]+half[seg]*.12,hemC[1]+7+Math.cos(swaySpeed*.9+seed)*2],
+  [hemC[0]+half[seg]*.5,hemC[1]-2],
+  hemR];
+ const clothPath=()=>{
+  ctx.beginPath();
+  ctx.moveTo(left[0][0],left[0][1]);
+  for(let i=1;i<=seg;i++){const a=left[i-1],b=left[i];ctx.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}
+  for(let i=1;i<hemPts.length;i++){const a=hemPts[i-1],b=hemPts[i];ctx.quadraticCurveTo(a[0],a[1]+3,(a[0]+b[0])/2,(a[1]+b[1])/2)}
+  ctx.lineTo(hemR[0],hemR[1]);
+  for(let i=seg;i>=1;i--){const a=right[i],b=right[i-1];ctx.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2)}
+  // gola curva entre os ombros
+  ctx.quadraticCurveTo(ax,ay-9,left[0][0],left[0][1]);
+  ctx.closePath();
+ };
+ ctx.save();
+ // halo mitico discreto no chao
+ ctx.globalCompositeOperation='lighter';
+ const halo=ctx.createRadialGradient(p.x,p.y+32,4,p.x,p.y+32,72);
+ halo.addColorStop(0,'rgba(125,211,252,.26)');halo.addColorStop(.65,'rgba(147,51,234,.12)');halo.addColorStop(1,'rgba(0,0,0,0)');
+ ctx.fillStyle=halo;ctx.beginPath();ctx.ellipse(p.x,p.y+32,72,25,0,0,Math.PI*2);ctx.fill();
+ ctx.globalCompositeOperation='source-over';
+ // corpo do tecido
+ const grad=ctx.createLinearGradient(ax-30,ay,ax+26,ay+drop);
+ grad.addColorStop(0,'#2b3a7d');grad.addColorStop(.38,'#1d2560');grad.addColorStop(.72,'#2a1a5e');grad.addColorStop(1,'#171038');
+ clothPath();
+ ctx.shadowColor='rgba(40,60,180,.65)';ctx.shadowBlur=low?0:16;ctx.shadowOffsetY=6;
+ ctx.fillStyle=grad;ctx.fill();
+ ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+ // pintura interna recortada pelo tecido: dobras, luz e sombra
+ ctx.save();clothPath();ctx.clip();
+ const folds=low?5:8;
+ for(let k=0;k<folds;k++){
+  const u=k/(folds-1)*2-1; // -1..1 ao longo da largura
+  const dark=k%2===0;
+  ctx.beginPath();
+  for(let i=0;i<=seg;i++){
+   const t=i/seg,wob=Math.sin(swaySpeed-t*3.4+seed+u*1.6)*3*t;
+   const x=center[i][0]+u*half[i]*.92+wob,y=center[i][1];
+   i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  }
+  ctx.strokeStyle=dark?'rgba(8,10,38,.34)':'rgba(126,156,255,.22)';
+  ctx.lineWidth=dark?11:8;ctx.lineCap='round';ctx.stroke();
+ }
+ // luz de ombro e forro roxo nas laterais
+ const sheen=ctx.createRadialGradient(ax-14,ay+8,2,ax-14,ay+8,58);
+ sheen.addColorStop(0,'rgba(191,219,254,.5)');sheen.addColorStop(1,'rgba(191,219,254,0)');
+ ctx.fillStyle=sheen;ctx.fillRect(ax-80,ay-16,160,drop+30);
+ ctx.strokeStyle='rgba(167,139,250,.4)';ctx.lineWidth=7;ctx.lineCap='round';
+ for(const side of[left,right]){ctx.beginPath();side.forEach((pt,i)=>i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));ctx.stroke()}
+ // estrelas bordadas pequenas e sutis, so pontos de luz no tecido
+ const stars=low?7:13;
+ ctx.globalCompositeOperation='lighter';
+ for(let i=0;i<stars;i++){
+  const t=.18+((i*41)%74)/100,u=(((i*67+23)%100)/100-.5)*1.5;
+  const idx=Math.min(seg,Math.round(t*seg));
+  const sx=center[idx][0]+u*half[idx]*.8,sy=center[idx][1]+((i*29)%13)-6;
+  const tw=.45+.55*Math.abs(Math.sin(now/520+i*1.9)),r=(i%5?.8:1.2)*tw;
+  ctx.fillStyle=i%3?'rgba(255,233,168,.85)':'rgba(186,230,253,.85)';
+  ctx.shadowColor='#f2c96d';ctx.shadowBlur=low?0:5;
+  ctx.beginPath();ctx.arc(sx,sy,r,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='rgba(255,240,200,.55)';ctx.lineWidth=.8;
+  ctx.beginPath();ctx.moveTo(sx-r*1.8,sy);ctx.lineTo(sx+r*1.8,sy);ctx.moveTo(sx,sy-r*1.8);ctx.lineTo(sx,sy+r*1.8);ctx.stroke();
+ }
+ ctx.globalCompositeOperation='source-over';ctx.shadowBlur=0;
+ ctx.restore();
+ // contorno pintado escuro, sem moldura dourada de bandeira
+ clothPath();ctx.strokeStyle='rgba(10,12,40,.85)';ctx.lineWidth=2.4;ctx.lineJoin='round';ctx.stroke();
+ // bordado dourado so na barra: fio fino acompanhando as pontas + losangos
+ ctx.beginPath();
+ hemPts.forEach((pt,i)=>{const q=[pt[0],pt[1]-5];i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])});
+ ctx.strokeStyle='rgba(217,164,65,.9)';ctx.lineWidth=1.8;ctx.lineJoin='round';ctx.stroke();
+ ctx.fillStyle='rgba(242,201,109,.95)';
+ for(let i=0;i<5;i++){
+  const u=-.72+i*.36,x=hemC[0]+u*half[seg],y=hemC[1]-9+Math.abs(u)*3;
+  ctx.beginPath();ctx.moveTo(x,y-2.4);ctx.lineTo(x+1.8,y);ctx.lineTo(x,y+2.4);ctx.lineTo(x-1.8,y);ctx.closePath();ctx.fill();
+ }
+ // drapeado dos ombros: duas abas caindo ao lado do corpo
+ for(const s of[-1,1]){
+  const sx=ax+s*22,sy=ay+8,ex=ax+s*(36+half[4]*.4)-fx*flow*.3,ey=ay+46+Math.sin(swaySpeed+s)*3;
+  const drape=ctx.createLinearGradient(sx,sy,ex,ey);
+  drape.addColorStop(0,'#33438c');drape.addColorStop(1,'#1a1450');
+  ctx.beginPath();
+  ctx.moveTo(sx-7,sy-4);
+  ctx.quadraticCurveTo(sx+s*13,sy+16,ex,ey);
+  ctx.quadraticCurveTo(ex-s*8,ey-16,sx+s*4,sy+18);
+  ctx.quadraticCurveTo(sx-3,sy+6,sx-7,sy-4);
+  ctx.closePath();ctx.fillStyle=drape;ctx.fill();
+  ctx.strokeStyle='rgba(10,12,40,.8)';ctx.lineWidth=1.8;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(sx+s*2,sy+6);ctx.quadraticCurveTo(sx+s*10,sy+24,ex-s*2,ey-4);
+  ctx.strokeStyle='rgba(126,156,255,.35)';ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke();
+ }
+ // rastro de luz curto saindo da barra
+ const trailN=low?4:(dashing?10:moving?7:4);
+ ctx.globalCompositeOperation='lighter';
+ for(let i=0;i<trailN;i++){
+  const t=((now/(dashing?9:16)+i*57)%100)/100;
+  const tx=hemC[0]-fx*(10+t*44)+Math.sin(now/340+i*2.2)*13*(.4+t);
+  const ty=hemC[1]+4+t*16+Math.sin(now/300+i)*4;
+  ctx.globalAlpha=(1-t)*.6;
+  ctx.fillStyle=i%2?'#bae6fd':'#ffe9a8';ctx.shadowColor='#60a5fa';ctx.shadowBlur=low?0:7;
+  ctx.beginPath();ctx.arc(tx,ty,1+(1-t)*1.9,0,Math.PI*2);ctx.fill();
+ }
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+ ctx.restore();
+}
+function drawEquippedVisual(p,bob=0,phase='back',anim=null){
  const type=('visualType' in p)?p.visualType:(isVisualItem(p.equipment?.[VISUAL_SLOT])?visualTypeOf(p.equipment[VISUAL_SLOT]):null); // remoto: visualType publico manda, sem herdar o local
  if(!type)return;
  if(phase==='back'&&type!=='guardianMantle')return;
- if(phase==='front'&&type!=='crown')return;
+ if(phase==='front'&&type!=='crown'&&type!=='guardianMantle')return;
  if(!visualWearImages[type]){visualWearImages[type]=new Image();visualWearImages[type].src=VISUAL_WEAR_ASSETS[type]}
  const img=visualWearImages[type];
+ if(type==='guardianMantle'){
+  if(phase==='back'){drawCelestialMantle(p,bob,anim);return}
+  // frente: fecho dourado no peito com gema celeste brilhando
+  const now=Date.now(),pulse=.6+.4*Math.sin(now/360);
+  ctx.save();ctx.globalCompositeOperation='lighter';
+  ctx.fillStyle='rgba(242,201,109,.95)';ctx.shadowColor='#f2c96d';ctx.shadowBlur=12*pulse;
+  ctx.beginPath();ctx.arc(p.x,p.y-bob-34,5.2,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(186,230,253,.98)';ctx.shadowColor='#7dd3fc';
+  ctx.beginPath();ctx.arc(p.x,p.y-bob-34,2.6,0,Math.PI*2);ctx.fill();
+  ctx.restore();return;
+ }
  if(!img.complete||!img.naturalWidth)return;
  ctx.save();
  ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=10;ctx.shadowOffsetY=5;
- if(type==='guardianMantle'){
-  const sway=Math.sin(Date.now()/420+(p.x||0)*.01)*3,size=138;
-  ctx.globalAlpha=.97;
-  ctx.drawImage(img,p.x-size/2+sway,p.y-bob-size/2+8,size,size);
- }else{
-  const size=58;
-  ctx.drawImage(img,p.x-size/2,p.y-bob-92,size,size);
- }
+ const size=58;
+ ctx.drawImage(img,p.x-size/2,p.y-bob-92,size,size);
  ctx.restore();
 }
 function drawPlayer(p){
@@ -5754,10 +5913,10 @@ function drawPlayer(p){
   rotate:dashing?clamp(Math.sin(moveAngle)*.06,-.07,.07):running?clamp(Math.sin(moveAngle)*.035,-.04,.04):0,
   anim24:typeof anim24PlayerState==='function'?anim24PlayerState(p,aim,attack):null};
  const spriteFrame=playerSpriteFrame(p,aim),spriteSize=dashing?122:spriteFrame===8?128:(spriteFrame===10||spriteFrame===11)?116:112;
- drawEquippedVisual(p,bob,'back'); // manto atras do sprite
+ drawEquippedVisual(p,bob,'back',anim); // manto celeste atras do sprite
  if(!drawSpriteFrame(p.classId,spriteFrame,p.x,p.y-bob,spriteSize,playerSpriteFlip(p,aim),1,anim.hurt,null,motion))
    drawExpressiveSprite(art,{x:p.x,y:p.y,scale:.96,facingX:Math.cos(aim),lookX:Math.cos(aim),lookY:Math.sin(aim),aim,moving:running,dashing,attackSwing,hurt:anim.hurt});
- drawEquippedVisual(p,bob,'front'); // coroa acima da cabeca
+ drawEquippedVisual(p,bob,'front',anim); // fecho do manto / coroa
   ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle='rgba(255,217,120,.75)';ctx.lineWidth=3;ctx.shadowColor='rgba(246,196,83,.8)';ctx.shadowBlur=effectiveQuality()==='low'?0:10;ctx.beginPath();ctx.ellipse(p.x,p.y+32,34,11,0,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.34)';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(p.x,p.y+32,43,14,0,Math.PI*1.08,Math.PI*1.72);ctx.stroke();ctx.restore();
   if(anim.attacking){ctx.save();ctx.translate(p.x,p.y-18);ctx.rotate(aim);ctx.globalCompositeOperation='lighter';ctx.strokeStyle=art.accent||'#fde68a';ctx.globalAlpha=.28+attackSwing*.42;ctx.lineWidth=7;ctx.lineCap='round';ctx.shadowColor=art.accent||'#fde68a';ctx.shadowBlur=effectiveQuality()==='low'?0:14;ctx.beginPath();ctx.arc(34,0,48,-.72+attackSwing*.5,.48+attackSwing*.5);ctx.stroke();ctx.restore()}
  drawLabel(p.x,p.y,p.radius+18,`${capAura?'✦ ':''}${p.name} Nv ${p.level}`,p.hp,d.maxHp,true,0);
@@ -7588,7 +7747,8 @@ function equippedItemIds(p){
  for(const item of Object.values(p?.equipment||{}))if(item&&item.id&&!item.stackable)ids.add(item.id);
  return ids;
 }
-function visibleBagRows(p){return uniqueItemRows(p?.inventory||[],equippedItemIds(p))}
+function visibleBagRows(p){return uniqueItemRows(p?.inventory||[],equippedItemIds(p)).filter(({item})=>!isVisualItem(item))} // cosmetico mora na aba Cosmeticos, nao ocupa mochila
+function cosmeticRows(p){return uniqueItemRows(p?.inventory||[],equippedItemIds(p)).filter(({item})=>isVisualItem(item))}
 function filterItemRows(rows,search='',filter='all'){
  const q=normalizeSearchText(search).trim();
  return rows.filter(({item})=>{
@@ -7636,6 +7796,23 @@ function normalizeOpenItemLists(includeChest=false){
  if(includeChest)game.chest=normalizeStackList(game.chest.map(item=>normalizeItem(item)).filter(Boolean));
  if(JSON.stringify([game.player.inventory,game.player.equipment,game.chest])!==before){saveGame(true);saveChest()}
 }
+
+function setInventoryTab(tab){uiState.invTab=tab==='cosmetics'?'cosmetics':'hero';renderInventory()}
+function cosmeticsHtml(p){
+ const worn=p.equipment[VISUAL_SLOT]||null;
+ const owned=cosmeticRows(p);
+ const chestOwned=(game.chest||[]).map((item,index)=>({item,index})).filter(({item})=>isVisualItem(item));
+ const stars=Array.from({length:26},(_,i)=>`<span class="cosmeticStar" style="left:${(i*37)%96+2}%;top:${(i*53)%78+4}%;font-size:${9+(i%4)*5}px;animation-delay:${(i%9)*.27}s">✦</span>`).join('');
+ const wear=worn?`<span class="dollVisualWear ${visualTypeOf(worn)}" style="background-image:url('${visualTypeOf(worn)==='crown'?'assets/visual-crown.webp?v=0888b4cc1836c8d7':'assets/visual-guardian-mantle.webp?v=6da81ff2ed4fab9d'}')"></span>`:'';
+ const slotTile=worn?itemTileHtml(worn,{source:'equipped',slot:VISUAL_SLOT,hints:['<kbd>Clique</kbd> desequipar o cosmético'],actions:[{label:'Desequipar',onclick:`hideItemTooltip(true);unequip('${VISUAL_SLOT}')`}]})
+   :emptyTileHtml({ghostType:'guardianMantle'});
+ const collection=[...owned.map(({item,index})=>itemTileHtml(item,{source:'bag',index,hints:['<kbd>Clique</kbd> equipar cosmético'],actions:[{label:'Equipar',onclick:`hideItemTooltip(true);equipItem(${index})`}]}) ),
+   ...chestOwned.map(({item,index})=>itemTileHtml(item,{source:'chest',index,hints:['<kbd>Clique</kbd> equipar do baú'],actions:[{label:'Equipar do baú',onclick:`hideItemTooltip(true);equipVisualFromChest(${index})`}]}) )].join('');
+ return `<div class="cosmeticStage" aria-label="Prévia do cosmético no personagem"><div class="cosmeticGlow"></div>${stars}<div class="dollFigure">${wear}${classSpriteHtml(p.classId,'doll')}</div><div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div></div>
+ <div class="cosmeticSlotRow">${slotTile}<div><h3 style="margin:0">Slot Manto</h3><div class="small">${worn?`<b>${escapeHtml(cleanItemName(worn))}</b> equipado. No mundo ele flui atrás de você com bordado dourado, estrelas e rastro de luz. Clique no tile para desequipar.`:'Nenhum manto equipado. Escolha um na coleção abaixo.'}</div><div class="small">Cosmético é skin: não é armadura, não dá atributo e não ocupa espaço da mochila.</div>${worn?`<button onclick="hideItemTooltip(true);unequip('${VISUAL_SLOT}')">Desequipar</button>`:''}</div></div>
+ <div class="bagHead"><h3>Coleção de cosméticos</h3><span class="bagHint">clique equipa • outros jogadores veem no mundo e na inspeção</span></div>
+ ${collection?`<div class="cosmeticGrid">${collection}</div>`:'<div class="emptyState">Nenhum cosmético ainda. O Manto do Último Guardião vem da primeira vitória sobre o Mestre Kaito.</div>'}`;
+}
 function renderInventory(keepSearchFocus){
  if(!game)return;
  normalizeOpenItemLists(false);
@@ -7648,6 +7825,8 @@ function renderInventory(keepSearchFocus){
  <div class="heroHead"><span class="rewardTile">${typeArtHtml('bag')}</span><h2>Herói</h2><span class="heroHeadSpacer"></span>
  <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${p.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${p.potMp}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>
+ <div class="invTabs" role="tablist" aria-label="Abas do inventário"><button class="invTab" role="tab" aria-selected="${uiState.invTab!=='cosmetics'}" onclick="setInventoryTab('hero')">Herói</button><button class="invTab" role="tab" aria-selected="${uiState.invTab==='cosmetics'}" onclick="setInventoryTab('cosmetics')">✦ Cosméticos</button></div>
+ ${uiState.invTab==='cosmetics'?cosmeticsHtml(p):`
  <div class="dollStage" data-drop="doll" aria-label="Equipamentos do personagem">
   <div class="dollPedestal"></div>
   <div class="dollFigure">${p.equipment[VISUAL_SLOT]?`<span class="dollVisualWear ${visualTypeOf(p.equipment[VISUAL_SLOT])}" style="background-image:url('${visualTypeOf(p.equipment[VISUAL_SLOT])==='crown'?'assets/visual-crown.webp?v=0888b4cc1836c8d7':'assets/visual-guardian-mantle.webp?v=6da81ff2ed4fab9d'}')"></span>`:''}${classSpriteHtml(p.classId,'doll')}</div>
@@ -7657,7 +7836,7 @@ function renderInventory(keepSearchFocus){
  ${filterBarHtml(uiState.invFilter,'setInventoryFilter','invSearch',uiState.invSearch,"uiState.invSearch=this.value;renderInventory(true)",'<button class="sortBtn" title="Ordenar por raridade" aria-label="Ordenar mochila" onclick="sortInventory()">⇅</button>')}
  <div class="bagHead"><h3>Mochila ${visibleRows.length}/40</h3><span class="bagHint">clique equipa • arraste para o corpo • passe o mouse para ver o item</span></div>
  <div class="bagGrid" data-drop="bag">${tiles}${empties}${!filtered.length&&!showEmpties?'<div class="emptyState" style="grid-column:1/-1">Nada neste filtro. <button onclick="uiState.invSearch=\'\';uiState.invFilter=\'all\';renderInventory()">Limpar busca</button></div>':''}</div>
- ${socketStripHtml()}`;
+ ${socketStripHtml()}`}`;
  if(keepSearchFocus){const input=$('invSearch');if(input){input.focus();input.setSelectionRange(input.value.length,input.value.length)}}
 }
 /* Clique, atalhos e arraste dos quadradinhos */
@@ -7822,7 +8001,7 @@ function equipVisualFromChest(index){const p=game.player;canonicalizeEquipment(p
  sfx('ui');toast('Visual equipado.');saveGame(true);saveChest();if(!$('servicePanel').classList.contains('hidden'))renderService('chest');if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();updateHud()}
 function unequip(slot){const p=game.player;canonicalizeEquipment(p);const item=p.equipment[slot];if(!item)return;
  if(item.locked)return toast('Item travado. Destrave para desequipar.');
- if(visibleBagRows(p).length>=40)return toast('Mochila cheia. Libere um espaço para desequipar.');
+ if(slot!==VISUAL_SLOT&&visibleBagRows(p).length>=40)return toast('Mochila cheia. Libere um espaço para desequipar.');
  delete p.equipment[slot];p.inventory.push(item);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame();renderInventory();updateHud()}
 function syncFreePoints(p){if(!p)return 0;p.attrs=p.attrs||{};ATTRS.forEach(([k])=>p.attrs[k]=Math.max(5,Math.floor(+p.attrs[k]||5)));p.points=Math.max(0,(5+(clamp(Math.floor(+p.level||1),1,MAX_LEVEL)-1)*5)-ATTRS.reduce((sum,[k])=>sum+(p.attrs[k]-5),0));return p.points} // livres sempre do orcamento do nivel menos o distribuido
 function renderAttributes(){
@@ -9017,7 +9196,7 @@ function renderService(id){
    html+=`<div class="createGrid">
     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potHp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de HP, você tem ${p.potHp}" onclick="selectMarketCreatePotion('potHp')"><span class="itemArt">${typeArtHtml('potionHp')}</span><span class="tileQty">${p.potHp}</span></article>
     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potMp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de Mana, você tem ${p.potMp}" onclick="selectMarketCreatePotion('potMp')"><span class="itemArt">${typeArtHtml('potionMp')}</span><span class="tileQty">${p.potMp}</span></article>
-    ${visibleBagRows(p).map(({item,index})=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,hints:['<kbd>Clique</kbd> anunciar este'],actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
+    ${[...visibleBagRows(p),...cosmeticRows(p)].map(({item,index})=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,hints:['<kbd>Clique</kbd> anunciar este'],actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
    </div>
    ${selItem?`<div class="marketCreateBar">${itemTileHtml(selItem,{staticTile:true})}
     <div><b>${escapeHtml(cleanItemName(selItem))}</b>${selItem.locked?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
@@ -9285,7 +9464,7 @@ function toggleHelp(){
  <div class="listCard"><div class="listText"><b>Espadachim, Ritmo de Batalha (tecla 3, nível 20):</b> passiva sempre ativa, sem mana nem cooldown. <b>+25% de velocidade de ataque de todas as fontes</b> e o <b>teto do mapa sobe 25%</b>: mapa 1 vai de 3x para <b>3,75x</b>, mapa 2 para 7,5x e mapa 3 para 11,25x. Com os mesmos 200 de Destreza, o Espadachim nível 20 bate a 3,75x no mapa 1, 7,5x no mapa 2 e 11,25x no mapa 3, sem precisar de mais pontos.</div></div>
  <h3>Cidade e NPCs</h3>
  ${npcCard('chest','Baú da Cidade','Guardar e retirar. Compartilhado entre os personagens da conta e preservado na morte. Item travado não move: destrave com Alt+clique ou clique direito. Se não couber de verdade, o aviso diz que encheu.')}
- ${splashCard('guardianMantle','Slot visual','Manto do Último Guardião e Coroa Carmesim equipam no slot visual do inventário, sem atributo de combate. Clique no item para equipar e clique no slot para desequipar. Outros jogadores veem o visual no personagem e na inspeção. Travado não equipa, não move e não anuncia: destrave antes.')}
+ ${splashCard('guardianMantle','Cosméticos','Manto do Último Guardião é skin, não armadura: fica na aba Cosméticos do inventário, sem ocupar mochila e sem atributo de combate. Equipado, vira manto celeste animado fluindo atrás do personagem, com bordado dourado, estrelas e rastro de luz. Outros jogadores veem no mundo e na inspeção. Travado não equipa: destrave antes.')}
  ${npcCard('smith','Ferreiro Bruno','Fortificação até +15, sockets, gemas e síntese, com materiais de drop. Detalhes e chances na seção Sockets, gemas e fortificação.')}
  ${npcCard('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
  ${npcCard('vendor','Vendedor do Mercado','Vende poção de HP por 3 Glorys e de mana por 4 Glorys. Também é onde jogadores anunciam itens para outros jogadores, em Glorys. Taxa de 3% de quem vende, mínimo de 1 Glory.')}
@@ -9582,8 +9761,8 @@ function normalizeItem(item){
    item.slot=VISUAL_SLOT;item.visualType=visualTypeOf(item);item.classReq=null;item.perfect=false;item.fortify=0;
    item.damage=0;item.defense=0;item.hp=0;item.mana=0;item.main=0;item.crit=0;item.sockets=[];item.extraStats=[];
    item.rarity='mythic';item.stackable=false;item.count=1;
-   if(item.visualType==='guardianMantle'){item.name='Manto do Último Guardião';item.desc='Item visual exclusivo do Mestre Kaito. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'}
-   else{item.name='👑 Coroa Carmesim do Primeiro Abate';item.desc='Item visual exclusivo da primeira derrota do Chefe do Mapa. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'}
+   if(item.visualType==='guardianMantle'){item.name='Manto do Último Guardião';item.desc='Item visual exclusivo do Mestre Kaito. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate. Vendável entre jogadores.'}
+   else{item.name='👑 Coroa Carmesim do Primeiro Abate';item.desc='Item visual exclusivo da primeira derrota do Chefe do Mapa. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate. Vendável entre jogadores.'}
  }
  if(item.stackable)item.count=clamp(item.count||1,1,100);
  if(item.kind==='character_slot'){item.name='🗝️ Chave do Novo Herói';item.desc='Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
@@ -9867,7 +10046,7 @@ function skipTutorial(player){player.tutorial={step:TUTORIAL_STEPS.length-1,done
 function itemCategory(item){
  if(item.kind==='equipment')return'equipment';if(item.kind==='gem')return'gem';
  if(['material_tear','material_sun','pliers'].includes(item.kind))return'material';
- if(item.kind==='visual_boss')return'equipment';return'consumable';
+ if(item.kind==='visual_boss')return'cosmetic';return'consumable';
 }
 const SEARCH_SYNONYMS={character_slot:'chave slot personagem heroi novo desbloquear liberar',chest_expansion:'expansao bau espaco',reset:'pergaminho reset atributo redistribuir',material_tear:'lagrima deusa fortificacao',material_sun:'sol divino fortificacao',pliers:'alicate gema socket',elixir_damage:'elixir dano',food:'banquete cacador comida hp'};
 const normalizeSearchText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -9882,7 +10061,7 @@ function filterItems(items,search='',filter='all'){
  });
 }
 function toggleItemLock(item){item.locked=!item.locked;return item.locked}
-const uiState={invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
+const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
 function findPlayerItemById(id){
  if(!game)return null;
  const inv=game.player.inventory.find(i=>i.id===id);if(inv)return{source:'inventory',item:inv};
@@ -11641,8 +11820,8 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261218-manto-fortify-gemas"></script>
+<script src="multiplayer-client.js?v=20261218-manto-cosmetico-tecido"></script>
 </body>
 </html>
