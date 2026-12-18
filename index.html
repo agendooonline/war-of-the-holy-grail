@@ -2346,6 +2346,27 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .rankStage:after{content:"";position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:110px;height:20px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.6),transparent 70%)}
 .rankStage .spritePreview{width:110px!important;height:110px!important;margin:0!important;position:relative;z-index:2;filter:drop-shadow(0 6px 8px rgba(0,0,0,.55))}
 .rankPodiumCard.place0 .rankStage{height:152px}.rankPodiumCard.place0 .spritePreview{width:138px!important;height:138px!important}
+
+/* RANKING_PODIO_EFEITOS_20261218: aura nivel maximo + skin equipada no top 3 */
+.rankStage .rankMaxAura{position:absolute;left:50%;bottom:4px;width:150px;height:150px;transform:translateX(-50%);z-index:0;pointer-events:none;border-radius:50%;background:radial-gradient(circle,rgba(255,247,214,.34) 0,rgba(250,204,21,.24) 34%,rgba(250,204,21,.10) 58%,transparent 72%);filter:drop-shadow(0 0 18px rgba(250,204,21,.55));animation:rankAuraPulse 2.4s ease-in-out infinite}
+.rankStage .rankMaxAura:before,.rankStage .rankMaxAura:after{content:"";position:absolute;left:50%;bottom:8px;transform:translateX(-50%);border-radius:50%;border:3px solid rgba(250,204,21,.82);box-shadow:0 0 16px rgba(250,204,21,.75),inset 0 0 12px rgba(255,247,214,.45)}
+.rankStage .rankMaxAura:before{width:118px;height:34px;animation:rankAuraRing 2.4s ease-in-out infinite}
+.rankStage .rankMaxAura:after{width:88px;height:24px;border-style:dashed;border-color:rgba(255,247,214,.9);animation:rankAuraRing 2.4s ease-in-out infinite reverse}
+.rankStage .rankMaxAura i{position:absolute;left:50%;bottom:18px;width:5px;height:5px;border-radius:50%;background:#fff7d6;box-shadow:0 0 10px #facc15,0 0 18px rgba(250,204,21,.8);animation:rankAuraSpark 2.8s ease-in-out infinite}
+.rankStage .rankMaxAura i:nth-child(1){--x:-58px;animation-delay:-.2s}.rankStage .rankMaxAura i:nth-child(2){--x:-34px;animation-delay:-1.1s}.rankStage .rankMaxAura i:nth-child(3){--x:-8px;animation-delay:-1.8s}.rankStage .rankMaxAura i:nth-child(4){--x:22px;animation-delay:-.7s}.rankStage .rankMaxAura i:nth-child(5){--x:52px;animation-delay:-2.2s}
+@keyframes rankAuraPulse{0%,100%{opacity:.78;transform:translateX(-50%) scale(.96)}50%{opacity:1;transform:translateX(-50%) scale(1.05)}}
+@keyframes rankAuraRing{0%,100%{transform:translateX(-50%) scale(.94);opacity:.72}50%{transform:translateX(-50%) scale(1.06);opacity:1}}
+@keyframes rankAuraSpark{0%{transform:translate(var(--x),0) scale(.6);opacity:0}25%{opacity:1}100%{transform:translate(var(--x),-118px) scale(1.15);opacity:0}}
+.rankStage .rankSkinWear{position:absolute;left:50%;bottom:2px;width:150px;height:150px;transform:translateX(-58%);z-index:1;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 0 18px rgba(96,165,250,.75)) drop-shadow(0 12px 14px rgba(0,0,0,.58));animation:rankSkinSway 3.4s ease-in-out infinite}
+.rankPodiumCard.place0 .rankStage .rankMaxAura{width:178px;height:178px}.rankPodiumCard.place0 .rankStage .rankSkinWear{width:184px;height:184px}
+.rankStage .rankSkinWear.crown{left:50%;bottom:auto;top:16px;width:58px;height:58px;transform:translateX(-50%) rotate(-5deg);z-index:3;filter:drop-shadow(0 0 13px rgba(244,114,182,.8)) drop-shadow(0 5px 6px rgba(0,0,0,.6));animation:rankSkinCrown 2.6s ease-in-out infinite}
+.rankPodiumCard.place0 .rankStage .rankSkinWear.crown{top:34px;width:68px;height:68px}
+@keyframes rankSkinSway{0%,100%{transform:translateX(-58%) rotate(-2deg)}50%{transform:translateX(-54%) rotate(2.2deg) translateY(-4px)}}
+@keyframes rankSkinCrown{0%,100%{transform:translateX(-50%) rotate(-5deg) translateY(0)}50%{transform:translateX(-50%) rotate(-2deg) translateY(-3px)}}
+.rankStage .waterRings{width:150px;height:96px;top:auto;bottom:12px}
+.rankPodiumCard.place0 .rankStage .waterRings{width:182px;height:116px}
+@media(max-width:720px){.rankStage .rankMaxAura{width:104px;height:104px}.rankStage .rankSkinWear{width:104px;height:104px}.rankPodiumCard.place0 .rankStage .rankMaxAura{width:128px;height:128px}.rankPodiumCard.place0 .rankStage .rankSkinWear{width:130px;height:130px}.rankStage .waterRings{width:104px;height:66px}.rankPodiumCard.place0 .rankStage .waterRings{width:128px;height:82px}.rankStage .rankSkinWear.crown{top:8px;width:42px;height:42px}.rankPodiumCard.place0 .rankStage .rankSkinWear.crown{top:22px;width:50px;height:50px}}
+@media(prefers-reduced-motion:reduce){.rankStage .rankMaxAura,.rankStage .rankMaxAura:before,.rankStage .rankMaxAura:after,.rankStage .rankMaxAura i,.rankStage .rankSkinWear{animation:none}}
 .rankCrown{position:absolute;left:50%;top:-16px;width:100px;height:100px;transform:translateX(-50%) rotate(-7deg);z-index:4;filter:drop-shadow(0 0 16px rgba(255,205,80,.95)) drop-shadow(0 5px 5px rgba(0,0,0,.6));animation:rankCrownGlow 2.2s ease-in-out infinite}
 @keyframes rankCrownGlow{0%,100%{filter:drop-shadow(0 0 10px rgba(255,205,80,.7)) drop-shadow(0 5px 5px rgba(0,0,0,.6))}50%{filter:drop-shadow(0 0 26px rgba(255,228,140,1)) drop-shadow(0 5px 5px rgba(0,0,0,.6))}}
 .rankPodiumName{font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;font-size:22px;font-weight:950;letter-spacing:.02em;color:#fff3cf;text-shadow:0 2px 10px rgba(0,0,0,.75);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;z-index:2}
@@ -3663,6 +3684,44 @@ function ensurePetSprite(def){
  if(img&&!img.src)img.src=img._mapSrc||MOB_SPRITE_SHEETS[key];
  return img||null;
 }
+// Marcelo 2026-12-18: pet sem rollback. Renderiza 110ms atras do ultimo
+// snapshot interpolando entre dois pontos do servidor, em vez de perseguir
+// ponto velho a 520px/s e voltar quando o snapshot novo chegava.
+function petInterpPos(buf,nowMs){
+ if(!buf||!buf.length)return null;
+ const renderAt=nowMs-110,last=buf[buf.length-1];
+ if(renderAt>=last.t){
+  if(!last.moving)return{x:last.x,y:last.y,moving:false};
+  const prev=buf[buf.length-2];
+  if(!prev||last.t<=prev.t)return{x:last.x,y:last.y,moving:true};
+  const age=Math.min(60,renderAt-last.t)/1000,dt=(last.t-prev.t)/1000;
+  let vx=(last.x-prev.x)/dt,vy=(last.y-prev.y)/dt;const vl=Math.hypot(vx,vy);
+  if(vl>760){vx*=760/vl;vy*=760/vl}
+  return{x:last.x+vx*age,y:last.y+vy*age,moving:true};
+ }
+ for(let i=buf.length-1;i>0;i--){
+  const a=buf[i-1],b=buf[i];
+  if(renderAt>=a.t&&renderAt<=b.t){
+   const k=b.t>a.t?(renderAt-a.t)/(b.t-a.t):1;
+   return{x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,moving:!!(a.moving||b.moving)};
+  }
+ }
+ return{x:buf[0].x,y:buf[0].y,moving:!!buf[0].moving};
+}
+function petPushSnapshot(holder,x,y,moving,teleportSeq){
+ const nowMs=performance.now();
+ if(!holder.petSnapBuf)holder.petSnapBuf=[];
+ const buf=holder.petSnapBuf,last=buf[buf.length-1];
+ const teleported=teleportSeq!==undefined&&holder.petTeleportSeq!==undefined&&teleportSeq!==holder.petTeleportSeq;
+ if(teleportSeq!==undefined)holder.petTeleportSeq=teleportSeq;
+ if(teleported||!last||Math.hypot(x-last.x,y-last.y)>620||nowMs-last.t>900){
+  holder.petSnapBuf=[{t:nowMs-110,x,y,moving:!!moving}];
+  return true; // encaixa ja, sem perseguir
+ }
+ if(last.x!==x||last.y!==y||last.moving!==!!moving)buf.push({t:nowMs,x,y,moving:!!moving});
+ while(buf.length>2&&buf[1].t<nowMs-260)buf.shift();
+ return false;
+}
 function updatePetHud(){
  const box=typeof hudEl==='function'?hudEl('petHud'):document.getElementById('petHud');
  if(!box)return;
@@ -3691,12 +3750,12 @@ function updatePet(dt){
  pet.attackCd=Math.max(0,(pet.attackCd||0)-dt);
  if(game.petServerAuthoritative){
   // Online: posicao, HP, mana, alvo e dano vem do servidor. Cliente so
-  // interpola o desenho e mostra o HUD; intent antigo nao duplica dano.
-  if(Number.isFinite(pet.serverX)&&Number.isFinite(pet.serverY)){
-   const dx=pet.serverX-pet.x,dy=pet.serverY-pet.y,d=Math.hypot(dx,dy);
-   if(d>620){pet.x=pet.serverX;pet.y=pet.serverY}
-   else if(d>1){const step=Math.min(d,Math.max(520*dt,d*dt*9));pet.x+=dx/d*step;pet.y+=dy/d*step}
-   pet.moving=!!pet.serverMoving||d>12;
+  // interpola entre snapshots (buffer 110ms); parado no servidor = parado
+  // exato na tela, sem perseguir ponto velho.
+  const pos=petInterpPos(pet.petSnapBuf,performance.now());
+  if(pos){pet.x=pos.x;pet.y=pos.y;pet.moving=pos.moving}
+  else if(Number.isFinite(pet.serverX)&&Number.isFinite(pet.serverY)){
+   pet.x=pet.serverX;pet.y=pet.serverY;pet.moving=!!pet.serverMoving;
   }
   return pet;
  }
@@ -3720,31 +3779,45 @@ function updatePet(dt){
   pet.protectTargetId=null;
   for(const m of game.monsters)if(m!==target)m.petTauntUntil=0;
  }
- let destX,destY,range=def.ranged?340:96;
+ let destX,destY,range=def.ranged?340:96,stay=false;
  if(target){
   pet.targetId=target.id;
   const away=angleTo(target,p),stand=def.ranged?250:target.radius+42;
   destX=target.x+Math.cos(away)*stand;destY=target.y+Math.sin(away)*stand*.72;
+  if(dist(pet,target)<=range+target.radius&&Math.hypot(destX-pet.x,destY-pet.y)<=34){destX=pet.x;destY=pet.y;stay=true}
   pet.facing=angleTo(pet,target);
  }else{
   pet.targetId=null;
-  const side=(p.facing||0)+Math.PI*.82;
-  destX=p.x+Math.cos(side)*58;destY=p.y+Math.sin(side)*42+18;
-  pet.facing=p.facing||0;
+  const distOwner=Math.hypot(pet.x-p.x,pet.y-p.y);
+  if(!p.moving&&distOwner>=24&&distOwner<=128){destX=pet.x;destY=pet.y;stay=true}
+  else{
+   const ang=p.moving?(p.moveAngle||0)+Math.PI:Math.atan2(pet.y-p.y,pet.x-p.x);
+   destX=p.x+Math.cos(ang)*64;destY=p.y+Math.sin(ang)*46;
+  }
  }
- if(!target&&!p.moving){const orbit=now/1400+(pet.seed||0);destX+=Math.cos(orbit)*10;destY+=Math.sin(orbit*1.3)*6}
  for(const z of game.hazardZones||[]){const zd=Math.hypot(pet.x-z.x,pet.y-z.y);if(zd<z.r+34){const away=Math.atan2(pet.y-z.y,pet.x-z.x);destX=z.x+Math.cos(away)*(z.r+58);destY=z.y+Math.sin(away)*(z.r+42);break}}
  const d=Math.hypot(destX-pet.x,destY-pet.y);
- pet.moving=d>10;
- if(Math.hypot(p.x-pet.x,p.y-pet.y)>980){pet.x=p.x-54;pet.y=p.y+34;pet.vx=0;pet.vy=0;pet.moving=false}
- else if(d>6){
+ if(Math.hypot(p.x-pet.x,p.y-pet.y)>980){pet.x=p.x-54;pet.y=p.y+34;pet.vx=0;pet.vy=0;pet.moving=false;pet.settled=true}
+ else if(stay||d<=2||(pet.settled&&d<=(target?20:30))){
+  // Parado de verdade: sem orbita, sem velocidade residual, sem jitter.
+  if(d<=2){pet.x=destX;pet.y=destY}
+  pet.vx=0;pet.vy=0;pet.moving=false;pet.settled=true;
+ }else{
+  pet.settled=false;
   const moveMult=pet.derivedPet?.moveMult||1;
-  const maxSpeed=(target?520:470)*moveMult,desired=Math.min(maxSpeed,130+d*3),a=Math.atan2(destY-pet.y,destX-pet.x);
-  pet.vx=(pet.vx||0)+(Math.cos(a)*desired-(pet.vx||0))*Math.min(1,dt*7);
-  pet.vy=(pet.vy||0)+(Math.sin(a)*desired-(pet.vy||0))*Math.min(1,dt*7);
-  const nx=pet.x+pet.vx*dt,ny=pet.y+pet.vy*dt;
-  if(isWalkable(nx,ny,8)){pet.x=nx;pet.y=ny}else{pet.x+=(destX-pet.x)*Math.min(1,dt*6);pet.y+=(destY-pet.y)*Math.min(1,dt*6);pet.vx*=.45;pet.vy*=.45}
- }else{pet.vx=(pet.vx||0)*Math.pow(.001,dt);pet.vy=(pet.vy||0)*Math.pow(.001,dt)}
+  let maxSpeed=(target?520:470)*moveMult;
+  const distOwner=Math.hypot(p.x-pet.x,p.y-pet.y);
+  if(distOwner>260)maxSpeed=Math.max(maxSpeed,Math.min(980,distOwner*2.2));
+  if(game.dashTime>0)maxSpeed=Math.max(maxSpeed,860);
+  const speed=Math.min(maxSpeed,Math.max(80,d*5)),a=Math.atan2(destY-pet.y,destX-pet.x);
+  const step=Math.min(d,speed*dt);
+  const nx=pet.x+Math.cos(a)*step,ny=pet.y+Math.sin(a)*step;
+  if(isWalkable(nx,ny,8)){pet.x=nx;pet.y=ny}else{pet.x+=(destX-pet.x)*Math.min(1,dt*6);pet.y+=(destY-pet.y)*Math.min(1,dt*6)}
+  pet.vx=dt>0?Math.cos(a)*step/dt:0;pet.vy=dt>0?Math.sin(a)*step/dt:0;
+  pet.moving=step>0&&d-step>2;
+  if(!pet.moving){pet.x=destX;pet.y=destY;pet.vx=0;pet.vy=0;pet.settled=true}
+  else if(!target)pet.facing=a;
+ }
  if(target&&!inCity(p)){
   // Skill automatica quando pronta; clique no HUD antecipa a mesma skill.
   if(now>=(pet.skillReadyAt||0)&&pet.mana>=PET_SKILL_MANA&&dist(pet,target)<=430+target.radius)petUseSkill(pet,target);
@@ -3769,17 +3842,16 @@ function drawPet(pet,owner=null){
  if(!pet||!PET_DEFS[pet.type])return false;
  if(game?.settings?.showPets===false)return false;
  const def=PET_DEFS[pet.type],now=Date.now(),moving=!!pet.moving;
- ensurePetSprite(def);const bob=moving?Math.abs(Math.sin(now/105+(pet.seed||0)))*3:Math.sin(now/430+(pet.seed||0))*1.2;
+ ensurePetSprite(def);const bob=moving?Math.abs(Math.sin(now/105+(pet.seed||0)))*3:0; // idle sem bob: parado e parado
  const attacking=now<(pet.attackAnimUntil||0),lunge=attacking?Math.sin((1-(pet.attackAnimUntil-now)/360)*Math.PI)*8:0;
  const x=pet.x+Math.cos(pet.facing||0)*lunge,y=pet.y-bob+Math.sin(pet.facing||0)*lunge*.45;
  drawShadow(x,pet.y,12);
  if(attacking){ctx.save();ctx.strokeStyle=def.color;ctx.globalAlpha=.85;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(x,pet.y+12,20+Math.sin(now/55)*2,7,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
- if(pet.targetId&&game?.settings?.quality!=='low'){ctx.save();ctx.globalAlpha=.55;ctx.fillStyle=def.color;ctx.font='13px Georgia';ctx.textAlign='center';ctx.fillText('🐾',x+18,y-30+Math.sin(now/180)*2);ctx.restore()}
  ctx.save();ctx.strokeStyle=def.color;ctx.globalAlpha=.75;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,pet.y+12,16,5,0,0,Math.PI*2);ctx.stroke();ctx.restore();
  const pose=mobSpritePose(pet.facing||0,attacking?'attack':moving?'walk':'idle',Math.floor(now/150+(pet.seed||0)));
- const petMotion={lean:moving?clamp(Math.cos(pet.facing||0)*.09,-.1,.1):Math.sin(now/700+(pet.seed||0))*.02,
+ const petMotion={lean:moving?clamp(Math.cos(pet.facing||0)*.09,-.1,.1):0,
   stretchX:attacking?1.12:moving?1+Math.sin(now/105+(pet.seed||0))*.05:1,
-  stretchY:attacking?.92:moving?1-Math.abs(Math.sin(now/105+(pet.seed||0)))*.06:1+Math.sin(now/430+(pet.seed||0))*.025,
+  stretchY:attacking?.92:moving?1-Math.abs(Math.sin(now/105+(pet.seed||0)))*.06:1,
   anim24:typeof anim24MobState==='function'?anim24MobState({hurtUntil:0,attackAnimUntil:pet.attackAnimUntil||0,homeX:pet.seed||0},pet.facing||0,attacking?1-(pet.attackAnimUntil-now)/360:0,moving,false):null};
  if(!drawMobFrame(def.mobType,pose.frame,x,y,60,pose.flip,1,false,def.biomeId,petMotion)){
   // Folha carregando: nenhum emoji substituto, so o anel no chao.
@@ -10613,7 +10685,8 @@ function renderRanking(){
  const xpLabel=c=>c.xpNext?`XP ${fmt(c.xp)}/${fmt(c.xpNext)}`:`XP acumulado ${fmt(c.xpAccumulated??c.totalXp??c.xp)} • máximo`;
  const charStats=c=>`${stat('level','Nível','Nv '+c.level)}${stat('kills','Mobs mortos',fmt(c.kills))}${stat('drops','Drops',fmt(c.drops))}`;
  const podiumCard=(inner,i)=>`<article class="rankPodiumCard place${i}" style="--d:${[0,.12,.24][i]}s">${inner}<div class="rankBase" aria-label="${i+1}º lugar"><span class="rankBaseTop" aria-hidden="true"></span><span class="rankBaseFace"><span class="rankBasePlaque"><i aria-hidden="true"></i><b>${i+1}º</b><i aria-hidden="true"></i></span></span></div></article>`;
- const charPodium=(c,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage">${i===0?icon('crown','rankCrown'):''}${classSpriteHtml(c.classId,'rank')}</div><div class="rankPodiumName" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</div><div class="rankPodiumClass">${cls(c.classId)} • ${xpLabel(c)}</div><div class="rankPodiumStats">${charStats(c)}</div>`,i);
+ const rankEffects=c=>{const visual=['guardianMantle','crown'].includes(c.visualType)?c.visualType:null;const aura=c.level>=MAX_LEVEL?'<span class="rankMaxAura" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>':'';const wear=visual?`<span class="rankSkinWear ${visual}" aria-hidden="true" style="background-image:url('${visual==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:'';return aura+wear+(visual==='guardianMantle'?waterRingsHtml():'')};
+ const charPodium=(c,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage" title="${c.level>=MAX_LEVEL?'Aura de nível máximo':''}${c.visualType==='guardianMantle'?' • Manto do Último Guardião':c.visualType==='crown'?' • Coroa Carmesim':''}">${rankEffects(c)}${i===0?icon('crown','rankCrown'):''}${classSpriteHtml(c.classId,'rank')}</div><div class="rankPodiumName" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</div><div class="rankPodiumClass">${cls(c.classId)} • ${xpLabel(c)}</div><div class="rankPodiumStats">${charStats(c)}</div>`,i);
  const guildPodium=(g,i)=>podiumCard(`${icon('medal'+i,'rankMedal')}<div class="rankStage">${i===0?icon('crown','rankCrown'):''}${icon('guild','rankGuildShield')}</div><div class="rankPodiumName" title="${escapeHtml(g.name)}">${escapeHtml(g.name)}</div><div class="rankPodiumClass">${g.members} membros • líder ${escapeHtml(g.leaderName||'')}</div><div class="rankPodiumStats">${stat('level','Nível total','Nv '+g.level)}${stat('kills','Mobs mortos',fmt(g.kills))}${stat('drops','Drops',fmt(g.drops))}</div>`,i);
  const podium=list=>{const order=[1,0,2].filter(i=>list[i]);return `<div class="rankPodium">${order.map(i=>rankingTab==='guild'?guildPodium(list[i],i):charPodium(list[i],i)).join('')}</div>`};
  const charRow=(c,i)=>`<article style="--d:${Math.min(.55,.3+(i-3)*.07)}s" class="rankRow${c.name===meName?' me':''}" title="${escapeHtml(c.name)} • ${cls(c.classId)} • Nv ${c.level} • ${xpLabel(c)} • ${fmt(c.kills)} mobs • ${fmt(c.drops)} drops"><div class="rankPos">${i+1}º</div><div class="rankMain"><b>${escapeHtml(c.name)}${c.name===meName?'<span class="rankMeTag">Você</span>':''}</b><span class="small">${cls(c.classId)} • ${xpLabel(c)}</span><div class="rankXpBar" role="img" aria-label="${xpLabel(c)}"><div class="rankXpFill" style="width:${xpPct(c)}%"></div></div></div><div class="rankNums"><span class="rankBig">${rankingTab==='level'?'Nv '+c.level:fmt(c.kills)}</span>${stat('kills','Mobs mortos',fmt(c.kills))}${stat('drops','Drops',fmt(c.drops))}</div></article>`;
@@ -12945,7 +13018,7 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};

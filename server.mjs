@@ -158,6 +158,43 @@ function petVitalsDerived(key, prog, ownerMaxHp = 500, ownerMaxMana = 100) {
     maxMana: Math.max(80, Math.round(70 + ownerMaxMana * .25 + d.attrs.agilidade * 2 + (d.level - 1) * 3)),
     skillDamageRatio: PET_SKILL_DAMAGE_RATIO, skillMana: PET_SKILL_MANA, skillCooldownMs: PET_SKILL_COOLDOWN_MS };
 }
+// Marcelo 2026-12-18: pet parado de verdade e sem rollback. Destino de
+// follow NAO gira com a mira do dono; dono parado e pet perto = destino e
+// a propria posicao do pet. Histerese (comeca longe, para perto e exato)
+// + velocidade proporcional a distancia: sem orbita, sem passar do ponto.
+const PET_FOLLOW_START = 30, PET_TARGET_START = 20, PET_STOP_DIST = 2;
+function petFollowDest(owner, pet, target = null, ranged = false) {
+  if (target) {
+    const away = Math.atan2(owner.y - target.y, owner.x - target.x);
+    const stand = ranged ? 250 : (target.radius || 22) + 42;
+    const destX = target.x + Math.cos(away) * stand, destY = target.y + Math.sin(away) * stand * .72;
+    const range = ranged ? 340 : 96;
+    // Ja no alcance e perto do ponto: fica onde esta batendo, nao orbita
+    // o mob conforme o dono/mira se mexem atras.
+    if (Math.hypot(target.x - pet.x, target.y - pet.y) <= range + (target.radius || 0)
+      && Math.hypot(destX - pet.x, destY - pet.y) <= 34) return { x: pet.x, y: pet.y, stay: true };
+    return { x: destX, y: destY, stay: false };
+  }
+  const distOwner = Math.hypot(pet.x - owner.x, pet.y - owner.y);
+  const ownerMoving = !!(owner.moving || owner.dashing);
+  if (!ownerMoving && distOwner >= 24 && distOwner <= 128) return { x: pet.x, y: pet.y, stay: true };
+  const ang = ownerMoving ? (owner.moveAngle || 0) + Math.PI
+    : Math.atan2(pet.y - owner.y, pet.x - owner.x);
+  return { x: owner.x + Math.cos(ang) * 64, y: owner.y + Math.sin(ang) * 46, stay: false };
+}
+function petMovementStep(pet, dest, dt, { target = false, settled = false, maxSpeed = 470 } = {}) {
+  const dx = dest.x - pet.x, dy = dest.y - pet.y, dist = Math.hypot(dx, dy);
+  const start = target ? PET_TARGET_START : PET_FOLLOW_START;
+  if (dest.stay || dist <= PET_STOP_DIST || (settled && dist <= start))
+    return { x: dist <= PET_STOP_DIST ? dest.x : pet.x, y: dist <= PET_STOP_DIST ? dest.y : pet.y,
+      moving: false, settled: true, vx: 0, vy: 0 };
+  const speed = Math.min(maxSpeed, Math.max(80, dist * 5));
+  const step = Math.min(dist, speed * Math.max(0, dt));
+  const x = pet.x + dx / dist * step, y = pet.y + dy / dist * step;
+  const arrived = step >= dist - PET_STOP_DIST;
+  return { x: arrived ? dest.x : x, y: arrived ? dest.y : y, moving: !arrived,
+    settled: arrived, vx: dt > 0 ? (x - pet.x) / dt : 0, vy: dt > 0 ? (y - pet.y) / dt : 0 };
+}
 const BIOMES = [
   { id: 'forest', name: 'Floresta Verde', minLevel: 1, maxLevel: 10, angle: -Math.PI / 2, types: ['goblin', 'wolf', 'spider'], names: { goblin: 'Goblin da Floresta', wolf: 'Lobo da Floresta', spider: 'Aranha da Floresta', cultist: 'Cultista da Floresta', brute: 'Brutamontes da Floresta', shaman: 'Xamã da Floresta' } },
   { id: 'desert', name: 'Deserto do Leste', minLevel: 11, maxLevel: 20, angle: -Math.PI / 6, types: ['goblin', 'cultist', 'brute'], names: { goblin: 'Saqueador do Deserto', wolf: 'Lobo do Deserto', spider: 'Escorpião do Deserto', cultist: 'Cultista do Deserto', brute: 'Brutamontes do Deserto', shaman: 'Xamã do Deserto' } },
@@ -2644,7 +2681,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petXpForLevel, grantPetXp, emptyPets, normalizePets };
+export { PERMADEATH_ENABLED, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, rollDrop, rollDrops, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petFollowDest, petMovementStep, petXpForLevel, grantPetXp, emptyPets, normalizePets };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -2692,7 +2729,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-pet-hud-modos');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-pet-parado-sem-rollback');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2990,14 +3027,14 @@ export function createGameServer(options = {}) {
   function rankingPublic() {
     const chars = [];
     const totalXpOf = char => Math.floor(totalXpCurrent(char));
-    for (const account of Object.values(store.accounts)) for (const char of account.profile?.characters || []) if (char) chars.push({ name: char.name, classId: char.classId, level: char.level || 1, xp: Math.floor(clampXp(char.level || 1, char.xp)), xpNext: (char.level || 1) >= MAX_LEVEL ? 0 : xpForLevel(char.level || 1), totalXp: totalXpOf(char), xpAccumulated: totalXpOf(char), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0 });
+    for (const account of Object.values(store.accounts)) for (const char of account.profile?.characters || []) if (char) chars.push({ name: char.name, classId: char.classId, level: char.level || 1, xp: Math.floor(clampXp(char.level || 1, char.xp)), xpNext: (char.level || 1) >= MAX_LEVEL ? 0 : xpForLevel(char.level || 1), totalXp: totalXpOf(char), xpAccumulated: totalXpOf(char), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0, visualType: isVisualItem(char.equipment?.[VISUAL_SLOT]) ? visualTypeOf(char.equipment[VISUAL_SLOT]) : null });
     const byLevel = [...chars].sort((a,b)=>b.level-a.level||b.totalXp-a.totalXp||b.kills-a.kills||a.name.localeCompare(b.name)).slice(0,50);
     const byKills = [...chars].sort((a,b)=>b.kills-a.kills||b.level-a.level||b.totalXp-a.totalXp||a.name.localeCompare(b.name)).slice(0,50);
     const guilds = Object.values(store.guilds).map(guild => {
       const memberKeys = Object.keys(guild.members || {});
       const members = memberKeys.map(key => {
         const char = resolveGuildMemberChar(guild, key);
-        return char ? { name: char.name, classId: char.classId, level: char.level||1, xp: Math.floor(clampXp(char.level||1, char.xp)), xpNext: (char.level||1) >= MAX_LEVEL ? 0 : xpForLevel(char.level||1), totalXp: totalXpOf(char), xpAccumulated: totalXpOf(char), kills: char.kills||0, drops: char.stats?.drops||0 } : null;
+        return char ? { name: char.name, classId: char.classId, level: char.level||1, xp: Math.floor(clampXp(char.level||1, char.xp)), xpNext: (char.level||1) >= MAX_LEVEL ? 0 : xpForLevel(char.level||1), totalXp: totalXpOf(char), xpAccumulated: totalXpOf(char), kills: char.kills||0, drops: char.stats?.drops||0, visualType: isVisualItem(char.equipment?.[VISUAL_SLOT]) ? visualTypeOf(char.equipment[VISUAL_SLOT]) : null } : null;
       }).filter(Boolean);
       const leaderChar = resolveGuildMemberChar(guild, guild.leaderAccountKey);
       return { name: guild.name, leaderName: leaderChar?.name || members[0]?.name || '', emblem: guild.emblem, members: memberKeys.length, level: members.reduce((n,m)=>n+m.level,0), kills: members.reduce((n,m)=>n+m.kills,0), drops: members.reduce((n,m)=>n+m.drops,0), top: members.sort((a,b)=>b.level-a.level||b.kills-a.kills).slice(0,5) };
@@ -6364,7 +6401,7 @@ export function createGameServer(options = {}) {
       facing: round3(p.facing), moveAngle: round3(p.moveAngle), aimAngle: round3(p.aimAngle),
       moving: !!p.moving, dashing: !!p.dashing, attacking: !!p.attacking,
       petType: p.petType || null, petX: Math.round(p.petX ?? p.x), petY: Math.round(p.petY ?? p.y),
-      petFacing: round3(p.petFacing), petMoving: !!p.petMoving, petAttacking: !!p.petAttacking, petMode: p.petMode || 'attack', petLevel: p.petLevel || 1, petHp: Math.round(p.petHp || 0), petMaxHp: p.petMaxHp || 0, petMana: Math.round(p.petMana || 0), petMaxMana: p.petMaxMana || 0, petDown: !!p.petDown,
+      petFacing: round3(p.petFacing), petMoving: !!p.petMoving, petTeleportSeq: c.petTeleportSeq || 0, petAttacking: !!p.petAttacking, petMode: p.petMode || 'attack', petLevel: p.petLevel || 1, petHp: Math.round(p.petHp || 0), petMaxHp: p.petMaxHp || 0, petMana: Math.round(p.petMana || 0), petMaxMana: p.petMaxMana || 0, petDown: !!p.petDown,
       partyId: c.partyId || null, guildId: guild?.id || null, guildName: guild?.name || null, slotIndex: c.slotIndex, mapId: clientMapId(c),
       visualType: (() => { const v = storedChar(c)?.equipment?.[VISUAL_SLOT]; return isVisualItem(v) ? visualTypeOf(v) : null; })(),
       ...(c.ghostUntil ? { ghost: true } : null),
@@ -6946,6 +6983,7 @@ export function createGameServer(options = {}) {
       level: p.petLevel || 1, hp: Math.max(0, Math.round(p.petHp || 0)), maxHp: p.petMaxHp || 0,
       mana: Math.max(0, Math.round(p.petMana || 0)), maxMana: p.petMaxMana || 0,
       x: Math.round(p.petX ?? p.x), y: Math.round(p.petY ?? p.y), facing: round3(p.petFacing || 0),
+      vx: Math.round(p.petVx || 0), vy: Math.round(p.petVy || 0), teleportSeq: c.petTeleportSeq || 0,
       moving: !!p.petMoving, attacking: !!p.petAttacking, down: !!p.petDown,
       downRemainingMs: Math.max(0, Math.round((c.petDownUntil || 0) - now)),
       skillDamageRatio: PET_SKILL_DAMAGE_RATIO, skillMana: PET_SKILL_MANA,
@@ -6956,9 +6994,12 @@ export function createGameServer(options = {}) {
   function sendPetState(c, force = false) {
     if (!c?.player || c.superseded) return;
     const state = petStateFor(c), now = Date.now();
+    // Posicao entra na assinatura e pet andando manda a cada tick (100ms):
+    // antes 200ms-1s fazia o cliente perseguir ponto velho e voltar.
     const sig = [state.petType, state.mode, state.level, state.hp, state.maxHp, state.mana, state.maxMana,
+      state.x, state.y, state.moving ? 1 : 0, state.teleportSeq,
       state.down ? 1 : 0, Math.ceil(state.skillReadyInMs / 250), state.targetNetId].join(':');
-    if (!force && now - (c.lastPetStateAt || 0) < 200) return;
+    if (!force && now - (c.lastPetStateAt || 0) < (state.moving ? 90 : 200)) return;
     if (!force && sig === c.lastPetStateSig && now - (c.lastPetStateAt || 0) < 1000) return;
     c.lastPetStateSig = sig; c.lastPetStateAt = now;
     send(c, state);
@@ -6986,6 +7027,7 @@ export function createGameServer(options = {}) {
     const changedPet = p.petType !== active;
     if (changedPet || !Number.isFinite(p.petX) || !Number.isFinite(p.petY)) {
       p.petX = p.x - 54; p.petY = p.y + 34; p.petFacing = p.facing || 0;
+      p.petVx = 0; p.petVy = 0; p.petMoving = false; c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
       p.petHp = vitals.maxHp; p.petMana = vitals.maxMana;
       c.petReadyAt = Math.min(c.petReadyAt || 0, now + 350);
       c.petSkillReadyAt = 0; c.petDownUntil = 0; c.petTargetNetId = null; c.petProtectNetId = null;
@@ -7000,7 +7042,8 @@ export function createGameServer(options = {}) {
       // permadeath do pet e nao apaga nivel, atributos nem inventario.
       p.petDown = false; c.petDownUntil = 0;
       p.petHp = Math.max(1, Math.round(vitals.maxHp * .5));
-      p.petX = p.x - 54; p.petY = p.y + 34;
+      p.petX = p.x - 54; p.petY = p.y + 34; p.petVx = 0; p.petVy = 0; p.petMoving = false;
+      c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
       send(c, { type: 'info', message: 'Seu pet voltou para o seu lado.' });
     }
     return { pets, active, prog, derivedPet, vitals };
@@ -7075,11 +7118,25 @@ export function createGameServer(options = {}) {
     const p = c.player;
     p.petAttacking = now < (c.petAttackAnimUntil || 0);
     if (p.petDown) {
-      p.petMoving = false; p.petAttacking = false;
-      p.petX = p.x - 54; p.petY = p.y + 34;
+      // Caido fica onde caiu (arrastar com o dono era rubber-band no
+      // cliente); so acompanha se o dono teleportar para longe.
+      p.petMoving = false; p.petAttacking = false; p.petVx = 0; p.petVy = 0;
+      if (Math.hypot(p.x - p.petX, p.y - p.petY) > 980) {
+        p.petX = p.x - 54; p.petY = p.y + 34; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
+      }
+      c.petOwnerPrev = { x: p.x, y: p.y, map: clientMapId(c) };
       sendPetState(c);
       return;
     }
+    // Teleporte do dono (portal, respawn, troca de mapa): pet nasce ao
+    // lado com teleportSeq, cliente encaixa sem perseguir o mapa inteiro.
+    const ownerPrev = c.petOwnerPrev, mapNow = clientMapId(c);
+    if (ownerPrev && (ownerPrev.map !== mapNow || Math.hypot(p.x - ownerPrev.x, p.y - ownerPrev.y) > 300)) {
+      p.petX = p.x - 54; p.petY = p.y + 34; p.petVx = 0; p.petVy = 0; p.petMoving = false;
+      c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
+      c.petTargetNetId = null; c.petProtectNetId = null; clearPetTaunt(c);
+    }
+    c.petOwnerPrev = { x: p.x, y: p.y, map: mapNow };
     // Regen autoritativo: mana sempre volta para a skill nao travar o AFK;
     // HP volta devagar em combate e mais rapido fora dele/na cidade.
     const outCombat = now - (c.lastCombatAt || 0) > 7000 || inCity(p);
@@ -7088,11 +7145,15 @@ export function createGameServer(options = {}) {
     let target = null;
     if (!inCity(p) && p.petMode === 'attack') {
       // Simples como Marcelo pediu: mob vivo no range do dono, pet vai.
+      // Gruda no alvo atual (trocar para o mais perto a cada tick fazia
+      // o pet pingar entre dois mobs).
+      const current = c.petTargetNetId ? monsters.get(c.petTargetNetId) : null;
+      if (current && petMonsterValid(c, current, PET_ATTACK_RANGE + 140)) target = current;
       let bestD2 = Infinity;
       for (const m of monsters.values()) {
         if (!petMonsterValid(c, m, PET_ATTACK_RANGE)) continue;
         const dx = m.x - p.x, dy = m.y - p.y, d2 = dx * dx + dy * dy;
-        if (d2 < bestD2) { bestD2 = d2; target = m; }
+        if (d2 < bestD2) { bestD2 = d2; if (!target) target = m; }
       }
       clearPetTaunt(c);
     } else if (!inCity(p) && p.petMode === 'protect') {
@@ -7131,28 +7192,27 @@ export function createGameServer(options = {}) {
       }
     } else clearPetTaunt(c);
     c.petTargetNetId = target?.netId || null;
-    let destX, destY;
-    if (target) {
-      const ranged = petIsRanged(runtime.active);
-      const away = Math.atan2(p.y - target.y, p.x - target.x);
-      const stand = ranged ? 250 : (target.radius || 22) + 42;
-      destX = target.x + Math.cos(away) * stand;
-      destY = target.y + Math.sin(away) * stand * .72;
-      p.petFacing = Math.atan2(target.y - p.petY, target.x - p.petX);
-    } else {
-      const facing = p.facing || 0;
-      destX = p.x - Math.cos(facing) * 54 - Math.sin(facing) * 34;
-      destY = p.y - Math.sin(facing) * 54 + Math.cos(facing) * 34;
-      p.petFacing = facing;
-    }
+    const dest = petFollowDest(p, { x: p.petX, y: p.petY }, target, target ? petIsRanged(runtime.active) : false);
+    if (target) p.petFacing = Math.atan2(target.y - p.petY, target.x - p.petX);
     if (Math.hypot(p.x - p.petX, p.y - p.petY) > 980) {
-      p.petX = p.x - 54; p.petY = p.y + 34;
+      p.petX = p.x - 54; p.petY = p.y + 34; p.petVx = 0; p.petVy = 0; p.petMoving = false;
+      c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
     } else {
-      const dx = destX - p.petX, dy = destY - p.petY, dist = Math.hypot(dx, dy);
-      const speed = (target ? 520 : 470) * runtime.derivedPet.moveMult;
-      const step = Math.min(dist, speed * dt);
-      if (dist > .01) { p.petX += dx / dist * step; p.petY += dy / dist * step; }
-      p.petMoving = dist > 10;
+      const distOwner = Math.hypot(p.x - p.petX, p.y - p.petY);
+      let maxSpeed = (target ? 520 : 470) * runtime.derivedPet.moveMult;
+      // Catch-up no dash/fuga sem estilingue: rapido longe, chegada
+      // proporcional perto (petMovementStep nunca passa do destino).
+      if (distOwner > 260) maxSpeed = Math.max(maxSpeed, Math.min(980, distOwner * 2.2));
+      if (p.dashing) maxSpeed = Math.max(maxSpeed, 860);
+      const wasMoving = !!p.petMoving;
+      const step = petMovementStep({ x: p.petX, y: p.petY }, dest, dt,
+        { target: !!target, settled: !!c.petSettled, maxSpeed });
+      p.petX = step.x; p.petY = step.y; p.petVx = step.vx; p.petVy = step.vy;
+      p.petMoving = step.moving; c.petSettled = step.settled;
+      if (step.moving && !target) p.petFacing = Math.atan2(dest.y - step.y, dest.x - step.x);
+      // Remotos: pet andando com dono parado tambem sai no playerState
+      // (antes so presenca de 1Hz, salto na tela dos outros).
+      if (step.moving || wasMoving) broadcastState(c);
     }
     if (target) {
       // Skill automatica nos dois modos quando pronta: Protecao precisa
@@ -7217,7 +7277,7 @@ export function createGameServer(options = {}) {
       const biome = BIOMES.find(b => b.id === br.biomeId); if (!biome) return false;
       const entering = dx * br.ux + dy * br.uy < br.to;
       const dest = entering ? biome.landing : { x: CITY_CENTER.x + br.ux * (br.to - 320), y: CITY_CENTER.y + br.uy * (br.to - 320) };
-      c.player.x = dest.x; c.player.y = dest.y; c.player.petX = dest.x; c.player.petY = dest.y;
+      c.player.x = dest.x; c.player.y = dest.y; c.player.petX = dest.x - 54; c.player.petY = dest.y + 34; c.player.petVx = 0; c.player.petVy = 0; c.player.petMoving = false; c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1; c.petOwnerPrev = { x: dest.x, y: dest.y, map: clientMapId(c) };
       c.moveVx = 0; c.moveVy = 0; c.portalCooldownUntil = Date.now() + 1600; c.portalTeleport = true;
       return true;
     }
@@ -7290,7 +7350,7 @@ export function createGameServer(options = {}) {
       id: pub.id, mapId: pub.mapId, level: pub.level, x: pub.x, y: pub.y, hp: pub.hp, maxHp: pub.maxHp, mana: pub.mana, maxMana: pub.maxMana,
       facing: pub.facing, moveAngle: pub.moveAngle, aimAngle: pub.aimAngle,
       moving: pub.moving, dashing: pub.dashing, attacking: pub.attacking,
-      petType: pub.petType, petX: pub.petX, petY: pub.petY, petFacing: pub.petFacing, petMoving: pub.petMoving, petAttacking: pub.petAttacking, petMode: pub.petMode, petLevel: pub.petLevel, petHp: pub.petHp, petMaxHp: pub.petMaxHp, petMana: pub.petMana, petMaxMana: pub.petMaxMana, petDown: pub.petDown,
+      petType: pub.petType, petX: pub.petX, petY: pub.petY, petFacing: pub.petFacing, petMoving: pub.petMoving, petTeleportSeq: pub.petTeleportSeq, petAttacking: pub.petAttacking, petMode: pub.petMode, petLevel: pub.petLevel, petHp: pub.petHp, petMaxHp: pub.petMaxHp, petMana: pub.petMana, petMaxMana: pub.petMaxMana, petDown: pub.petDown,
       ...(pub.ghost ? { ghost: true } : null),
     };
     const detailedDue = force || hasNewNear || sig !== c._prevBroadcastSig;
@@ -7598,7 +7658,7 @@ export function createGameServer(options = {}) {
     c.player.maxHp = d.maxHp; c.player.maxMana = d.maxMana;
     c.player.hp = d.maxHp; c.player.mana = d.maxMana;
     c.player.moving = false; c.player.dashing = false; c.player.attacking = false;
-    c.player.petX = CITY_RESPAWN.x; c.player.petY = CITY_RESPAWN.y;
+    c.player.petX = CITY_RESPAWN.x - 54; c.player.petY = CITY_RESPAWN.y + 34; c.player.petVx = 0; c.player.petVy = 0; c.player.petMoving = false; c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
     char.hp = d.maxHp; char.mana = d.maxMana;
     char.x = CITY_RESPAWN.x; char.y = CITY_RESPAWN.y;
     if (c.sessionStartedAt) char.playSeconds = (char.playSeconds || 0) + Math.max(0, Math.round((now - c.sessionStartedAt) / 1000));
@@ -12048,7 +12108,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petXpCurveDouble: true, petXpGainFull: true, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petXpCurveDouble: true, petXpGainFull: true, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda

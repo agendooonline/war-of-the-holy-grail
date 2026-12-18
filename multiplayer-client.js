@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-morte-medieval';
+  const BUILD_ID = '20261218-pet-parado-sem-rollback';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3455,6 +3455,16 @@
     // classe/guild/party/maxHp vieram no welcome/playerJoined e no refresh
     // completo periodico. Ghost ausente = nao e mais fantasma.
     const merged = { ...old, ...p, tx: p.x, ty: p.y, x: old ? old.x : p.x, y: old ? old.y : p.y, hpKnown: (p.maxHp ?? old?.maxHp) > 1 };
+    // Pet remoto com o mesmo buffer do dono: antes desenhava a coordenada
+    // crua do snapshot (salto a cada playerState, rollback na tela alheia).
+    if (p.petType && Number.isFinite(p.petX) && Number.isFinite(p.petY)) {
+      if (old?.petSnapBuf) { merged.petSnapBuf = old.petSnapBuf; merged.petTeleportSeq = old.petTeleportSeq; }
+      if (typeof petPushSnapshot === 'function'
+        && petPushSnapshot(merged, p.petX, p.petY, !!p.petMoving, p.petTeleportSeq)) {
+        merged.petRx = p.petX; merged.petRy = p.petY;
+      } else if (merged.petRx === undefined) { merged.petRx = p.petX; merged.petRy = p.petY; }
+      if (old && p.petAttacking && !old.petAttacking) merged._petAttackAnimUntil = Date.now() + 360;
+    }
     if (!p.ghost) delete merged.ghost;
     remotes.set(p.id, merged);
   }
@@ -3475,16 +3485,28 @@
       pets.unlocked[msg.petType] = true; pets.active = msg.petType; pets.recalled = false;
       game._petTypeCache = { account: game.account, type: msg.petType };
     }
-    const pet = typeof ensurePetState === 'function' ? ensurePetState(true) : (game.pet || (game.pet = { type: msg.petType }));
+    // Sem force: petState e periodico (90-200ms) e recriar o pet a cada
+    // pacote teleportava ele pra perto do dono e apagava o buffer de
+    // interpolacao (nunca parava + rollback, sistema intensivo 2026-12-18).
+    // ensurePetState ja recria sozinho se nao ha pet ou o tipo mudou.
+    const pet = typeof ensurePetState === 'function' ? ensurePetState() : (game.pet || (game.pet = { type: msg.petType }));
     if (!pet) return;
     pet.type = msg.petType; pet.mode = msg.mode === 'protect' ? 'protect' : 'attack';
     pet.level = Math.max(1, Math.round(num(msg.level, pet.level || 1)));
     pet.hp = Math.max(0, num(msg.hp, pet.hp || 0)); pet.maxHp = Math.max(1, num(msg.maxHp, pet.maxHp || 1));
     pet.mana = Math.max(0, num(msg.mana, pet.mana || 0)); pet.maxMana = Math.max(1, num(msg.maxMana, pet.maxMana || 1));
     pet.serverX = num(msg.x, pet.x); pet.serverY = num(msg.y, pet.y);
-    if (!Number.isFinite(pet.x) || Math.hypot(pet.serverX - pet.x, pet.serverY - pet.y) > 620) { pet.x = pet.serverX; pet.y = pet.serverY; }
-    pet.facing = num(msg.facing, pet.facing || 0); pet.serverMoving = !!msg.moving; pet.moving = !!msg.moving;
-    if (msg.attacking) pet.attackAnimUntil = Date.now() + 360;
+    const typeChanged = pet._serverType !== msg.petType; pet._serverType = msg.petType;
+    if (typeChanged) { pet.petSnapBuf = null; pet.petTeleportSeq = undefined; }
+    if (typeof petPushSnapshot === 'function'
+      && petPushSnapshot(pet, pet.serverX, pet.serverY, !!msg.moving, msg.teleportSeq)) {
+      pet.x = pet.serverX; pet.y = pet.serverY; // teleporte/troca: encaixa, sem perseguir
+    } else if (!Number.isFinite(pet.x)) { pet.x = pet.serverX; pet.y = pet.serverY; }
+    // Parado nao gira com a mira: facing so muda andando ou atacando.
+    if (msg.moving || msg.attacking) pet.facing = num(msg.facing, pet.facing || 0);
+    pet.serverMoving = !!msg.moving;
+    if (msg.attacking && !pet._atkWas) pet.attackAnimUntil = Date.now() + 360;
+    pet._atkWas = !!msg.attacking;
     pet.down = !!msg.down;
     pet.downUntil = Date.now() + Math.max(0, num(msg.downRemainingMs, 0));
     pet.skillReadyAt = Date.now() + Math.max(0, num(msg.skillReadyInMs, 0));
@@ -4765,8 +4787,16 @@
       fake.remoteAnim.dashing = !!p.dashing;
       fake.remoteAnim.moving = !!p.moving;
       if (p.petType && typeof drawPet === 'function') {
-        drawPet({ type: p.petType, x: p.petX ?? p.x - 54, y: p.petY ?? p.y + 34, facing: p.petFacing || p.facing,
-          moving: p.petMoving, attackAnimUntil: p.petAttacking ? Date.now() + 180 : 0, down: !!p.petDown, level: p.petLevel || 1, seed: 1 }, fake);
+        const petPos = typeof petInterpPos === 'function' ? petInterpPos(p.petSnapBuf, performance.now()) : null;
+        if (petPos) { p.petRx = petPos.x; p.petRy = petPos.y; }
+        const petFake = p._petDrawFake || (p._petDrawFake = { seed: 1 });
+        petFake.type = p.petType;
+        petFake.x = p.petRx ?? p.petX ?? p.x - 54; petFake.y = p.petRy ?? p.petY ?? p.y + 34;
+        petFake.facing = (p.petMoving || p.petAttacking) ? (p.petFacing || p.facing) : (petFake.facing ?? p.petFacing ?? p.facing);
+        petFake.moving = petPos ? petPos.moving : !!p.petMoving;
+        petFake.attackAnimUntil = p._petAttackAnimUntil || 0;
+        petFake.down = !!p.petDown; petFake.level = p.petLevel || 1;
+        drawPet(petFake, fake);
       }
       // Aura de nível máximo é pública no mapa: todo remoto na tela passa por
       // drawPlayer, esteja ou não na party/guild.
