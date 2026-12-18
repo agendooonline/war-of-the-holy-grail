@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-ranking-podio-espaco';
+  const BUILD_ID = '20261218-intensivo-pet-metade-xp';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -3621,7 +3621,8 @@
             prog.level = msg.petXp.level; prog.xp = msg.petXp.xp;
             pets.progress[msg.petXp.petType] = prog;
             if (msg.petXp.levelsGained > 0) toastSafe('Pet subiu para o nível ' + msg.petXp.level + '! +' + (msg.petXp.levelsGained * 3) + ' pontos de atributo.', 5200);
-            if (typeof saveAccount === 'function') saveAccount();
+            if (typeof saveAccount === 'function') saveAccount(game.account);
+            if (typeof updatePetHud === 'function') updatePetHud();
             if (typeof renderPets === 'function' && game.serviceId === 'pets') renderPets();
           }
         }
