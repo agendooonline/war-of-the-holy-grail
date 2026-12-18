@@ -2027,7 +2027,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 
 
 /* HABILIDADES_TELA_UNICA_20261218: suave premium, 4 skills sem rolagem desktop */
-#skillsPanel{width:min(1180px,98vw)!important;height:min(900px,calc(100dvh - 14px))!important;max-height:calc(100dvh - 14px)!important;overflow:hidden!important;padding:14px 16px!important;border-radius:28px!important;font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;background:radial-gradient(900px 420px at 50% -12%,rgba(242,201,109,.20),transparent 62%),linear-gradient(165deg,#2b2013,#15100a 74%)!important}
+#skillsPanel{width:min(1180px,98vw)!important;height:auto!important;max-height:calc(100dvh - 14px)!important;overflow:hidden!important;padding:14px 16px!important;border-radius:28px!important;font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;background:radial-gradient(900px 420px at 50% -12%,rgba(242,201,109,.20),transparent 62%),linear-gradient(165deg,#2b2013,#15100a 74%)!important}
 #skillsPanel .panelHeader{margin:0 0 8px;padding:8px 132px 8px 10px;border-radius:22px;gap:12px}
 #skillsPanel .panelHeader>:first-child{width:52px!important;height:52px!important;flex:0 0 52px;border-radius:16px!important}
 #skillsPanel .panelHeader h2{font-size:32px;line-height:1;letter-spacing:.01em}
@@ -2041,19 +2041,19 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 #skillsPanel .skillsClassTabs .tabBtn:hover{transform:translateY(-1px)}
 #skillsPanel .skillsClassTabs .tabBtn[aria-selected="true"]{background:linear-gradient(180deg,#7a5a24,#4a3517);box-shadow:inset 0 1px 0 rgba(255,244,214,.35),0 0 0 1px rgba(242,201,109,.55),0 8px 20px rgba(0,0,0,.35);color:#fff3c4}
 #skillsPanel .skillsClassTabs .tabArt{width:34px;height:34px;flex-basis:34px;border-radius:50%}
-#skillsPanel .skillDetailGrid{gap:10px;height:calc(100% - 118px);grid-template-rows:1fr 1fr}
+#skillsPanel .skillDetailGrid{gap:10px;height:auto;grid-template-rows:auto auto;align-items:start}
 #skillsPanel .skillDetail{position:relative;gap:13px;padding:12px;border-radius:24px;overflow:hidden;background:radial-gradient(420px 220px at 12% 0%,rgba(242,201,109,.14),transparent 60%),linear-gradient(180deg,rgba(255,236,190,.08),transparent 42%),linear-gradient(180deg,#2e2113,#191108);transition:transform .16s ease,box-shadow .16s ease}
 #skillsPanel .skillDetail:hover{transform:translateY(-2px);box-shadow:var(--ui-bevel),0 16px 30px rgba(0,0,0,.42)}
-#skillsPanel .skillDetailArt{flex:0 0 clamp(104px,19dvh,152px);width:clamp(104px,19dvh,152px);height:clamp(104px,19dvh,152px);border-radius:20px}
+#skillsPanel .skillDetailArt{flex:0 0 clamp(96px,15dvh,128px);width:clamp(96px,15dvh,128px);height:clamp(96px,15dvh,128px);border-radius:20px}
 #skillsPanel .skillDetailBody{display:flex;flex-direction:column;min-height:0;line-height:1.38;font-size:13.5px}
 #skillsPanel .skillDetailBody h3{font-size:22px;line-height:1.05;margin:0!important;color:#fff0c2}
 #skillsPanel .skillMeta{margin:6px 0;gap:5px}
 #skillsPanel .skillMeta span{padding:2px 8px;font-size:11.5px}
 #skillsPanel .skillDamage{margin:6px 0;padding:7px 10px;border-left:0;border:1px solid rgba(217,168,63,.35);border-radius:14px;font-size:12.5px;line-height:1.35}
-#skillsPanel .skillEffect{font-size:12.5px;line-height:1.42;color:#dccdaa;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+#skillsPanel .skillEffect{font-size:12.5px;line-height:1.42;color:#dccdaa}
 #skillsPanel .skillKeyBadge{position:absolute;top:10px;right:12px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(180deg,#f2c96d,#a87c2c);color:#2b1d08;font-weight:900;box-shadow:0 5px 14px rgba(0,0,0,.45),inset 0 1px 0 #fff6d8}
-@media(max-height:760px){#skillsPanel .panelHeader>:first-child{width:42px!important;height:42px!important;flex-basis:42px}#skillsPanel .panelHeader h2{font-size:26px}#skillsPanel .skillsFormula{font-size:11.5px;padding:6px 10px}#skillsPanel .skillDetailGrid{height:calc(100% - 104px)}#skillsPanel .skillDetailBody{font-size:12.5px}#skillsPanel .skillDetailBody h3{font-size:19px}#skillsPanel .skillEffect{-webkit-line-clamp:3;font-size:11.8px}}
-@media(max-width:820px){#skillsPanel{overflow:auto!important;height:calc(100dvh - 10px)!important}#skillsPanel .skillsClassTabs{flex-wrap:wrap}#skillsPanel .skillsClassTabs .tabBtn{flex:1 1 30%}#skillsPanel .skillDetailGrid{height:auto;grid-template-rows:none}#skillsPanel .skillDetailArt{flex-basis:82px;width:82px;height:82px}}
+@media(max-height:760px){#skillsPanel .panelHeader>:first-child{width:42px!important;height:42px!important;flex-basis:42px}#skillsPanel .panelHeader h2{font-size:26px}#skillsPanel .skillsFormula{font-size:11.5px;padding:6px 10px}#skillsPanel .skillDetailGrid{height:auto}#skillsPanel .skillDetailBody{font-size:12.5px}#skillsPanel .skillDetailBody h3{font-size:19px}#skillsPanel .skillEffect{font-size:11.8px}}
+@media(max-width:820px){#skillsPanel{overflow:auto!important;height:auto!important;max-height:calc(100dvh - 10px)!important}#skillsPanel .skillsClassTabs{flex-wrap:wrap}#skillsPanel .skillsClassTabs .tabBtn{flex:1 1 30%}#skillsPanel .skillDetailGrid{height:auto;grid-template-rows:none}#skillsPanel .skillDetailArt{flex-basis:82px;width:82px;height:82px}}
 
 /* TROCAR_PERSONAGEM_20261217: menu lateral direito + painel de slots.
    Arte = sprite real da classe e splash da Chave do Novo Heroi. */
@@ -10675,30 +10675,30 @@ function renderBigMap(){
    classes), antes da defesa do mob e da parede de nivel. */
 const SKILL_DETAILS={
  warrior:[
-  {mult:1.65,damage:'165%',effect:'Arco à frente, alcance 150.'},
-  {mult:0,damage:'Buff',effect:'+10% defesa e +15% HP máximo por 5 min.'},
-  {mult:1.45,damage:'145%',effect:'Avança 230 ao cursor, raio 105. Lentidão 2s (45% velocidade).'},
-  {mult:.75,damage:'75%',effect:'Raio 340. Aggro 6s, recebe 62% do dano por 4,5s.'}],
+  {mult:1.65,damage:'165% do dano base em cada monstro atingido',effect:'Arco à frente, alcance 150. Mira com o mouse: quem estiver fora do arco não toma.'},
+  {mult:0,damage:'Sem dano. É buff de defesa',effect:'+10% de defesa e +15% de HP máximo por 5 minutos. O HP extra entra uma vez ao conjurar. Recast renova o prazo, não empilha. Pode conjurar na cidade.'},
+  {mult:1.45,damage:'145% do dano base em cada monstro atingido',effect:'Avança 230 na direção do cursor e bate em área de raio 105 ao redor. Lentidão de 2s: monstro anda a 45% da velocidade.'},
+  {mult:.75,damage:'75% do dano base em cada monstro atingido',effect:'Raio 340 ao redor. Puxa o aggro para você por 6s e postura de tanque por 4,5s: você recebe 62% do dano (-38%).'}],
  archer:[
-  {mult:1.8,damage:'180%',effect:'Atravessa em linha, alcance 700.'},
-  {mult:1.7,hits:5,damage:'170% x5',effect:'Círculo raio 170 no cursor, alcance 800. Hits a cada 0,75s.'},
-  {mult:.95,damage:'95% x5',effect:'Leque, alcance 700.'},
-  {mult:4.65,damage:'465%',effect:'Alcance 700. Lentidão 3,5s (45% velocidade).'}],
+  {mult:1.8,damage:'180% do dano base',effect:'Flecha que atravessa monstros em linha, alcance 700. Mira manual: pode errar.'},
+  {mult:1.7,hits:5,damage:'170% do dano base por hit, 5 hits: até 850% se o monstro ficar dentro o tempo todo',effect:'Círculo de raio 170 no chão, no cursor (alcance 800). Primeiro hit após 0,45s, depois um a cada 0,75s. Sair do círculo desvia dos hits seguintes.'},
+  {mult:.95,damage:'95% do dano base por flecha, 5 flechas: até 475% se todas acertarem',effect:'Cinco flechas em leque, alcance 700. Cada flecha acerta o primeiro monstro no caminho.'},
+  {mult:4.65,damage:'465% do dano base',effect:'Flecha de gelo, alcance 700. Lentidão de 3,5s: monstro anda a 45% da velocidade.'}],
  mage:[
-  {mult:1.7,damage:'170%',effect:'Projétil ao cursor, alcance 700, explosão raio 120.'},
-  {mult:1.7,hits:5,damage:'170% x5',effect:'Círculo raio 170 no cursor, alcance 800. Hits a cada 0,75s.'},
-  {mult:1.65,damage:'165/147/129/111%',effect:'Salta entre até 4 monstros, alcance 560.'},
-  {mult:4.65,damage:'465%',effect:'Raio 220 ao redor. Lentidão 3s (45% velocidade).'}],
+  {mult:1.7,damage:'170% do dano base em cada monstro na explosão',effect:'Projétil até o cursor, alcance 700. Explode em raio 120 no impacto.'},
+  {mult:1.7,hits:5,damage:'170% do dano base por hit, 5 hits: até 850% se o monstro ficar dentro o tempo todo',effect:'Círculo de raio 170 no chão, no cursor (alcance 800). Primeiro hit após 0,45s, depois raios de energia a cada 0,75s. Sair do círculo desvia dos hits seguintes.'},
+  {mult:1.65,damage:'165% no 1º alvo, 147% no 2º, 129% no 3º e 111% no 4º: até 551% somando os 4',effect:'Salta entre até 4 monstros mais perto de você, alcance 560.'},
+  {mult:4.65,damage:'465% do dano base em cada monstro atingido',effect:'Nova ao redor de você, raio 220. Lentidão de 3s: monstro anda a 45% da velocidade.'}],
  priest:[
-  {mult:1.05,damage:'105%',effect:'Cura você e a PT no mapa: 15% HP máximo +1/Fé. Escudo -25% dano 4,2s só no Sacerdote.'},
-  {mult:0,damage:'Buff XP',effect:'+15% XP +0,05%/Devoção, você e PT no mapa, 10 min.'},
-  {mult:.9,damage:'90%',effect:'+15% dano +0,05%/Devoção, você e PT no mapa, 5 min.'},
-  {mult:0,damage:'Buff HP',effect:'+15% HP máximo +0,05%/Fé, você e PT no mapa, 5 min.'}],
+  {mult:1.05,damage:'105% do dano base em monstros a até 230 de você, fora da cidade',effect:'Cura você e todo mundo da PT no mesmo mapa, sem limite de distância dentro dele. Outro mapa não cura: 15% do HP máximo de cada um +1 por ponto de Fé do Sacerdote. No solo, limpa a lentidão de teia/maldição e a maldição do chefe só do Sacerdote; não limpa lentidão da PT nem de duelo. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
+  {mult:0,damage:'Sem dano. É buff de XP',effect:'XP por 10 minutos para você e a party no mesmo mapa no momento da conjuração: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Recast mais fraco não rebaixa buff maior. Pode conjurar na cidade.'},
+  {mult:.9,damage:'90% do dano base em monstros a até 240 de você, fora da cidade',effect:'Buff de dano físico e mágico por 5 minutos para você e party no mesmo mapa ao conjurar: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Quem entrar depois não recebe. Na cidade aplica só o buff, sem causar dano; fora da cidade também causa dano em área. Recast mais fraco não rebaixa buff maior.'},
+  {mult:0,damage:'Sem dano. É buff de vida máxima',effect:'Vida máxima sua e da party no mesmo mapa ao conjurar aumenta por 5 minutos: +15% +0,05% por ponto de Fé (+0,25% a cada 5). HP atual sobe só o delta uma vez; recast igual ou mais fraco não cura de novo e não rebaixa buff maior. Quem entrar depois não recebe. Pode conjurar na cidade.'}],
  dualblade:[
-  {mult:1.55,damage:'155%',effect:'Arco largo à frente, alcance 165.'},
-  {mult:3.2,damage:'320%',effect:'Retângulo 356x190 à frente. Lentidão 2s (45% velocidade).'},
-  {mult:0,passive:true,damage:'Passiva',effect:'+25% velocidade de ataque e teto do mapa (3,75x mapa 1).'},
-  {mult:2.1,damage:'210%',effect:'Raio 260 ao redor. Lentidão 2,5s (45% velocidade).'}]
+  {mult:1.55,damage:'155% do dano base em cada monstro atingido',effect:'Arco largo à frente, alcance 165. Mira com o mouse: quem estiver fora do arco não toma.'},
+  {mult:3.2,damage:'320% do dano base num hit só, em cada monstro dentro do retângulo',effect:'Retângulo para frente na direção da mira: 356 de comprimento, o dobro do alcance 178 do autoataque, por 190 de largura. Quem estiver atrás ou fora das laterais não toma. Lentidão de 2s: monstro anda a 45% da velocidade.'},
+  {mult:0,passive:true,damage:'Sem dano direto. É passiva de velocidade de ataque',effect:'+25% de velocidade de ataque de todas as fontes, sempre ativa a partir do nível 20. O teto do mapa também sobe 25%: mapa 1 vai de 3x para 3,75x, mapa 2 para 7,5x, mapa 3 para 11,25x. Sem mana, sem cooldown, não precisa apertar.'},
+  {mult:2.1,damage:'210% do dano base em cada monstro ao redor',effect:'Raio 260 ao redor do Espadachim. Lentidão de 2,5s: monstro anda a 45% da velocidade.'}]
 };
 const SKILL_CLASS_EFF={warrior:1.4,archer:1.35,mage:1.45,priest:1.45,dualblade:1.18};
 let skillsPanelClass=null;
@@ -10722,16 +10722,18 @@ function renderSkillsPanel(){
  const cards=SKILLS[classId].map((sk,i)=>{
   const det=SKILL_DETAILS[classId][i],unlock=skillUnlockLevel(i,false);
   const locked=game&&game.player&&classId===own&&game.player.level<unlock;
-  const tooltip=`${sk.name} | ${det.damage} | ${det.effect}`;
-  return `<article class="skillDetail${locked?' lockedSkill':''}"><span class="skillKeyBadge">${i+1}</span>
+  const tooltip=sk.passive?`${sk.name} | Passiva nível ${unlock} | Efeito: ${det.effect}`:`${sk.name} | Dano: ${det.damage} | Mana: ${sk.mana} | Cooldown: ${sk.cd}s | Efeito: ${det.effect}`;
+  return `<article class="skillDetail${locked?' lockedSkill':''}" title="${escapeHtml(tooltip)}"><span class="skillKeyBadge">${i+1}</span>
    <div class="skillDetailArt"><span class="skillSplashIcon" style="background-image:url('${SKILL_SPLASH_DATA}');background-size:400% 500%;background-position:${skillSplashPos(classId,i)}" role="img" aria-label="${escapeHtml(tooltip)}"></span></div>
    <div class="skillDetailBody"><h3>${sk.name}</h3>
-   <div class="skillMeta"><span>Nv ${unlock}${locked?' (bloqueada)':''}</span>${sk.passive?'<span>Passiva</span>':`<span>Mana ${sk.mana}</span><span>Cooldown ${sk.cd}s</span>`}</div>
-   <div><b>${det.damage}</b></div>
+   <div class="skillMeta"><span>Tecla ${i+1}</span><span>Libera nível ${unlock}${locked?' (bloqueada)':''}</span>${sk.passive?'<span>Passiva</span><span>Sem mana</span><span>Sem cooldown</span>':`<span>Mana ${sk.mana}</span><span>Cooldown ${sk.cd}s</span>`}</div>
+   <div><b>Dano:</b> ${det.damage}.</div>
+   ${skillDamageEstimate(classId,i)}
    <div class="skillEffect">${det.effect}</div>
    </div></article>`;
  }).join('');
- panel.innerHTML=`${panelHeader('holy','Habilidades','')}
+ panel.innerHTML=`${panelHeader('holy','Habilidades','Tecla K abre e fecha. Valores reais do servidor, iguais no solo.')}
+ <div class="skillsFormula"><b>Como o dano é calculado:</b><span class="formulaChip">dano base = classe + atributo principal x eficiência + equipamento</span><span class="formulaChip">skill = dano base x multiplicador x 90% a 112%</span><span class="formulaChip">Crítico x1,75</span><span>Depois entram defesa do monstro, parede de nível, Bênção de Dano e Elixir de Dano (+30%).</span><span class="formulaChip"><b>${cls.name}:</b> ${mainLabel}, eficiência x${String(SKILL_CLASS_EFF[classId]).replace('.',',')}, dano base ${cls.damage}</span>${classId==='priest'?'<span>Raio sagrado alcance 420. Manto da Graça e Coração Sagrado: Fé. Louvor Divino e Bênção de Dano: Devoção.</span>':''}</div>
  <div class="skillsClassTabs" role="tablist" aria-label="Classes">${tabs}</div>
  <div class="skillDetailGrid">${cards}</div>`;
 }
@@ -13166,7 +13168,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-sti-limpeza-pet-protect"></script>
+<script src="multiplayer-client.js?v=20261218-skills-descricao-completa"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
