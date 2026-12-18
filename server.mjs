@@ -119,6 +119,33 @@ const CITY_NPCS = [[-520,-240],[520,-240],[-520,300],[520,300]]
   .map(([dx, dy]) => ({ x: CITY_CENTER.x + dx, y: CITY_CENTER.y + dy }));
 const MAX_LEVEL = 50, INVENTORY_CAP = 40, CHEST_BASE_CAP = 20, PARTY_CAP = 10, DOME_CAP = 150;
 const PET_KILL_GOAL = 50000, PET_XP_PER = 0.01;
+const PET_MAX_LEVEL = 50, PET_INVENTORY_BASE_CAP = 3, PET_INVENTORY_MAX_CAP = 20;
+const PET_ATTR_KEYS = ['forca', 'agilidade', 'vitalidade', 'sorte'];
+const PET_SPECIES_ATTRS = {
+  goblin: { base: { forca: 6, agilidade: 9, vitalidade: 5, sorte: 8 }, growth: { forca: .32, agilidade: .48, vitalidade: .24, sorte: .40 } },
+  wolf: { base: { forca: 8, agilidade: 10, vitalidade: 6, sorte: 6 }, growth: { forca: .42, agilidade: .55, vitalidade: .30, sorte: .28 } },
+  cultist: { base: { forca: 9, agilidade: 6, vitalidade: 5, sorte: 7 }, growth: { forca: .52, agilidade: .28, vitalidade: .24, sorte: .36 } },
+  spider: { base: { forca: 7, agilidade: 10, vitalidade: 5, sorte: 9 }, growth: { forca: .36, agilidade: .54, vitalidade: .22, sorte: .46 } },
+  brute: { base: { forca: 11, agilidade: 4, vitalidade: 11, sorte: 4 }, growth: { forca: .62, agilidade: .18, vitalidade: .62, sorte: .18 } },
+  shaman: { base: { forca: 9, agilidade: 6, vitalidade: 7, sorte: 8 }, growth: { forca: .50, agilidade: .30, vitalidade: .36, sorte: .42 } },
+};
+const petSpeciesOf = key => String(key || '').split('_').pop();
+const petXpForLevel = level => Math.round(25 * Math.pow(Math.max(1, Math.min(PET_MAX_LEVEL, level || 1)), 1.3));
+const petTotalXpOf = prog => { let total = Math.max(0, Number(prog?.xp) || 0); for (let l = 1; l < Math.min(PET_MAX_LEVEL, prog?.level || 1); l++) total += petXpForLevel(l); return total; };
+function petDerivedAttrs(key, prog) {
+  const def = PET_SPECIES_ATTRS[petSpeciesOf(key)] || PET_SPECIES_ATTRS.wolf;
+  const level = Math.max(1, Math.min(PET_MAX_LEVEL, Math.floor(prog?.level || 1)));
+  const attrs = {};
+  for (const k of PET_ATTR_KEYS) attrs[k] = Math.round((def.base[k] + def.growth[k] * (level - 1) + Math.max(0, Math.floor(prog?.attrs?.[k] || 0))) * 10) / 10;
+  const allocated = PET_ATTR_KEYS.reduce((n, k) => n + Math.max(0, Math.floor(prog?.attrs?.[k] || 0)), 0);
+  return { level, xp: Math.max(0, Number(prog?.xp) || 0), xpNext: level >= PET_MAX_LEVEL ? 0 : petXpForLevel(level), totalXp: petTotalXpOf(prog),
+    points: Math.max(0, (level - 1) * 3 - allocated), attrs,
+    damageMult: Math.min(1.6, 1 + Math.max(0, attrs.forca - 5) * .008 + (level - 1) * .003),
+    critChance: Math.min(10, Math.max(0, attrs.sorte - 5) * .2),
+    attackCooldown: Math.max(.9, 1.25 / (1 + Math.max(0, attrs.agilidade - 5) * .005 + (level - 1) * .0015)),
+    moveMult: Math.min(1.35, 1 + Math.max(0, attrs.agilidade - 5) * .004),
+    xpGainMult: Math.min(1.6, 1 + Math.max(0, attrs.vitalidade - 5) * .004) };
+}
 const BIOMES = [
   { id: 'forest', name: 'Floresta Verde', minLevel: 1, maxLevel: 10, angle: -Math.PI / 2, types: ['goblin', 'wolf', 'spider'], names: { goblin: 'Goblin da Floresta', wolf: 'Lobo da Floresta', spider: 'Aranha da Floresta', cultist: 'Cultista da Floresta', brute: 'Brutamontes da Floresta', shaman: 'Xamã da Floresta' } },
   { id: 'desert', name: 'Deserto do Leste', minLevel: 11, maxLevel: 20, angle: -Math.PI / 6, types: ['goblin', 'cultist', 'brute'], names: { goblin: 'Saqueador do Deserto', wolf: 'Lobo do Deserto', spider: 'Escorpião do Deserto', cultist: 'Cultista do Deserto', brute: 'Brutamontes do Deserto', shaman: 'Xamã do Deserto' } },
@@ -581,8 +608,8 @@ function rollExtraStats(slot,rarity,perfect,rng){
 }
 const itemExtraStats=item=>{ const filled=(item.sockets||[]).filter(Boolean).length, mult=1+filled*.10, out={xp:0,hp:0,defense:0,allAttrs:0}; for(const e of normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot))out[e.stat]+=e.pct*mult; return out; };
 function characterExtraStats(char){ const raw={xp:0,hp:0,defense:0,allAttrs:0}; for(const [slot,item] of Object.entries(char.equipment||{})) if(item&&slot!==VISUAL_SLOT&&!isVisualItem(item)){const e=itemExtraStats({...item,slot:item.slot||slot}); for(const k in raw)raw[k]+=e[k];} const out={}; for(const k in raw)out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,Math.round(raw[k]*10)/10); out.raw=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Math.round(v*10)/10])); return out; }
-const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
-const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers']);
+const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
+const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers']);
 const PET_KEYS = new Set();
 for (const b of BIOMES) if (!b.bossBiome) for (const t of b.types) PET_KEYS.add(b.id + '_' + t); // 15, so mob comum; Terras do Calice so tem Kaito, sem pet
 const GUILD_EMBLEMS = new Set(['shield', 'sword', 'leaf', 'flame', 'moon', 'crown']);
@@ -1295,6 +1322,7 @@ const SPECIAL_ITEM_DEFS = {
   material_sun: { name: '☀️ Sol Divino', desc: 'Material raro de fortificação +10 a +15.', rarity: 'legendary' },
   reset: { name: '🔄 Pergaminho de Reset', desc: 'Redistribui todos os pontos de atributo.', rarity: 'epic' },
   chest_expansion: { name: '📦 Expansão de Baú', desc: '+1 espaço permanente no baú da cidade.', rarity: 'legendary' },
+  pet_inventory_expansion: { name: '🎒 Mochila do Companheiro', desc: 'Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
   character_slot: { name: '🗝️ Chave do Novo Herói', desc: 'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
   elixir_damage: { name: '⚗️ Elixir de Dano', desc: 'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.', rarity: 'uncommon' },
   food: { name: '🍖 Banquete de Caçador', desc: 'Recupera 55% do HP fora de combate.', rarity: 'uncommon' },
@@ -1559,10 +1587,10 @@ function dropRates(diff, elite, boss) {
   const levelMod = levelDiffModifiers(diff).drop;
   const mod = levelMod / DROP_DIFFICULTY;
   const rates = boss
-    ? { potHp: 0.75 * levelMod, potMp: 0.45 * levelMod, equipment: 75 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, character_slot: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod }
+    ? { potHp: 0.75 * levelMod, potMp: 0.45 * levelMod, equipment: 75 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, pet_inventory_expansion: 0.02 * mod, character_slot: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod }
     : elite
-      ? { potHp: 0.27 * levelMod, potMp: 0.15 * levelMod, equipment: 5 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, character_slot: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod }
-      : { potHp: 0.135 * levelMod, potMp: 0.0651 * levelMod, equipment: EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
+      ? { potHp: 0.27 * levelMod, potMp: 0.15 * levelMod, equipment: 5 * EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, pet_inventory_expansion: 0.001 * mod, character_slot: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod }
+      : { potHp: 0.135 * levelMod, potMp: 0.0651 * levelMod, equipment: EQUIPMENT_DROP_RATE * levelMod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, pet_inventory_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
   for (const kind in rates) rates[kind] = capDropRate(rates[kind]);
   return rates;
 }
@@ -1687,7 +1715,27 @@ function normalizeLegacyMigrationState(account) {
 }
 const emptyProfile = () => ({ characters: [null, null, null], chest: { items: [], capacity: CHEST_BASE_CAP }, market: { seeded: true, listings: [], glorys: 0, feePercent: MARKET_FEE_PERCENT }, guild: null, account: null, memorial: [] });
 const profileHasData = p => !!p && ((p.characters || []).some(Boolean) || (p.chest?.items || []).length > 0);
-const emptyPets = () => ({ kills: {}, unlocked: {}, active: null, recalled: false });
+const emptyPets = () => ({ kills: {}, unlocked: {}, progress: {}, active: null, recalled: false, inventory: { items: [], capacity: PET_INVENTORY_BASE_CAP } });
+function normalizePetProgressEntry(raw) {
+  const level = int(raw?.level, 1, PET_MAX_LEVEL, 1);
+  let xp = Math.max(0, Math.min(900_000_000_000_000, Number(raw?.xp) || 0));
+  let lv = level;
+  while (lv < PET_MAX_LEVEL && xp >= petXpForLevel(lv)) { xp -= petXpForLevel(lv); lv++; }
+  const budget = (lv - 1) * 3, attrs = {};
+  let spent = 0;
+  for (const k of PET_ATTR_KEYS) {
+    attrs[k] = Math.min(Math.max(0, budget - spent), int(raw?.attrs?.[k], 0, budget, 0));
+    spent += attrs[k];
+  }
+  return { level: lv, xp: Math.round(xp * 10) / 10, attrs };
+}
+function normalizePetInventory(raw) {
+  const items = normalizeStackList((Array.isArray(raw?.items) ? raw.items : []).slice(0, 1000).map(normalizeItem).filter(Boolean));
+  const capacity = Math.max(PET_INVENTORY_BASE_CAP, Math.min(PET_INVENTORY_MAX_CAP, int(raw?.capacity, PET_INVENTORY_BASE_CAP, PET_INVENTORY_MAX_CAP, PET_INVENTORY_BASE_CAP)));
+  // Overflow legado nunca apaga item nem vira expansao gratis: usado pode
+  // passar da capacidade comprada, deposito novo so entra abaixo dela.
+  return { items, capacity };
+}
 function normalizePets(raw) {
   const pets = emptyPets();
   if (isObj(raw)) {
@@ -1697,12 +1745,26 @@ function normalizePets(raw) {
       const legacy = isObj(raw[key]) ? raw[key] : null;
       pets.kills[key] = int(raw.kills?.[key] ?? legacy?.kills, 0, 10_000_000, 0);
       pets.unlocked[key] = !!raw.unlocked?.[key] || !!legacy?.unlocked || pets.kills[key] >= PET_KILL_GOAL;
+      pets.progress[key] = normalizePetProgressEntry(raw.progress?.[key] || legacy?.progress || legacy);
     }
     const activeRaw = raw.active ?? raw.activePet ?? null;
     pets.recalled = activeRaw === null && raw.recalled === true;
     pets.active = PET_KEYS.has(activeRaw) && pets.unlocked[activeRaw] ? activeRaw : (pets.recalled ? null : ([...PET_KEYS].find(k => pets.unlocked[k]) || null));
+    pets.inventory = normalizePetInventory(raw.inventory);
   }
   return pets;
+}
+function grantPetXp(pets, amount) {
+  const key = pets?.active;
+  if (!key || !pets.unlocked?.[key] || !(amount > 0)) return null;
+  if (!isObj(pets.progress)) pets.progress = {};
+  const before = normalizePetProgressEntry(pets.progress[key]);
+  const derivedBefore = petDerivedAttrs(key, before);
+  const gained = Math.round(amount * .35 * derivedBefore.xpGainMult * 10) / 10;
+  const after = normalizePetProgressEntry({ ...before, xp: before.xp + gained });
+  pets.progress[key] = after;
+  return { petType: key, amount: gained, level: after.level, xp: after.xp, xpNext: after.level >= PET_MAX_LEVEL ? 0 : petXpForLevel(after.level),
+    levelsGained: after.level - before.level, points: petDerivedAttrs(key, after).points, attrs: petDerivedAttrs(key, after).attrs };
 }
 const petUnlockedCount = pets => [...PET_KEYS].filter(k => pets.unlocked[k]).length;
 function normalizeCharacter(raw, slotIndex) {
@@ -1793,6 +1855,7 @@ function collectItems(profile) {
     Object.entries(c.equipment || {}).forEach(([equipSlot, item]) => item && out.push({ item, where: 'equipment', slot, equipSlot }));
   });
   (profile.chest?.items || []).forEach(item => out.push({ item, where: 'chest', slot: null }));
+  (profile.account?.pets?.inventory?.items || []).forEach(item => out.push({ item, where: 'petInventory', slot: null }));
   return out;
 }
 // Senha NOVA (cadastro): string de 6 a 128, nao pode ser so espacos.
@@ -2558,7 +2621,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-morte-primeira-tela-completa');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-menus-padronizados-pets');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2823,6 +2886,7 @@ export function createGameServer(options = {}) {
         for (const slot in equipment) if (equipment[slot]) add(key, equipment[slot]);
       }
       for (const item of profile.chest?.items || []) add(key, item);
+      for (const item of store.accounts[key].server?.pets?.inventory?.items || []) add(key, item);
     }
     for (const id in store.market.listings) {
       const l = store.market.listings[id];
@@ -3003,7 +3067,8 @@ export function createGameServer(options = {}) {
         at: t.at || null }));
     const acc = normalizeAccountProfile(p.account, account);
     acc.deaths = account.server.deaths || 0;
-    acc.pets = clone(account.server.pets || emptyPets());
+    account.server.pets = normalizePets(account.server.pets);
+    acc.pets = clone(account.server.pets);
     acc.tribute = clone(store.boss.tribute || []);
     const mine = (store.boss.tribute || []).find(t => t.accountKey === accountKey);
     acc.bossFirstKill = mine ? { name: mine.name, classId: mine.classId, level: mine.level, alive: mine.alive, at: mine.at } : null;
@@ -3830,8 +3895,26 @@ export function createGameServer(options = {}) {
         for (const g of a.server.lootGuards) if (g.stackKey) g.stackKey = canonicalStackKey(g.stackKey);
       }
       if (la.server?.pets && a.server?.pets) {
-        for (const [pet, v] of Object.entries(la.server.pets.unlocked || {})) if (v && PET_KEYS.has(pet)) a.server.pets.unlocked[pet] = true;
-        for (const [pet, v] of Object.entries(la.server.pets.kills || {})) if (PET_KEYS.has(pet)) a.server.pets.kills[pet] = Math.max(a.server.pets.kills[pet] || 0, v || 0);
+        a.server.pets = normalizePets(a.server.pets);
+        const localPets = normalizePets(la.server.pets);
+        for (const [pet, v] of Object.entries(localPets.unlocked || {})) if (v && PET_KEYS.has(pet)) a.server.pets.unlocked[pet] = true;
+        for (const [pet, v] of Object.entries(localPets.kills || {})) if (PET_KEYS.has(pet)) a.server.pets.kills[pet] = Math.max(a.server.pets.kills[pet] || 0, v || 0);
+        for (const pet of PET_KEYS) {
+          const freshProg = a.server.pets.progress[pet], localProg = localPets.progress[pet];
+          if (petTotalXpOf(localProg) > petTotalXpOf(freshProg)) a.server.pets.progress[pet] = clone(localProg);
+          else {
+            const freshSpent = PET_ATTR_KEYS.reduce((n, k) => n + (freshProg.attrs[k] || 0), 0);
+            const localSpent = PET_ATTR_KEYS.reduce((n, k) => n + (localProg.attrs[k] || 0), 0);
+            if (localSpent > freshSpent && localProg.level === freshProg.level) a.server.pets.progress[pet].attrs = clone(localProg.attrs);
+          }
+        }
+        // Inventario seguro: itens da instancia fresca mandam (transferencia
+        // local nao duplica); capacidade maior so entra se o item de expansao
+        // nao estiver mais presente no perfil local, provando o consumo.
+        const localExpansionQty = collectItems(lp).filter(({ item }) => item.kind === 'pet_inventory_expansion').reduce((n, { item }) => n + (item.count || 1), 0);
+        const freshExpansionQty = collectItems(p).filter(({ item }) => item.kind === 'pet_inventory_expansion').reduce((n, { item }) => n + (item.count || 1), 0);
+        if (localPets.inventory.capacity > a.server.pets.inventory.capacity && localExpansionQty < freshExpansionQty)
+          a.server.pets.inventory.capacity = Math.min(localPets.inventory.capacity, a.server.pets.inventory.capacity + (freshExpansionQty - localExpansionQty));
       }
       a.revision = Math.max(a.revision || 0, la.revision || 0);
     }
@@ -4903,6 +4986,10 @@ export function createGameServer(options = {}) {
     const incoming = {
       characters: Array.from({ length: MAX_CHARACTER_SLOTS }, (_, i) => normalizeCharacter(Array.isArray(incomingRaw.characters) ? incomingRaw.characters[i] : null, i)),
       chest: normalizeChest(incomingRaw.chest),
+      // Inventario seguro do pet e autoritativo: snapshot nao move, cria
+      // nem apaga item dele. Entra no agregado igual ao guardado para nao
+      // financiar transformacao nem parecer consumo.
+      account: { pets: { inventory: clone(normalizePets(account.server.pets).inventory) } },
     };
     // Revive forjado sai antes de qualquer agregado de itens: personagem
     // com reviveExtra so e legitimo se ja estava salvo com a mesma
@@ -4933,12 +5020,12 @@ export function createGameServer(options = {}) {
         if (!char) continue;
         char.inventory = char.inventory.filter(item => {
           const loc = storedLoc.get(item.id);
-          if (!item.stackable && loc?.where === 'chest') { if (!chestIds.has(item.id)) { incoming.chest.items.push(clone(collectItems(stored).find(e => e.item.id === item.id).item)); chestIds.add(item.id); } return false; }
+          if (!item.stackable && (loc?.where === 'chest' || loc?.where === 'petInventory')) { if (!chestIds.has(item.id)) { incoming.chest.items.push(clone(collectItems(stored).find(e => e.item.id === item.id).item)); chestIds.add(item.id); } return false; }
           return true;
         });
         for (const slot of Object.keys(char.equipment)) {
           const item = char.equipment[slot], loc = storedLoc.get(item.id);
-          if (loc?.where === 'chest') { delete char.equipment[slot]; if (!chestIds.has(item.id)) { incoming.chest.items.push(clone(collectItems(stored).find(e => e.item.id === item.id).item)); chestIds.add(item.id); } }
+          if (loc?.where === 'chest' || loc?.where === 'petInventory') { delete char.equipment[slot]; if (!chestIds.has(item.id)) { incoming.chest.items.push(clone(collectItems(stored).find(e => e.item.id === item.id).item)); chestIds.add(item.id); } }
         }
       }
       incoming.chest.items = incoming.chest.items.filter(item => {
@@ -4952,7 +5039,7 @@ export function createGameServer(options = {}) {
       });
       // Stack: quantidade por lugar nao sobe acima do guardado fora da cidade
       const storedCharStack = {}, storedChestStack = {};
-      for (const { item, where } of collectItems(stored)) if (item.stackable) { const t = where === 'chest' ? storedChestStack : storedCharStack; const k = stackKeyOf(item); t[k] = (t[k] || 0) + (item.count || 1); }
+      for (const { item, where } of collectItems(stored)) if (item.stackable && where !== 'petInventory') { const t = where === 'chest' ? storedChestStack : storedCharStack; const k = stackKeyOf(item); t[k] = (t[k] || 0) + (item.count || 1); }
       const capStacks = (list, caps) => { const used = {}; return list.filter(item => { if (!item.stackable) return true; const k = stackKeyOf(item); const left = Math.max(0, (caps[k] || 0) - (used[k] || 0)); if (left <= 0) return false; if ((item.count || 1) > left) item.count = left; used[k] = (used[k] || 0) + (item.count || 1); return true; }); };
       for (const char of incoming.characters) if (char) char.inventory = capStacks(char.inventory, storedCharStack);
       incoming.chest.items = capStacks(incoming.chest.items, storedChestStack);
@@ -5006,6 +5093,7 @@ export function createGameServer(options = {}) {
       const deliveryGuard = typeof guard.id === 'string' && guard.id.startsWith('loot:delivery');
       if (!deliveryGuard) explainedGuard = 0;
       else if (guard.stackKey === 'chest_expansion') explainedGuard = Math.max(0, incoming.chest.capacity - stored.chest.capacity);
+      else if (guard.stackKey === 'pet_inventory_expansion') explainedGuard = Math.max(0, normalizePets(account.server.pets).inventory.capacity - normalizePets(stored.account?.pets).inventory.capacity);
       else if (guard.stackKey === 'reset') explainedGuard = stored.characters.filter((old, slot) => {
         const inc = incoming.characters[slot];
         return old && inc && inc.createdAt === old.createdAt && ATTRS.some(k => inc.attrs[k] < old.attrs[k]);
@@ -5380,6 +5468,18 @@ export function createGameServer(options = {}) {
       potionBudget[kind] = Math.max(0, (beforeAgg.byKind[kind] || 0) - escrowQty - (importedEscrowByKind[kind] || 0));
     }
     const escrowIdSet = new Set(escrowItems().map(({ item }) => item.id));
+    // Orcamento anti-dupe comeca descontando o inventario seguro do pet:
+    // snapshot nao duplica na mochila/bau o que ja esta guardado no pet.
+    for (const item of normalizePets(account.server.pets).inventory.items) {
+      if (!item.stackable) {
+        seenIds.add(item.id);
+        if (item.kind === 'potion_hp' || item.kind === 'potion_mp')
+          potionUsed[item.kind] = (potionUsed[item.kind] || 0) + (item.count || 1);
+      } else {
+        const k = stackKeyOf(item);
+        stackUsed[k] = (stackUsed[k] || 0) + (item.count || 1);
+      }
+    }
     const validateList = (list, where) => list.filter(item => {
       if (!item.stackable && escrowIdSet.has(item.id) && !beforeAgg.ids.has(item.id)) { corr(`item em escrow nao volta ao perfil: ${item.name}`); return false; }
       if (!item.stackable) {
@@ -6244,6 +6344,7 @@ export function createGameServer(options = {}) {
     return { id: party.id, leaderId: party.leaderId, target: party.target || null,
       members: [...party.members].map(id => {
         const member = clients.get(id), pub = publicPlayer(member);
+        if (pub) pub.mapId = clientMapId(member);
         if (pub && viewer?.player && clientMapId(member) !== clientMapId(viewer)) { delete pub.x; delete pub.y; delete pub.petX; delete pub.petY; }
         if (pub && bossAlive) pub.contributionPct = contributionForClient(member, bossMonster).minePct;
         return pub;
@@ -6482,6 +6583,7 @@ export function createGameServer(options = {}) {
       const onlineClient = [...clients.values()].find(o => o.accountKey === ref.accountKey && o.slotIndex === ref.slotIndex && o.player && !o.superseded);
       friends.push({ code: other.friendCode, name: other.name, classId: other.classId, level: other.level || 1,
         online: !!onlineClient, playerId: onlineClient?.id || null,
+        mapId: onlineClient ? clientMapId(onlineClient) : null,
         inParty: !!onlineClient?.partyId, sameParty: !!onlineClient?.partyId && onlineClient.partyId === c.partyId, addedAt: ref.addedAt || null });
     }
     friends.sort((a,b)=>(b.online-a.online)||a.name.localeCompare(b.name));
@@ -6759,7 +6861,8 @@ export function createGameServer(options = {}) {
     let petY = Number.isFinite(c.player.petY) ? c.player.petY : ty;
     const dt = Math.min(0.6, Math.max(0, (now - (c.lastPetAt || now)) / 1000));
     const dx = tx - petX, dy = ty - petY, dist = Math.hypot(dx, dy);
-    const step = Math.min(dist, 520 * dt + 2);
+    const moveMult = petDerivedAttrs(active, normalizePets(pets).progress[active]).moveMult;
+    const step = Math.min(dist, 520 * moveMult * dt + 2);
     if (dist > 0.01) { petX += dx / dist * step; petY += dy / dist * step; }
     c.lastPetAt = now;
     Object.assign(c.player, { petType: active, petX, petY, petFacing: facing, petMoving: dist > 8, petAttacking: !!msg.petAttacking });
@@ -6925,11 +7028,14 @@ export function createGameServer(options = {}) {
   }
   function startDash(c, angle) {
     const now = Date.now();
-    if (now < (c.dashReadyAt || 0)) return false;
+    const cityDash = mapIdAt(c.player.x, c.player.y) === 'city';
+    if (!cityDash && now < (c.dashReadyAt || 0)) return false;
     c.dashAngle = angle;
     c.dashStartAt = now;
     c.dashUntil = now + DASH_MS;
-    c.dashReadyAt = now + DASH_CD_MS;
+    // Marcelo: dash na Cidade Central sem cooldown (uso livre para se
+    // mover); fora dela o cooldown de 15s continua autoritativo.
+    c.dashReadyAt = cityDash ? now : now + DASH_CD_MS;
     c.player.dashing = true;
     return true;
   }
@@ -7079,7 +7185,9 @@ export function createGameServer(options = {}) {
   }
   function grantXp(c, baseAmount, source) {
     const char = storedChar(c); if (!char || !c.player) return null;
-    const pets = store.accounts[c.accountKey].server.pets;
+    const account = store.accounts[c.accountKey];
+    account.server.pets = normalizePets(account.server.pets);
+    const pets = account.server.pets;
     const bonus = petUnlockedCount(pets) * PET_XP_PER;
     const itemXpPct = characterExtraStats(char).xp;
     let amount = Math.max(0, baseAmount) * (1 + bonus) * (1 + itemXpPct / 100);
@@ -7107,7 +7215,9 @@ export function createGameServer(options = {}) {
       bumpRevisionLight(c.accountKey, 'xp');
     }
     char.points = Math.max(0, attrBudget(char.level) - ATTRS.reduce((sum,k)=>sum+(char.attrs[k]||5),0));
-    send(c, { type: 'xpGain', slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, itemXpPct, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), totalXp: Math.floor(totalXpCurrent(char)), xpAccumulated: Math.floor(totalXpCurrent(char)), levelsGained, source: source?.netId || null });
+    const petXp = amount > 0 ? grantPetXp(pets, amount) : null;
+    if (petXp?.levelsGained > 0) bumpRevisionLight(c.accountKey, 'pet-level');
+    send(c, { type: 'xpGain', petXp, slotIndex: c.slotIndex, rewardId: newId('xp'), amount: Math.round(amount * 10) / 10, petBonus: bonus, itemXpPct, level: char.level, xp: Math.round(char.xp * 10) / 10, xpNext: char.level >= MAX_LEVEL ? 0 : xpForLevel(char.level), totalXp: Math.floor(totalXpCurrent(char)), xpAccumulated: Math.floor(totalXpCurrent(char)), levelsGained, source: source?.netId || null });
     return { amount, levelsGained };
   }
   function endDuel(duel, winnerId, reason) {
@@ -7380,7 +7490,9 @@ export function createGameServer(options = {}) {
       if (!m.elite && !m.boss) {
         const petKey = m.biome + '_' + m.type;
         if (PET_KEYS.has(petKey)) {
-          const pets = store.accounts[killer.accountKey].server.pets;
+          const account = store.accounts[killer.accountKey];
+          account.server.pets = normalizePets(account.server.pets);
+          const pets = account.server.pets;
           pets.kills[petKey] = (pets.kills[petKey] || 0) + 1;
           if (!pets.unlocked[petKey] && pets.kills[petKey] >= PET_KILL_GOAL) {
             pets.unlocked[petKey] = true;
@@ -7528,9 +7640,11 @@ export function createGameServer(options = {}) {
       sendNearby(m.x, m.y, { type: 'monsterHp', netId: m.netId, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, x: Math.round(m.x), y: Math.round(m.y), attackerId: c.id, damage: 0, miss: true }, 2600);
       return;
     }
-    const crit = !pet && rng() * 100 < d.crit;
+    const pets = pet ? normalizePets(store.accounts[c.accountKey].server.pets) : null;
+    const petDerived = pet && pets.active ? petDerivedAttrs(pets.active, pets.progress[pets.active]) : null;
+    const crit = pet ? rng() * 100 < (petDerived?.critChance || 0) : rng() * 100 < d.crit;
     let amount = d.damage * mult * (0.9 + rng() * 0.22) * (crit ? 1.75 : 1);
-    if (pet) amount = d.damage * (m.boss ? 0.05 : 0.07) * (0.9 + rng() * 0.22);
+    if (pet) amount = d.damage * (m.boss ? 0.05 : 0.07) * (petDerived?.damageMult || 1) * (0.9 + rng() * 0.22) * (crit ? 1.5 : 1);
     if (!pet && now < (c.buffUntil || 0)) amount *= (c.buffMult || 1.35); // pet nao recebe buff nem elixir, igual ao solo
     if (!pet && now < (c.elixirUntil || 0)) amount *= ELIXIR_MULT;
     amount *= mod.damageDealt * (100 / (100 + m.defense));
@@ -7683,9 +7797,11 @@ export function createGameServer(options = {}) {
       }
     }
     if (pet) {
-      if (!store.accounts[c.accountKey].server.pets.active) return send(c, { type: 'error', message: 'Sem pet ativo desbloqueado.' });
+      const pets = normalizePets(store.accounts[c.accountKey].server.pets);
+      store.accounts[c.accountKey].server.pets = pets;
+      if (!pets.active) return send(c, { type: 'error', message: 'Sem pet ativo desbloqueado.' });
       if (now < (c.petReadyAt || 0)) return;
-      c.petReadyAt = now + 1250;
+      c.petReadyAt = now + petDerivedAttrs(pets.active, pets.progress[pets.active]).attackCooldown * 1000;
     } else if (skillIndex >= 0) {
       if (!useSkillGate(c, skillIndex, msg.seq)) return;
     } else {
@@ -8212,6 +8328,10 @@ export function createGameServer(options = {}) {
       account.server.itemActions[requestId] = { at: account.server.lastItemAction.at || Date.now(), result: account.server.lastItemAction.result || null };
     if (requestId && account.server.itemActions[requestId])
       return reply({ ok: true, duplicate: true, result: account.server.itemActions[requestId].result || null });
+    account.server.pets = normalizePets(account.server.pets);
+    const pets = account.server.pets;
+    if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr'].includes(action) && !requestId)
+      return fail('Ação do pet precisa de confirmação. Tente de novo.');
     const findOwned = id => {
       const cleanId = sanitizedItemId(id || '');
       if (!cleanId) return null;
@@ -8220,6 +8340,8 @@ export function createGameServer(options = {}) {
       for (const slot of Object.keys(char.equipment || {})) if (char.equipment[slot]?.id === cleanId) return { item: char.equipment[slot], where: 'equipment' };
       const chest = (account.profile.chest.items || []).find(i => i.id === cleanId);
       if (chest) return { item: chest, where: 'chest' };
+      const petItem = (pets.inventory.items || []).find(i => i.id === cleanId);
+      if (petItem) return { item: petItem, where: 'petInventory' };
       return null;
     };
     // Consumo autoritativo: stack TRAVADO nunca e consumido e stack comum
@@ -8249,11 +8371,53 @@ export function createGameServer(options = {}) {
     const countStack = (kind, gem = null, gemLevel = null) => char.inventory
       .filter(i => i.kind === kind && consumable(i) && (!gem || (i.gem === gem && i.gemLevel === gemLevel)))
       .reduce((n, i) => n + (i.count || 1), 0);
+    const roomForItem = (list, capacity, item, quantity) => {
+      if (isVisualItem(item)) return physicalCount(list) < capacity || list.some(i => i.id === item.id);
+      if (!item.stackable) return physicalCount(list) < capacity;
+      let room = Math.max(0, capacity - physicalCount(list)) * stackCapOf(item);
+      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(item) && (isMaterialKind(item) || !!ex.locked === !!item.locked)) room += Math.max(0, stackCapOf(item) - (ex.count || 1));
+      return room >= quantity;
+    };
+    const addItemToList = (list, item, quantity) => {
+      if (!item.stackable) { list.push(item); return item; }
+      let remaining = quantity, first = null;
+      for (const ex of list) {
+        if (!remaining) break;
+        if (!ex.stackable || stackKeyOf(ex) !== stackKeyOf(item) || (!isMaterialKind(item) && !!ex.locked !== !!item.locked) || (ex.count || 1) >= stackCapOf(item)) continue;
+        const add = Math.min(stackCapOf(item) - (ex.count || 1), remaining);
+        ex.count = (ex.count || 1) + add; remaining -= add; first ||= ex;
+      }
+      while (remaining > 0) {
+        const chunk = Math.min(stackCapOf(item), remaining);
+        const copy = { ...clone(item), id: first ? newId('item') : item.id, count: chunk };
+        if (copy.id !== item.id) registerItem(c.accountKey, copy, 'pet-inventory-split');
+        list.push(copy); first ||= copy; remaining -= chunk;
+      }
+      const normalized = normalizeStackList(list.map(normalizeItem).filter(Boolean));
+      list.splice(0, list.length, ...normalized);
+      return first;
+    };
+    const takeItemFromList = (list, item, quantity) => {
+      const at = list.indexOf(item); if (at < 0) return null;
+      if (!item.stackable || quantity >= (item.count || 1)) { list.splice(at, 1); return item; }
+      item.count -= quantity;
+      const copy = { ...clone(item), id: newId('item'), count: quantity };
+      registerItem(c.accountKey, copy, 'pet-inventory-split');
+      return copy;
+    };
+    const consumePetExpansion = () => {
+      if (countStack('pet_inventory_expansion') >= 1) return consumeStack('pet_inventory_expansion', 1);
+      const item = pets.inventory.items.find(i => i.kind === 'pet_inventory_expansion' && consumable(i));
+      if (!item) return false;
+      lowerLootGuardsForStack(c.accountKey, item, 1);
+      takeItemFromList(pets.inventory.items, item, 1);
+      return true;
+    };
     let result = null;
     if (action === 'fortify') {
       if (!inCity(c.player)) return fail('Fortificar é no Ferreiro, na cidade.');
       const found = findOwned(msg.itemId);
-      if (!found || found.item.kind !== 'equipment' || found.where === 'chest') return fail('Item não encontrado na mochila/equipado.');
+      if (!found || found.item.kind !== 'equipment' || found.where === 'chest' || found.where === 'petInventory') return fail('Item não encontrado na mochila/equipado.');
       const item = found.item, before = item.fortify || 0;
       if (before >= 15) return fail('Fortificação máxima +15.');
       const next = before + 1, material = next <= 9 ? 'material_tear' : 'material_sun';
@@ -8265,7 +8429,7 @@ export function createGameServer(options = {}) {
     } else if (action === 'removeGem') {
       const found = findOwned(msg.itemId);
       const socketIndex = int(msg.socketIndex, 0, 9, -1);
-      if (!found || found.item.kind !== 'equipment' || found.where === 'chest') return fail('Item não encontrado.');
+      if (!found || found.item.kind !== 'equipment' || found.where === 'chest' || found.where === 'petInventory') return fail('Item não encontrado.');
       const gem = found.item.sockets?.[socketIndex];
       if (!gem) return fail('Socket vazio.');
       if (countStack('pliers') < 1) return fail('Você precisa de um Alicate Imperfeito.');
@@ -8279,7 +8443,7 @@ export function createGameServer(options = {}) {
       else result = { ok: false, failed: true, gem: gem.gem, gemLevel: gem.gemLevel };
     } else if (action === 'socketGem') {
       const found = findOwned(msg.itemId);
-      if (!found || found.item.kind !== 'equipment' || found.where === 'chest') return fail('Item não encontrado.');
+      if (!found || found.item.kind !== 'equipment' || found.where === 'chest' || found.where === 'petInventory') return fail('Item não encontrado.');
       const gemKind = clean(msg.gem, 24), gemLevel = int(msg.gemLevel, 1, 10, 0);
       if (!GEM_DEFS[gemKind] || !gemLevel) return fail('Gema inválida.');
       const empty = (found.item.sockets || []).findIndex(g => !g);
@@ -8322,6 +8486,43 @@ export function createGameServer(options = {}) {
       consumeStack('chest_expansion', 1);
       account.profile.chest.capacity = (account.profile.chest.capacity || CHEST_BASE_CAP) + 1;
       result = { ok: true, capacity: account.profile.chest.capacity };
+    } else if (action === 'expandPetInventory') {
+      if (pets.inventory.capacity >= PET_INVENTORY_MAX_CAP) return fail('Inventário do pet já está no máximo de 20 espaços.');
+      if (!consumePetExpansion()) return fail('Sem Mochila do Companheiro na mochila ou no inventário do pet.');
+      pets.inventory.capacity = Math.min(PET_INVENTORY_MAX_CAP, pets.inventory.capacity + 1);
+      result = { ok: true, capacity: pets.inventory.capacity };
+    } else if (action === 'petDeposit' || action === 'petWithdraw') {
+      const found = findOwned(msg.itemId);
+      const deposit = action === 'petDeposit';
+      if (!found || found.where !== (deposit ? 'inventory' : 'petInventory'))
+        return fail(deposit ? 'Item não encontrado na mochila.' : 'Item não encontrado no inventário do pet.');
+      const quantity = found.item.stackable ? int(msg.quantity, 1, found.item.count || 1, found.item.count || 1) : 1;
+      const dest = deposit ? pets.inventory.items : char.inventory;
+      const capacity = deposit ? pets.inventory.capacity : INVENTORY_CAP;
+      if (!roomForItem(dest, capacity, found.item, quantity))
+        return fail(deposit ? 'Inventário do pet cheio.' : 'Mochila cheia.');
+      const source = deposit ? char.inventory : pets.inventory.items;
+      const moved = takeItemFromList(source, found.item, quantity);
+      addItemToList(dest, moved, quantity);
+      result = { ok: true, itemId: moved.id, quantity, capacity: pets.inventory.capacity, used: physicalCount(pets.inventory.items) };
+    } else if (action === 'petAllocateAttr') {
+      const petType = clean(msg.petType, 48), attr = clean(msg.attr, 24);
+      if (!PET_KEYS.has(petType) || !pets.unlocked[petType]) return fail('Pet bloqueado.');
+      if (!PET_ATTR_KEYS.includes(attr)) return fail('Atributo do pet inválido.');
+      const prog = normalizePetProgressEntry(pets.progress[petType]);
+      if (petDerivedAttrs(petType, prog).points < 1) return fail('Sem pontos de atributo do pet.');
+      prog.attrs[attr] = (prog.attrs[attr] || 0) + 1;
+      pets.progress[petType] = prog;
+      result = { ok: true, petType, attr, ...petDerivedAttrs(petType, prog) };
+    } else if (action === 'petSelect' || action === 'petRecall') {
+      if (action === 'petRecall') { pets.active = null; pets.recalled = true; }
+      else {
+        const petType = clean(msg.petType, 48);
+        if (!PET_KEYS.has(petType) || !pets.unlocked[petType]) return fail('Pet bloqueado.');
+        pets.active = petType; pets.recalled = false;
+      }
+      applyPetState(c, { petType: pets.active });
+      result = { ok: true, active: pets.active };
     } else return fail('Ação de item desconhecida.');
     if (requestId) {
       account.server.lastItemAction = { requestId, at: Date.now(), result };
