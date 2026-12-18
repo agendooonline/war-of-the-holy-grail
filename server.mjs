@@ -639,6 +639,11 @@ const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem',
 const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers']);
 const PET_KEYS = new Set();
 for (const b of BIOMES) if (!b.bossBiome) for (const t of b.types) PET_KEYS.add(b.id + '_' + t); // 15, so mob comum; Terras do Calice so tem Kaito, sem pet
+const PET_CATALOG = BIOMES.filter(b => !b.bossBiome).flatMap(b => b.types.map(mobType => ({
+  key: b.id + '_' + mobType, name: b.names?.[mobType] || mobType,
+  biomeId: b.id, biomeName: b.name, mobType,
+})));
+const PET_CATALOG_BY_KEY = new Map(PET_CATALOG.map(pet => [pet.key, pet]));
 const GUILD_EMBLEMS = new Set(['shield', 'sword', 'leaf', 'flame', 'moon', 'crown']);
 // Vendedor em Glorys (Marcelo, 2026-12-16): NAO ha troca item por item.
 // Quem anuncia escolhe o preco em Glorys (inteiro positivo). Na venda o
@@ -1721,6 +1726,42 @@ function slotAdminAuditOf(account) {
   if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
   account.server.slotAdminAudit = normalizeSlotAdminAudit(account.server.slotAdminAudit);
   return account.server.slotAdminAudit;
+}
+// Auditoria da liberacao manual de pet pelo dashboard. Tambem fica em
+// account.server: snapshot do jogador nao forja nem apaga a concessao.
+const PET_ADMIN_AUDIT_LIMIT = 50;
+function normalizePetAdminAudit(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set(), out = [];
+  for (const e of raw) {
+    if (!isObj(e)) continue;
+    const id = typeof e.id === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(e.id) ? e.id : null;
+    const at = Number.isFinite(e.at) && e.at > 0 ? Math.floor(e.at) : null;
+    const pet = PET_CATALOG_BY_KEY.get(clean(e.petType, 48));
+    if (!id || !at || !pet || seen.has(id)) continue;
+    seen.add(id);
+    const character = isObj(e.character) && clean(e.character.name, 24).length >= 2 ? {
+      name: clean(e.character.name, 24),
+      slotIndex: Number.isInteger(e.character.slotIndex) ? e.character.slotIndex : null,
+      createdAt: Number.isFinite(e.character.createdAt) && e.character.createdAt > 0 ? e.character.createdAt : null,
+    } : null;
+    out.push({ id, at, action: 'admin-grant-pet', petType: pet.key, petName: pet.name,
+      biomeId: pet.biomeId, biomeName: pet.biomeName,
+      beforeUnlocked: e.beforeUnlocked === true, afterUnlocked: true,
+      activeBefore: PET_KEYS.has(e.activeBefore) ? e.activeBefore : null,
+      activeAfter: PET_KEYS.has(e.activeAfter) ? e.activeAfter : null,
+      activated: e.activated === true, character,
+      source: clean(e.source, 40) || 'admin-dashboard',
+      adminLogin: clean(e.adminLogin, 80) || null,
+      reason: clean(e.reason, 240) || null });
+  }
+  return out.sort((a, b) => (a.at - b.at) || a.id.localeCompare(b.id)).slice(-PET_ADMIN_AUDIT_LIMIT);
+}
+function petAdminAuditOf(account) {
+  if (!account) return [];
+  if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
+  account.server.petAdminAudit = normalizePetAdminAudit(account.server.petAdminAudit);
+  return account.server.petAdminAudit;
 }
 function normalizeLegacyMigrationState(account) {
   if (!account) return false;
@@ -3306,6 +3347,7 @@ export function createGameServer(options = {}) {
         // preservar sempre, nunca anular na carga.
         characterSlotsUnlockedOf(account); // existente >1 preserva todos, limite nasce na quantidade existente
         slotAdminAuditOf(account); // auditoria de slots do dashboard sobrevive a carga
+        petAdminAuditOf(account); // auditoria de pet do dashboard sobrevive a carga
         normalizeLegacyMigrationState(account);
         account.server.pets = normalizePets(account.server.pets);
         account.server.deaths = int(account.server.deaths, 0, 100000, 0);
@@ -3345,7 +3387,7 @@ export function createGameServer(options = {}) {
         ...(normalizeEligibility(rawAccount.eligibility) ? { eligibility: normalizeEligibility(rawAccount.eligibility) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
-        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
+        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
@@ -3945,6 +3987,24 @@ export function createGameServer(options = {}) {
         const freshExpansionQty = collectItems(p).filter(({ item }) => item.kind === 'pet_inventory_expansion').reduce((n, { item }) => n + (item.count || 1), 0);
         if (localPets.inventory.capacity > a.server.pets.inventory.capacity && localExpansionQty < freshExpansionQty)
           a.server.pets.inventory.capacity = Math.min(localPets.inventory.capacity, a.server.pets.inventory.capacity + (freshExpansionQty - localExpansionQty));
+        // Liberacao manual na instancia que perdeu o CAS: auditoria e a
+        // prova. Une as trilhas e, se a concessao local ativou o primeiro
+        // pet e nao ha concessao fresca mais nova, o ativo acompanha.
+        const freshPetAudit = petAdminAuditOf(a);
+        const localPetAudit = normalizePetAdminAudit(la.server?.petAdminAudit);
+        const freshPetAuditIds = new Set(freshPetAudit.map(e => e.id));
+        const localOnlyPetAudit = localPetAudit.filter(e => !freshPetAuditIds.has(e.id));
+        if (localOnlyPetAudit.length) {
+          a.server.petAdminAudit = normalizePetAdminAudit([...freshPetAudit, ...localOnlyPetAudit]);
+          const latestLocalGrant = localOnlyPetAudit[localOnlyPetAudit.length - 1];
+          const latestFreshGrant = freshPetAudit[freshPetAudit.length - 1] || null;
+          if (latestLocalGrant.activated && a.server.pets.unlocked[latestLocalGrant.petType] &&
+              (!latestFreshGrant || latestLocalGrant.at > latestFreshGrant.at) &&
+              (!a.server.pets.active || a.server.pets.active === latestLocalGrant.activeBefore)) {
+            a.server.pets.active = latestLocalGrant.petType;
+            a.server.pets.recalled = false;
+          }
+        }
       }
       a.revision = Math.max(a.revision || 0, la.revision || 0);
     }
@@ -10705,6 +10765,21 @@ export function createGameServer(options = {}) {
           biome: map === 'city' ? 'Cidade Central' : (biome ? biome.name : null) }; })
       .sort((a, b) => a.name.localeCompare(b.name));
   }
+  function petAdminState(account) {
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+    account.server.pets = normalizePets(account.server.pets);
+    const pets = account.server.pets;
+    const catalog = PET_CATALOG.map(pet => ({
+      ...pet, unlocked: !!pets.unlocked[pet.key], active: pets.active === pet.key,
+      kills: pets.kills[pet.key] || 0, level: pets.progress[pet.key]?.level || 1,
+    }));
+    const unlockedCount = catalog.filter(pet => pet.unlocked).length;
+    return { catalog, active: pets.active || null,
+      activePet: catalog.find(pet => pet.active) || null,
+      recalled: !!pets.recalled, mode: normalizePetMode(pets.mode),
+      unlockedCount, total: catalog.length, xpBonusPercent: unlockedCount,
+      audit: petAdminAuditOf(account).slice(-10).map(e => ({ ...e })) };
+  }
   function accountAdminPublic(accountKey, account, onlineLogins = null) {
     const glorys = gloryBalanceOf(account), glorysHeld = gloryHeldOf(account);
     const chars = account.profile?.characters || [];
@@ -10717,6 +10792,7 @@ export function createGameServer(options = {}) {
       normalCharacters: normalCharacterCount(chars),
       reviveExtraCharacters: chars.filter(c => c && c.reviveExtra).length,
       slotAdminAudit: slotAdminAuditOf(account).slice(-10).map(e => ({ ...e })),
+      pets: petAdminState(account),
       characterRenameAudit: (Array.isArray(account.server?.characterRenameAudit) ? account.server.characterRenameAudit : []).slice(-10).map(e => ({ ...e })),
       characterAttrResetAudit: (Array.isArray(account.server?.characterAttrResetAudit) ? account.server.characterAttrResetAudit : []).slice(-10).map(e => ({ ...e })),
       online: onlineLogins ? onlineLogins.has(account.login) : false,
@@ -10798,6 +10874,109 @@ export function createGameServer(options = {}) {
     const audit = Array.isArray(account.private.passwordAudit) ? account.private.passwordAudit : [];
     audit.push(entry);
     account.private.passwordAudit = audit.slice(-20);
+  }
+
+  // Liberar pet pelo dashboard: pet e da conta (vale p/ todos os
+  // personagens), mas a busca pode ser por conta ou personagem e um
+  // personagem de referencia pode ficar na auditoria. O primeiro pet
+  // liberado ja nasce ativo; pet ativo existente nunca e trocado sem
+  // o jogador escolher. Auth admin/token e CSRF sao da rota.
+  async function grantPetAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const petType = clean(body.petType || body.pet || '', 48).trim();
+    const pet = PET_CATALOG_BY_KEY.get(petType);
+    if (!pet)
+      return { ok: false, status: 400, code: 'invalid_pet',
+        reason: 'Pet inválido. Escolha um dos 15 pets comuns da lista.' };
+    const confirmation = clean(body.confirmation || body.confirm || '', 48).trim();
+    if (confirmation !== pet.key)
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: confirme liberando ' + pet.name + '.' };
+    const characterName = clean(body.characterName || body.character || '', 24).trim();
+    const wantedSlot = Number.isInteger(body.slotIndex) ? body.slotIndex : null;
+    const wantedCreatedAt = Number.isFinite(body.createdAt) && body.createdAt > 0 ? body.createdAt : null;
+    const reason = clean(body.reason || '', 240) || null;
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      let character = null;
+      if (characterName || wantedSlot !== null || wantedCreatedAt !== null) {
+        const matches = (account.profile?.characters || [])
+          .map((char, slotIndex) => ({ char, slotIndex }))
+          .filter(({ char, slotIndex }) => char &&
+            (!characterName || normalizeLoginName(char.name) === normalizeLoginName(characterName)) &&
+            (wantedSlot === null || slotIndex === wantedSlot) &&
+            (wantedCreatedAt === null || char.createdAt === wantedCreatedAt));
+        if (!matches.length)
+          return { ok: false, status: 404, code: 'character_not_found',
+            reason: 'Personagem de referência não encontrado nesta conta. Nenhum pet foi liberado.',
+            account: accountAdminPublic(accountKey, account) };
+        if (matches.length > 1)
+          return { ok: false, status: 409, code: 'character_ambiguous',
+            reason: 'Mais de um personagem confere com a referência. Confira o slot antes de liberar.',
+            account: accountAdminPublic(accountKey, account) };
+        character = { name: matches[0].char.name, slotIndex: matches[0].slotIndex,
+          createdAt: matches[0].char.createdAt || null };
+      }
+      if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+      account.server.pets = normalizePets(account.server.pets);
+      const pets = account.server.pets;
+      const beforeUnlocked = !!pets.unlocked[pet.key];
+      const unlockedBefore = petUnlockedCount(pets);
+      const activeBefore = pets.active || null;
+      let activated = false;
+      if (!beforeUnlocked) {
+        pets.unlocked[pet.key] = true;
+        pets.progress[pet.key] = normalizePetProgressEntry(pets.progress[pet.key]);
+        if (unlockedBefore === 0) {
+          pets.active = pet.key;
+          pets.recalled = false;
+          activated = true;
+        }
+      } else if (unlockedBefore === 1 && !pets.active) {
+        // Primeiro/único pet ja liberado mas recolhido ou sem ativo:
+        // liberar de novo pelo dashboard deixa ele ativo, como pedido.
+        pets.active = pet.key;
+        pets.recalled = false;
+        activated = true;
+      }
+      const changed = !beforeUnlocked || activated;
+      if (!changed)
+        return { ok: true, changed: false, existing: true, alreadyUnlocked: true, accountKey,
+          pet: { ...pet, unlocked: true, active: pets.active === pet.key },
+          activated: false, active: pets.active || null,
+          pets: petAdminState(account), account: accountAdminPublic(accountKey, account),
+          __noSave: true };
+      const auditEntry = { id: newId('petgrant'), at: Date.now(),
+        action: 'admin-grant-pet', source: 'admin-dashboard',
+        adminLogin: adminLoginUsed, petType: pet.key, petName: pet.name,
+        biomeId: pet.biomeId, biomeName: pet.biomeName,
+        beforeUnlocked, afterUnlocked: true,
+        activeBefore, activeAfter: pets.active || null, activated,
+        character, reason };
+      account.server.petAdminAudit = normalizePetAdminAudit(
+        [...petAdminAuditOf(account), auditEntry]);
+      account.updatedAt = Date.now();
+      bumpRevision(accountKey, 'pet-granted-admin', false); // avisa depois do commit salvar
+      return { ok: true, changed: true, existing: false, alreadyUnlocked: beforeUnlocked,
+        accountKey, pet: { ...pet, unlocked: true, active: pets.active === pet.key },
+        activated, active: pets.active || null, audit: auditEntry,
+        pets: petAdminState(account), account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      // Online ve na hora: perfil novo + runtime/HUD do pet e presenca
+      // pros vizinhos, sem relogar nem trocar pet ativo existente.
+      for (const c of clients.values()) {
+        if (c.accountKey !== result.accountKey || !c.player || c.superseded) continue;
+        ensurePetRuntime(c);
+        sendPetState(c, true);
+        broadcastState(c, true);
+        send(c, { type: 'petUnlocked', petType: result.pet.key,
+          xpBonus: result.pets.unlockedCount * PET_XP_PER, adminGranted: true });
+      }
+      notifyProfile(result.accountKey, 'pet-granted-admin');
+      saveSoon(true);
+    }
+    return result;
   }
 
   // Apagar personagem pelo dashboard (Marcelo, 2026-12-17: Kazuto
@@ -11869,7 +12048,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petXpCurveDouble: true, petXpGainFull: true, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petXpCurveDouble: true, petXpGainFull: true, visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -12132,6 +12311,40 @@ export function createGameServer(options = {}) {
             if (result.changed) { notifyProfile(result.accountKey, 'character-slots-admin'); saveSoon(true); }
             const { accountKey: _hiddenSlotsAccountKey, ...publicSlots } = result;
             return json(200, publicSlots);
+          }
+
+          if (url.pathname === '/api/admin/accounts/pets' && (req.method === 'GET' || req.method === 'POST')) {
+            // Liberar pet pelo dashboard: busca por conta/personagem/
+            // email, catalogo dos 15 pets comuns e concessao auditada.
+            // Auth admin (sessao do dashboard ou token forte existente)
+            // + header CSRF na sessao ja foram exigidos acima.
+            let target = '', body = {};
+            if (req.method === 'GET') {
+              target = clean(url.searchParams.get('account') || '', 254).trim();
+            } else {
+              body = await readBody(16_384);
+              if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+              target = clean(body.account || body.login || body.email || '', 254).trim();
+            }
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe conta, personagem ou email.' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira conta, personagem ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            if (req.method === 'GET') {
+              const account = store.accounts[accountKey];
+              return json(200, { ok: true, account: accountAdminPublic(accountKey, account),
+                pets: petAdminState(account) });
+            }
+            const result = await grantPetAdmin(accountKey, body,
+              adminCookieSession(req) ? adminLogin : 'admin-token');
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              account: result.account });
+            const { accountKey: _hiddenPetAccountKey, ...publicPetGrant } = result;
+            return json(200, publicPetGrant);
           }
 
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/rename-character') {

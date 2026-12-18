@@ -123,6 +123,25 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="error" id="slotsError" role="alert"></p>
 </section>
 
+<section class="panel"><h2>Liberar pet da conta</h2>
+<p class="small">Busque por conta, personagem ou email e escolha um dos <b>15 pets comuns</b>. O pet é da <b>conta</b> e vale para todos os personagens; o personagem escolhido fica só como referência na auditoria. O <b>primeiro pet liberado já entra ativo</b>. Se já houver pet ativo, ele não é trocado. Toda liberação fica registrada na auditoria da conta.</p>
+<label for="petAccount">Conta, personagem ou email</label><input id="petAccount" autocomplete="off" placeholder="Ex.: Aventureiro">
+<button id="petSearchBtn" type="button">Buscar conta</button>
+<div id="petResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="petAccountLabel"></b></p>
+<p style="margin:6px 0 0">Pets liberados: <b id="petCurrent" style="font-size:22px">-</b> <span class="small" id="petDetail"></span></p>
+<label for="petCharacter">Personagem de referência (opcional)</label>
+<select id="petCharacter"><option value="">Conta inteira</option></select>
+<label for="petType">Pet para liberar</label>
+<select id="petType"></select>
+<label for="petReason">Motivo (opcional, fica na auditoria)</label><input id="petReason" autocomplete="off" placeholder="Ex.: liberado pelo Marcelo">
+<button id="petGrantBtn" type="button">Liberar pet</button>
+<p class="small" id="petHint" role="status"></p>
+<div id="petAudit"></div>
+</div>
+<p class="error" id="petError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Criar Espadachim exclusivo</h2>
 <p class="small">Cria o personagem <b>Espadachim</b>, classe exclusiva de duas espadas, nível 1, só na conta autorizada do Marcelo e só em slot normal livre já desbloqueado. Não apaga ninguém, não libera slot e clicar de novo não duplica.</p>
 <label for="dualbladeAccount">Conta autorizada</label><input id="dualbladeAccount" autocomplete="off" value="freitas.dollar">
@@ -756,6 +775,164 @@ $('slotsSetBtn').onclick = async () => {
   } finally {
     $('slotsSetBtn').disabled = false;
     if (!slotsArmed) $('slotsSetBtn').textContent = 'Definir total de slots';
+  }
+};
+
+
+// Liberar pet: busca mostra catalogo/estado; liberar pede confirmacao
+// em dois cliques. Primeiro pet entra ativo no servidor.
+let petTarget = null; // { term, login, account, pets }
+let petArmed = null; // { login, petType, characterKey, expiresAt }
+let petArmTimer = null;
+function disarmPetGrant() {
+  petArmed = null;
+  if (petArmTimer) { clearTimeout(petArmTimer); petArmTimer = null; }
+  const btn = $('petGrantBtn');
+  if (btn) { btn.classList.remove('danger'); btn.removeAttribute('aria-pressed');
+    btn.textContent = 'Liberar pet'; }
+  const hint = $('petHint'); if (hint) hint.textContent = '';
+}
+function selectedPetCharacter() {
+  const value = $('petCharacter').value;
+  if (!value || !petTarget) return null;
+  return (petTarget.account.characters || []).find(c =>
+    String(c.slotIndex) + ':' + String(c.createdAt || '') === value) || null;
+}
+function renderPetAccount(account, petsState) {
+  const pets = petsState || account.pets || { catalog: [], unlockedCount: 0, total: 15, audit: [] };
+  petTarget = { term: $('petAccount').value.trim(), login: account.login, account, pets };
+  $('petResult').hidden = false;
+  $('petAccountLabel').textContent = account.login +
+    ((account.characters || []).length
+      ? ' (' + account.characters.map(c => c.name).join(', ') + ')' : ' (sem personagem)');
+  $('petCurrent').textContent = pets.unlockedCount + ' de ' + pets.total;
+  $('petDetail').textContent = pets.activePet
+    ? '(ativo: ' + pets.activePet.name + ' • +' + pets.xpBonusPercent + '% XP)'
+    : pets.unlockedCount
+      ? '(nenhum ativo agora • +' + pets.xpBonusPercent + '% XP)'
+      : '(primeiro pet liberado já entra ativo)';
+  const previousCharacter = $('petCharacter').value;
+  $('petCharacter').innerHTML = '<option value="">Conta inteira</option>' +
+    (account.characters || []).map(c =>
+      '<option value="' + esc(String(c.slotIndex) + ':' + String(c.createdAt || '')) + '">' +
+      esc(c.name) + ' - slot ' + esc((c.slotIndex ?? 0) + 1) + ', nível ' + esc(c.level) +
+      '</option>').join('');
+  if ([...$('petCharacter').options].some(o => o.value === previousCharacter))
+    $('petCharacter').value = previousCharacter;
+  const previousPet = $('petType').value;
+  $('petType').innerHTML = (pets.catalog || []).map(pet =>
+    '<option value="' + esc(pet.key) + '">' + esc(pet.name) + ' (' + esc(pet.biomeName) + ')' +
+    (pet.active ? ' - ativo' : pet.unlocked ? ' - já liberado' : ' - bloqueado') +
+    '</option>').join('');
+  const firstLocked = (pets.catalog || []).find(pet => !pet.unlocked);
+  $('petType').value = (pets.catalog || []).some(pet => pet.key === previousPet)
+    ? previousPet : (firstLocked ? firstLocked.key : (pets.catalog?.[0]?.key || ''));
+  const audit = pets.audit || [];
+  $('petAudit').innerHTML = audit.length
+    ? '<h3>Últimas liberações de pet</h3>' + table(['Quando', 'Pet', 'Ativou', 'Admin', 'Motivo'],
+        [...audit].reverse().map(e => [esc(when(e.at)), esc(e.petName || e.petType),
+          e.activated ? 'sim' : 'não', esc(e.adminLogin || '-'), esc(e.reason || '-')]))
+    : '<p class="small">Nenhuma liberação manual de pet registrada nesta conta.</p>';
+}
+async function searchPetAccount(termOverride) {
+  const term = (termOverride || $('petAccount').value).trim();
+  $('petError').textContent = '';
+  if (!term) { $('petError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('petAccount').value = term;
+  $('petSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/pets?account=' + encodeURIComponent(term));
+    disarmPetGrant();
+    renderPetAccount(d.account, d.pets);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.candidates?.length) {
+      const candidates = err.data.candidates;
+      petTarget = null; disarmPetGrant();
+      $('petError').textContent = err.message;
+      $('petResult').hidden = false;
+      $('petAccountLabel').textContent = 'Escolha a conta exata:';
+      $('petCurrent').textContent = '-';
+      $('petDetail').textContent = '';
+      $('petAudit').innerHTML = candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-pet-login="' + esc(c.login) + '">' +
+        esc(c.login) + ' - ' + esc((c.characters || []).map(x => x.name).join(', ') || 'sem personagem') +
+        ' - ' + esc(c.pets?.unlockedCount || 0) + '/' + esc(c.pets?.total || 15) + ' pets</button></p>').join('');
+      document.querySelectorAll('[data-pet-login]').forEach(el =>
+        el.onclick = () => searchPetAccount(el.dataset.petLogin));
+    } else $('petError').textContent = err.message;
+  } finally { $('petSearchBtn').disabled = false; }
+}
+$('petSearchBtn').onclick = () => searchPetAccount();
+$('petAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchPetAccount(); }
+});
+$('petType').addEventListener('change', () => disarmPetGrant());
+$('petCharacter').addEventListener('change', () => disarmPetGrant());
+$('petGrantBtn').onclick = async () => {
+  $('petError').textContent = '';
+  if (!petTarget) { $('petError').textContent = 'Busque a conta primeiro.'; return; }
+  if ($('petAccount').value.trim() !== petTarget.term) {
+    $('petError').textContent = 'A busca mudou. Clique em Buscar conta de novo antes de liberar.';
+    return;
+  }
+  const petType = $('petType').value;
+  const pet = (petTarget.pets.catalog || []).find(p => p.key === petType);
+  if (!pet) { $('petError').textContent = 'Escolha um pet válido.'; return; }
+  const character = selectedPetCharacter();
+  const characterKey = character ? character.slotIndex + ':' + (character.createdAt || '') : '';
+  if (pet.active) {
+    disarmPetGrant();
+    $('petHint').textContent = pet.name + ' já está liberado e ativo nesta conta. Nada mudou.';
+    return;
+  }
+  if (pet.unlocked && petTarget.pets.unlockedCount !== 1) {
+    disarmPetGrant();
+    $('petHint').textContent = pet.name + ' já está liberado nesta conta. Nada mudou.';
+    return;
+  }
+  if (!petArmed || petArmed.login !== petTarget.login || petArmed.petType !== petType ||
+      petArmed.characterKey !== characterKey || petArmed.expiresAt <= Date.now()) {
+    disarmPetGrant();
+    petArmed = { login: petTarget.login, petType, characterKey, expiresAt: Date.now() + 30000 };
+    petArmTimer = setTimeout(disarmPetGrant, 30000);
+    const btn = $('petGrantBtn');
+    btn.classList.add('danger'); btn.setAttribute('aria-pressed', 'true');
+    btn.textContent = 'Confirmar liberar ' + pet.name;
+    $('petHint').textContent = 'Clique de novo para liberar ' + pet.name + ' na conta ' +
+      petTarget.login + (character ? ' (referência: ' + character.name + ')' : '') +
+      (petTarget.pets.unlockedCount === 0 ? '. Ele já entra ativo.' : '.') +
+      ' Expira em 30 segundos.';
+    return;
+  }
+  const login = petTarget.login;
+  disarmPetGrant();
+  $('petGrantBtn').disabled = true;
+  $('petGrantBtn').textContent = 'Liberando…';
+  try {
+    const d = await api('/api/admin/accounts/pets', { method: 'POST',
+      body: JSON.stringify({ account: login, petType, confirmation: petType,
+        ...(character ? { characterName: character.name, slotIndex: character.slotIndex,
+          createdAt: character.createdAt } : {}),
+        reason: $('petReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('petAccount').value = login;
+    renderPetAccount(d.account, d.pets);
+    $('petType').value = petType;
+    $('petHint').textContent = d.changed
+      ? 'Pronto: ' + d.pet.name + ' liberado na conta ' + login +
+        (d.activated ? ' e já está ativo.' : '. Pet ativo continua o mesmo.')
+      : d.pet.name + ' já estava liberado nesta conta. Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('petError').textContent = err.message;
+      if (err.data?.account) { $('petAccount').value = login; renderPetAccount(err.data.account); }
+    }
+  } finally {
+    $('petGrantBtn').disabled = false;
+    if (!petArmed) $('petGrantBtn').textContent = 'Liberar pet';
   }
 };
 
