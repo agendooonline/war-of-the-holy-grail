@@ -1429,6 +1429,11 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 .sellerNameUnder{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:11px;font-weight:800;line-height:1.25;color:#ffe9ad;text-shadow:0 1px 2px #000}
 #minimapWrap{cursor:pointer}
 #coordsLine{padding-top:5px;text-align:center;font-size:11px;font-weight:800;color:#ffe2a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Marcelo 2026-12-17: minimapas pintados por bioma, moldura premium */
+#minimapWrap{width:166px!important;padding:7px!important;border-radius:20px!important;border:2px solid rgba(242,201,109,.9)!important;background:linear-gradient(180deg,rgba(62,42,20,.97),rgba(18,12,7,.96))!important;box-shadow:0 16px 38px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,240,190,.45),inset 0 0 0 1px rgba(0,0,0,.65)!important}
+#minimap{width:148px!important;height:148px!important;border-radius:15px!important;border:2px solid rgba(255,226,160,.75)!important;image-rendering:auto!important;box-shadow:inset 0 0 0 2px rgba(0,0,0,.5),inset 0 14px 28px rgba(255,255,255,.08),0 8px 18px rgba(0,0,0,.45)!important}
+#coordsLine{margin:6px auto 0;width:fit-content;min-width:92px;padding:3px 10px;border-radius:999px;background:rgba(8,6,4,.82);border:1px solid rgba(242,201,109,.62);color:#fff0c8;font-size:12px;letter-spacing:.04em;text-shadow:0 2px 3px #000}
+@media(max-width:680px){#minimapWrap{width:122px!important;padding:5px!important}#minimap{width:108px!important;height:108px!important}#coordsLine{font-size:10px;min-width:76px;padding:2px 7px}}
 #bigMapPanel{width:min(760px,96vw)}
 #bigMapPanel .bigMapWrap{display:flex;justify-content:center}
 #bigMapPanel svg{width:min(700px,94vw,calc(100dvh - 205px));height:auto;max-height:calc(100dvh - 205px);display:block;border:3px solid #8a6a42;border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.58),inset 0 0 0 2px rgba(255,226,160,.28);background:#0d3549}
@@ -3955,7 +3960,7 @@ const SPRITE_FRAME=256,SPRITE_FRAMES=24,SPRITE_IMAGES={};
 for(const [id,src] of Object.entries(SPRITE_SHEETS)){const img=new Image();img.decoding='async';img._src=src;if(id!=='dualblade')img.src=src;SPRITE_IMAGES[id]=img} // Espadachim: sprite so carrega na conta do Marcelo ou ao encontrar um no mundo
 function ensureClassSprite(id){const img=SPRITE_IMAGES[id];if(img&&!img.src)img.src=img._src||SPRITE_SHEETS[id];return img}
 // Mobs originais em pixel art expressiva: 6 quadros por tipo (parado, andar 1, andar 2, ataque, dano, morte).
-const MOB_SPRITE_SHEETS={"goblin":"assets/ext-art9.webp?v=31fbefc7827d47bd","wolf":"assets/ext-art10.webp?v=11e9929b662fcdf8","cultist":"assets/ext-art11.webp?v=fb6c939bf4300663","spider":"assets/ext-art12.webp?v=15584c74412d18a7","brute":"assets/ext-art13.webp?v=a9c2ba3bef7f1f94","shaman":"assets/ext-art14.webp?v=06228acd17f6eea9","ogre":"assets/ext-art15.webp?v=5a933c252b53190f","desert_goblin":"assets/mob-desert-goblin.webp?v=cf899f58cc521094","desert_cultist":"assets/mob-desert-cultist.webp?v=c77cd8d6ec545d79","desert_brute":"assets/mob-desert-brute.webp?v=eff7595b698d9e5e","swamp_cultist":"assets/mob-swamp-cultist.webp?v=04e558037de40ffd","swamp_spider":"assets/mob-swamp-spider.webp?v=6b526520cf6bd6a9","swamp_shaman":"assets/mob-swamp-shaman.webp?v=5fd94f446b29a4dc","snow_wolf":"assets/mob-snow-wolf.webp?v=e3e0f660c214e638","snow_brute":"assets/mob-snow-brute.webp?v=c223df0bd413c5ba","snow_shaman":"assets/mob-snow-shaman.webp?v=d1db04a1f2b7545d","darkforest_cultist":"assets/mob-darkforest-cultist.webp?v=9a45b09fb6a20def","darkforest_spider":"assets/mob-darkforest-spider.webp?v=76fbf98be36f007f","darkforest_brute":"assets/mob-darkforest-brute.webp?v=5dec64e1407e9ca8"};
+const MOB_SPRITE_SHEETS={"goblin":"assets/ext-art9.webp?v=31fbefc7827d47bd","wolf":"assets/ext-art10.webp?v=11e9929b662fcdf8","cultist":"assets/ext-art11.webp?v=fb6c939bf4300663","spider":"assets/ext-art12.webp?v=15584c74412d18a7","brute":"assets/ext-art13.webp?v=a9c2ba3bef7f1f94","shaman":"assets/ext-art14.webp?v=06228acd17f6eea9","ogre":"assets/ext-art15.webp?v=5a933c252b53190f","desert_goblin":"assets/mob-desert-goblin.webp?v=5022c0f7e0a2e812","desert_cultist":"assets/mob-desert-cultist.webp?v=840b01309a039b6c","desert_brute":"assets/mob-desert-brute.webp?v=6d9ef7cd4fe4259d","swamp_cultist":"assets/mob-swamp-cultist.webp?v=7b3ed5b8943b8846","swamp_spider":"assets/mob-swamp-spider.webp?v=f11cee6bdc2afa4f","swamp_shaman":"assets/mob-swamp-shaman.webp?v=9ff5b50143e476ff","snow_wolf":"assets/mob-snow-wolf.webp?v=3b73ab22b803b0d2","snow_brute":"assets/mob-snow-brute.webp?v=dab9895d79b3e344","snow_shaman":"assets/mob-snow-shaman.webp?v=33f82122f1ae3092","darkforest_cultist":"assets/mob-darkforest-cultist.webp?v=9a284c0f0237c4ab","darkforest_spider":"assets/mob-darkforest-spider.webp?v=0c435707223e8391","darkforest_brute":"assets/mob-darkforest-brute.webp?v=56f2a28086a196d5"};
 function mobSpriteKey(type,biomeId=''){const key=biomeId+'_'+type;return MOB_SPRITE_SHEETS[key]?key:type}
 const MOB_SPRITE_IMAGES={};
 for(const [id,src] of Object.entries(MOB_SPRITE_SHEETS)){const img=new Image();img.decoding='async';img._mapSrc=src;MOB_SPRITE_IMAGES[id]=img} // mapa separado: sprite de mob so carrega no bioma dele
@@ -7205,40 +7210,75 @@ const aimed=game.settings.aimReticle===false?null:aimTarget();
  drawWeatherAndNight();drawSkillSplash();drawMinimap();game._drawHudTarget=undefined;
 }
 let minimapStatic=null,minimapStaticMap=null;
+// Marcelo 2026-12-17: atlas pintado 3x3, um minimapa proprio por area.
+// Paineis: cidade, floresta, deserto / pantano, neve, sombria /
+// calice, ponte, oceano. Marcadores continuam nas coordenadas reais.
+const MINIMAP_ART_PANELS={city:[0,0],forest:[1,0],desert:[2,0],swamp:[0,1],snow:[1,1],darkforest:[2,1],bosslands:[0,2],bridge:[1,2],water:[2,2]};
+const minimapArtImage=typeof Image!=='undefined'?new Image():null;
+let minimapArtReady=false;
+if(minimapArtImage){minimapArtImage.decoding='async';minimapArtImage.onload=()=>{minimapArtReady=true;minimapStatic=null;minimapLastDraw=0};minimapArtImage.src='assets/minimapas-biomas.webp?v=7fb37e0776aee5b6'}
+function minimapArtPanel(map){return MINIMAP_ART_PANELS[map]||(String(map).startsWith('bridge:')?MINIMAP_ART_PANELS.bridge:MINIMAP_ART_PANELS.water)}
 function minimapView(){
  const map=game?.activeMapId||'city',size=220;
- let cx=CITY_CENTER.x,cy=CITY_CENTER.y,half=CENTRAL_ISLAND.r+180,label='CIDADE';
+ let cx=CITY_CENTER.x,cy=CITY_CENTER.y,half=CENTRAL_ISLAND.r*1.08,label='CIDADE';
  const b=BIOMES.find(v=>v.id===map);
- if(b){cx=b.x;cy=b.y;half=b.r+180;label=b.bossBiome?'BOSS 50':b.minLevel+'-'+b.maxLevel}
+ if(b){cx=b.x;cy=b.y;half=b.r*1.14;label=b.bossBiome?'BOSS 50':b.minLevel+'-'+b.maxLevel}
  else if(map.startsWith('bridge:')){const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map);if(br){cx=CITY_CENTER.x+br.ux*(br.from+br.to)/2;cy=CITY_CENTER.y+br.uy*(br.from+br.to)/2;half=(br.to-br.from)/2+420;label='PONTE'}}
  const scale=size/(half*2);
  return{map,size,scale,label,px:x=>(x-(cx-half))*scale,py:y=>(y-(cy-half))*scale};
 }
+function drawMinimapPortal(g,x,y,r=6){
+ const glow=g.createRadialGradient(x,y,1,x,y,r*2.4);glow.addColorStop(0,'rgba(216,180,254,.95)');glow.addColorStop(.45,'rgba(124,77,255,.55)');glow.addColorStop(1,'rgba(124,77,255,0)');
+ g.fillStyle=glow;g.beginPath();g.arc(x,y,r*2.4,0,Math.PI*2);g.fill();
+ g.fillStyle='#7c4dff';g.strokeStyle='#fff7d6';g.lineWidth=2;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();g.stroke();
+ g.fillStyle='#fff';g.beginPath();g.arc(x,y,r*.34,0,Math.PI*2);g.fill();
+}
 function drawMinimapStatic(g,view){
- const{size,scale,label,px,py}=view,map=view.map;
- const water=g.createRadialGradient(size/2,size*.42,10,size/2,size/2,size*.72);
- water.addColorStop(0,'#2a86b8');water.addColorStop(1,'#0d3549');
- g.fillStyle=water;g.fillRect(0,0,size,size);
- const blob=(cx,cy,r,seed)=>{g.beginPath();for(let i=0;i<=24;i++){const a=i/24*Math.PI*2,w=1+.022*Math.sin(a*3+seed)+.016*Math.sin(a*5+seed*2.1);const x=px(cx+Math.cos(a)*r*w),y=py(cy+Math.sin(a)*r*w);i?g.lineTo(x,y):g.moveTo(x,y)}g.closePath()};
+ const{size,scale,px,py}=view,map=view.map;
+ const panel=minimapArtPanel(map);
+ if(minimapArtReady&&minimapArtImage?.naturalWidth){
+  const cell=minimapArtImage.naturalWidth/3;
+  if(map.startsWith('bridge:')){
+   const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map);
+   g.save();g.translate(size/2,size/2);g.rotate(br?br.angle:0);
+   const diag=size*1.45;g.drawImage(minimapArtImage,panel[0]*cell,panel[1]*cell,cell,cell,-diag/2,-diag/2,diag,diag);g.restore();
+  }else g.drawImage(minimapArtImage,panel[0]*cell,panel[1]*cell,cell,cell,0,0,size,size);
+ }else{
+  const water=g.createRadialGradient(size/2,size*.42,10,size/2,size/2,size*.72);
+  water.addColorStop(0,'#2a86b8');water.addColorStop(1,'#0d3549');g.fillStyle=water;g.fillRect(0,0,size,size);
+ }
+ const vignette=g.createRadialGradient(size/2,size/2,size*.34,size/2,size/2,size*.72);
+ vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(0,0,0,.34)');g.fillStyle=vignette;g.fillRect(0,0,size,size);
  const b=BIOMES.find(v=>v.id===map);
- if(b){const cx=px(b.x),cy=py(b.y),r=b.r*scale;const grad=g.createRadialGradient(cx-r*.3,cy-r*.35,2,cx,cy,r);
-  grad.addColorStop(0,b.accent);grad.addColorStop(.4,b.ground);grad.addColorStop(1,b.ground2);
-  blob(b.x,b.y,b.r,3.1);g.fillStyle=grad;g.fill();g.strokeStyle=b.bossBiome?'#ef4444':'#e7cf9a';g.lineWidth=2;g.stroke();
-  const br=BRIDGES.find(v=>v.biomeId===b.id);g.fillStyle='#7c4dff';g.strokeStyle='#fff';g.beginPath();g.arc(px(CITY_CENTER.x+br.ux*br.to),py(CITY_CENTER.y+br.uy*br.to),5,0,Math.PI*2);g.fill();g.stroke(); // portal de saida
+ if(b){
+  const br=BRIDGES.find(v=>v.biomeId===b.id);
+  const portalX=CITY_CENTER.x+br.ux*br.to,portalY=CITY_CENTER.y+br.uy*br.to;
+  g.strokeStyle='rgba(92,58,28,.92)';g.lineWidth=7;g.lineCap='round';g.beginPath();g.moveTo(px(portalX-br.ux*520),py(portalY-br.uy*520));g.lineTo(px(portalX),py(portalY));g.stroke();
+  g.strokeStyle='rgba(255,226,160,.5)';g.lineWidth=1.5;g.beginPath();g.moveTo(px(portalX-br.ux*520),py(portalY-br.uy*520));g.lineTo(px(portalX),py(portalY));g.stroke();
+  drawMinimapPortal(g,px(portalX),py(portalY),6);
+  if(b.bossBiome){g.strokeStyle='rgba(239,68,68,.9)';g.lineWidth=2.5;g.beginPath();g.arc(px(BOSS_HOME.x),py(BOSS_HOME.y),BOSS_DOME.r*scale,0,Math.PI*2);g.stroke()}
  }else if(map.startsWith('bridge:')){
   const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map);
-  g.strokeStyle='#8a6a42';g.lineWidth=7;g.lineCap='round';g.beginPath();g.moveTo(px(br.x1),py(br.y1));g.lineTo(px(br.x2),py(br.y2));g.stroke();
-  g.fillStyle='#7c4dff';g.strokeStyle='#fff';g.beginPath();g.arc(px(br.x2),py(br.y2),6,0,Math.PI*2);g.fill();g.stroke();
- }else{
-  // Marcelo 17:20: cidade exatamente redonda no minimapa, circulo perfeito sem quadrado
-  const ccx=px(CITY_CENTER.x),ccy=py(CITY_CENTER.y),cr=CENTRAL_ISLAND.r*scale;
-  g.beginPath();g.arc(ccx,ccy,cr,0,Math.PI*2);g.fillStyle='#5f7f35';g.fill();g.strokeStyle='#d6b36a';g.lineWidth=2;g.stroke();
-  g.beginPath();g.arc(ccx,ccy,(WORLD.city.w/2)*scale,0,Math.PI*2);g.fillStyle='#d6b36a';g.fill();g.strokeStyle='#b8934f';g.lineWidth=1.5;g.stroke();
-  g.strokeStyle='#8a6a42';g.lineWidth=4;g.lineCap='round';
-  BRIDGES.forEach(br=>{g.beginPath();g.moveTo(px(br.x1),py(br.y1));g.lineTo(px(CITY_CENTER.x+br.ux*CENTRAL_ISLAND.r),py(CITY_CENTER.y+br.uy*CENTRAL_ISLAND.r));g.stroke();
-   g.fillStyle='#7c4dff';g.strokeStyle='#fff';g.lineWidth=1.5;g.beginPath();g.arc(px(CITY_CENTER.x+br.ux*CENTRAL_ISLAND.r),py(CITY_CENTER.y+br.uy*CENTRAL_ISLAND.r),4.5,0,Math.PI*2);g.fill();g.stroke()}); // portais nas pontas
+  if(br){
+   // deck real 2125->portal, largura 200, nas coordenadas do mundo
+   g.lineCap='round';
+   g.strokeStyle='rgba(6,35,52,.55)';g.lineWidth=Math.max(3,200*scale);g.beginPath();g.moveTo(px(br.x1),py(br.y1)+3);g.lineTo(px(br.x2),py(br.y2)+3);g.stroke();
+   g.strokeStyle='#8a653c';g.beginPath();g.moveTo(px(br.x1),py(br.y1));g.lineTo(px(br.x2),py(br.y2));g.stroke();
+   g.strokeStyle='rgba(70,45,20,.55)';g.lineWidth=Math.max(1,12*scale);
+   for(let p=br.from;p<=br.to;p+=52){const cxp=CITY_CENTER.x+br.ux*p,cyp=CITY_CENTER.y+br.uy*p;g.beginPath();g.moveTo(px(cxp-br.vx*100),py(cyp-br.vy*100));g.lineTo(px(cxp+br.vx*100),py(cyp+br.vy*100));g.stroke()}
+   g.strokeStyle='#5b3d22';g.lineWidth=Math.max(1.5,26*scale);
+   for(const s of[-1,1]){g.beginPath();g.moveTo(px(br.x1+br.vx*s*96),py(br.y1+br.vy*s*96));g.lineTo(px(br.x2+br.vx*s*96),py(br.y2+br.vy*s*96));g.stroke()}
+   drawMinimapPortal(g,px(br.x2),py(br.y2),6.5);
+  }
+ }else if(map==='city'){
+  BRIDGES.forEach(br=>drawMinimapPortal(g,px(CITY_CENTER.x+br.ux*CENTRAL_ISLAND.r),py(CITY_CENTER.y+br.uy*CENTRAL_ISLAND.r),4.8));
+  for(const npc of NPCS){
+   const x=px(npc.x),y=py(npc.y);
+   g.save();g.translate(x,y);g.rotate(Math.PI/4);g.fillStyle=npc.color||'#f6c453';g.strokeStyle='#1c1207';g.lineWidth=2;
+   g.fillRect(-4.5,-4.5,9,9);g.strokeRect(-4.5,-4.5,9,9);g.restore();
+   g.fillStyle='#fff7d6';g.beginPath();g.arc(x,y,1.7,0,Math.PI*2);g.fill();
+  }
  }
- // Minimapa sem rotulo de area.
 }
 let minimapLastDraw=0;
 function drawMinimap(){
@@ -7255,24 +7295,25 @@ function drawMinimap(){
  const target=game._drawHudTarget!==undefined?game._drawHudTarget:hudTarget();
  for(const m of game.monsters){
   if(m.dead||!(m.boss||m.elite||m===target))continue;
-  mctx.fillStyle=m.boss?'#facc15':m.elite?'#e879f9':'#fb923c';mctx.beginPath();mctx.arc(view.px(m.x),view.py(m.y),m.boss?5:2.4,0,Math.PI*2);mctx.fill();
-  if(m.boss){mctx.strokeStyle='#fff';mctx.lineWidth=1.5;mctx.stroke()}
+  const x=view.px(m.x),y=view.py(m.y);
+  mctx.save();mctx.translate(x,y);if(m.boss||m.elite)mctx.rotate(Math.PI/4);
+  mctx.fillStyle=m.boss?'#facc15':m.elite?'#e879f9':'#fb923c';mctx.strokeStyle='#1c1207';mctx.lineWidth=1.8;
+  const r=m.boss?6:m.elite?4.2:3;mctx.fillRect(-r/1.4,-r/1.4,r*1.43,r*1.43);mctx.strokeRect(-r/1.4,-r/1.4,r*1.43,r*1.43);mctx.restore();
  }
- // Todo drop proprio/liberado ganha estrela pulsante na cor da raridade,
- // inclusive comum e pocao (antes so raro+ virava quadradinho de 5px).
  for(const d of game.drops){
   if(!dropMarkerVisible(d))continue;
   const rarity=d.item?.rarity,important=rarity==='rare'||rarity==='epic'||rarity==='legendary'||rarity==='mythic';
   const mx=Math.max(8,Math.min(size-8,view.px(d.x))),my=Math.max(8,Math.min(size-8,view.py(d.y)));
   drawDropMarker(mctx,mx,my,important?7.5:6,dropRarityStyle(d).color,Date.now());
  }
- // Marcelo 19:56: amigo no mesmo mapa tem que aparecer no minimapa.
- // Azul = jogador do mapa, verde = PT, dourado = amigo.
  try{const remotesMinimap=typeof window!=='undefined'&&window.__remotePlayersForMinimap?window.__remotePlayersForMinimap():[];
   for(const p of remotesMinimap){if(p.mapId&&p.mapId!==view.map)continue;const mx=view.px(p.x),my=view.py(p.y);if(mx<-8||my<-8||mx>size+8||my>size+8)continue;
    mctx.fillStyle=p.party?'#22c55e':p.friend?'#facc15':'#38bdf8';mctx.strokeStyle='#111827';mctx.lineWidth=2;mctx.beginPath();mctx.arc(mx,my,p.party||p.friend?5:4,0,Math.PI*2);mctx.fill();mctx.stroke();
    if(p.party||p.friend){mctx.strokeStyle='rgba(255,255,255,.9)';mctx.lineWidth=1;mctx.beginPath();mctx.arc(mx,my,7.5,0,Math.PI*2);mctx.stroke()}}}catch{}
- mctx.fillStyle='#fff';mctx.strokeStyle='#111827';mctx.lineWidth=3;mctx.beginPath();mctx.arc(view.px(game.player.x),view.py(game.player.y),5,0,Math.PI*2);mctx.fill();mctx.stroke();
+ const playerX=view.px(game.player.x),playerY=view.py(game.player.y),face=game.player.faceAngle||game.player.moveAngle||0;
+ mctx.save();mctx.translate(playerX,playerY);mctx.rotate(face);
+ mctx.fillStyle='rgba(255,247,214,.92)';mctx.strokeStyle='#1c1207';mctx.lineWidth=1.6;mctx.beginPath();mctx.moveTo(11,0);mctx.lineTo(3,-5);mctx.lineTo(3,5);mctx.closePath();mctx.fill();mctx.stroke();mctx.restore();
+ mctx.fillStyle='#fff';mctx.strokeStyle='#111827';mctx.lineWidth=3;mctx.beginPath();mctx.arc(playerX,playerY,5,0,Math.PI*2);mctx.fill();mctx.stroke();
  const coords=Math.round(game.player.x)+', '+Math.round(game.player.y);
  if(drawMinimap._coords!==coords){drawMinimap._coords=coords;const el=$('coordsLine');if(el)el.textContent=coords}
 }
@@ -8997,13 +9038,13 @@ function toggleBigMap(){
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderBigMap();
 }
 function renderBigMap(){
- // Mapa grande premium (Marcelo 2026-12-17): arte pintada original no
- // padrao do jogo (oceano, ilhas com relevo/bioma, cidade detalhada,
- // pontes e arena do boss) + overlay SVG so com placas e marcadores.
- // Sem emoji, sem circulo chapado. Coordenadas do mundo sao projetadas
- // com leve expansao radial para cair sobre as ilhas pintadas.
+ // Mapa grande fiel (Marcelo 2026-12-17): arte gerada do mundo real
+ // (ilhas circulares nos raios reais, textura de chao do jogo, decor
+ // real nas posicoes exatas, cidade/pontes/portais/arena reais), sem
+ // lago/rio/oasis/montanha/lava inventados. Overlay SVG so com placas
+ // e marcadores, projecao exata mundo 25500 -> 640.
  const p=game?game.player:null;
- const project=(x,y)=>{const k=640/WORLD.w*1.10;return{x:clamp(320+(x-CITY_CENTER.x)*k,16,624),y:clamp(320+(y-CITY_CENTER.y)*k,16,624)}};
+ const project=(x,y)=>{const k=640/WORLD.w;return{x:clamp(320+(x-CITY_CENTER.x)*k,8,632),y:clamp(320+(y-CITY_CENTER.y)*k,8,632)}};
  const plaque=(x,y,title,sub,w,accent='#c9a45c',fontSize=17)=>`<g filter="url(#bmShadow)"><rect x="${x-w/2}" y="${y-25}" width="${w}" height="50" rx="13" fill="rgba(25,16,9,.90)" stroke="${accent}" stroke-width="2"/><rect x="${x-w/2+4}" y="${y-21}" width="${w-8}" height="42" rx="10" fill="none" stroke="rgba(255,233,173,.28)"/><text x="${x}" y="${y-3}" text-anchor="middle" fill="#fff7d6" font-size="${fontSize}" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="rgba(0,0,0,.7)" stroke-width="3">${title}</text><text x="${x}" y="${y+17}" text-anchor="middle" fill="#ffd978" font-size="14" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="rgba(0,0,0,.7)" stroke-width="3">${sub}</text></g>`;
  const labels={
   forest:plaque(320,58,'Floresta Verde','Nv 1 a 10',176),
@@ -9020,7 +9061,7 @@ function renderBigMap(){
  $('bigMapPanel').innerHTML=`${panelHeader('map','Mapa','Tecla M abre e fecha.')}
  <div class="bigMapWrap"><svg viewBox="0 0 640 640" role="img" aria-label="Mapa pintado da Cidade Central e dos seis biomas">
  <defs><filter id="bmShadow" x="-20%" y="-30%" width="140%" height="160%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000" flood-opacity=".55"/></filter><radialGradient id="bmVignette" cx="50%" cy="46%" r="72%"><stop offset="68%" stop-color="rgba(0,0,0,0)"/><stop offset="100%" stop-color="rgba(2,10,20,.38)"/></radialGradient></defs>
- <image href="assets/mapa-grande-premium.webp?v=20261217-mapa-grande-premium" x="0" y="0" width="640" height="640" preserveAspectRatio="xMidYMid slice"/>
+ <image href="assets/mapa-grande-premium.webp?v=3a49025885e79a61" x="0" y="0" width="640" height="640" preserveAspectRatio="xMidYMid slice"/>
  <rect width="640" height="640" fill="url(#bmVignette)" pointer-events="none"/>
  ${Object.values(labels).join('')}
  ${plaque(320,402,'Cidade Central','Portais e NPCs',184)}
@@ -11460,8 +11501,8 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petDamageAmount,updatePet,drawPet,gainXp,loadAccount,saveAccount,xpForLevel,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-mapa-grande-premium"></script>
+<script src="multiplayer-client.js?v=20261217-mapas-fieis-mobs-corrigidos"></script>
 </body>
 </html>

@@ -2482,7 +2482,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-mapa-grande-premium');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-mapas-fieis-mobs-corrigidos');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -2611,7 +2611,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null, monsterRespawns: {} } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -2640,6 +2640,53 @@ export function createGameServer(options = {}) {
   for (const m of monsters.values()) {
     (monstersByBiome[m.biome] ||= []).push(m);
     if (m.boss) bossMonster = m;
+  }
+  // Respawn autoritativo persistente (Marcelo 2026-12-17): elite 15min,
+  // mini 45min, boss de bioma 2h nao podem voltar porque o jogador morreu,
+  // saiu do mapa, relogou ou o servidor reiniciou/deployou. Antes so o
+  // Kaito tinha deadUntil gravado; o catalogo recriado no boot nascia vivo.
+  // Guarda por netId o prazo + identidade pendente (quota/deck intactos).
+  const normalizeMonsterRespawns = raw => {
+    const out = {};
+    if (!isObj(raw)) return out;
+    for (const [netId, e] of Object.entries(raw)) {
+      const m = monsters.get(netId);
+      if (!m || m.boss || !isObj(e)) continue;
+      const deadUntil = Number.isFinite(e.deadUntil) ? e.deadUntil : 0;
+      if (!(deadUntil > Date.now())) continue;
+      const biome = BIOMES.find(b => b.id === m.biome);
+      const plan = isObj(e.pendingSpawn) ? e.pendingSpawn : null;
+      const validPlan = plan && biome?.types.includes(plan.type) &&
+        ['common','elite','mini','boss'].includes(plan.category) &&
+        Number.isInteger(plan.level) && plan.level >= 1 && plan.level <= 60;
+      out[netId] = { deadUntil, biome: m.biome, category: ['common','elite','mini','boss'].includes(e.category) ? e.category : m.category,
+        deathX: Number.isFinite(e.deathX) ? e.deathX : m.x, deathY: Number.isFinite(e.deathY) ? e.deathY : m.y,
+        pendingSpawn: validPlan ? { type: plan.type, level: plan.level, category: plan.category } : null };
+    }
+    return out;
+  };
+  const monsterRespawnsOf = () => {
+    if (!isObj(store.world)) store.world = { unlockedMap: 1, monsterRespawns: {} };
+    if (!isObj(store.world.monsterRespawns)) store.world.monsterRespawns = {};
+    return store.world.monsterRespawns;
+  };
+  const recordMonsterRespawn = m => {
+    if (m.boss) return;
+    monsterRespawnsOf()[m.netId] = { deadUntil: m.deadUntil, biome: m.biome, category: m.category,
+      deathX: m.deathX ?? m.x, deathY: m.deathY ?? m.y,
+      pendingSpawn: m.pendingSpawn ? { type: m.pendingSpawn.type, level: m.pendingSpawn.level, category: m.pendingSpawn.category } : null };
+  };
+  const clearMonsterRespawn = m => { if (!m.boss) delete monsterRespawnsOf()[m.netId]; };
+  function applyPersistedMonsterRespawns() {
+    const saved = normalizeMonsterRespawns(store.world?.monsterRespawns);
+    if (isObj(store.world)) store.world.monsterRespawns = saved;
+    for (const [netId, e] of Object.entries(saved)) {
+      const m = monsters.get(netId); if (!m) continue;
+      m.deadUntil = e.deadUntil; m.hp = 0; m.deathX = e.deathX; m.deathY = e.deathY;
+      m.pendingSpawn = e.pendingSpawn; m.targetId = null; m.pendingAttack = null; m.state = 'idle';
+      m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear();
+      m.threat?.clear(); m.tauntUntil = 0; m.tauntTargetId = null;
+    }
   }
   let nextId = 1;
   const bossState = { domeEnteredAt: new Map(), active: false };
@@ -3040,6 +3087,7 @@ export function createGameServer(options = {}) {
       s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1), scaleVersion: isObj(raw.world) ? raw.world.scaleVersion : undefined, wipeId: isObj(raw.world) && validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
         // Auditoria de exclusao: so id aleatorio, horario e contagens.
         // Nunca login, nome, email, CPF, personagem ou senha.
+        monsterRespawns: normalizeMonsterRespawns(isObj(raw.world) ? raw.world.monsterRespawns : null),
         accountDeletionAudit: (isObj(raw.world) && Array.isArray(raw.world.accountDeletionAudit) ? raw.world.accountDeletionAudit : [])
           .filter(e => isObj(e) && isSafeId(e.id) && Number.isFinite(e.at)).slice(-200).map(e => ({
             id: e.id, at: e.at, action: 'account-deleted', source: 'self-service',
@@ -3247,6 +3295,7 @@ export function createGameServer(options = {}) {
   function adoptParsed(parsed, text) {
     store = normalizeLoadedStore(parsed);
     applyPersistedBossDeadUntil();
+    applyPersistedMonsterRespawns();
     storeRevision = parsed.storeRevision;
     lastBackupAt = parsed.lastBackupAt || 0;
     lastPersistedText = text;
@@ -3690,7 +3739,16 @@ export function createGameServer(options = {}) {
         store.pendingDrops[copy.id] = copy;
       }
     }
-    if (local.world) store.world.unlockedMap = Math.max(store.world?.unlockedMap || 1, local.world.unlockedMap || 1);
+    if (local.world) {
+      store.world.unlockedMap = Math.max(store.world?.unlockedMap || 1, local.world.unlockedMap || 1);
+      // Timer de respawn das duas instancias: o prazo mais tarde vence,
+      // nunca ressuscita elite/mini/boss por conflito de save/deploy.
+      const mergedRespawns = normalizeMonsterRespawns(store.world.monsterRespawns);
+      for (const [netId, e] of Object.entries(normalizeMonsterRespawns(local.world.monsterRespawns)))
+        if (!mergedRespawns[netId] || e.deadUntil > mergedRespawns[netId].deadUntil) mergedRespawns[netId] = e;
+      store.world.monsterRespawns = mergedRespawns;
+      applyPersistedMonsterRespawns();
+    }
     const freshWithdrawalIdsBeforeMerge = new Set(Object.keys(store.glorysWithdrawals || {}));
     // Retirada no merge pos-conflito: pedido local que a versao fresca nao
     // tem entra uma vez so; estado mais avancado vence (terminal nunca
@@ -4319,6 +4377,7 @@ export function createGameServer(options = {}) {
         onlinePeak.day = null; onlinePeak.count = 0; onlinePeak.at = null;
         bossState.domeEnteredAt.clear(); bossState.active = false;
         if (bossMonster) { bossMonster.deadUntil = 0; bossMonster.hp = bossMonster.maxHp; }
+        for (const m of monsters.values()) { m.deadUntil = 0; m.pendingSpawn = null; m.hp = m.maxHp; }
         sessions.clear(); revokedSessions.clear(); adminSessions.clear();
         await persistSessions();
         console.log('Force wipe concluido (' + wipeId + '): contas zeradas, backup forcado gravado.');
@@ -7022,6 +7081,7 @@ export function createGameServer(options = {}) {
     m.pendingSpawn = m.boss ? null : rollRespawnIdentity(BIOMES.find(b => b.id === m.biome) || BOSS_BIOME, monstersByBiome[m.biome] || [], rng, m, null, m.category);
     m.deadUntil = now + respawnDelayMs(m.boss ? 'mapBoss' : m.category, rng, { ...options, bossRespawnMs }); /* delay da categoria que morreu */
     if (m.boss) { if (!isObj(store.boss)) store.boss = { firstKillAt: null, tribute: [], deadUntil: 0 }; store.boss.deadUntil = m.deadUntil; } // respawn 24h sobrevive a restart/deploy
+    recordMonsterRespawn(m); // elite/mini/boss/comum: prazo gravado no mundo
     m.killerId = killer.id;
     m.targetId = null; m.pendingAttack = null;
     const party = partyOf(killer);
@@ -7179,7 +7239,7 @@ export function createGameServer(options = {}) {
     broadcastMap(monsterMapId(m), { type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, category: m.category, stars: m.stars, drops, bossChestFor, contribution, deadUntil: m.deadUntil, respawnAt: m.deadUntil, respawnSeconds: Math.max(0, (m.deadUntil - now) / 1000) });
     m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear();
     recomputeLedger();
-    saveSoon(!!m.boss);
+    saveSoon(m.boss || m.category !== 'common'); // incomum grava ja: deploy nao ressuscita
   }
   function threatMultiplier(char) {
     if (char.classId !== 'warrior') return 1;
@@ -8499,6 +8559,7 @@ export function createGameServer(options = {}) {
     m.attackCd = monsterAutoAttackCooldownMs(m) / 1000; m.windup = base.windup; m.ranged = !!base.ranged; m.nextAttackAt = 0;
     m.aggro = (base.aggro + plan.level * 1.2) * (MONSTER_CATEGORIES[plan.category].aggroMult || 1);
     m.deadUntil = 0; m.killerId = null; m.targetId = null; m.pendingAttack = null;
+    clearMonsterRespawn(m);
     m.pendingSpawn = null; m.deathX = null; m.deathY = null; m.respawnRetries = 0; m.state = 'idle'; m.wanderTarget = null; m.wanderTargetAt = 0; m.wanderMoving = false; m.returnStuckMs = 0; m.wanderPauseUntil = Date.now() + 400 + rng() * 3000; // respawn com pausa aleatoria
     m.syncGen = (m.syncGen || 0) + 1; // identidade nova: proximo sync vai cheio
     m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear(); m.threat = new Map(); m.tauntUntil = 0; m.tauntTargetId = null; m.slowUntil = 0; m.dashHitAt = 0; m.dashHitBy = null;
@@ -8718,9 +8779,11 @@ export function createGameServer(options = {}) {
           const point = chooseRespawnPoint(biome, siblings, players.filter(c => c.player).map(c => c.player), avoid, rng, m, plan);
           if (!point || (point.playerDist < 650 && (m.respawnRetries || 0) < 6)) {
             m.pendingSpawn = plan; m.respawnRetries = (m.respawnRetries || 0) + 1; m.deadUntil = now + 2500;
+            recordMonsterRespawn(m); saveSoon(m.category !== 'common');
             continue;
           }
           applyMonsterSpawn(m, plan, point);
+          if (plan.category !== 'common') saveSoon(true);
           broadcastMap(monsterMapId(m), { type: 'monsterRespawn', netId: m.netId, monster: monsterPublic(m) }); // so o mapa do mob
         }
       }
