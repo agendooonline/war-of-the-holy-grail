@@ -3023,13 +3023,12 @@ function monsterDecision(m,player,dt=0,now=Date.now()){
 }
 
 const SPAWN_PER_BIOME=130;
-const SPAWN_CATEGORY_QUOTA={common:114,elite:10,mini:4,boss:2};
-// Deck de niveis dos 114 comuns por offset do nivel minimo do bioma
-// (Marcelo 2026-12-15, reforco): 39 = 30% de 130 no nivel minimo (floresta:
-// 39 lvl1, perto da saida e espalhados pela metade rasa), 20+16 = 36 nos
-// dois niveis baixos seguintes, resto caindo ate 2 no nivel maximo.
-// Soma 114, deck identico ao do servidor (spawn v3).
-const SPAWN_LEVEL_WEIGHTS=[39,20,16,9,8,7,6,4,3,2];
+const SPAWN_CATEGORY_QUOTA={common:120,elite:6,mini:3,boss:1}; // Marcelo 2026-12-17: incomuns 16 -> 10 por mapa
+// Deck de niveis dos 120 comuns por offset do nivel minimo do bioma
+// (Marcelo 2026-12-17, correcao): bem equilibrado, leve peso na entrada:
+// minimo/+1/+2 = 14/15/15, resto caindo devagar ate 7 no teto. Soma 120,
+// deck identico ao do servidor (spawn v3).
+const SPAWN_LEVEL_WEIGHTS=[14,15,15,14,13,12,11,10,9,7];
 // Marcelo 2026-12-15: mob comum do mesmo nível custa 12 a 15 hits básicos
 // desde o início. HP nasce do dano esperado do jogador (build de referência
 // 60% atributo principal + equipamento normal parcial), não de número solto:
@@ -3179,8 +3178,9 @@ function spawnPlanForBiome(biome){
  const levelOf=new Array(SPAWN_PER_BIOME);
  commonOrder.forEach((e,rank)=>{levelOf[e.i]=commonLevels[rank]});
  // Zona de entrada limpa (igual servidor): ate 2040px do landing so comum
- // de nivel minimo; especial so alem de 2550px. Troca deterministica com
- // posicoes mais fundas preserva deck, cotas e total.
+ // minimo/+1 (deck equilibrado: minimo sozinho nao cobre a entrada);
+ // especial so alem de 2550px. Troca deterministica com posicoes mais
+ // fundas preserva deck, cotas e total.
  const landingDist=positions.map(p=>Math.hypot(p.x-biome.landing.x,p.y-biome.landing.y));
  for(let i=0;i<SPAWN_PER_BIOME;i++){
   if(landingDist[i]<=2550&&categoryOf[i]!=='common'){
@@ -3189,16 +3189,16 @@ function spawnPlanForBiome(biome){
   }
  }
  for(let i=0;i<SPAWN_PER_BIOME;i++){
-  if(landingDist[i]<=2040&&categoryOf[i]==='common'&&levelOf[i]>biome.minLevel){
-   let j=-1;for(let k=0;k<SPAWN_PER_BIOME;k++)if(landingDist[k]>2040&&categoryOf[k]==='common'&&levelOf[k]===biome.minLevel&&(j<0||landingDist[k]>landingDist[j]))j=k;
-   if(j>=0){levelOf[j]=levelOf[i];levelOf[i]=biome.minLevel}
+  if(landingDist[i]<=2040&&categoryOf[i]==='common'&&levelOf[i]>biome.minLevel+1){
+   let j=-1;for(let k=0;k<SPAWN_PER_BIOME;k++)if(landingDist[k]>2040&&categoryOf[k]==='common'&&levelOf[k]<=biome.minLevel+1&&(j<0||landingDist[k]>landingDist[j]))j=k;
+   if(j>=0){const tmp=levelOf[i];levelOf[i]=levelOf[j];levelOf[j]=tmp}
   }
  }
  const typeDeck=spawnShuffle(Array.from({length:SPAWN_PER_BIOME},(_,i)=>biome.types[i%biome.types.length]),rng);
  return positions.map((p,i)=>({x:p.x,y:p.y,level:categoryLevelFor(biome,levelOf[i]??biome.minLevel,categoryOf[i]),type:typeDeck[i],category:categoryOf[i]}));
 }
 function rollMonsterCategory(rng=Math.random,counts={}){
- const roll=rng();let category=roll<.015?'boss':roll<.046?'mini':roll<.123?'elite':'common';
+ const roll=rng();let category=roll<1/130?'boss':roll<4/130?'mini':roll<10/130?'elite':'common'; // quotas 1/3/6 de 130
  const cap={elite:SPAWN_CATEGORY_QUOTA.elite,mini:SPAWN_CATEGORY_QUOTA.mini,boss:SPAWN_CATEGORY_QUOTA.boss};
  while(category!=='common'&&(counts[category]||0)>=cap[category])category=category==='boss'?'mini':category==='mini'?'elite':'common';
  return category;
@@ -3245,7 +3245,7 @@ function chooseRespawnPoint(biome,siblings,players,avoid,rng=Math.random,exclude
   if(!spawnPointValid(biome,x,y))continue;
   const landingDist=Math.hypot(x-biome.landing.x,y-biome.landing.y);
   if(plan&&plan.category!=='common'&&landingDist<=2550)continue; // especial nao nasce na entrada
-  if(plan&&plan.category==='common'&&plan.level>biome.minLevel&&landingDist<=2040)continue; // entrada so nivel minimo
+  if(plan&&plan.category==='common'&&plan.level>biome.minLevel+1&&landingDist<=2040)continue; // entrada so minimo/+1
   let playerDist=9999;
   if(players)for(const pl of players){const d=Math.hypot(pl.x-x,pl.y-y);if(d<playerDist)playerDist=d}
   const deathDist=avoid?Math.hypot(avoid.x-x,avoid.y-y):9999;
@@ -11430,6 +11430,6 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,WEATHER_BY_BIOME,weatherForBiome,dayPhase,WORLD_EVENTS,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack};
 </script>
-<script src="multiplayer-client.js?v=20261217-item-pt-negociavel-elegiveis"></script>
+<script src="multiplayer-client.js?v=20261217-spawn-balanceado-120-10"></script>
 </body>
 </html>

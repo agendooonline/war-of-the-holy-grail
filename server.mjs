@@ -405,7 +405,7 @@ function applyBossHeat(m, delta = 0) {
 }
 
 const SPAWN_PER_BIOME = 130;
-const SPAWN_CATEGORY_QUOTA = { common: 114, elite: 10, mini: 4, boss: 2 };
+const SPAWN_CATEGORY_QUOTA = { common: 120, elite: 6, mini: 3, boss: 1 }; // Marcelo 2026-12-17: incomuns 16 -> 10 por mapa
 // Marcelo 2026-12-15: mob comum do mesmo nivel custa 12 a 15 hits basicos
 // desde o inicio. HP nasce do dano esperado do jogador (build de referencia
 // 60% atributo principal + equipamento normal parcial), nao de um numero solto:
@@ -2209,11 +2209,11 @@ function spawnPointValid(biome, x, y) {
   }
   return true;
 }
-// Distribuicao de nivel dos comuns (Marcelo 2026-12-15): ~30% do bioma no
-// nivel minimo (39 de 130, floresta nivel 1), baixos seguintes fortes
-// (20+16) e o resto diminuindo ate o teto. Tabela exata p/ faixa de 10
-// niveis e 114 comuns; cliente espelha esta mesma tabela/algoritmo.
-const COMMON_LEVEL_COUNTS = [39, 20, 16, 9, 8, 7, 6, 4, 3, 2]; // soma 114
+// Distribuicao de nivel dos comuns (Marcelo 2026-12-17, correcao): bem
+// equilibrada, leve peso na entrada: minimo/+1/+2 = 14/15/15 e o resto
+// caindo devagar ate 7 no teto. Tabela exata p/ faixa de 10 niveis e 120
+// comuns; cliente espelha esta mesma tabela/algoritmo.
+const COMMON_LEVEL_COUNTS = [14, 15, 15, 14, 13, 12, 11, 10, 9, 7]; // soma 120
 function commonLevelDeck(biome, count) {
   const span = biome.maxLevel - biome.minLevel + 1;
   if (span <= 1) return Array(count).fill(biome.minLevel);
@@ -2297,9 +2297,11 @@ function spawnPlanForBiome(biome) {
     }
   }
   for (let i = 0; i < SPAWN_PER_BIOME; i++) {
-    if (landingDist[i] <= 2040 && categoryOf[i] === 'common' && levelOf[i] > biome.minLevel) {
-      let j = -1; for (let k = 0; k < SPAWN_PER_BIOME; k++) if (landingDist[k] > 2040 && categoryOf[k] === 'common' && levelOf[k] === biome.minLevel && (j < 0 || landingDist[k] > landingDist[j])) j = k;
-      if (j >= 0) { levelOf[j] = levelOf[i]; levelOf[i] = biome.minLevel; }
+    // Entrada (<=2040 do landing) so comum minimo/+1: com deck equilibrado
+    // o minimo sozinho (14) nao cobre as ~22 posicoes da entrada.
+    if (landingDist[i] <= 2040 && categoryOf[i] === 'common' && levelOf[i] > biome.minLevel + 1) {
+      let j = -1; for (let k = 0; k < SPAWN_PER_BIOME; k++) if (landingDist[k] > 2040 && categoryOf[k] === 'common' && levelOf[k] <= biome.minLevel + 1 && (j < 0 || landingDist[k] > landingDist[j])) j = k;
+      if (j >= 0) { const tmp = levelOf[i]; levelOf[i] = levelOf[j]; levelOf[j] = tmp; }
     }
   }
   const typeDeck = spawnShuffle(Array.from({ length: SPAWN_PER_BIOME }, (_, i) => biome.types[i % biome.types.length]), rng);
@@ -2307,7 +2309,7 @@ function spawnPlanForBiome(biome) {
 }
 function rollMonsterCategory(rng, counts = {}) {
   const roll = rng();
-  let category = roll < 0.015 ? 'boss' : roll < 0.046 ? 'mini' : roll < 0.123 ? 'elite' : 'common';
+  let category = roll < 1 / 130 ? 'boss' : roll < 4 / 130 ? 'mini' : roll < 10 / 130 ? 'elite' : 'common'; // quotas 1/3/6 de 130
   const cap = { elite: SPAWN_CATEGORY_QUOTA.elite, mini: SPAWN_CATEGORY_QUOTA.mini, boss: SPAWN_CATEGORY_QUOTA.boss };
   while (category !== 'common' && (counts[category] || 0) >= cap[category])
     category = category === 'boss' ? 'mini' : category === 'mini' ? 'elite' : 'common';
@@ -2369,7 +2371,7 @@ function chooseRespawnPoint(biome, siblings, players, avoid, rng, exclude = null
     if (!spawnPointValid(biome, x, y)) continue;
     const landingDist = Math.hypot(x - biome.landing.x, y - biome.landing.y);
     if (plan && plan.category !== 'common' && landingDist <= 2550) continue;
-    if (plan && plan.category === 'common' && plan.level > biome.minLevel && landingDist <= 2040) continue;
+    if (plan && plan.category === 'common' && plan.level > biome.minLevel + 1 && landingDist <= 2040) continue; // entrada so minimo/+1
     let playerDist = 9999;
     if (players) for (const pl of players) { const d = Math.hypot(pl.x - x, pl.y - y); if (d < playerDist) playerDist = d; }
     const deathDist = avoid ? Math.hypot(avoid.x - x, avoid.y - y) : 9999;
@@ -2468,7 +2470,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-item-pt-negociavel-elegiveis');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261217-spawn-balanceado-120-10');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
