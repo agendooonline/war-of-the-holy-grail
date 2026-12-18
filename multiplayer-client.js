@@ -378,7 +378,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-intensivo-pet-metade-xp';
+  const BUILD_ID = '20261218-nivel-maximo-50';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -4777,7 +4777,7 @@
       // local alocando um objeto novo por remoto a cada frame).
       const fake = p._drawFake || (p._drawFake = { remoteAnim: {} });
       fake.name = p.name; fake.classId = p.classId; fake.level = p.level;
-      fake.x = p.x; fake.y = p.y; fake.hp = p.hp; fake.radius = 23;
+      fake.x = p.x; fake.y = p.y; fake.hp = p.hp; fake.maxHp = p.maxHp; fake.radius = 23; // maxHp real do snapshot dele, barra nao usa derived local
       fake.facing = p.facing; fake.moveAngle = p.moveAngle ?? p.facing;
       fake.aimAngle = p.aimAngle ?? p.facing; fake.moving = !!p.moving;
       fake.guildName = p.guildName || null; fake.visualType = p.visualType || null; // so o visual publico dele, nunca o equipamento local
