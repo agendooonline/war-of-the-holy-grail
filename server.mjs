@@ -2870,7 +2870,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261218-sti-cards-landing');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-sti-playseconds');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -5746,8 +5746,16 @@ export function createGameServer(options = {}) {
         inc.x = old.x; inc.y = old.y; // posicao e do servidor, snapshot nao teleporta
       }
       inc.hp = clamp(inc.hp, 1, d.maxHp); inc.mana = clamp(inc.mana, 0, d.maxMana);
-      const sessionSec = online?.sessionStartedAt ? Math.max(0, (Date.now() - online.sessionStartedAt) / 1000) : 0;
-      inc.playSeconds = Math.max(old.playSeconds || 0, Math.min(inc.playSeconds || 0, Math.round((old.playSeconds || 0) + Math.max(elapsedSec, sessionSec) + 5)));
+      if (online && !online.superseded) {
+        // Online o servidor e o unico escritor: credita o trecho da sessao
+        // uma vez e ignora o contador do cliente (sem dupla contagem).
+        persistLiveChar(online);
+        inc.playSeconds = old.playSeconds || 0;
+      } else {
+        // Offline/solo: teto pelo tempo real desde o ultimo save, sem folga
+        // por requisicao (PUT repetido nao farma segundos).
+        inc.playSeconds = Math.max(old.playSeconds || 0, Math.min(inc.playSeconds || 0, Math.floor((old.playSeconds || 0) + elapsedSec)));
+      }
     }
 
     {
@@ -7010,8 +7018,7 @@ export function createGameServer(options = {}) {
     char.mana = Math.round(c.player.mana);
     char.x = Math.round(c.player.x); char.y = Math.round(c.player.y);
     const now = Date.now();
-    if (c.sessionStartedAt) char.playSeconds = (char.playSeconds || 0) + Math.max(0, Math.round((now - c.sessionStartedAt) / 1000));
-    c.sessionStartedAt = now;
+    if (c.sessionStartedAt) { const credited = Math.max(0, Math.floor((now - c.sessionStartedAt) / 1000)); char.playSeconds = (char.playSeconds || 0) + credited; c.sessionStartedAt += credited * 1000; }
   }
   function bumpRevisionLight(accountKey, reason) {
     const account = store.accounts[accountKey]; if (!account) return;
@@ -7903,8 +7910,7 @@ export function createGameServer(options = {}) {
     c.player.petX = CITY_RESPAWN.x - 54; c.player.petY = CITY_RESPAWN.y + 34; c.player.petVx = 0; c.player.petVy = 0; c.player.petMoving = false; c.petSettled = true; c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
     char.hp = d.maxHp; char.mana = d.maxMana;
     char.x = CITY_RESPAWN.x; char.y = CITY_RESPAWN.y;
-    if (c.sessionStartedAt) char.playSeconds = (char.playSeconds || 0) + Math.max(0, Math.round((now - c.sessionStartedAt) / 1000));
-    c.sessionStartedAt = now;
+    if (c.sessionStartedAt) { const credited = Math.max(0, Math.floor((now - c.sessionStartedAt) / 1000)); char.playSeconds = (char.playSeconds || 0) + credited; c.sessionStartedAt += credited * 1000; }
     const cleanCause = clean(cause, 80) || 'monstro';
     recordAdminDeathLog(c, char, cleanCause, deathLog, false);
     bumpRevision(c.accountKey, 'respawn');
@@ -7959,7 +7965,7 @@ export function createGameServer(options = {}) {
     if (!account || !char || !c.player) return;
     const now = Date.now();
     const snapshot = clone(char);
-    snapshot.playSeconds = (char.playSeconds || 0) + Math.round((now - (c.sessionStartedAt || now)) / 1000);
+    snapshot.playSeconds = (char.playSeconds || 0) + Math.max(0, Math.floor((now - (c.sessionStartedAt || now)) / 1000));
     snapshot.hp = Math.max(1, Math.round(c.player.hp || char.hp || 1));
     snapshot.mana = Math.max(0, Math.round(c.player.mana || char.mana || 0));
     snapshot.x = Math.round(c.player.x); snapshot.y = Math.round(c.player.y);
@@ -12403,7 +12409,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, dailyXpBonus: ensureDailyXpBonus(Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, dailyXpBonus: ensureDailyXpBonus(Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -13491,7 +13497,10 @@ export function createGameServer(options = {}) {
           return json(200, { ok: true, deleted: true,
             reason: 'Conta excluída. Seu CPF, email e login estão liberados para criar outra conta.' });
         }
-        if (req.method === 'GET' && url.pathname === '/api/profile') return json(200, { ok: true, profile: publicProfile(accountKey), revision: account.revision || 0 });
+        if (req.method === 'GET' && url.pathname === '/api/profile') {
+          for (const c of clients.values()) if (c.accountKey === accountKey && c.player && (!c.superseded || c.ghostUntil)) persistLiveChar(c);
+          return json(200, { ok: true, profile: publicProfile(accountKey), revision: account.revision || 0 });
+        }
         if (req.method === 'POST' && url.pathname === '/api/memorial/local-recovery') {
           if (!rateAllowAccount(accountKey, 'http-local-memorial', 10, 60000)) return json(429, { ok: false, reason: 'Muitos envios. Espere um pouco.' });
           const body = await readBody(512_000);
@@ -13888,6 +13897,7 @@ export function createGameServer(options = {}) {
       const inCombat = client.player && !inCity(client.player) && Date.now() - (client.lastCombatAt || 0) < 10000;
       if (inCombat && !client.ghostUntil) {
         // desconectar em combate nao e fuga: personagem fica vulneravel 10s
+        persistLiveChar(client); // cauda da sessao gravada ja, leitura nao volta 20s
         client.ghostUntil = Date.now() + 10000;
         if (client.stateFlushTimer) { clearTimeout(client.stateFlushTimer); client.stateFlushTimer = null; }
         // Contador cai na hora, sem playerLeft: personagem continua

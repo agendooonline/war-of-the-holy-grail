@@ -385,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-sti-cards-landing';
+  const BUILD_ID = '20261219-sti-playseconds';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -967,6 +967,7 @@
       const merged = clone(sc);
       if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = xpCurrent(lc); merged.xpCurveVersion = 22; }
       merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
+      merged.playSeconds = Math.max(lc.playSeconds || 0, sc.playSeconds || 0);
       merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
       merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);
       merged.potMp = Math.max(lc.potMp || 0, sc.potMp || 0);
@@ -1223,7 +1224,7 @@
         const keep = { x: game.player.x, y: game.player.y, hp: game.player.hp, mana: game.player.mana,
           buffUntil: game.player.buffUntil, buffMult: game.player.buffMult,
           heartUntil: game.player.heartUntil, heartMult: game.player.heartMult,
-          elixirUntil: game.player.elixirUntil };
+          elixirUntil: game.player.elixirUntil, playSeconds: Math.max(game.player.playSeconds || 0, saved.playSeconds || 0) };
         Object.assign(game.player, clone(saved), keep);
         const dNow = derived(game.player);
         game.player.hp = clampNum(game.player.hp, 1, dNow.maxHp);
