@@ -2,7 +2,8 @@ services:
   - type: web
     name: war-of-the-holy-grail
     runtime: node
-    plan: free
+    plan: starter
+    numInstances: 1
     buildCommand: echo "War of the Holy Grail: sem etapa de build"
     startCommand: node server.mjs
     healthCheckPath: /health

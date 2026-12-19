@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-pet-up-hp-mana';
+  const BUILD_ID = '20261219-canal-unico';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -3512,7 +3512,7 @@
       // Buff do dono continua valendo mesmo com pet recolhido: HUD e
       // predicao precisam receber o remaining, nao so com pet ativo.
       if (game.player) {
-        game.player.petSpeedUntil = Date.now() + Math.max(0, num(msg.ownerSpeedRemainingMs, 0));
+        game.player.petSpeedBonus = Math.max(0, num(msg.ownerSpeedBonus, 0)); delete game.player.petSpeedUntil;
         game.player.petDropUntil = Date.now() + Math.max(0, num(msg.ownerDropRemainingMs, 0));
         game.player.petDodgeUntil = Date.now() + Math.max(0, num(msg.ownerDodgeRemainingMs, 0));
         game.player.petShieldUntil = Date.now() + Math.max(0, num(msg.ownerShieldRemainingMs, 0));
@@ -3555,7 +3555,7 @@
     pet.down = !!msg.down;
     pet.downUntil = Date.now() + Math.max(0, num(msg.downRemainingMs, 0));
     pet.skillReadyAt = Date.now() + Math.max(0, num(msg.skillReadyInMs, 0));
-    if (game.player) game.player.petSpeedUntil = Date.now() + Math.max(0, num(msg.ownerSpeedRemainingMs, 0));
+    if (game.player) game.player.petSpeedBonus = Math.max(0, num(msg.ownerSpeedBonus, 0)); delete game.player.petSpeedUntil;
     if (game.player) game.player.petDropUntil = Date.now() + Math.max(0, num(msg.ownerDropRemainingMs, 0));
     if (game.player) game.player.petDodgeUntil = Date.now() + Math.max(0, num(msg.ownerDodgeRemainingMs, 0));
     if (game.player) { game.player.petShieldUntil = Date.now() + Math.max(0, num(msg.ownerShieldRemainingMs, 0)); game.player.petShieldAmount = Math.max(0, num(msg.ownerShieldAmount, 0)); }
@@ -3626,6 +3626,8 @@
       if (!chatReplayed) logSystem('Conectado.');
       requestSystemSync();
       renderPanel(true);
+    } else if (msg.type === 'serverRestart') {
+      reconnectAttempts = 0; try { ws && ws.close(); } catch {}
     } else if (msg.type === 'dailyXpBonus') {
       if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(msg.dailyXpBonus, msg.serverTime);
     } else if (msg.type === 'mapChanged') {
@@ -4213,7 +4215,7 @@
     };
     socket.onmessage = e => { if (ws !== socket) return; try { onMessage(JSON.parse(e.data), socketScope); } catch {} };
     socket.onerror = () => { if (ws !== socket) return; connectionStatus = 'erro de conexão'; renderPanel(true); };
-    socket.onclose = () => {
+    socket.onclose = () => { if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(null);
       if (ws !== socket) return; // socket substituido: nao mexe na sessao nova
       ws = null;
       if (game) game.petServerAuthoritative = false;
