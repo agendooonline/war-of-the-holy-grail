@@ -279,6 +279,21 @@ function dailyXpBonusPublicState(schedule, now = Date.now()) {
     durationMs: DAILY_XP_BONUS_DURATION_MS, serverTime: now, timeZone: DAILY_XP_BONUS_TIME_ZONE,
     startsInMs: Math.max(0, clean.startsAt - now), endsInMs: Math.max(0, clean.endsAt - now) };
 }
+function normalizeOnlinePeak(raw) {
+  if (!isObj(raw) || !/^\d{4}-\d{2}-\d{2}$/.test(String(raw.day || ''))) return null;
+  const count = Math.floor(Number(raw.count));
+  if (!Number.isFinite(count) || count < 0 || count > 100000) return null;
+  const at = Number(raw.at);
+  return { day: raw.day, count, at: count > 0 && Number.isFinite(at) && at > 0 ? Math.round(at) : null };
+}
+function mergeOnlinePeak(a, b) {
+  const x = normalizeOnlinePeak(a), y = normalizeOnlinePeak(b);
+  if (!x) return y; if (!y) return x;
+  if (x.day !== y.day) return x.day > y.day ? x : y;
+  if (x.count !== y.count) return x.count > y.count ? x : y;
+  if (!x.at) return y; if (!y.at) return x;
+  return x.at <= y.at ? x : y;
+}
 const petXpForLevel = level => 2 * Math.round(50 * Math.pow(Math.max(1, Math.min(PET_MAX_LEVEL, level || 1)), 1.35));
 const petTotalXpOf = prog => { let total = Math.max(0, Number(prog?.xp) || 0); for (let l = 1; l < Math.min(PET_MAX_LEVEL, prog?.level || 1); l++) total += petXpForLevel(l); return total; };
 // Marcelo 2026-12-18: velocidade de ataque do pet tem teto de 2x por
@@ -2979,7 +2994,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-slot-sem-bypass');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-contador-online');
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -3113,7 +3128,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, mapRelease: normalizeMapRelease(null), guardianMantleRemoval: null, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, mapRelease: normalizeMapRelease(null), guardianMantleRemoval: null, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null, onlinePeak: null } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -3124,8 +3139,8 @@ export function createGameServer(options = {}) {
   let storageMigrated = false;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const clients = new Map();
-  // Pico de online do dia: so contagem agregada + horario, em memoria.
-  // Sem serie por jogador; reinicia na virada do dia (America/Sao_Paulo).
+  // Pico de online do dia: contagem agregada + horario, persistido em
+  // store.world.onlinePeak. Deploy/restart nao zera; virada em SP zera.
   let onlinePeak = { day: null, count: 0, at: null };
   const CHAT_HISTORY_LIMIT = 50; // historico do chat: ao bater 50, apaga as antigas
   const chatHistory = [];
@@ -3305,7 +3320,7 @@ export function createGameServer(options = {}) {
   function guildSummary(guild) {
     if (!guild) return null;
     const onlineByAccount = new Map();
-    for (const c of clients.values()) if (c.player && c.accountKey && !c.ghostUntil && !c.superseded) onlineByAccount.set(c.accountKey, c);
+    for (const c of clients.values()) if (isOnlineClient(c)) onlineByAccount.set(c.accountKey, c);
     const members = Object.values(guild.members).map(m => {
       const onlineClient = onlineByAccount.get(m.accountKey);
       const char = resolveGuildMemberChar(guild, m.accountKey);
@@ -3724,6 +3739,7 @@ export function createGameServer(options = {}) {
         // Nunca login, nome, email, CPF, personagem ou senha.
         monsterRespawns: normalizeMonsterRespawns(isObj(raw.world) ? raw.world.monsterRespawns : null),
         dailyXpBonus: normalizeDailyXpBonus(isObj(raw.world) ? raw.world.dailyXpBonus : null),
+        onlinePeak: normalizeOnlinePeak(isObj(raw.world) ? raw.world.onlinePeak : null),
         accountDeletionAudit: (isObj(raw.world) && Array.isArray(raw.world.accountDeletionAudit) ? raw.world.accountDeletionAudit : [])
           .filter(e => isObj(e) && isSafeId(e.id) && Number.isFinite(e.at)).slice(-200).map(e => ({
             id: e.id, at: e.at, action: 'account-deleted', source: 'self-service',
@@ -3786,7 +3802,7 @@ export function createGameServer(options = {}) {
       scaleVersion: raw.world.scaleVersion,
       wipeId: validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
       monsterRespawns: normalizeMonsterRespawns(raw.world.monsterRespawns),
-      dailyXpBonus: normalizeDailyXpBonus(raw.world.dailyXpBonus) };
+      dailyXpBonus: normalizeDailyXpBonus(raw.world.dailyXpBonus), onlinePeak: normalizeOnlinePeak(raw.world.onlinePeak) };
     store = s;
     const pendingGrandfatherListings = [];
     for (const [key, rawAccount] of Object.entries(raw.accounts)) {
@@ -4499,6 +4515,8 @@ export function createGameServer(options = {}) {
         const score = b => (b.completedAt ? 2 : b.observedActiveAt ? 1 : 0);
         store.world.dailyXpBonus = score(localBonus) > score(freshBonus) || (score(localBonus) === score(freshBonus) && localBonus.startsAt < freshBonus.startsAt) ? localBonus : freshBonus;
       } else store.world.dailyXpBonus = freshBonus;
+      store.world.onlinePeak = mergeOnlinePeak(store.world.onlinePeak, local.world.onlinePeak);
+      if (store.world.onlinePeak) onlinePeak = { ...store.world.onlinePeak };
       applyPersistedMonsterRespawns();
     }
     const freshWithdrawalIdsBeforeMerge = new Set(Object.keys(store.glorysWithdrawals || {}));
@@ -5035,7 +5053,10 @@ export function createGameServer(options = {}) {
     } else {
       try { c.socket.destroy(); } catch { /* ja fechado */ }
     }
-    if (hadPlayer && !suppressLeft) broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'sessionReplaced', onlineCount: onlineCount() });
+    if (hadPlayer && !suppressLeft) {
+      broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'sessionReplaced', onlineCount: onlineCount() });
+      broadcastOnlineCount();
+    }
     return true;
   }
   function notifySessionRevoked(hash, reason, exceptClient = null) {
@@ -5164,6 +5185,8 @@ export function createGameServer(options = {}) {
         console.error('Force wipe falhou; servidor bloqueado sem apagar pela metade:', err && err.message ? err.message : err);
       }
     }
+    const persistedPeak = normalizeOnlinePeak(store.world?.onlinePeak);
+    if (persistedPeak) onlinePeak = { ...persistedPeak };
     readyState = true;
     await claimInstanceEpoch();
     // Publicacao desta regra: sem horario gravado, o primeiro bonus
@@ -5364,22 +5387,39 @@ export function createGameServer(options = {}) {
   // ve em ate 3s, avisa, fecha os WS (cliente reconecta na nova) e sai
   // do balanceador (health 503). Sem isso deploy = 2 mundos por 60s.
   const instanceEpochKey = externalKeyName + ':instance-epoch';
+  let instanceEpochClaimed = false;
+  function supersedeInstance(epoch) {
+    if (!instanceSuperseded) {
+      instanceSuperseded = true;
+      console.log('Instancia substituida por ' + (epoch?.instanceId || 'nova') + '; fechando canal antigo.');
+      broadcast({ type: 'serverRestart', reason: 'canal-unico', instanceId: epoch?.instanceId || null });
+    }
+    for (const c of [...clients.values()]) { try { c.socket.destroy(); } catch {} }
+    clients.clear();
+  }
   async function claimInstanceEpoch() {
-    if (storageMode !== 'external' || options.instanceEpochEnabled === false) return;
-    try { await externalCommand(['SET', instanceEpochKey, JSON.stringify({ instanceId: INSTANCE_ID, bootAt: BOOT_AT, buildId: BUILD_ID })]); } catch {}
+    if (storageMode !== 'external' || options.instanceEpochEnabled === false || instanceSuperseded || instanceEpochClaimed) return;
+    try {
+      // CAS: instancia velha que demorou no boot nao sobrescreve epoch
+      // mais novo; se ja existe dono mais novo, esta nasce substituida.
+      const script = "local cur=redis.call('GET',KEYS[1]); if cur then local ok,e=pcall(cjson.decode,cur); if ok and e and tonumber(e.bootAt) and tonumber(e.bootAt)>tonumber(ARGV[2]) then return cur end end; redis.call('SET',KEYS[1],ARGV[1]); return 'claimed'";
+      const result = await externalCommand(['EVAL', script, '1', instanceEpochKey,
+        JSON.stringify({ instanceId: INSTANCE_ID, bootAt: BOOT_AT, buildId: BUILD_ID }), String(BOOT_AT)],
+        { timeoutMs: 3000, attempts: 2 });
+      if (result === 'claimed') { instanceEpochClaimed = true; return; }
+      const epoch = result ? JSON.parse(result) : null;
+      if (epoch && epoch.instanceId !== INSTANCE_ID && Number(epoch.bootAt) > BOOT_AT) supersedeInstance(epoch);
+    } catch { /* poll de 3s tenta reivindicar de novo ate conseguir */ }
   }
   async function checkInstanceEpoch() {
-    if (storageMode !== 'external' || options.instanceEpochEnabled === false || instanceSuperseded) return;
+    if (storageMode !== 'external' || options.instanceEpochEnabled === false) return;
+    if (instanceSuperseded) { if (clients.size) supersedeInstance(null); return; }
+    if (!instanceEpochClaimed) await claimInstanceEpoch();
+    if (instanceSuperseded) return;
     try {
       const raw = await externalGet(instanceEpochKey);
       const epoch = raw ? JSON.parse(raw) : null;
-      if (epoch && epoch.instanceId !== INSTANCE_ID && Number(epoch.bootAt) > BOOT_AT) {
-        instanceSuperseded = true;
-        console.log('Instancia substituida por ' + epoch.instanceId + '; fechando canal antigo.');
-        broadcast({ type: 'serverRestart', reason: 'canal-unico', instanceId: epoch.instanceId });
-        for (const c of [...clients.values()]) { try { c.socket.destroy(); } catch {} }
-        clients.clear();
-      }
+      if (epoch && epoch.instanceId !== INSTANCE_ID && Number(epoch.bootAt) > BOOT_AT) supersedeInstance(epoch);
     } catch {}
   }
   const instanceEpochTimer = setInterval(checkInstanceEpoch, 3000);
@@ -5394,13 +5434,45 @@ export function createGameServer(options = {}) {
     const frame = encodeFrame(JSON.stringify(msg));
     for (const c of clients.values()) if (c.id !== exceptId && c.player && !c.ghostUntil && !c.superseded && clientMapId(c) === mapId) sendFrame(c, frame);
   }
-  const onlineCount = () => {
-    let n = 0; for (const c of clients.values()) if (c.player && !c.ghostUntil && !c.superseded) n++;
-    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-    if (onlinePeak.day !== day) onlinePeak = { day, count: n, at: n > 0 ? Date.now() : null };
-    else if (n > onlinePeak.count) onlinePeak = { day, count: n, at: Date.now() };
+  // Definicao unica de online: conta unica com personagem no mundo,
+  // socket vivo e sinal recente. Ghost visivel, sessao substituida,
+  // pre-join/selecao e socket morto nao contam. Leitura pura: health e
+  // dashboard nao gravam pico nem alteram estado.
+  const ONLINE_STALE_MS = 35000;
+  function isOnlineClient(c, now = Date.now()) {
+    return !!(c?.player && c.accountKey && !c.ghostUntil && !c.superseded &&
+      !c.socket?.destroyed && now - (c.lastSeenAt || 0) <= ONLINE_STALE_MS);
+  }
+  function onlineClients(now = Date.now()) {
+    const byAccount = new Map();
+    for (const c of clients.values()) if (isOnlineClient(c, now) && !byAccount.has(c.accountKey)) byAccount.set(c.accountKey, c);
+    return [...byAccount.values()];
+  }
+  function onlineCount(now = Date.now()) { return onlineClients(now).length; }
+  function observeOnlinePeak(now = Date.now()) {
+    const n = onlineCount(now);
+    const day = dailyXpBonusDayKey(now);
+    const persisted = normalizeOnlinePeak(store.world?.onlinePeak);
+    const current = mergeOnlinePeak(onlinePeak.day ? onlinePeak : null, persisted);
+    if (!current || current.day !== day || n > current.count) {
+      onlinePeak = { day, count: n, at: n > 0 ? now : null };
+      if (!isObj(store.world)) store.world = { unlockedMap: 1 };
+      store.world.onlinePeak = { ...onlinePeak };
+      if (readyState && !storageError) saveSoon(true);
+    } else onlinePeak = { ...current };
     return n;
-  };
+  }
+  function onlinePeakToday(now = Date.now()) {
+    const day = dailyXpBonusDayKey(now);
+    const peak = mergeOnlinePeak(onlinePeak.day ? onlinePeak : null, store.world?.onlinePeak);
+    if (!peak || peak.day !== day) return { count: onlineCount(now), at: null };
+    return { count: Math.max(peak.count, onlineCount(now)), at: peak.at ? new Date(peak.at).toISOString() : null };
+  }
+  // Numero e global; entidade continua por mapa. Toda mudanca do total
+  // avisa todos na hora, sem esperar o resync periodico.
+  function broadcastOnlineCount(exceptId = null) {
+    broadcast({ type: 'onlineCount', onlineCount: onlineCount() }, exceptId);
+  }
   function pushChat(msg) {
     chatHistory.push(msg);
     if (chatHistory.length > CHAT_HISTORY_LIMIT) chatHistory.splice(0, chatHistory.length - CHAT_HISTORY_LIMIT);
@@ -7226,7 +7298,7 @@ export function createGameServer(options = {}) {
     for (const ref of me.friends || []) {
       const other = store.accounts[ref.accountKey]?.profile?.characters?.[ref.slotIndex];
       if (!other) continue; // personagem apagado (permadeath) some da lista
-      const onlineClient = [...clients.values()].find(o => o.accountKey === ref.accountKey && o.slotIndex === ref.slotIndex && o.player && !o.superseded);
+      const onlineClient = [...clients.values()].find(o => o.accountKey === ref.accountKey && o.slotIndex === ref.slotIndex && isOnlineClient(o));
       friends.push({ code: other.friendCode, name: other.name, classId: other.classId, level: other.level || 1,
         online: !!onlineClient, playerId: onlineClient?.id || null,
         inParty: !!onlineClient?.partyId, sameParty: !!onlineClient?.partyId && onlineClient.partyId === c.partyId, addedAt: ref.addedAt || null });
@@ -7927,7 +7999,7 @@ export function createGameServer(options = {}) {
       const oldMap = c.mapId; c.mapId = mapNow; c.nearIds = new Set(); c.monsterSyncSeen = new Map(); c.lastStateSig = null;
       broadcastMap(oldMap, { type: 'playerLeft', id: c.id, reason: 'mapChanged', mapId: oldMap, onlineCount: onlineCount() }, c.id);
       broadcastMap(mapNow, { type: 'playerJoined', player: publicPlayer(c), mapId: mapNow, onlineCount: onlineCount() }, c.id);
-      send(c, { type: 'mapChanged', mapId: mapNow, previousMapId: oldMap,
+      send(c, { type: 'mapChanged', mapId: mapNow, previousMapId: oldMap, onlineCount: onlineCount(),
         players: [...clients.values()].filter(o => o !== c && o.player && !o.ghostUntil && !o.superseded && clientMapId(o) === mapNow).map(publicPlayer).filter(Boolean),
         monsters: [...monsters.values()].filter(m => monsterMapId(m) === mapNow).map(monsterWelcomePublic),
         drops: Object.values(store.pendingDrops).filter(d => d.expiresAt > Date.now() && mapIdAt(d.x, d.y) === mapNow && (!(d.reservedFor && d.reservedUntil > Date.now()) || (d.reservedFor || d.ownerAccountKey) === c.accountKey)).map(dropPublic) });
@@ -8327,6 +8399,7 @@ export function createGameServer(options = {}) {
     if (c.cleanupDone || c.socket?.destroyed) { // ghost morto por mob: sem isso vira clone imortal online
       leaveParty(c); clients.delete(c.id);
       broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
+      broadcastOnlineCount();
     }
     return true;
   }
@@ -8410,6 +8483,7 @@ export function createGameServer(options = {}) {
     c.recentHits = []; c.deathLogKey = null;
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
     broadcastMap(c.mapId, { type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
+    broadcastOnlineCount();
     if (c.cleanupDone || c.socket?.destroyed) clients.delete(c.id); // ghost morto nao vaza em clients
   }
   function damagePlayer(c, rawAmount, source, sourceLevel = null, opts = {}) {
@@ -9680,6 +9754,7 @@ export function createGameServer(options = {}) {
 
   // ---------- Join e despacho de mensagens WS ----------
   function handleJoin(c, msg) {
+    if (instanceSuperseded) { send(c, { type: 'serverRestart', reason: 'canal-unico' }); try { c.socket.destroy(); } catch {} return; }
     if (c.superseded) return;
     if (c.player) return; // join repetido no mesmo socket nao reseta nem duplica
     // Socket ja amarrado no pre-join a uma conta nao troca de conta no
@@ -9802,6 +9877,7 @@ export function createGameServer(options = {}) {
     };
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
+    observeOnlinePeak(); // pico nasce no join, nao em leitura de health/dashboard
     send(c, {
       type: 'welcome', buildId: BUILD_ID, instanceId: INSTANCE_ID, bootAt: BOOT_AT, singleChannel: true, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true,
       mapId: clientMapId(c), player: publicPlayer(c),
@@ -9826,6 +9902,7 @@ export function createGameServer(options = {}) {
       profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), dailyXpBonus: ensureDailyXpBonus(Date.now()), buffs: buffStateFor(c), skillReadyAt: [...(c.skillReadyAt || [0, 0, 0, 0])], petState: petStateFor(c),
     });
     c.mapId = clientMapId(c); broadcastMap(c.mapId, { type: 'playerJoined', player: publicPlayer(c), mapId: c.mapId, onlineCount: onlineCount() }, c.id);
+    broadcastOnlineCount(c.id); // quem esta em outro mapa ve o total novo na hora
     sendFriends(c); notifyFriendsOf(c);
     if (partyOf(c)) sendParty(partyOf(c)); // membros veem o id novo/lider de volta
     // pendencias da conta: convites de guild e
@@ -10470,23 +10547,31 @@ export function createGameServer(options = {}) {
     // Presenca do mapa inteiro (minimapa) a cada ~1s mesmo parado:
     // recupera playerJoined perdido em troca local de mapa.
     if (tickCount % 10 === 0) for (const c of clients.values()) if (c.player && !c.ghostUntil && !c.superseded) broadcastState(c);
-    if (tickCount % 200 === 0) {
-      // Duas passadas: primeiro poda quem caiu/expirou, depois conta e
-      // envia. Contar antes da poda sobrescrevia a contagem certa com
-      // valor velho maior nos clientes que sobraram.
+    if (tickCount % 50 === 0) {
+      // Resync/ping/poda a cada ~5s. Primeiro poda quem caiu/expirou,
+      // depois conta: heartbeat nunca nasce com zumbi incluido.
+      let onlineChanged = false;
       for (const c of [...clients.values()]) {
         if (c.ghostUntil) continue;
-        if (c.socket?.destroyed) { const hadPlayer = !!c.player; if (hadPlayer) persistLiveChar(c); leaveParty(c); clients.delete(c.id); if (hadPlayer) broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); continue; }
-        if (c.sessionHash && !sessionStillValid(c.sessionHash, c.accountKey)) { const revoked = revokedSessions.get(c.sessionHash); supersedeClient(c, revoked ? revoked.reason : 'session-ended'); continue; } // logout/revogacao/expiracao derruba o clone
+        if (c.socket?.destroyed) { const hadPlayer = !!c.player; if (hadPlayer) persistLiveChar(c); leaveParty(c); clients.delete(c.id); if (hadPlayer) { broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); onlineChanged = true; } continue; }
+        if (c.sessionHash && !sessionStillValid(c.sessionHash, c.accountKey)) { const revoked = revokedSessions.get(c.sessionHash); if (c.player) onlineChanged = true; supersedeClient(c, revoked ? revoked.reason : 'session-ended'); continue; } // logout/revogacao/expiracao derruba o clone
         if (!c.player && now - (c.joinedAt || now) > 15000) { try { c.socket.destroy(); } catch {} continue; }
-        if (now - (c.lastSeenAt || now) > 70000) { try { c.socket.destroy(); } catch {} continue; }
+        if (now - (c.lastSeenAt || 0) > ONLINE_STALE_MS) {
+          const hadPlayer = !!c.player, mapId = clientMapId(c);
+          if (hadPlayer) { persistLiveChar(c); leaveParty(c); }
+          clients.delete(c.id);
+          try { c.socket.destroy(); } catch {}
+          if (hadPlayer) { broadcastMap(mapId, { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); onlineChanged = true; }
+          continue;
+        }
       }
-      const onlineNow = onlineCount();
+      const onlineNow = observeOnlinePeak(now); // semeia virada do dia com quem atravessou meia-noite
       for (const c of clients.values()) {
         if (c.ghostUntil || c.superseded || c.socket?.destroyed) continue;
         try { c.socket.write(encodeControl(9)); } catch {}
-        if (c.player) send(c, { type: 'onlineCount', onlineCount: onlineNow });
+        if (isOnlineClient(c, now)) send(c, { type: 'onlineCount', onlineCount: onlineNow });
       }
+      if (onlineChanged) broadcastOnlineCount();
     }
     const players = [];
     // Caixa envolvente dos jogadores: monstro idle fora dela+2000 nao tem
@@ -10517,6 +10602,7 @@ export function createGameServer(options = {}) {
         bossState.domeEnteredAt.delete(c.accountKey);
         clients.delete(c.id);
         broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() });
+        broadcastOnlineCount();
         saveSoon(true);
       }
     }
@@ -11601,8 +11687,7 @@ export function createGameServer(options = {}) {
         ATTRS.reduce((s, k) => s + Math.max(0, (c.attrs?.[k] || 5) - 5), 0)) } : null)
     .filter(Boolean);
   function onlineAdminList() {
-    return [...clients.values()]
-      .filter(c => c.player && !c.ghostUntil && !c.superseded)
+    return onlineClients()
       .map(c => { const map = mapIdAt(c.player.x, c.player.y);
         const biome = BIOMES.find(b => b.id === map || map === 'bridge:' + b.id);
         return { name: c.player.name, login: store.accounts[c.accountKey]?.login || null,
@@ -12444,8 +12529,8 @@ export function createGameServer(options = {}) {
       ok: true,
       permadeathEnabled: PERMADEATH_ENABLED,
       kaito: bossMonster ? { level: bossMonster.level, hp: bossMonster.maxHp, damage: Math.round(bossMonster.baseDamage || bossMonster.damage), xp: bossMonster.xp, defense: Math.round(bossMonster.defense * 10) / 10, respawnSeconds: bossRespawnMs / 1000, deadUntil: bossMonster.deadUntil || 0 } : null,
-      onlineCount: onlineCount(), online,
-      onlinePeakToday: { count: onlinePeak.count, at: onlinePeak.at ? new Date(onlinePeak.at).toISOString() : null },
+      onlineCount: online.length, online,
+      onlinePeakToday: onlinePeakToday(),
       accountsCount: Object.keys(store.accounts).length,
       charactersCount: Object.values(store.accounts)
         .reduce((n, a) => n + (a.profile?.characters || []).filter(Boolean).length, 0),
@@ -12994,7 +13079,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -13091,16 +13176,15 @@ export function createGameServer(options = {}) {
           if (req.method === 'GET' && url.pathname === '/api/admin/status') {
             // Online p/ dashboard: mesma funcao do contador do jogo.
             // Lista minima sem email, CPF, IP, accountId nem x,y.
-            const online = [...clients.values()]
-              .filter(c => c.player && !c.ghostUntil && !c.superseded)
+            const online = onlineClients()
               .map(c => { const map = mapIdAt(c.player.x, c.player.y);
                 const biome = BIOMES.find(b => b.id === map || map === 'bridge:' + b.id);
                 return { name: c.player.name, classId: c.player.classId, level: c.player.level,
                   map, biome: map === 'city' ? 'Cidade Central' : (biome ? biome.name : null) }; })
               .sort((a, b) => a.name.localeCompare(b.name));
             return json(200, { ok: true, storage: storageMode, persistent: storageMode === 'external', schemaVersion: STORE_SCHEMA_VERSION, storeRevision, savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated,
-              onlineCount: onlineCount(), online,
-              onlinePeakToday: { count: onlinePeak.count, at: onlinePeak.at ? new Date(onlinePeak.at).toISOString() : null } });
+              onlineCount: online.length, online,
+              onlinePeakToday: onlinePeakToday() });
           }
           if (req.method === 'GET' && url.pathname === '/api/admin/export') {
             res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="wohg-backup.json"' });
@@ -14492,6 +14576,14 @@ export function createGameServer(options = {}) {
     const accept = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
     try { socket.setNoDelay(true); socket.setKeepAlive(true, 30000); } catch {}
+    if (instanceSuperseded) {
+      // Instancia antiga nao aceita rejoin durante o drain: cliente
+      // reconecta e cai na nova, sem ficar preso no contador parcial.
+      try { socket.write(encodeFrame(JSON.stringify({ type: 'serverRestart', reason: 'canal-unico' }))); } catch {}
+      try { socket.end(); } catch {}
+      const t = setTimeout(() => { try { socket.destroy(); } catch {} }, 300); if (t.unref) t.unref();
+      return;
+    }
     const client = { id: 'p' + (nextId++), socket, superseded: false, lastSeenAt: Date.now(), joinedAt: Date.now(), player: null, partyId: null, accountKey: null, slotIndex: null, buffer: Buffer.alloc(0), fragments: [], fragmentBytes: 0 };
     clients.set(client.id, client);
     socket.on('data', chunk => { client.lastSeenAt = Date.now();
@@ -14536,6 +14628,7 @@ export function createGameServer(options = {}) {
         // visivel e vulneravel marcado ghost. Na expiracao o playerLeft
         // sai com o mesmo numero (ghost ja nao contava).
         broadcastMap(clientMapId(client), { type: 'playerState', player: publicPlayer(client), onlineCount: onlineCount() }, client.id);
+        broadcastOnlineCount();
         return;
       }
       if (client.stateFlushTimer) { clearTimeout(client.stateFlushTimer); client.stateFlushTimer = null; }
@@ -14547,7 +14640,10 @@ export function createGameServer(options = {}) {
       clients.delete(client.id);
       // Socket sem join nao amplifica: churn sem autenticacao nao vira
       // playerLeft para todos os jogadores.
-      if (hadPlayer) broadcastMap(client.mapId || clientMapId(client), { type: 'playerLeft', id: client.id, onlineCount: onlineCount() });
+      if (hadPlayer) {
+        broadcastMap(client.mapId || clientMapId(client), { type: 'playerLeft', id: client.id, onlineCount: onlineCount() });
+        broadcastOnlineCount();
+      }
       saveSoon(true);
     };
     socket.on('close', cleanup);

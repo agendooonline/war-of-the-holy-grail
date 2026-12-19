@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-slot-sem-bypass';
+  const BUILD_ID = '20261219-contador-online';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -3631,6 +3631,7 @@
     } else if (msg.type === 'dailyXpBonus') {
       if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(msg.dailyXpBonus, msg.serverTime);
     } else if (msg.type === 'mapChanged') {
+      applyOnlineCount(msg);
       // Mapa separado: descarrega entidades do anterior, entra so o novo.
       remotes.clear();
       if (game && typeof activateMap === 'function') activateMap(msg.mapId, true);
@@ -3641,18 +3642,21 @@
       if (inspectState) requestInspect(inspectState.ref,true,inspectState.label);
       renderPanel(true);
     } else if (msg.type === 'playerJoined' || msg.type === 'playerState') {
-      applyOnlineCount(msg);
-      if (msg.player.id === myId) applyCorrection(msg.player);
-      else if (!isMyClone(msg.player) && (!msg.player.mapId || !game?.activeMapId || msg.player.mapId === game.activeMapId)) {
+      const countChanged = applyOnlineCount(msg);
+      if (msg.player?.id === myId) applyCorrection(msg.player);
+      else if (msg.player && !isMyClone(msg.player) && (!msg.player.mapId || !game?.activeMapId || msg.player.mapId === game.activeMapId)) {
         upsertRemote(msg.player);
         if (activeDuel && msg.player.id === activeDuel.opponentId) {
           activeDuel.opponentHp = num(msg.player.hp, activeDuel.opponentHp);
           activeDuel.opponentMaxHp = num(msg.player.maxHp, activeDuel.opponentMaxHp);
         }
-        renderPanel();
       }
+      // Render mesmo se remoto for de outro mapa/clone: estado novo sem
+      // render consumia o resync e a tela ficava velha sem prazo.
+      if (countChanged) renderPanel();
     } else if (msg.type === 'onlineCount') {
-      if (applyOnlineCount(msg)) renderPanel();
+      applyOnlineCount(msg);
+      renderPanel(); // assinatura evita rebuild; nunca perde wakeup
     } else if (msg.type === 'playerLeft') {
       remotes.delete(msg.id);
       if (inspectState?.ref?.targetId===msg.id) closeInspect('Esse jogador saiu do jogo.');
@@ -3944,6 +3948,7 @@
     }
     else if (msg.type === 'marketState' || msg.type === 'marketListings') {
       if (msg.requestId) finishPendingOp(msg.requestId);
+      applyOnlineCount(msg);
       applyMarketState(msg.listings || msg.market?.listings || [], msg.glorys ?? msg.market?.glorys);
     }
     else if (msg.type === 'marketCreated' || msg.type === 'listingCreated') {

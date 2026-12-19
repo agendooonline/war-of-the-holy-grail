@@ -248,7 +248,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = v => Number(v || 0).toLocaleString('pt-BR');
-const when = v => v ? new Date(v).toLocaleString('pt-BR') : '-';
+const when = v => v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '-';
 const todaySP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 let creditKey = null;
 let timer = null;
@@ -440,7 +440,7 @@ function render(d) {
   renderOverview(d.overview);
 
   $('onlineNow').textContent = fmt(onlineCount);
-  $('onlinePeak').textContent = 'Pico do dia: ' + fmt(d.onlinePeakToday ? d.onlinePeakToday.count : 0) +
+  $('onlinePeak').textContent = 'Pico do dia: ' + fmt(Math.max(onlineCount, d.onlinePeakToday ? d.onlinePeakToday.count : 0)) +
     (d.onlinePeakToday && d.onlinePeakToday.at ? ' às ' + when(d.onlinePeakToday.at) : '') +
     ' | Contas: ' + fmt(accountsCount) + ' | Personagens: ' + fmt(charactersCount);
   $('onlineList').innerHTML = table(['Personagem', 'Conta', 'Mapa'],
@@ -648,17 +648,22 @@ async function reviveCharacter(el) {
     el.textContent = 'Reviver ' + name;
   }
 }
+let loadSeq = 0;
 async function load() {
   if (!authenticated) return;
+  const seq = ++loadSeq;
   loadMemorial(); // memorial persistido: aparece ao abrir/recarregar, mesmo se a morte foi com dashboard fechado
   try {
     const d = await api('/api/admin/dashboard');
+    if (seq !== loadSeq) return; // resposta velha nao sobrescreve a nova
     render(d);
-    $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
-    if (!timer) timer = setInterval(load, 10000);
+    $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo' });
   } catch (err) {
+    if (seq !== loadSeq) return;
     if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
-    else $('status').textContent = err.message;
+    else $('status').textContent = 'Dados podem estar desatualizados: ' + err.message;
+  } finally {
+    if (authenticated && !timer) timer = setInterval(load, 10000);
   }
 }
 async function loadTrail(account) {
