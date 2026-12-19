@@ -385,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-teto-reducao-50-guerreiro-70';
+  const BUILD_ID = '20261219-espadachim-forca-dano';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
