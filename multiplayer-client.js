@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-vda-200-400-600';
+  const BUILD_ID = '20261219-pet-reset-pontos';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -1218,6 +1218,15 @@
         && (saved.createdAt ?? null) === local.createdAt)
         saved.priestBranch = local.branch; // servidor com vertente manda; null nao apaga
     }
+    { const removedIds = new Set(profile?.account?.removedGuardianMantleItemIds || []);
+      if (removedIds.size) {
+        for (const c of merged.characters || []) { if (!c) continue;
+          c.inventory = (c.inventory || []).filter(i => !removedIds.has(i.id));
+          for (const k of Object.keys(c.equipment || {})) if (removedIds.has(c.equipment[k]?.id)) delete c.equipment[k]; }
+        if (merged.chest) merged.chest.items = (merged.chest.items || []).filter(i => !removedIds.has(i.id));
+        const petInv = merged.account?.pets?.inventory;
+        if (petInv) petInv.items = (petInv.items || []).filter(i => !removedIds.has(i.id));
+      } }
     normalizeProfileStacks(merged);
     const preservedChestMove = desiredPlacement ? adoptLocalItemPlacement(merged, desiredPlacement, profile) : false;
     normalizeProfileStacks(merged);
@@ -3651,7 +3660,9 @@
     }
     else if (msg.type === 'mapUnlocked' || msg.type === 'bossFirstKill') {
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
-      if (msg.type === 'mapUnlocked') toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + String(msg.attackSpeedCap || 3 * Math.min(3, msg.unlockedMap || 1)).replace('.', ',') + 'x.', 6000);
+      if (msg.type === 'bossFirstKill') toastSafe(msg.map2Locked ? 'Kaito caiu. O mapa 2 continua travado.' : 'Kaito caiu. Mapa 2 liberado para todo o servidor.', 6000);
+      else if (msg.map2Locked) toastSafe('Mapa 2 travado. Teto de ataque: ' + String(msg.attackSpeedCap || 3).replace('.', ',') + 'x.', 6000);
+      else toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + String(msg.attackSpeedCap || 3 * Math.min(3, msg.unlockedMap || 1)).replace('.', ',') + 'x.', 6000);
     }
     else if (msg.type === 'selfState' || msg.type === 'moveCorrection' || msg.type === 'playerCorrection' ||
              msg.type === 'positionCorrection' || msg.type === 'authoritativeState' || msg.type === 'correction') applyCorrection(msg);
@@ -3811,12 +3822,14 @@
       else if (msg.action === 'petDeposit') toastSafe('Item guardado no inventário seguro do pet.', 3000);
       else if (msg.action === 'petWithdraw') toastSafe('Item retirado para a mochila.', 3000);
       else if (msg.action === 'petAllocateAttr') toastSafe('Atributo do pet aumentado.', 3000);
+      else if (msg.action === 'petResetAttrs' && !msg.duplicate) toastSafe(r.changed===false?'Pet já está sem pontos distribuídos.':'Pontos do pet resetados. '+(r.refunded||0)+' pontos livres para redistribuir.',4200);
       else if (msg.action === 'petSelect') toastSafe('Pet chamado.', 2500);
       else if (msg.action === 'petRecall') toastSafe('Pet recolhido.', 2500);
       if (typeof saveGame === 'function') saveGame(true);
       if (typeof updateHud === 'function') updateHud();
       refreshInventoryPanels();
-      if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
+      if (typeof updatePetHud === 'function') updatePetHud();
+      if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) { renderPets(); if (msg.action === 'petResetAttrs') document.querySelector('[data-pet-reset]')?.focus?.(); }
     }
     else if (msg.type === 'skillRain') {
       // PvE: conjurador ja previu o circulo. Duelo: servidor manda e os

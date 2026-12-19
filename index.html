@@ -196,9 +196,20 @@ h2{color:var(--amber-2);line-height:1.2}h3{color:#ecd39a;line-height:1.25}
 .petMini.active{border-color:#facc15;box-shadow:0 0 0 2px rgba(250,204,21,.30)}
 .petMini .petPortrait{width:44px;height:44px;margin:0 auto 4px;border-radius:12px}
 .petMini b{display:block;font-size:11px;line-height:1.15;min-height:26px}
+@media(max-width:380px){.petMini b{font-size:10px}}
 .petMini span{font-size:10px;color:#d6c7a3}
 .petMiniBar{height:6px;border-radius:999px;background:rgba(0,0,0,.55);overflow:hidden;margin-top:5px}
 .petMiniBar i{display:block;height:100%;background:linear-gradient(90deg,#fde68a,#d97706)}
+.petMini{cursor:pointer}.petMini.locked{cursor:help}.petMini:focus-visible{outline:2px solid #facc15;outline-offset:2px}
+#itemTooltip .tipArt .petPortrait{width:64px;height:64px;margin:0;border-radius:22px}
+#itemTooltip .tipArt .petPortrait.locked{filter:saturate(.55)}
+#itemTooltip[data-pet-active="1"]{border-color:#facc15}
+.petTipState{display:inline-block;margin-top:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:900;border:1px solid rgba(255,247,214,.65);background:rgba(0,0,0,.35);color:#fff7d6}
+.petTipState.active{background:linear-gradient(180deg,#fde68a,#d97706);color:#451a03;border-color:#fff7d6}
+.petTipState.locked{color:#fca5a5;border-color:rgba(252,165,165,.6)}
+.petTipState.unlocked{color:#86efac;border-color:rgba(134,239,172,.6)}
+#itemTooltip .petProgress{margin:4px 0 6px}
+.petTipHint{color:#d6c7a3;font-size:13px}
 @media(max-width:980px){.petScreen{grid-template-columns:1fr 1fr}.petCollectionCard{grid-column:1/-1}}
 @media(max-width:640px){.petScreen{grid-template-columns:1fr}.petSafeGrid{grid-template-columns:repeat(4,54px)}.petBagGrid{grid-template-columns:repeat(5,54px)}}
 @media(max-width:640px){.petGrid{grid-template-columns:1fr}.petSpotlight{grid-template-columns:auto 1fr}.petSpotlight button{grid-column:1/-1}.petHead{align-items:flex-start}}
@@ -2977,7 +2988,7 @@ function attackSpeedCapForMap(map,dualbladePassive=false){return ATTACK_SPEED_CA
 const ATTACK_SPEED_VERSION=6,ATTACK_SPEED_DEX_FOR_CAP=600; // Marcelo 2026-12-19: 5=1x, 200=3x mapa1, 400=6x mapa2, 600=9x mapa3 e para; interpolacao linear por trecho
 function rawAttackSpeedFromDex(dex,map=unlockedMap){const d=Math.max(5,dex||5);const raw=d<=200?1+(d-5)*(2/195):d<=400?3+(d-200)*(3/200):d<=600?6+(d-400)*(3/200):ATTACK_SPEED_MAX;return Math.min(raw,attackSpeedCapForMap(map))}
 function attackSpeedMultiplier(dex,map=unlockedMap,dualbladePassive=false){const raw=rawAttackSpeedFromDex(dex,map);return Math.min(raw*(dualbladePassive?DUALBLADE_PASSIVE_ATTACK_SPEED_MULT:1),attackSpeedCapForMap(map,dualbladePassive))} // Ritmo +25% e teto +25%: 200=3,75x mapa1, 400=7,5x mapa2, 600=11,25x mapa3; pet +0,5 entra depois, acima do teto
-function setUnlockedMap(map){const next=Math.max(1,Math.floor(map||1));if(next===unlockedMap)return unlockedMap;unlockedMap=next;if(typeof renderAttributes==='function'&&game&&!document.getElementById('attributesPanel')?.classList?.contains('hidden'))renderAttributes();if(typeof updateHud==='function'&&game)updateHud();return unlockedMap}
+function setUnlockedMap(map){const next=Math.min(2,Math.max(1,Math.floor(map||1)));if(next===unlockedMap)return unlockedMap;unlockedMap=next;if(typeof renderAttributes==='function'&&game&&!document.getElementById('attributesPanel')?.classList?.contains('hidden'))renderAttributes();if(typeof updateHud==='function'&&game)updateHud();return unlockedMap}
 // Combate: mesmos números no servidor (server.mjs CLASSES/handleAttack).
 const ATTACK_BUFFER_MS=150,MELEE_CONE=1.15,AIM_STICKY_PX=28,PROJECTILE_SPAWN_OFFSET=24,PROJECTILE_RANGE_BONUS=140,TELEGRAPH_MIN_S=.75;
 const MONSTER_AUTO_ATTACK_COOLDOWN_S=2,SPECIAL_AUTO_ATTACK_COOLDOWN_S=1.75,MONSTER_AUTO_ATTACK_CANCEL_GRACE={melee:58,ranged:95},MONSTER_AUTO_ATTACK_CANCEL_DELAY_S=.45;
@@ -3792,21 +3803,21 @@ function castPetSkill(){
  return petUseSkill(pet,target);
 }
 const PET_BASE_DEFS={
- goblin:{name:'Goblinzinho',icon:'👺',color:'#84cc16',ranged:false,desc:'Corre do seu lado e ajuda com adaguinha.'},
- wolf:{name:'Lobinho',icon:'🐺',color:'#9ca3af',ranged:false,desc:'Flanqueia rápido e dá bote no mob agrado.'},
- cultist:{name:'Cultistinha',icon:'🧙',color:'#c084fc',ranged:true,desc:'Solta orbe de longe, sem tankar nada.'},
- spider:{name:'Aranhinha',icon:'🕷️',color:'#a78bfa',ranged:false,desc:'Pula no alvo e ajuda com mordida pequena.'},
- brute:{name:'Brutamontinho',icon:'🦍',color:'#d6b36a',ranged:false,desc:'Bate com clava miniatura. Ajuda, não segura Boss.'},
- shaman:{name:'Xamãzinho',icon:'🪬',color:'#2dd4bf',ranged:true,desc:'Atira chama de longe e acompanha você.'}
+ goblin:{name:'Goblin',icon:'👺',color:'#84cc16',ranged:false,desc:'Corre do seu lado e ajuda no combate.'},
+ wolf:{name:'Lobo',icon:'🐺',color:'#9ca3af',ranged:false,desc:'Flanqueia rápido e dá bote no mob agrado.'},
+ cultist:{name:'Cultista',icon:'🧙',color:'#c084fc',ranged:true,desc:'Solta orbe de longe, sem tankar nada.'},
+ spider:{name:'Aranha',icon:'🕷️',color:'#a78bfa',ranged:false,desc:'Pula no alvo e ajuda com mordida.'},
+ brute:{name:'Brutamontes',icon:'🦍',color:'#d6b36a',ranged:false,desc:'Bate com clava. Ajuda, não segura Boss.'},
+ shaman:{name:'Xamã',icon:'🪬',color:'#2dd4bf',ranged:true,desc:'Atira chama de longe e acompanha você.'}
 };
-const PET_BIOME_SUFFIX={forest:'da Floresta',desert:'do Deserto',swamp:'do Pântano',snow:'da Neve',darkforest:'Sombrio'};
 const PET_DEFS={};
 // Terras do Cálice Partido só tem o Mestre Kaito, sem mob comum: sem pets.
 for(const biome of BIOMES.filter(b=>!b.bossBiome)){
  for(const mobType of biome.types){
   const base=PET_BASE_DEFS[mobType],key=biome.id+'_'+mobType;
-  PET_DEFS[key]={key,biomeId:biome.id,biomeName:biome.name,mobType,mobName:biome.names?.[mobType]||MONSTER_TYPES[mobType].name,
-   name:base.name+' '+PET_BIOME_SUFFIX[biome.id],skill:petSkillFor(key),spriteKey:biome.id==='forest'?mobType:key,icon:base.icon,color:biome.monsterColor||base.color,ranged:base.ranged,desc:base.desc};
+  const mobName=biome.names?.[mobType]||MONSTER_TYPES[mobType].name;
+  PET_DEFS[key]={key,biomeId:biome.id,biomeName:biome.name,mobType,mobName,
+   name:mobName,skill:petSkillFor(key),spriteKey:biome.id==='forest'?mobType:key,icon:base.icon,color:biome.monsterColor||base.color,glowColor:biome.accent||base.color,ranged:base.ranged,desc:base.desc};
  }
 }
 function petKeyForMonster(m){
@@ -3814,16 +3825,17 @@ function petKeyForMonster(m){
  const key=(m.biome||'')+'_'+m.type;
  return PET_DEFS[key]?key:null;
 }
-function emptyPetProgress(){return{kills:{},unlocked:{},progress:{},down:{},vitals:{},skillReadyAt:0,active:null,recalled:false,mode:'attack',inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}}}
+function emptyPetProgress(){return{kills:{},unlocked:{},progress:{},attrResetSeq:{},down:{},vitals:{},skillReadyAt:0,active:null,recalled:false,mode:'attack',inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}}}
 function normalizePetProgress(account){
  if(!account||typeof account!=='object')return emptyPetProgress();
  const raw=account.pets&&typeof account.pets==='object'?account.pets:{};
- const pets={kills:{},unlocked:{},progress:{},down:{},vitals:{},skillReadyAt:Math.min(Math.max(0,Number(raw.skillReadyAt)||0),Date.now()+25000),active:null,recalled:false,mode:normalizePetMode(raw.mode),inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}};for(const type of Object.keys(PET_DEFS)){const d=raw.down?.[type];if(d&&Number(d.until)>Date.now())pets.down[type]={at:Math.min(Number(d.at)||Date.now(),Date.now()),until:Math.min(Number(d.until),Date.now()+PET_DOWN_S*1000)};const v=raw.vitals?.[type];if(v&&typeof v==='object')pets.vitals[type]={hp:Math.max(0,Number(v.hp)||0),mana:Math.max(0,Number(v.mana)||0),at:Math.min(Math.max(0,Number(v.at)||0),Date.now())}}
+ const pets={kills:{},unlocked:{},progress:{},attrResetSeq:{},down:{},vitals:{},skillReadyAt:Math.min(Math.max(0,Number(raw.skillReadyAt)||0),Date.now()+25000),active:null,recalled:false,mode:normalizePetMode(raw.mode),inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}};for(const type of Object.keys(PET_DEFS)){const d=raw.down?.[type];if(d&&Number(d.until)>Date.now())pets.down[type]={at:Math.min(Number(d.at)||Date.now(),Date.now()),until:Math.min(Number(d.until),Date.now()+PET_DOWN_S*1000)};const v=raw.vitals?.[type];if(v&&typeof v==='object')pets.vitals[type]={hp:Math.max(0,Number(v.hp)||0),mana:Math.max(0,Number(v.mana)||0),at:Math.min(Math.max(0,Number(v.at)||0),Date.now())}}
  for(const type of Object.keys(PET_DEFS)){
   const legacyType=PET_DEFS[type].mobType,firstLegacy=Object.keys(PET_DEFS).find(k=>PET_DEFS[k].mobType===legacyType),kills=Math.max(0,Math.floor(Number(raw.kills?.[type])||0),type===firstLegacy?Math.floor(Number(raw.kills?.[legacyType])||0):0);
   pets.kills[type]=kills;
   pets.unlocked[type]=!!raw.unlocked?.[type]||(type===firstLegacy&&!!raw.unlocked?.[legacyType])||kills>=PET_KILL_GOAL;
   pets.progress[type]=normalizePetProgressEntry(raw.progress?.[type]);
+  const resetSeq=clamp(Math.floor(Number(raw.attrResetSeq?.[type])||0),0,1000000000);if(resetSeq>0)pets.attrResetSeq[type]=resetSeq;
  }
  const rawInv=raw.inventory&&typeof raw.inventory==='object'?raw.inventory:{};
  pets.inventory.items=typeof normalizeStackList==='function'?normalizeStackList((Array.isArray(rawInv.items)?rawInv.items:[]).slice(0,1000)):[]; 
@@ -3880,6 +3892,50 @@ function allocatePetAttr(type,attr){
  if(petDerivedAttrs(type,prog).points<1){toast('Sem pontos de atributo do pet.');return false}
  prog.attrs[attr]=(prog.attrs[attr]||0)+1;pets.progress[type]=prog;saveAccount(account);renderPets();return true;
 }
+function petAllocatedPoints(type,account=game?game.account:loadAccount()){
+ const pets=normalizePetProgress(account),prog=normalizePetProgressEntry(pets.progress[type]);
+ return PET_ATTR_KEYS.reduce((n,k)=>n+(prog.attrs[k]||0),0);
+}
+function executeResetPetAttrs(type){
+ const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
+ if(!PET_DEFS[type]||!pets.unlocked[type]){toast('Pet bloqueado.');return false}
+ if(pets.active!==type){toast('Chame esse pet antes de resetar os pontos.');return false}
+ const prog=normalizePetProgressEntry(pets.progress[type]);
+ const refunded=PET_ATTR_KEYS.reduce((n,k)=>n+(prog.attrs[k]||0),0);
+ if(!refunded){toast('Pet já está sem pontos distribuídos.');renderPets();return false}
+ if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petResetAttrs',{petType:type}))return true;
+ const wasDown=!!game?.pet?.down||(pets.down?.[type]?.until||0)>Date.now();
+ const hpBefore=game?.pet?.type===type&&Number.isFinite(game.pet.hp)?game.pet.hp:null;
+ for(const k of PET_ATTR_KEYS)prog.attrs[k]=0;
+ pets.progress[type]=prog;
+ if(!pets.attrResetSeq||typeof pets.attrResetSeq!=='object')pets.attrResetSeq={};
+ pets.attrResetSeq[type]=(pets.attrResetSeq[type]||0)+1;
+ const vitals=petVitalsDerived(type,prog);
+ if(pets.vitals?.[type]){
+  pets.vitals[type].hp=wasDown?0:Math.min(Math.max(0,Number(pets.vitals[type].hp)||0),vitals.maxHp);
+  pets.vitals[type].mana=Math.min(Math.max(0,Number(pets.vitals[type].mana)||0),vitals.maxMana);
+ }
+ if(game?.pet?.type===type&&hpBefore!==null&&hpBefore>0&&!wasDown){
+  game.pet.hp=Math.max(1,Math.min(hpBefore,vitals.maxHp));
+  game.pet.maxHp=vitals.maxHp;
+ }
+ saveAccount(account);
+ if(game){ensurePetState();updatePetHud()}
+ renderPets();
+ toast('Pontos do pet resetados. '+refunded+' pontos livres para redistribuir.',4200);
+ document.querySelector('[data-pet-reset]')?.focus?.();
+ return true;
+}
+function resetPetAttrs(type){
+ const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
+ if(!PET_DEFS[type]||!pets.unlocked[type]){toast('Pet bloqueado.');return false}
+ if(pets.active!==type){toast('Chame esse pet antes de resetar os pontos.');return false}
+ const refunded=petAllocatedPoints(type,account);
+ if(!refunded){toast('Pet já está sem pontos distribuídos.');return false}
+ return uxConfirm('Resetar pontos do pet?',
+  'Os '+refunded+' pontos distribuídos de '+PET_DEFS[type].name+' voltam para pontos livres. Nível e XP não mudam. Sem custo.',
+  'Resetar pontos',()=>executeResetPetAttrs(type));
+}
 function petInventoryRoom(item,quantity,account=game?game.account:loadAccount()){
  const pets=normalizePetProgress(account),list=pets.inventory.items,capacity=pets.inventory.capacity;
  if(isVisualItem(item))return physicalCount(list)<capacity||list.some(i=>i.id===item.id);
@@ -3928,11 +3984,13 @@ function togglePets(){
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');renderPets();
 }
 function renderPets(){
+ if(typeof hideItemTooltip==='function')hideItemTooltip(true);
  const account=game?game.account:loadAccount(),pets=normalizePetProgress(account),unlocked=petUnlockedCount(account),closest=closestLockedPet(account);
  const activeKey=pets.active,activePet=activeKey?PET_DEFS[activeKey]:null;
  const activeDerived=activeKey?petDerivedAttrs(activeKey,pets.progress[activeKey]):null;
+ const activeAllocated=activeDerived?PET_ATTR_KEYS.reduce((n,k)=>n+(activeDerived.allocated[k]||0),0):0;
  const xpPct=activeDerived?(activeDerived.level>=PET_MAX_LEVEL?100:clamp(activeDerived.xp/Math.max(1,activeDerived.xpNext)*100,0,100)):0;
- const portrait=(pet,big=false)=>`<div class="petPortrait" style="box-shadow:inset 0 0 ${big?30:18}px ${pet.color}66"><span class="mobSpritePreview mobSprite-${pet.spriteKey||pet.mobType}" role="img" aria-label="${escapeHtml(pet.name)}"></span></div>`;
+ const portrait=petPortraitHtml;
  const attrRows=activeKey?PET_ATTR_KEYS.map(k=>{
   const def=PET_ATTR_DEFS[k],value=activeDerived.attrs[k],allocated=activeDerived.allocated[k]||0;
   const infoText=k==='forca'?`+${((activeDerived.damageMult-1)*100).toFixed(1).replace('.',',')}% dano`:k==='agilidade'?`VDA ${activeDerived.attacksPerSecond.toFixed(2).replace('.',',')}/s`:k==='vitalidade'?`${activeDerived.vitalityHpBonus} Vida • ${activeDerived.defense.toFixed(1).replace('.',',')} Defesa`:`${activeDerived.critChance.toFixed(2).replace('.',',')}% crítico`;
@@ -3944,7 +4002,10 @@ function renderPets(){
   <div class="small">Skill: <b>${escapeHtml(activePet.skill.name)}</b> • ${escapeHtml(activePet.skill.desc)}</div><div class="small">Pontos livres: <b>${activeDerived.points}</b></div>
   <div class="petAttrRows">${attrRows}</div>
   <div class="petModeBtns" style="margin-top:8px;flex-direction:row;flex-wrap:wrap"><button type="button" class="${pets.mode==='attack'?'active':''}" onclick="setPetMode('attack')">Ataque</button><button type="button" class="${pets.mode==='protect'?'active':''}" onclick="setPetMode('protect')">Proteção</button><button type="button" class="${pets.mode==='passive'?'active':''}" onclick="setPetMode('passive')">Pacífico</button></div>
-  <button onclick="recallPet()" style="margin-top:10px">Recolher pet</button>`
+  <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+   <button type="button" onclick="recallPet()" style="flex:1 1 140px;min-width:0;min-height:48px;padding-inline:6px">Recolher pet</button>
+   <button type="button" data-pet-reset="1" onclick="resetPetAttrs('${activeKey}')" ${activeAllocated<1?'disabled':''} aria-label="Resetar pontos de ${escapeHtml(activePet.name)}, ${activeAllocated} pontos voltam" style="flex:1 1 140px;min-width:0;min-height:48px;padding-inline:6px">Resetar pontos</button>
+  </div>`
  :closest?`<div class="petHero">${portrait(closest.pet,true)}<div><span class="petLevelBadge">Sem pet ativo</span><h3 style="margin:6px 0 2px">${escapeHtml(closest.pet.name)}</h3><div class="small">Mais perto de desbloquear<br>${formatPetNumber(closest.kills)} / 50.000 abates comuns</div></div></div>
   <div class="petProgress"><i style="width:${closest.pct}%"></i><span>${closest.pct.toFixed(closest.pct>=10?0:1)}% • faltam ${formatPetNumber(closest.remaining)}</span></div>
 `
@@ -3963,8 +4024,9 @@ function renderPets(){
   const pet=PET_DEFS[key],isUnlocked=!!pets.unlocked[key],isActive=activeKey===key,kills=pets.kills[key]||0;
   const derived=isUnlocked?petDerivedAttrs(key,pets.progress[key]):null;
   const pct=isUnlocked?(derived.level>=PET_MAX_LEVEL?100:clamp(derived.xp/Math.max(1,derived.xpNext)*100,0,100)):clamp(kills/PET_KILL_GOAL*100,0,100);
-  const label=isUnlocked?`Nível ${derived.level}${derived.points?' • '+derived.points+' pts':''}`:`${formatPetNumber(kills)}/50.000`;
-  return `<button class="petMini${isUnlocked?'':' locked'}${isActive?' active':''}" onclick="${isUnlocked?`selectPet('${key}')`:''}" ${isUnlocked?'':'disabled'} title="${escapeHtml(pet.name)} • ${escapeHtml(pet.biomeName)} • ${escapeHtml(pet.skill.name)}: ${escapeHtml(pet.skill.desc)}">${portrait(pet)}<b>${escapeHtml(pet.name)}</b><span>${label}</span><span>${escapeHtml(pet.skill.name)}</span><div class="petMiniBar"><i style="width:${pct}%"></i></div></button>`;
+  const label=isUnlocked?`Nível ${derived.level}`:`${formatPetNumber(kills)}/50.000`;
+  const stateLabel=isActive?'Ativo':isUnlocked?`Nível ${derived.level}`:`Bloqueado, ${formatPetNumber(kills)} de 50.000 abates`;
+  return `<button type="button" class="petMini${isUnlocked?'':' locked'}${isActive?' active':''}" data-pet-tooltip="${key}" aria-disabled="${isUnlocked?'false':'true'}" aria-pressed="${isActive?'true':'false'}" aria-label="${escapeHtml(pet.name)}, ${escapeHtml(stateLabel)}" aria-describedby="pet-desc-${key}" onclick="petMiniPrimary(event,this,'${key}')">${portrait(pet,false,true)}<b>${escapeHtml(pet.name)}</b><span>${label}</span><div class="petMiniBar"><i style="width:${pct}%"></i></div><span class="srOnly" id="pet-desc-${key}">${escapeHtml(pet.biomeName)}. ${derived?.points?derived.points+' pts livres. ':''}${escapeHtml(pet.skill.name)}: ${escapeHtml(pet.skill.desc)}${pet.skill.durationMs?' Duração '+petSkillSeconds(pet.skill.durationMs)+'. ':' '}Recarga ${petSkillSeconds(pet.skill.cooldownMs)}.</span></button>`;
  }).join('');
  $('petsPanel').innerHTML=`${panelHeader('bag','Pets',`Bônus de XP +${unlocked}%`,``)}
  <div class="petScreen">
@@ -4176,7 +4238,7 @@ function updatePetHud(){
  const portrait=hudEl('petHudPortrait'),key=pet.type+'|'+pet.level;
  if(portrait.dataset.key!==key){portrait.dataset.key=key;
   portrait.innerHTML=`<span class="hudPortraitClip"><span class="mobSpritePreview mobSprite-${def.spriteKey||def.mobType}" role="img" aria-label="${escapeHtml(def.name)}"></span></span><em>Lv. ${pet.level}</em>`;
-  portrait.title=`${def.name} • nível ${pet.level}`;}
+}
  hudSetText(hudEl('petHudName'),pet.down?def.name+' caído':def.name);
  hudSetWidth(hudEl('petHpBar'),clamp(pet.hp/Math.max(1,pet.maxHp)*100,0,100)+'%');
  hudSetText(hudEl('petHpText'),pet.down?`Revive em ${Math.floor(Math.max(0,(pet.downUntil-now)/1000)/60)}:${String(Math.ceil(Math.max(0,(pet.downUntil-now)/1000))%60).padStart(2,'0')}`:`HP ${Math.ceil(pet.hp)} / ${pet.maxHp}`);
@@ -4273,7 +4335,7 @@ function updatePet(dt){
  if(supportWanted)petUseSkill(pet,target);
  if(target&&!inCity(p)){
   if(skill.kind==='damage'&&now>=(pet.skillReadyAt||0)&&pet.mana>=PET_SKILL_MANA&&dist(pet,target)<=430+target.radius)petUseSkill(pet,target);
-  else if(pet.attackCd<=0&&dist(pet,target)<=range+target.radius){
+  if(pet.attackCd<=0&&dist(pet,target)<=range+target.radius){ // todos os pets dao AA, independente da skill
    const petDerived=pet.derivedPet||null;
    pet.attackCd=petDerived?.attackCooldown||PET_ATTACK_COOLDOWN;pet.attackAnimUntil=now+360;pet.facing=angleTo(pet,target);
    const crit=Math.random()*100<(petDerived?.critChance||0);
@@ -5183,7 +5245,7 @@ function cleanItemName(item){return String(item?.name||'Item').replace(/^[^\p{L}
 function tipAttrRows(item){
  const e=itemEffectiveStats(item),rows=[];
  const fmt=(v,suffix)=>suffix==='%'?String(Math.round(v*10)/10).replace('.',','):String(Math.round(v));
- const add=(label,key,suffix='')=>{const total=e[key]||0;if(total)rows.push(`<div class="tipRow"><span>${label}</span><span>${escapeHtml(pet.skill.name)}</span><span class="tipVal">+${fmt(total,suffix)}${suffix}</span></div>`)};
+ const add=(label,key,suffix='')=>{const total=e[key]||0;if(total)rows.push(`<div class="tipRow"><span>${label}</span><span class="tipVal">+${fmt(total,suffix)}${suffix}</span></div>`)};
  add('Dano','damage');add('Defesa','defense');add('Vida Máx.','hp');add('Mana Máx.','mana');add('Atributo principal','main');add('Crítico','crit','%');
  return rows.join('');
 }
@@ -5230,6 +5292,42 @@ function itemTooltipHtml(item,extra='',ctx={}){
  if(ctx.actions&&ctx.actions.length)html+=`<div class="tipActions">${ctx.actions.map(a=>`<button ${a.disabled?'disabled':''} onclick="${a.onclick}">${a.label}</button>`).join('')}</div>`;
  return html;
 }
+function petPortraitHtml(pet,big=false,decorative=false){
+ if(typeof ensureSpritePreviewStyles==='function')ensureSpritePreviewStyles();
+ return `<div class="petPortrait" style="box-shadow:inset 0 0 ${big?30:18}px ${(pet.glowColor||pet.color)}66"><span class="mobSpritePreview mobSprite-${pet.spriteKey||pet.mobType}" ${decorative?'aria-hidden="true"':`role="img" aria-label="${escapeHtml(pet.name)}"`}></span></div>`;
+}
+function petSkillSeconds(ms){return (Number(ms||0)/1000).toLocaleString('pt-BR',{maximumFractionDigits:3})+'s'}
+function petTooltipHtml(key){
+ const pet=PET_DEFS[key];if(!pet)return'';
+ const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
+ const isUnlocked=!!pets.unlocked[key],isActive=pets.active===key,kills=pets.kills[key]||0;
+ const derived=isUnlocked?petDerivedAttrs(key,pets.progress[key]):null;
+ const pct=isUnlocked?(derived.level>=PET_MAX_LEVEL?100:clamp(derived.xp/Math.max(1,derived.xpNext)*100,0,100)):clamp(kills/PET_KILL_GOAL*100,0,100);
+ const state=isActive?['active','Ativo']:isUnlocked?['unlocked','Desbloqueado']:['locked','Bloqueado'];
+ const status=isUnlocked?`${pet.biomeName} • Nível ${derived.level}`:pet.biomeName;
+ const progress=isUnlocked
+  ?`<div class="petProgress"><i style="width:${pct}%"></i><span>${derived.level>=PET_MAX_LEVEL?'Nível Maximo (50)':Math.round(pct)+'%'}</span></div><div class="small">${derived.level>=PET_MAX_LEVEL?'':formatPetNumber(derived.xp)+' / '+formatPetNumber(derived.xpNext)+' XP'}${derived.points?' • '+derived.points+' pts livres':''}</div>`
+  :`<div class="petProgress"><i style="width:${pct}%"></i><span>${Math.round(pct)}%</span></div><div class="small">${formatPetNumber(kills)} / 50.000 abates • faltam ${formatPetNumber(Math.max(0,PET_KILL_GOAL-kills))}</div><div class="petTipHint">Abata ${escapeHtml(pet.mobName)} em ${escapeHtml(pet.biomeName)}</div>`;
+ return `<button class="tipClose" onclick="hideItemTooltip(true)" aria-label="Fechar detalhes">×</button><div class="tipHead"><div class="tipArt"><div class="petPortrait${isUnlocked?'':' locked'}" style="box-shadow:inset 0 0 22px ${(pet.glowColor||pet.color)}88"><span class="mobSpritePreview mobSprite-${pet.spriteKey||pet.mobType}" aria-hidden="true"></span></div></div><div><h3>${escapeHtml(pet.name)}</h3><div class="tipGrade">${escapeHtml(status)}</div><span class="petTipState ${state[0]}">${state[1]}</span></div></div><div class="tipSec"><h4>${escapeHtml(pet.skill.name)}</h4><div class="tipRow tipDesc"><span>${escapeHtml(pet.skill.desc)}</span></div>${pet.skill.durationMs?`<div class="tipRow"><span>Duração</span><span class="tipVal">${petSkillSeconds(pet.skill.durationMs)}</span></div>`:''}<div class="tipRow"><span>Recarga</span><span class="tipVal">${petSkillSeconds(pet.skill.cooldownMs)}</span></div></div><div class="tipSec">${progress}</div>`;
+}
+function showPetTooltip(key,x,y,anchorEl=null,pin=false){
+ const box=$('itemTooltip');if(!box||!PET_DEFS[key])return;
+ if(uiTooltipPinned&&!pin&&box.dataset.key!=='pet:'+key)return;
+ box.dataset.key='pet:'+key;box.dataset.rarity='common';
+ const account=game?game.account:loadAccount();
+ box.dataset.petActive=normalizePetProgress(account).active===key?'1':'0';
+ box.innerHTML=petTooltipHtml(key);box.classList.remove('hidden');
+ if(pin){uiTooltipPinned=true;box.classList.add('pinned')}
+ const rect=anchorEl&&anchorEl.getBoundingClientRect?anchorEl.getBoundingClientRect():null;
+ placeItemTooltip(box,rect,x,y);
+}
+let petMiniSuppressClickKey=null;
+function petMiniPrimary(event,el,key){
+ if(petMiniSuppressClickKey===key){petMiniSuppressClickKey=null;return}
+ const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
+ if(!pets.unlocked[key]){const r=el.getBoundingClientRect();showPetTooltip(key,r.right,r.top,el,true);return}
+ hideItemTooltip(true);selectPet(key);
+}
 function placeItemTooltip(box,anchorRect,x,y){
  const w=box.offsetWidth||348,h=box.offsetHeight||320,gap=14;
  let left,top;
@@ -5247,7 +5345,7 @@ function placeItemTooltip(box,anchorRect,x,y){
 function showItemTooltip(key,x,y,anchorEl=null,pin=false){
  const data=uiTooltipRegistry.get(key),box=$('itemTooltip');if(!data||!box)return;
  if(uiTooltipPinned&&!pin&&box.dataset.key!==key)return;
- box.dataset.key=key;box.dataset.rarity=data.item.rarity||'common';
+ box.dataset.key=key;box.dataset.rarity=RARITIES[data.item.rarity]?data.item.rarity:'common';box.dataset.petActive='0';
  box.innerHTML=itemTooltipHtml(data.item,data.extra,data.ctx);
  box.classList.remove('hidden');
  if(pin){uiTooltipPinned=true;box.classList.add('pinned')}
@@ -5257,15 +5355,20 @@ function showItemTooltip(key,x,y,anchorEl=null,pin=false){
 function hideItemTooltip(force=false){
  const box=$('itemTooltip');if(!box)return;
  if(uiTooltipPinned&&!force)return;
- uiTooltipPinned=false;box.classList.add('hidden');box.classList.remove('pinned');box.dataset.key='';
+ uiTooltipPinned=false;box.classList.add('hidden');box.classList.remove('pinned');box.dataset.key='';box.dataset.rarity='common';box.dataset.petActive='0';box.innerHTML='';
 }
 if(typeof document!=='undefined'&&document.addEventListener){
- document.addEventListener('mouseover',e=>{const el=e.target.closest&&e.target.closest('[data-tooltip-key]');if(el&&!uiTooltipPinned)showItemTooltip(el.dataset.tooltipKey,e.clientX,e.clientY,el)});
- document.addEventListener('mouseout',e=>{const el=e.target.closest&&e.target.closest('[data-tooltip-key]');if(el&&!uiTooltipPinned&&!(e.relatedTarget&&el.contains(e.relatedTarget)))hideItemTooltip()});
- document.addEventListener('focusin',e=>{const el=e.target.closest&&e.target.closest('[data-tooltip-key]');if(el&&!uiTooltipPinned){const r=el.getBoundingClientRect();showItemTooltip(el.dataset.tooltipKey,r.right,r.top,el)}});
+ document.addEventListener('mouseover',e=>{const petEl=e.target.closest&&e.target.closest('[data-pet-tooltip]');if(petEl){if(!uiTooltipPinned)showPetTooltip(petEl.dataset.petTooltip,e.clientX,e.clientY,petEl);return}const el=e.target.closest&&e.target.closest('[data-tooltip-key]');if(el&&!uiTooltipPinned)showItemTooltip(el.dataset.tooltipKey,e.clientX,e.clientY,el)});
+ document.addEventListener('mouseout',e=>{const el=e.target.closest&&e.target.closest('[data-tooltip-key],[data-pet-tooltip]');if(el&&!uiTooltipPinned&&!(e.relatedTarget&&el.contains(e.relatedTarget)))hideItemTooltip()});
+ document.addEventListener('focusin',e=>{const petEl=e.target.closest&&e.target.closest('[data-pet-tooltip]');if(petEl){if(!uiTooltipPinned){const r=petEl.getBoundingClientRect();showPetTooltip(petEl.dataset.petTooltip,r.right,r.top,petEl)}return}const el=e.target.closest&&e.target.closest('[data-tooltip-key]');if(el&&!uiTooltipPinned){const r=el.getBoundingClientRect();showItemTooltip(el.dataset.tooltipKey,r.right,r.top,el)}});
  document.addEventListener('focusout',()=>hideItemTooltip());
- document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.closest('[data-tooltip-key]');if(el){e.preventDefault();showItemTooltip(el.dataset.tooltipKey,e.clientX,e.clientY,el,true)}});
- document.addEventListener('click',e=>{if(uiTooltipPinned&&!(e.target.closest&&(e.target.closest('#itemTooltip')||e.target.closest('[data-tooltip-key]'))))hideItemTooltip(true)});
+ document.addEventListener('contextmenu',e=>{const petEl=e.target.closest&&e.target.closest('[data-pet-tooltip]');if(petEl){e.preventDefault();showPetTooltip(petEl.dataset.petTooltip,e.clientX,e.clientY,petEl,true);return}const el=e.target.closest&&e.target.closest('[data-tooltip-key]');if(el){e.preventDefault();showItemTooltip(el.dataset.tooltipKey,e.clientX,e.clientY,el,true)}});
+ let petPressTimer=null,petPressStart=null;
+ document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('[data-pet-tooltip]');if(!el||e.pointerType==='mouse')return;petMiniSuppressClickKey=null;petPressStart={x:e.clientX,y:e.clientY};clearTimeout(petPressTimer);petPressTimer=setTimeout(()=>{petMiniSuppressClickKey=el.dataset.petTooltip;const r=el.getBoundingClientRect();showPetTooltip(el.dataset.petTooltip,r.right,r.top,el,true)},480)});
+ const cancelPetPress=()=>{clearTimeout(petPressTimer);petPressTimer=null;petPressStart=null};
+ document.addEventListener('pointerup',cancelPetPress);document.addEventListener('pointercancel',cancelPetPress);
+ document.addEventListener('pointermove',e=>{if(petPressStart&&Math.hypot(e.clientX-petPressStart.x,e.clientY-petPressStart.y)>10)cancelPetPress()});
+ document.addEventListener('click',e=>{if(uiTooltipPinned&&!(e.target.closest&&(e.target.closest('#itemTooltip')||e.target.closest('[data-tooltip-key]')||e.target.closest('[data-pet-tooltip]'))))hideItemTooltip(true)});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')hideItemTooltip(true)});
 }
 
@@ -5311,14 +5414,22 @@ function uxConfirm(title,text,actionLabel,onConfirm){
   uxCloseConfirm();
   uxConfirmRestoreFocus=document.activeElement;
   const wrap=document.createElement('div');wrap.id='uxConfirm';
-  wrap.innerHTML=`<div class="uxConfirmCard" role="alertdialog" aria-modal="true" aria-label="${escapeHtml(title)}">
-    <h3>${escapeHtml(title)}</h3><p>${escapeHtml(text)}</p>
+  wrap.innerHTML=`<div class="uxConfirmCard" role="alertdialog" aria-modal="true" aria-label="${escapeHtml(title)}" aria-describedby="uxConfirmText">
+    <h3>${escapeHtml(title)}</h3><p id="uxConfirmText">${escapeHtml(text)}</p>
     <div class="uxConfirmBtns"><button type="button" class="uxConfirmCancel">Voltar</button>
     <button type="button" class="uxConfirmDanger">${escapeHtml(actionLabel)}</button></div></div>`;
   document.body.appendChild(wrap);
   wrap.querySelector('.uxConfirmCancel').onclick=uxCloseConfirm;
   wrap.querySelector('.uxConfirmDanger').onclick=()=>{uxCloseConfirm();if(onConfirm)onConfirm()};
   wrap.addEventListener('click',e=>{if(e.target===wrap)uxCloseConfirm()});
+  wrap.addEventListener('keydown',e=>{
+    if(e.key!=='Tab')return;
+    const btns=[wrap.querySelector('.uxConfirmCancel'),wrap.querySelector('.uxConfirmDanger')].filter(Boolean);
+    if(!btns.length)return;
+    e.preventDefault();
+    const cur=btns.indexOf(document.activeElement);
+    btns[(cur+(e.shiftKey?-1:1)+btns.length)%btns.length].focus();
+  });
   wrap.querySelector('.uxConfirmCancel').focus();
   return false;
 }
@@ -5798,6 +5909,7 @@ function runBufferedInput(){if(!game||!game.inputQueue||!game.inputQueue.length)
 addEventListener('keydown',e=>{
  const uxEditing=e.target&&(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.target.isContentEditable);
  if(uxEditing){if(e.code==='Escape')e.target.blur();return}
+ if(document.getElementById('uxConfirm')){if(e.code==='Tab')return;if(e.code==='Enter'||e.code==='Space'||e.code==='NumpadEnter')return;e.preventDefault();return}
  if(typeof priestBranchChoicePending==='function'&&priestBranchChoicePending()){
    if(game)game.paused=true;
    const branchBtns=[...document.querySelectorAll('#priestBranchModal .priestBranchBtn')];
@@ -6135,7 +6247,7 @@ function killMonster(m){
   if(rare){addText(m.x,m.y-78,'DROP RARO!','#fde047',22,1.6);sfx('dropRare');game.shake=Math.max(game.shake,.1)}else sfx('drop')});
  if(m.boss){p.stats.bossKills=(p.stats.bossKills||0)+1;unlockAchievement('boss_kill');game.dome.active=false;game.dome.inside=false;
    const first=registerBossFirstKill(p,game.account);
-   if(first.first){if(!addToInventory(p,first.visual)){game.chest.push(first.visual);saveChest()}toast('🏆 Primeira morte registrada. O próximo mapa abriu para o servidor inteiro. Manto do Último Guardião guardado.',7000)}
+   if(first.first){if(!addToInventory(p,first.visual)){game.chest.push(first.visual);saveChest()}toast('🏆 Primeira morte registrada. O mapa 2 continua travado. Manto do Último Guardião guardado.',7000)}
    else toast(m.name+' derrotado! Pegue o drop com E.',6000);burst(m.x,m.y,'#facc15',120);ringFx(m.x,m.y,'#ef4444',220);ringFx(m.x,m.y,'#facc15',160);sfx('bossDown')}
  else if(m.elite)toast(m.name+' derrotado!',3500);
  saveGame();
@@ -9195,7 +9307,7 @@ function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e
  return (parts.join(' • ')||'Sem bônus')+'<br>'+socketText(item)}
 function toggleTopMenu(force){if(priestBranchChoicePending()&&force!==false){if(game)game.paused=true;return false}const box=$('topInfo');if(!box)return false;const open=force===undefined?!box.classList.contains('open'):!!force;box.classList.toggle('open',open);const btn=$('menuToggle');if(btn)btn.setAttribute('aria-expanded',String(open));return open}
 function priestBranchChoicePending(){return !!(game&&game.player&&game.player.classId==='priest'&&!priestBranchOf(game.player)&&!$('priestBranchModal')?.classList.contains('hidden'))}
-function closePanels(){if(game&&game.player){try{saveGame(true)}catch{}}['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel','characterSwitchPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip();if(game)game.paused=priestBranchChoicePending()||deathScreenPending()} // fechar painel faz flush; modais bloqueantes mantem pausa
+function closePanels(){if(game&&game.player){try{saveGame(true)}catch{}}['inventoryPanel','attributesPanel','servicePanel','helpPanel','skillsPanel','achievementsPanel','petsPanel','rankingPanel','settingsPanel','bigMapPanel','characterSwitchPanel'].forEach(id=>$(id).classList.add('hidden'));hideItemTooltip(true);if(game)game.paused=priestBranchChoicePending()||deathScreenPending()} // fechar painel faz flush; modais bloqueantes mantem pausa
 function togglePanel(kind){
  if(priestBranchChoicePending()){game.paused=true;return}
  const panel=kind==='inventory'?$('inventoryPanel'):$('attributesPanel');
@@ -9500,7 +9612,7 @@ function tilePrimary(event,el){
  const source=el.dataset.source,index=Number(el.dataset.index),slot=el.dataset.slot;
  // Anuncio nao e item da mochila: index 0 do tile nunca pode cair no
  // inventory[0] (Alt+clique travava o item errado, clique equipava/usava).
- if(source==='marketOthers'||source==='marketMine'||source==='inspect')return showItemTooltip(el.dataset.tooltipKey,0,0,el,true); // inspecao de outro personagem: somente leitura, nunca equipa/usa/trava
+ if(source==='marketOthers'||source==='marketMine'||source==='inspect'||source==='petInventory'||source==='petBag')return showItemTooltip(el.dataset.tooltipKey,0,0,el,true); // inspecao de outro personagem: somente leitura, nunca equipa/usa/trava
  const item=tileItem(source,index,slot);if(!item)return;
  if(event&&event.altKey){
   if(source==='chest')toggleChestLock(index);else toggleLockById(item.id);
@@ -11130,13 +11242,13 @@ function toggleHelp(){
  <h3>Regra de nível</h3>
  <div class="listCard"><div class="listText">Mob comum 1 nível acima é parede: você causa <b>18%</b>, acerta <b>55%</b>, recebe <b>190%</b>. Elite e boss não têm parede, mas têm HP e dano maiores.<br>Mob 3-4 níveis abaixo: <b>20% do XP</b>. 5+ abaixo: <b>5% do XP</b>, drop igual.<br>Agilidade do mob sobe movimento e autoataque dele.</div></div>
  <h3>Atributos</h3>
- <div class="listCard"><div class="listText">5 pontos por nível. <b>200 de Destreza</b> bate <b>3x no mapa 1</b>; mapa 2 abre o cadeado e <b>400 bate 6x</b>; mapa 3 abre o cadeado e <b>600 bate 9x</b>, teto máximo. Destreza também dá até +20% de movimento.</div></div>
+ <div class="listCard"><div class="listText">5 pontos por nível. <b>200 de Destreza</b> bate <b>3x no mapa 1</b>; quando o mapa 2 for liberado, <b>400 bate 6x</b>; mapa 3 <b>600 bate 9x</b>, teto máximo. Por enquanto o mapa 2 está travado. Destreza também dá até +20% de movimento.</div></div>
  <h3>Pets</h3>
  <div class="listCard"><div class="listText"><b>50.000</b> abates comuns do mesmo tipo desbloqueiam o pet: <b>+1% XP</b> cada, até +15%.<br>Ataque: ataca mob no alcance. Proteção: fica perto, intercepta quem te atacar. Pacífico: não ataca nem defende, só anda perto de você.<br>Skill 70% do dano dele. Ganha metade do XP do mob, curva dobrada. Inventário seguro 3 espaços, até 20.</div></div>
  <h3>Fortificação e gemas</h3>
  <div class="listCard"><div class="listText"><b>+1 a +9:</b> Lágrima, <b>85%</b>; falha perde a Lágrima, mantém o nível.<br><b>+10 a +15:</b> Sol, <b>70%</b>; falha perde o Sol, +11 mantém +10, <b>+12+ cai para +9</b>.<br>Gema encaixa em socket vazio; 3 iguais sintetizam a próxima. Alicate remove com <b>40%</b>, falha perde a gema.</div></div>
  <h3>Chefe do Mapa</h3>
- <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText"><b>Mestre Kaito, Nv 50</b>: HP 750.000, defesa 100, volta em 1 minuto. Matar libera o próximo mapa para o servidor. Área marcada no chão: saia ou use dash.</div></div></div>
+ <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText"><b>Mestre Kaito, Nv 50</b>: HP 750.000, defesa 100, volta em 1 minuto. Matar registra a conquista, mas o mapa 2 continua travado até ser liberado. Área marcada no chão: saia ou use dash.</div></div></div>
  </div></div>`;
  panel.scrollTop=0;
 }
@@ -11615,7 +11727,7 @@ function fortifyItem(player,item,rng=Math.random){
 function loadAccount(){
  let account={ownerId:currentAuthUser()?.id||'local-'+Math.random().toString(16).slice(2),achievements:{},deaths:0,bossFirstKill:null,tribute:[],visualGranted:false,unlockedMap:1,characterSlotsUnlocked:BASE_CHARACTER_SLOTS};
  try{const raw=JSON.parse(localStorage.getItem(profileKey(ACCOUNT_KEY)));if(raw&&typeof raw==='object')account={...account,...raw}}catch{}
- account.achievements=account.achievements||{};account.tribute=account.tribute||[];account.characterSlotsUnlocked=normalizeCharacterSlotsUnlocked(account.characterSlotsUnlocked,loadCharacters());account.unlockedMap=Math.max(1,Math.floor(account.unlockedMap||(account.bossFirstKill?2:1)));setUnlockedMap(account.unlockedMap);normalizePetProgress(account);if(currentAuthUser())account.ownerId=currentAuthUser().id;
+ account.achievements=account.achievements||{};account.tribute=account.tribute||[];account.characterSlotsUnlocked=normalizeCharacterSlotsUnlocked(account.characterSlotsUnlocked,loadCharacters());account.unlockedMap=1;if(!window.__MP_ONLINE__)setUnlockedMap(1);normalizePetProgress(account); // solo/localStorage nunca libera fase: so servidorif(currentAuthUser())account.ownerId=currentAuthUser().id;
  return account;
 }
 function saveAccount(account){try{localStorage.setItem(profileKey(ACCOUNT_KEY),JSON.stringify(account))}catch{}}
@@ -11698,7 +11810,7 @@ function domeTransition(state,inside,dt){
 function registerBossFirstKill(player,account=game?game.account:loadAccount()){
  if(account.bossFirstKill)return{first:false,visual:null};
  const entry={name:player.name,classId:player.classId,level:player.level,alive:true,at:new Date().toISOString()};
- account.bossFirstKill=entry;account.tribute=[entry];account.visualGranted=true;account.unlockedMap=Math.max(account.unlockedMap||1,2);setUnlockedMap(account.unlockedMap);saveAccount(account);
+ account.bossFirstKill=entry;account.tribute=[entry];account.visualGranted=true;account.unlockedMap=1;saveAccount(account); // conquista registrada, fase continua travada
  return{first:true,visual:makeSpecialItem('visual_guardian',50),tribute:entry};
 }
 
@@ -13512,12 +13624,12 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILLS,petSkillFor,petDropBonusActive,applyPetVenom,petVenomMoveMult,petVenomAttackCooldownMult,petCritBonus,petReflectAmount,consumePetFreeSkill,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,dropChanceAtLeastOne,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,resetPetAttrs,executeResetPetAttrs,petAllocatedPoints,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,petTooltipHtml,showPetTooltip,petMiniPrimary,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILLS,petSkillFor,petDropBonusActive,applyPetVenom,petVenomMoveMult,petVenomAttackCooldownMult,petCritBonus,petReflectAmount,consumePetFreeSkill,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,dropChanceAtLeastOne,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261219-vda-200-400-600"></script>
+<script src="multiplayer-client.js?v=20261219-pet-reset-pontos"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

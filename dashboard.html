@@ -83,6 +83,13 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 </div>
 
 <section class="panel" id="overviewPanel" hidden><h2>Visão geral</h2><div id="overview"></div></section>
+<section class="panel"><h2>Fase do servidor</h2>
+<p class="small">Matar o Kaito conquista a fase, mas ela só abre quando você liberar aqui. Travar volta o teto de ataque para o mapa 1 na hora, para todo mundo online.</p>
+<p style="margin:12px 0 0">Mapa efetivo: <b id="mapEffective" style="font-size:22px">-</b> <span class="small" id="mapDetail"></span></p>
+<button id="mapReleaseBtn" type="button">Liberar mapa 2</button>
+<p class="small" id="mapHint" role="status"></p>
+<p class="error" id="mapError" role="alert"></p>
+</section>
 
 <div class="grid">
 <section class="panel"><h2>Online agora</h2><div class="big" id="onlineNow">-</div>
@@ -298,6 +305,25 @@ async function checkSession() {
     return false;
   }
 }
+$('mapReleaseBtn').onclick = async () => {
+  const btn = $('mapReleaseBtn');
+  const target = (window.__mapReleasedCap || 1) >= 2 ? 1 : 2;
+  if (btn.dataset.armed !== String(target)) {
+    btn.dataset.armed = String(target);
+    btn.textContent = target === 2 ? 'Confirmar: liberar mapa 2 para todo o servidor' : 'Confirmar: travar mapa 2 agora';
+    $('mapHint').textContent = 'Clique de novo para confirmar.';
+    return;
+  }
+  btn.disabled = true; $('mapError').textContent = '';
+  try {
+    const d = await api('/api/admin/world/map-release', { method: 'POST',
+      body: JSON.stringify({ releasedMapCap: target }) });
+    $('mapHint').textContent = d.map2Locked ? 'Mapa 2 travado.' : 'Mapa 2 liberado.';
+    btn.dataset.armed = '';
+    await load();
+  } catch (err) { $('mapError').textContent = err.message; }
+  finally { btn.disabled = false; }
+};
 $('loginForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   const login = $('loginUser').value.trim();
@@ -397,6 +423,17 @@ function render(d) {
   $('statFeesToday').textContent = fmt(feesToday ? feesToday.glorys : 0);
   $('statFeesTotal').textContent = fmt(d.fees ? d.fees.total : 0);
   $('statSystemRevenue').textContent = fmt(d.systemRevenue ? d.systemRevenue.total : 0);
+  { const o = overview;
+    const eff = o.unlockedMap ?? 1, earned = o.earnedUnlockedMap ?? eff, cap = o.releasedMapCap ?? 1;
+    window.__mapReleasedCap = cap;
+    $('mapEffective').textContent = 'Mapa ' + eff + (eff < 2 ? ' (mapa 2 travado)' : '');
+    $('mapDetail').textContent = 'conquistado: mapa ' + earned + ' · liberado por você: mapa ' + cap +
+      ' · teto de ataque ' + (eff >= 2 ? '6x' : '3x') +
+      (o.bossFirstKillAt ? ' · primeira morte do Kaito em ' + when(o.bossFirstKillAt) : ' · Kaito ainda não caiu');
+    const btn = $('mapReleaseBtn');
+    btn.textContent = cap >= 2 ? 'Travar mapa 2' : 'Liberar mapa 2';
+    btn.dataset.armed = '';
+  }
   renderOverview(d.overview);
 
   $('onlineNow').textContent = fmt(onlineCount);

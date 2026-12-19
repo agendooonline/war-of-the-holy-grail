@@ -810,6 +810,28 @@ const EQUIPMENT_SLOTS = [...SLOTS, VISUAL_SLOT];
 // manto. Deriva so do nome canonico (no reconcile, do nome do core registrado).
 const visualTypeOf = item => /Manto do Último Guardião/.test(String(item?.name || '')) ? 'guardianMantle' : 'crown';
 const isVisualItem = item => item?.kind === 'visual_boss';
+const isGuardianMantle = item => isVisualItem(item) && visualTypeOf(item) === 'guardianMantle';
+// Marcelo 2026-12-19: matar o Kaito conquista a fase, mas ela so abre
+// quando ele liberar. earned (world.unlockedMap) e releasedCap sao
+// separados: efetivo = min(conquistado, liberado). Padrao liberado = 1,
+// entao producao com mapa 2 conquistado volta a travar sem apagar
+// firstKill, tributo nem Mantos de outros jogadores.
+const normalizeMapRelease = raw => ({
+  cap: raw?.cap === 2 ? 2 : 1,
+  epoch: Number.isInteger(raw?.epoch) && raw.epoch > 0 ? raw.epoch : 0,
+  at: Number.isFinite(raw?.at) && raw.at > 0 ? raw.at : null,
+  audit: (Array.isArray(raw?.audit) ? raw.audit : []).filter(e => e && typeof e === 'object')
+    .slice(-50).map(e => ({ at: Number.isFinite(e.at) ? e.at : null, before: e.before === 2 ? 2 : 1,
+      after: e.after === 2 ? 2 : 1, adminLogin: typeof e.adminLogin === 'string' ? e.adminLogin.slice(0, 80) : null,
+      reason: typeof e.reason === 'string' ? e.reason.slice(0, 240) : null })),
+});
+const normalizeGuardianMantleRemoval = raw => raw && typeof raw === 'object' ? {
+  login: typeof raw.login === 'string' ? raw.login.trim().toLowerCase().slice(0, 80) : null,
+  at: Number.isFinite(raw.at) && raw.at > 0 ? raw.at : null,
+  removedItemIds: [...new Set((Array.isArray(raw.removedItemIds) ? raw.removedItemIds : [])
+    .filter(id => typeof id === 'string' && id.length <= 120))].slice(-100),
+  removedCount: Number.isInteger(raw.removedCount) && raw.removedCount >= 0 ? raw.removedCount : 0,
+} : null;
 // Cosmetico desequipado nao ocupa capacidade fisica (mochila nem bau):
 // toda conta de espaco usa linhas fisicas, sem visual.
 const physicalCount = list => (list || []).filter(i => i && !isVisualItem(i)).length;
@@ -1999,7 +2021,7 @@ function normalizeLegacyMigrationState(account) {
 }
 const emptyProfile = () => ({ characters: [null, null, null], chest: { items: [], capacity: CHEST_BASE_CAP }, market: { seeded: true, listings: [], glorys: 0, feePercent: MARKET_FEE_PERCENT }, guild: null, account: null, memorial: [] });
 const profileHasData = p => !!p && ((p.characters || []).some(Boolean) || (p.chest?.items || []).length > 0);
-const emptyPets = () => ({ kills: {}, unlocked: {}, progress: {}, down: {}, vitals: {}, skillReadyAt: 0, active: null, recalled: false, mode: 'attack', inventory: { items: [], capacity: PET_INVENTORY_BASE_CAP } });
+const emptyPets = () => ({ kills: {}, unlocked: {}, progress: {}, attrResetSeq: {}, down: {}, vitals: {}, skillReadyAt: 0, active: null, recalled: false, mode: 'attack', inventory: { items: [], capacity: PET_INVENTORY_BASE_CAP } });
 function normalizePetProgressEntry(raw) {
   const level = int(raw?.level, 1, PET_MAX_LEVEL, 1);
   let xp = Math.max(0, Math.min(900_000_000_000_000, Number(raw?.xp) || 0));
@@ -2030,6 +2052,8 @@ function normalizePets(raw) {
       pets.kills[key] = int(raw.kills?.[key] ?? legacy?.kills, 0, 10_000_000, 0);
       pets.unlocked[key] = !!raw.unlocked?.[key] || !!legacy?.unlocked || pets.kills[key] >= PET_KILL_GOAL;
       pets.progress[key] = normalizePetProgressEntry(raw.progress?.[key] || legacy?.progress || legacy);
+      const resetSeq = int(raw.attrResetSeq?.[key], 0, 1_000_000_000, 0);
+      if (resetSeq > 0) pets.attrResetSeq[key] = resetSeq;
     }
     const activeRaw = raw.active ?? raw.activePet ?? null;
     pets.recalled = activeRaw === null && raw.recalled === true;
@@ -2928,7 +2952,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-vda-200-400-600');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-pet-reset-pontos');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -3058,7 +3082,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, mapRelease: normalizeMapRelease(null), guardianMantleRemoval: null, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -3137,13 +3161,23 @@ export function createGameServer(options = {}) {
   }
   let nextId = 1;
   const bossState = { domeEnteredAt: new Map(), active: false };
-  // Mapa liberado do servidor (mundo unico, persistente): teto de ataque
-  // 3x*mapa p/ todos. Primeira morte do Map Boss chama unlockNextMap().
+  // Fase conquistada x fase liberada pelo Marcelo. unlockedMap gravado
+  // e o conquistado (primeira morte do Kaito leva a 2); mapRelease.cap
+  // e o que ele liberou (padrao 1). Todo calculo/exibicao usa o efetivo.
+  const earnedUnlockedMap = () => Math.max(1, Math.min(3, Math.floor(store.world?.unlockedMap || 1)));
+  const releasedMapCap = () => normalizeMapRelease(store.world?.mapRelease).cap;
+  const effectiveUnlockedMap = () => Math.min(earnedUnlockedMap(), releasedMapCap());
+  const mapReleaseState = () => ({ unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(),
+    releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2,
+    attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()),
+    bossFirstKillAt: store.boss?.firstKillAt || null });
   function unlockNextMap() {
-    if (!isObj(store.world)) store.world = { unlockedMap: 1 };
-    store.world.unlockedMap = Math.max(1, Math.floor(store.world.unlockedMap || 1)) + 1;
-    const unlockedMap = store.world.unlockedMap;
-    broadcast({ type: 'mapUnlocked', unlockedMap, attackSpeedCap: attackSpeedCapForMap(unlockedMap) });
+    if (!isObj(store.world)) store.world = { unlockedMap: 1, mapRelease: normalizeMapRelease(null) };
+    const before = effectiveUnlockedMap();
+    store.world.unlockedMap = Math.max(earnedUnlockedMap(), 2); // conquista idempotente, nunca pula p/ 3
+    const unlockedMap = effectiveUnlockedMap();
+    if (unlockedMap > before)
+      broadcast({ type: 'mapUnlocked', unlockedMap, earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: unlockedMap < 2, attackSpeedCap: attackSpeedCapForMap(unlockedMap) });
     saveSoon(true);
     return unlockedMap;
   }
@@ -3376,6 +3410,11 @@ export function createGameServer(options = {}) {
     const mine = (store.boss.tribute || []).find(t => t.accountKey === accountKey);
     acc.bossFirstKill = mine ? { name: mine.name, classId: mine.classId, level: mine.level, alive: mine.alive, at: mine.at } : null;
     acc.visualGranted = !!account.server.bossVisualGranted;
+    acc.guardianMantleRemoved = !!account.server.guardianMantleRemovedAt;
+    acc.removedGuardianMantleItemIds = [...new Set([
+      ...(Array.isArray(account.server.removedGuardianMantleItemIds) ? account.server.removedGuardianMantleItemIds : []),
+      ...(accountCanUseDualblade(account) ? (normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval)?.removedItemIds || []) : []),
+    ])];
     acc.glorys = glorys; // espelho de leitura; a fonte e account.server.glorys
     acc.glorysHeld = glorysHeld; // reserva de retirada, espelho de account.server.glorysHeld
     acc.characterSlotsUnlocked = characterSlotsUnlocked; // espelho; fonte: account.server.characterSlotsUnlocked
@@ -3486,6 +3525,104 @@ export function createGameServer(options = {}) {
       account.server.visualSlotMigrated = true;
     }
   }
+  function guardianMantleMarceloCount(storeToCount = store) {
+    const entry = Object.entries(storeToCount.accounts || {}).find(([, account]) => accountCanUseDualblade(account));
+    if (!entry) return 0;
+    const [accountKey, account] = entry;
+    const ids = new Set();
+    const add = item => { if (isGuardianMantle(item)) ids.add(item.id); };
+    if (account.profile) for (const { item } of collectItems(account.profile)) add(item);
+    for (const item of account.server?.pets?.inventory?.items || []) add(item);
+    for (const listing of Object.values(storeToCount.market?.listings || {})) {
+      if (listing.sellerAccountKey === accountKey) add(listing.item);
+      for (const offer of Object.values(listing.offers || {}))
+        if (offer.buyerAccountKey === accountKey) for (const item of offer.paymentItems || []) add(item);
+    }
+    for (const drop of Object.values(storeToCount.pendingDrops || {}))
+      if (drop.ownerAccountKey === accountKey || drop.reservedFor === accountKey) add(drop.item);
+    return ids.size;
+  }
+  // Marcelo 2026-12-19: tirar o Manto do Ultimo Guardiao da conta dele,
+  // uma vez so. Nao toca Manto de outro jogador nem a Coroa Carmesim.
+  // Apaga registro e guardas junto, senao reconcile/merge ressuscita.
+  function removeGuardianMantleFromMarcelo(storeToMigrate) {
+    if (!isObj(storeToMigrate.world)) storeToMigrate.world = { unlockedMap: 1 };
+    if (normalizeGuardianMantleRemoval(storeToMigrate.world.guardianMantleRemoval)) return false;
+    const entries = Object.entries(storeToMigrate.accounts || {})
+      .filter(([, account]) => accountCanUseDualblade(account));
+    if (entries.length !== 1) return false;
+    const [accountKey, account] = entries[0];
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+    const removedIds = new Set(Array.isArray(account.server.removedGuardianMantleItemIds)
+      ? account.server.removedGuardianMantleItemIds.filter(id => typeof id === 'string') : []);
+    let removedCount = 0;
+    const stripList = list => Array.isArray(list) ? list.filter(item => {
+      if (!isGuardianMantle(item)) return true;
+      removedIds.add(item.id); removedCount++; return false;
+    }) : list;
+    const stripCharacter = char => {
+      if (!isObj(char)) return;
+      char.inventory = stripList(char.inventory || []);
+      for (const slot of Object.keys(char.equipment || {}))
+        if (isGuardianMantle(char.equipment[slot])) {
+          removedIds.add(char.equipment[slot].id); removedCount++; delete char.equipment[slot];
+        }
+    };
+    for (const char of account.profile?.characters || []) stripCharacter(char);
+    if (account.profile?.chest) account.profile.chest.items = stripList(account.profile.chest.items || []);
+    if (account.server.pets?.inventory) account.server.pets.inventory.items = stripList(account.server.pets.inventory.items || []);
+    if (account.profile?.account?.pets?.inventory)
+      account.profile.account.pets.inventory.items = stripList(account.profile.account.pets.inventory.items || []);
+    for (const [listingId, listing] of Object.entries(storeToMigrate.market?.listings || {})) {
+      if (listing.sellerAccountKey === accountKey && isGuardianMantle(listing.item)) {
+        removedIds.add(listing.item.id); removedCount++;
+        for (const offer of Object.values(listing.offers || {}))
+          if (['pending', 'accepted'].includes(offer.status)) returnOfferPayment(offer);
+        delete storeToMigrate.market.listings[listingId];
+        continue;
+      }
+      for (const [offerId, offer] of Object.entries(listing.offers || {})) {
+        if (offer.buyerAccountKey !== accountKey || !(offer.paymentItems || []).some(isGuardianMantle)) continue;
+        const rest = (offer.paymentItems || []).filter(item => {
+          if (!isGuardianMantle(item)) return true;
+          removedIds.add(item.id); removedCount++; return false;
+        });
+        for (const item of rest) deliverOrOverflow(accountKey, item, item.count || 1, offer.buyerSlotIndex);
+        if (offer.paymentPotions) for (const [kind, qty] of Object.entries(offer.paymentPotions))
+          if (qty > 0) deliverOrOverflow(accountKey, kind, qty, offer.buyerSlotIndex);
+        delete listing.offers[offerId];
+      }
+    }
+    for (const [dropId, drop] of Object.entries(storeToMigrate.pendingDrops || {}))
+      if ((drop.ownerAccountKey === accountKey || drop.reservedFor === accountKey) && isGuardianMantle(drop.item)) {
+        removedIds.add(drop.item.id); removedCount++; delete storeToMigrate.pendingDrops[dropId];
+      }
+    const stripMemorial = entriesList => {
+      for (const entry of entriesList || []) {
+        if (entry.accountKey !== accountKey) continue;
+        stripCharacter(entry.snapshot?.character || entry.snapshot);
+      }
+    };
+    stripMemorial(storeToMigrate.memorial);
+    stripMemorial(account.profile?.memorial);
+    if (Array.isArray(account.server.lootGuards))
+      account.server.lootGuards = account.server.lootGuards.filter(guard =>
+        !(guard && (removedIds.has(guard.itemId) || isGuardianMantle(guard.item))));
+    for (const id of removedIds) delete storeToMigrate.items?.[id];
+    const at = Date.now();
+    account.server.guardianMantleRemovedAt = at;
+    account.server.removedGuardianMantleItemIds = [...removedIds].slice(-100);
+    if (removedCount > 0) account.server.bossVisualGranted = true;
+    account.server.guardianMantleRemovalAudit = [
+      ...(Array.isArray(account.server.guardianMantleRemovalAudit) ? account.server.guardianMantleRemovalAudit : []),
+      { at, action: 'remove-guardian-mantle-marcelo', removedCount, removedItemIds: [...removedIds] },
+    ].slice(-20);
+    storeToMigrate.world.guardianMantleRemoval = {
+      login: String(account.login || '').trim().toLowerCase(), at,
+      removedItemIds: [...removedIds].slice(-100), removedCount,
+    };
+    return true;
+  }
   function normalizeLoadedStore(parsed) {
     const raw = parsed.raw;
     if (parsed.kind === 'merged' || parsed.kind === 'systems-v2') {
@@ -3551,7 +3688,7 @@ export function createGameServer(options = {}) {
       s.boss = isObj(raw.boss)
         ? { firstKillAt: Number.isFinite(raw.boss.firstKillAt) ? raw.boss.firstKillAt : null, tribute: Array.isArray(raw.boss.tribute) ? raw.boss.tribute.filter(isObj) : [], deadUntil: Number.isFinite(raw.boss.deadUntil) && raw.boss.deadUntil > 0 ? raw.boss.deadUntil : 0 }
         : { firstKillAt: null, tribute: [], deadUntil: 0 };
-      s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1), scaleVersion: isObj(raw.world) ? raw.world.scaleVersion : undefined, wipeId: isObj(raw.world) && validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
+      s.world = { unlockedMap: Math.max(1, Math.floor(isObj(raw.world) ? raw.world.unlockedMap || 1 : 1), s.boss.firstKillAt ? 2 : 1), mapRelease: normalizeMapRelease(isObj(raw.world) ? raw.world.mapRelease : null), guardianMantleRemoval: normalizeGuardianMantleRemoval(isObj(raw.world) ? raw.world.guardianMantleRemoval : null), scaleVersion: isObj(raw.world) ? raw.world.scaleVersion : undefined, wipeId: isObj(raw.world) && validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
         // Auditoria de exclusao: so id aleatorio, horario e contagens.
         // Nunca login, nome, email, CPF, personagem ou senha.
         monsterRespawns: normalizeMonsterRespawns(isObj(raw.world) ? raw.world.monsterRespawns : null),
@@ -3604,7 +3741,7 @@ export function createGameServer(options = {}) {
       ensureGlorysLedger(s); // baseline honesta na primeira carga com o livro
       migrateWorldScale(s); migrateCityScale(s);
       migrateLegacyMarketListings();
-      migrateVisualSlotUnlock(s);
+      migrateVisualSlotUnlock(s); removeGuardianMantleFromMarcelo(s);
       for (const key of Object.keys(s.accounts)) syncSummaries(key);
       recomputeLedger();
       return s;
@@ -3613,6 +3750,8 @@ export function createGameServer(options = {}) {
     const s = emptyStore();
     if (isObj(raw.world)) s.world = { ...s.world,
       unlockedMap: Math.max(1, Math.floor(raw.world.unlockedMap || 1)),
+      mapRelease: normalizeMapRelease(raw.world.mapRelease),
+      guardianMantleRemoval: normalizeGuardianMantleRemoval(raw.world.guardianMantleRemoval),
       scaleVersion: raw.world.scaleVersion,
       wipeId: validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
       monsterRespawns: normalizeMonsterRespawns(raw.world.monsterRespawns),
@@ -3748,7 +3887,7 @@ export function createGameServer(options = {}) {
     reconcileGlorysWithdrawalReserves(s);
     ensureGlorysLedger(s);
     migrateWorldScale(s); migrateCityScale(s);
-    migrateVisualSlotUnlock(s);
+    migrateVisualSlotUnlock(s); removeGuardianMantleFromMarcelo(s);
     for (const key of Object.keys(s.accounts)) syncSummaries(key);
     recomputeLedger();
     return s;
@@ -4037,6 +4176,11 @@ export function createGameServer(options = {}) {
     }
     const totalXp = totalXpCurrent;
     const excludedIds = new Set(exclusion?.itemIds || []);
+    // Manto removido da conta do Marcelo nao volta por merge CAS.
+    for (const id of normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval)?.removedItemIds || []) excludedIds.add(id);
+    for (const id of normalizeGuardianMantleRemoval(local.world?.guardianMantleRemoval)?.removedItemIds || []) excludedIds.add(id);
+    for (const a of [...Object.values(store.accounts), ...Object.values(local.accounts)])
+      for (const id of (Array.isArray(a.server?.removedGuardianMantleItemIds) ? a.server.removedGuardianMantleItemIds : [])) excludedIds.add(id);
     const escrowById = new Map(escrowItems().map(({ item, owner }) => [item.id, { item, owner }]));
     const freshItemIds = new Set(escrowById.keys());
     for (const a of Object.values(store.accounts)) for (const { item } of collectItems(a.profile)) freshItemIds.add(item.id);
@@ -4206,8 +4350,8 @@ export function createGameServer(options = {}) {
       // Guardas de loot das duas instancias se unem (sem evictar as novas).
       if (Array.isArray(la.server?.lootGuards) && la.server.lootGuards.length) {
         const byId = new Map((Array.isArray(a.server?.lootGuards) ? a.server.lootGuards : []).map(g => [g.id, g]));
-        for (const g of la.server.lootGuards) if (!byId.has(g.id)) byId.set(g.id, clone(g));
-        a.server.lootGuards = [...byId.values()]; // guarda nao evicta: evictar reabria sumico de loot
+        for (const g of la.server.lootGuards) if (!byId.has(g.id) && !excludedIds.has(g.itemId)) byId.set(g.id, clone(g));
+        a.server.lootGuards = [...byId.values()].filter(g => !excludedIds.has(g.itemId)); // guarda nao evicta: evictar reabria sumico de loot
         for (const g of a.server.lootGuards) if (g.stackKey) g.stackKey = canonicalStackKey(g.stackKey);
       }
       if (la.server?.pets && a.server?.pets) {
@@ -4217,12 +4361,24 @@ export function createGameServer(options = {}) {
         for (const [pet, v] of Object.entries(localPets.kills || {})) if (PET_KEYS.has(pet)) a.server.pets.kills[pet] = Math.max(a.server.pets.kills[pet] || 0, v || 0);
         for (const pet of PET_KEYS) {
           const freshProg = a.server.pets.progress[pet], localProg = localPets.progress[pet];
-          if (petTotalXpOf(localProg) > petTotalXpOf(freshProg)) a.server.pets.progress[pet] = clone(localProg);
+          const freshResetSeq = a.server.pets.attrResetSeq?.[pet] || 0;
+          const localResetSeq = localPets.attrResetSeq?.[pet] || 0;
+          const progressBase = petTotalXpOf(localProg) > petTotalXpOf(freshProg) ? localProg : freshProg;
+          if (freshResetSeq !== localResetSeq) {
+            // Reset e a unica operacao que diminui gasto. A sequencia maior
+            // vence os attrs mesmo se a outra instancia ganhou XP depois;
+            // nivel/XP continuam pelo maior progresso.
+            const attrsWinner = freshResetSeq > localResetSeq ? freshProg : localProg;
+            a.server.pets.progress[pet] = normalizePetProgressEntry({ level: progressBase.level, xp: progressBase.xp, attrs: clone(attrsWinner.attrs) });
+          } else if (petTotalXpOf(localProg) > petTotalXpOf(freshProg)) a.server.pets.progress[pet] = clone(localProg);
           else {
             const freshSpent = PET_ATTR_KEYS.reduce((n, k) => n + (freshProg.attrs[k] || 0), 0);
             const localSpent = PET_ATTR_KEYS.reduce((n, k) => n + (localProg.attrs[k] || 0), 0);
             if (localSpent > freshSpent && localProg.level === freshProg.level) a.server.pets.progress[pet].attrs = clone(localProg.attrs);
           }
+          const mergedResetSeq = Math.max(freshResetSeq, localResetSeq);
+          if (!isObj(a.server.pets.attrResetSeq)) a.server.pets.attrResetSeq = {};
+          if (mergedResetSeq > 0) a.server.pets.attrResetSeq[pet] = mergedResetSeq;
         }
         // Inventario seguro: itens da instancia fresca mandam (transferencia
         // local nao duplica); capacidade maior so entra se o item de expansao
@@ -4277,6 +4433,19 @@ export function createGameServer(options = {}) {
     }
     if (local.world) {
       store.world.unlockedMap = Math.max(store.world?.unlockedMap || 1, local.world.unlockedMap || 1);
+      const freshRelease = normalizeMapRelease(store.world.mapRelease);
+      const localRelease = normalizeMapRelease(local.world.mapRelease);
+      store.world.mapRelease = localRelease.epoch > freshRelease.epoch ? localRelease
+        : freshRelease.epoch > localRelease.epoch ? freshRelease
+        : { ...freshRelease, cap: Math.min(freshRelease.cap, localRelease.cap) }; // empate: fail closed
+      const freshRemoval = normalizeGuardianMantleRemoval(store.world.guardianMantleRemoval);
+      const localRemoval = normalizeGuardianMantleRemoval(local.world.guardianMantleRemoval);
+      if (freshRemoval || localRemoval) {
+        const ids = [...new Set([...(freshRemoval?.removedItemIds || []), ...(localRemoval?.removedItemIds || [])])].slice(-100);
+        store.world.guardianMantleRemoval = { ...(freshRemoval || localRemoval), removedItemIds: ids,
+          removedCount: Math.max(freshRemoval?.removedCount || 0, localRemoval?.removedCount || 0) };
+        for (const id of ids) delete store.items?.[id];
+      }
       // Timer de respawn das duas instancias: o prazo mais tarde vence,
       // nunca ressuscita elite/mini/boss por conflito de save/deploy.
       const mergedRespawns = normalizeMonsterRespawns(store.world.monsterRespawns);
@@ -5810,7 +5979,7 @@ export function createGameServer(options = {}) {
       }
       // hp/mana/posicao: online manda o servidor; offline, regen plausivel
       const online = [...clients.values()].find(c => c.accountKey === accountKey && c.slotIndex === slot && c.player);
-      const d = derived(inc, store.world?.unlockedMap || 1);
+      const d = derived(inc, effectiveUnlockedMap());
       if (online) {
         inc.hp = online.player.hp; inc.mana = online.player.mana; inc.x = online.player.x; inc.y = online.player.y;
       } else {
@@ -6154,7 +6323,7 @@ export function createGameServer(options = {}) {
     for (const c of clients.values()) {
       if (c.accountKey !== accountKey || !c.player || c.superseded) continue;
       const char = incoming.characters[c.slotIndex]; if (!char) continue;
-      const d = derived(char, store.world?.unlockedMap || 1);
+      const d = derived(char, effectiveUnlockedMap());
       c.player.maxHp = effectiveMaxHp(c, char); c.player.maxMana = d.maxMana;
       c.player.hp = clamp(c.player.hp, 1, c.player.maxHp); c.player.mana = clamp(c.player.mana, 0, d.maxMana);
       char.hp = Math.round(c.player.hp); char.mana = Math.round(c.player.mana);
@@ -7281,7 +7450,7 @@ export function createGameServer(options = {}) {
       c.petTargetNetId = null; c.petProtectNetId = null;
       return null;
     }
-    const prog = pets.progress[active], derivedPet = petDerivedAttrs(active, prog, store.world?.unlockedMap || 1);
+    const prog = pets.progress[active], derivedPet = petDerivedAttrs(active, prog, effectiveUnlockedMap());
     const vitals = petVitalsDerived(active, prog, p.maxHp || 500, p.maxMana || 100);
     const changedPet = p.petType !== active;
     if (changedPet || !Number.isFinite(p.petX) || !Number.isFinite(p.petY)) {
@@ -7422,7 +7591,7 @@ export function createGameServer(options = {}) {
     const p = c.player, skill = petSkillFor(runtime.active);
     if (now < (c.petSkillReadyAt || 0) || p.petMana < PET_SKILL_MANA) return false;
     if (skill.kind === 'damage') return !!target && petAttackMonster(c, target, { skill: true });
-    const d = derived(storedChar(c) || p, store.world?.unlockedMap || 1);
+    const d = derived(storedChar(c) || p, effectiveUnlockedMap());
     let amount = 0, durationMs = skill.durationMs || 0, effectTarget = null;
     if (skill.kind === 'root' || skill.kind === 'mark' || skill.kind === 'venom') {
       if (!target || !petMonsterValid(c, target, PET_PROTECT_RANGE + 320)) return false;
@@ -7590,7 +7759,7 @@ export function createGameServer(options = {}) {
       // (antes so presenca de 1Hz, salto na tela dos outros).
       if (step.moving || wasMoving) broadcastState(c);
     }
-    const skill = petSkillFor(runtime.active), ownerDerived = derived(storedChar(c) || p, store.world?.unlockedMap || 1);
+    const skill = petSkillFor(runtime.active), ownerDerived = derived(storedChar(c) || p, effectiveUnlockedMap());
     const supportWanted = !inCity(p) && p.petMode !== 'passive' && (
       (skill.kind === 'hp' && p.hp < (p.maxHp || ownerDerived.maxHp)) ||
       (skill.kind === 'mana' && p.mana < ownerDerived.maxMana) ||
@@ -7606,12 +7775,13 @@ export function createGameServer(options = {}) {
       (skill.kind === 'cleanse' && now < (c.slowUntil || 0) && now >= (c.petSlowImmuneUntil || 0)) ||
       (skill.kind === 'reflect' && !!target && now >= (c.petReflectUntil || 0)) ||
       (skill.kind === 'taunt' && !!target && now >= (target.petSkillTauntUntil || 0)));
-    if (supportWanted && castPetSkill(c, target)) { /* skill de suporte automatica */ }
-    else if (target) {
+    if (supportWanted) castPetSkill(c, target); // skill de suporte automatica
+    if (target) {
+      // Marcelo 2026-12-19: TODOS os pets dao AA, independente da skill.
       const skillDist = Math.hypot(target.x - p.petX, target.y - p.petY);
       if (skill.kind === 'damage' && now >= (c.petSkillReadyAt || 0) && p.petMana >= PET_SKILL_MANA
         && skillDist <= 430 + (target.radius || 0)) petAttackMonster(c, target, { skill: true });
-      else petAttackMonster(c, target);
+      petAttackMonster(c, target); // AA sempre, cooldown proprio
     }
     sendPetState(c);
   }
@@ -7934,7 +8104,7 @@ export function createGameServer(options = {}) {
   // soma HP de novo (delta so na transicao inativa -> ativa) e expirar
   // clampa o HP atual no maximo base, sem matar.
   function effectiveMaxHp(c, char) {
-    const base = derived(char, store.world?.unlockedMap || 1).maxHp;
+    const base = derived(char, effectiveUnlockedMap()).maxHp;
     const now = Date.now(); return Math.round(base * (now < (c.egideUntil || 0) ? EGIDE_HP_MULT : 1) * (now < (c.heartUntil || 0) ? (c.heartMult || 1) : 1));
   }
   function syncEgideVitals(c) {
@@ -7998,7 +8168,7 @@ export function createGameServer(options = {}) {
         char.xp -= xpForLevel(char.level);
         char.level++; levelsGained++;
       }
-      const d = derived(char, store.world?.unlockedMap || 1);
+      const d = derived(char, effectiveUnlockedMap());
       c.player.level = char.level; c.player.maxHp = effectiveMaxHp(c, char); c.player.maxMana = d.maxMana;
       if (levelsGained > 0) { c.player.hp = c.player.maxHp; c.player.mana = d.maxMana; refreshGuildMember(c.accountKey, c.slotIndex); }
       char.hp = Math.round(c.player.hp); char.mana = Math.round(c.player.mana);
@@ -8042,7 +8212,7 @@ export function createGameServer(options = {}) {
     const char = storedChar(c);
     if (!account || !char || !c.player) return false;
     const now = Date.now();
-    const d = derived(char, store.world?.unlockedMap || 1);
+    const d = derived(char, effectiveUnlockedMap());
     const boss = bossMonster;
     if (boss?.participants.has(c.accountKey)) { applyBossHeat(boss, 12); boss.participants.get(c.accountKey).alive = false; }
     bossState.domeEnteredAt.delete(c.accountKey);
@@ -8164,7 +8334,7 @@ export function createGameServer(options = {}) {
     if (c.superseded && !c.ghostUntil) return false; // clone substituido nao apanha nem morre de novo
     if (inCity(c.player) && !opts.duel) return false;
     const char = storedChar(c); if (!char) return false;
-    const d = derived(char, store.world?.unlockedMap || 1);
+    const d = derived(char, effectiveUnlockedMap());
     const nowDodge = Date.now();
     if (!opts.duel && nowDodge < (c.petDodgeUntil || 0) && rng() < PET_SKILLS.desert_cultist.value) {
       c.lastCombatAt = nowDodge;
@@ -8423,8 +8593,8 @@ export function createGameServer(options = {}) {
           bumpRevision(accountKey, 'boss-first-kill');
           notifyAccount(accountKey, { type: 'reward', reward: { rewardId: 'boss-visual:' + store.accounts[accountKey].id + ':' + now, visualGranted: true } });
         }
-        const unlockedMap = unlockNextMap(); // abre o proximo mapa p/ o servidor inteiro
-        broadcast({ type: 'bossFirstKill', tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest), at: now, unlockedMap, attackSpeedCap: attackSpeedCapForMap(unlockedMap) });
+        const unlockedMap = unlockNextMap(); // conquista a fase; so abre se Marcelo ja liberou
+        broadcast({ type: 'bossFirstKill', tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest), at: now, unlockedMap, earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: unlockedMap < 2, attackSpeedCap: attackSpeedCapForMap(unlockedMap) });
       }
     }
     const contributionTotal = contributionTotalOf(m) || 1;
@@ -8452,7 +8622,7 @@ export function createGameServer(options = {}) {
     // 'RESETANDO'). Bater nao para a cura, nao cria alvo/contribuicao.
     if (m.state === 'return') { send(c, { type: 'monsterHp', netId: m.netId, hp: Math.max(0, Math.round(m.hp)), maxHp: m.maxHp, x: Math.round(m.x), y: Math.round(m.y), attackerId: c.id, damage: 0, returning: true, state: 'return' }); return; }
     const char = storedChar(c); if (!char) return;
-    const d = derived(char, store.world?.unlockedMap || 1);
+    const d = derived(char, effectiveUnlockedMap());
     const mod = monsterCombatModifiers(m, m.level, char.level);
     c.lastCombatAt = now; c.lastAttackAt = now;
     if (!pet && !petReflect) { c.lastPartyXpHitAt = now; c.lastPartyXpHitMapId = monsterMapId(m); } // bater de verdade renova os 10s do XP da PT
@@ -8519,7 +8689,7 @@ export function createGameServer(options = {}) {
     if (!Number.isFinite(+msg.predicted?.x) || !Number.isFinite(+msg.predicted?.y)) return origin;
     const char = storedChar(c);
     const speed = Date.now() < (c.dashUntil || 0) ? DASH_SPEED
-      : derived(char || c.player, store.world?.unlockedMap || 1).moveSpeed;
+      : derived(char || c.player, effectiveUnlockedMap()).moveSpeed;
     const vx = (c.lastDx || 0) * speed, vy = (c.lastDy || 0) * speed;
     const v = Math.hypot(vx, vy);
     if (v < 1) return origin;
@@ -8536,7 +8706,7 @@ export function createGameServer(options = {}) {
   // Duelo autoritativo sem achatar skill: chuva e circulo desviavel com
   // 5 hits, leque sao 5 projeteis, skill 4 aplica lentidao de verdade.
   function duelDamageAmount(c, char, mult) {
-    const d = derived(char, store.world?.unlockedMap || 1);
+    const d = derived(char, effectiveUnlockedMap());
     const crit = rng() * 100 < Math.min(100, d.crit + petCritBonus(c));
     return d.damage * mult * (0.9 + rng() * 0.22) * (crit ? 1.75 : 1)
       * (Date.now() < (c.buffUntil || 0) ? (c.buffMult || 1.35) : 1)
@@ -8633,11 +8803,11 @@ export function createGameServer(options = {}) {
       store.accounts[c.accountKey].server.pets = pets;
       if (!pets.active) return send(c, { type: 'error', message: 'Sem pet ativo desbloqueado.' });
       if (now < (c.petReadyAt || 0)) return;
-      c.petReadyAt = now + petDerivedAttrs(pets.active, pets.progress[pets.active], store.world?.unlockedMap || 1).attackCooldown * 1000; // mesmo teto de mapa da VDA exibida
+      c.petReadyAt = now + petDerivedAttrs(pets.active, pets.progress[pets.active], effectiveUnlockedMap()).attackCooldown * 1000; // mesmo teto de mapa da VDA exibida
     } else if (skillIndex >= 0) {
       if (!useSkillGate(c, skillIndex, msg.seq)) return;
     } else {
-      const d = derived(char, store.world?.unlockedMap || 1);
+      const d = derived(char, effectiveUnlockedMap());
       if (now < (c.attackReadyAt || 0)) {
         // Chegou cedo (jitter/frame/lockout de skill de 180ms, ou rajada de
         // substeps em PC fraco com o clique segurado): enfileira para o
@@ -8902,7 +9072,7 @@ export function createGameServer(options = {}) {
     if (skill.buff || skill.heart) {
       // Marcelo 16/12: dano 5 min, XP 10 min, party no mesmo mapa no
       // momento da conjuracao. Entrada tardia na party/mapa nao recebe.
-      const d = derived(char, store.world?.unlockedMap || 1);
+      const d = derived(char, effectiveUnlockedMap());
       const casterMap = mapIdAt(c.player.x, c.player.y);
       const party = partyOf(c);
       const targets = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && o.player.hp > 0 && mapIdAt(o.player.x, o.player.y) === casterMap && inDome(o.player) === inDome(c.player)) : [c];
@@ -8943,7 +9113,7 @@ export function createGameServer(options = {}) {
       const party = partyOf(c);
       const targets = party ? [...party.members].map(id => clients.get(id)).filter(o => o?.player && !o.dead && !o.ghostUntil && !o.superseded && o.player.hp > 0 && mapIdAt(o.player.x, o.player.y) === casterMap && inDome(o.player) === inDome(c.player)) : [c];
       if (!targets.includes(c) && !c.dead && !c.ghostUntil && !c.superseded && c.player.hp > 0) targets.push(c);
-      const louvorMult = derived(char, store.world?.unlockedMap || 1).louvorMult;
+      const louvorMult = derived(char, effectiveUnlockedMap()).louvorMult;
       const effectiveTargets = [];
       for (const t of targets) {
         const keptStronger = (t.louvorUntil || 0) > now && (t.louvorMult || 1) > louvorMult;
@@ -8970,7 +9140,7 @@ export function createGameServer(options = {}) {
       let healedTotal = 0;
       const healedByTarget = new Map();
       for (const t of targets) {
-        const priestDerived = derived(char, store.world?.unlockedMap || 1);
+        const priestDerived = derived(char, effectiveUnlockedMap());
         const healed = Math.max(0, Math.min(t.player.maxHp - t.player.hp, t.player.maxHp * priestDerived.healPct + priestDerived.healFlatBonus));
         t.player.hp += healed; healedTotal += healed; healedByTarget.set(t, healed);
         send(t, { type: 'vitals', hp: Math.round(t.player.hp), maxHp: t.player.maxHp, mana: Math.round(t.player.mana), maxMana: t.player.maxMana, healed: true, serverTime: now, buffs: buffStateFor(t, now) });
@@ -9179,7 +9349,7 @@ export function createGameServer(options = {}) {
       return reply({ ok: true, duplicate: true, result: account.server.itemActions[requestId].result || null });
     account.server.pets = normalizePets(account.server.pets);
     const pets = account.server.pets;
-    if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr'].includes(action) && !requestId)
+    if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr', 'petResetAttrs'].includes(action) && !requestId)
       return fail('Ação do pet precisa de confirmação. Tente de novo.');
     const findOwned = id => {
       const cleanId = sanitizedItemId(id || '');
@@ -9261,6 +9431,7 @@ export function createGameServer(options = {}) {
       return true;
     };
     let result = null;
+    let itemActionNoChange = false;
     if (action === 'fortify') {
       if (!inCity(c.player)) return fail('Fortificar é no Ferreiro, na cidade.');
       const found = findOwned(msg.itemId);
@@ -9361,6 +9532,36 @@ export function createGameServer(options = {}) {
       prog.attrs[attr] = (prog.attrs[attr] || 0) + 1;
       pets.progress[petType] = prog;
       result = { ok: true, petType, attr, ...petDerivedAttrs(petType, prog) };
+    } else if (action === 'petResetAttrs') {
+      const petType = clean(msg.petType, 48);
+      if (!PET_KEYS.has(petType) || !pets.unlocked[petType]) return fail('Pet bloqueado.');
+      if (pets.active !== petType) return fail('Chame esse pet antes de resetar os pontos.');
+      const prog = normalizePetProgressEntry(pets.progress[petType]);
+      const refunded = PET_ATTR_KEYS.reduce((n, k) => n + (prog.attrs[k] || 0), 0);
+      if (!refunded) {
+        itemActionNoChange = true;
+        result = { ok: true, petType, refunded: 0, returned: 0, changed: false, resetSeq: pets.attrResetSeq?.[petType] || 0, ...petDerivedAttrs(petType, prog, effectiveUnlockedMap()) };
+      } else {
+        const wasDown = !!c.player.petDown || (pets.down?.[petType]?.until || 0) > Date.now();
+        const hpBefore = Number.isFinite(c.player.petHp) ? c.player.petHp : null;
+        for (const k of PET_ATTR_KEYS) prog.attrs[k] = 0;
+        pets.progress[petType] = prog;
+        if (!isObj(pets.attrResetSeq)) pets.attrResetSeq = {};
+        pets.attrResetSeq[petType] = (pets.attrResetSeq[petType] || 0) + 1;
+        const vitals = petVitalsDerived(petType, prog, c.player.maxHp || 500, c.player.maxMana || 100);
+        if (isObj(pets.vitals?.[petType])) {
+          const saved = pets.vitals[petType];
+          saved.hp = wasDown ? 0 : Math.min(Math.max(0, Number(saved.hp) || 0), vitals.maxHp);
+          saved.mana = Math.min(Math.max(0, Number(saved.mana) || 0), vitals.maxMana);
+        }
+        if (hpBefore !== null && hpBefore > 0 && !wasDown) {
+          c.player.petHp = Math.max(1, Math.min(hpBefore, vitals.maxHp));
+          c.player.petMaxHp = vitals.maxHp;
+        }
+        ensurePetRuntime(c);
+        sendPetState(c, true);
+        result = { ok: true, petType, refunded, returned: refunded, changed: true, resetSeq: pets.attrResetSeq[petType], ...petDerivedAttrs(petType, prog, effectiveUnlockedMap()) };
+      }
     } else if (action === 'petSelect' || action === 'petRecall') {
       if (action === 'petRecall') { pets.active = null; pets.recalled = true; }
       else {
@@ -9377,8 +9578,14 @@ export function createGameServer(options = {}) {
       const ids = Object.keys(account.server.itemActions);
       if (ids.length > 200) for (const old of ids.sort((a, b) => (account.server.itemActions[a].at || 0) - (account.server.itemActions[b].at || 0)).slice(0, ids.length - 200)) delete account.server.itemActions[old];
     }
+    if (itemActionNoChange) {
+      // No-op idempotente: grava so o requestId, sem revision, notify ou broadcast.
+      saveSoon(true);
+      reply({ ok: true, result });
+      return;
+    }
     account.revision = (account.revision || 0) + 1; account.updatedAt = Date.now();
-    const d = derived(char, store.world?.unlockedMap || 1);
+    const d = derived(char, effectiveUnlockedMap());
     c.player.maxHp = effectiveMaxHp(c, char); c.player.maxMana = d.maxMana;
     c.player.hp = clamp(c.player.hp, 1, c.player.maxHp); c.player.mana = clamp(c.player.mana, 0, d.maxMana);
     syncSummaries(c.accountKey); recomputeLedger(); saveSoon(true);
@@ -9457,7 +9664,7 @@ export function createGameServer(options = {}) {
         supersedeClient(other, 'same-account', { suppressLeft: true });
       }
     }
-    const d = derived(char, store.world?.unlockedMap || 1);
+    const d = derived(char, effectiveUnlockedMap());
     c.accountKey = accountKey;
     c.sessionHash = tokenHash(msg.token);
     c.slotIndex = slot;
@@ -9504,7 +9711,7 @@ export function createGameServer(options = {}) {
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     send(c, {
-      type: 'welcome', buildId: BUILD_ID, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true,
+      type: 'welcome', buildId: BUILD_ID, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -10965,7 +11172,7 @@ export function createGameServer(options = {}) {
         if (presentIds.has(item.id)) { delete char.equipment[equipSlot]; skippedItems++; }
         else presentIds.add(item.id);
       }
-      const d = derived(char, store.world?.unlockedMap || 1);
+      const d = derived(char, effectiveUnlockedMap());
       char.hp = d.maxHp; char.mana = d.maxMana;
       char.points = Math.max(0, attrBudget(char.level) - ATTRS.reduce((sum, k) => sum + ((char.attrs || {})[k] || 5), 0));
       chars[slot] = char;
@@ -11881,7 +12088,7 @@ export function createGameServer(options = {}) {
       char.attrs = Object.fromEntries(ATTRS.map(k => [k, 5]));
       char.points = 5 + 5 * (clamp(char.level, 1, MAX_LEVEL) - 1);
       char.attrResetId = newId('attrreset');
-      const d = derived(char, store.world?.unlockedMap || 1);
+      const d = derived(char, effectiveUnlockedMap());
       const maxHp = online ? effectiveMaxHp(online, char) : d.maxHp;
       char.hp = clamp(hpBefore || maxHp, 1, maxHp);
       char.mana = clamp(manaBefore || 0, 0, d.maxMana);
@@ -11998,7 +12205,7 @@ export function createGameServer(options = {}) {
         return { ok: false, status: 500, code: 'character_create_failed',
           reason: 'Não consegui montar o personagem Espadachim. Nada foi criado.',
           account: accountAdminPublic(accountKey, account) };
-      const d = derived(character, store.world?.unlockedMap || 1);
+      const d = derived(character, effectiveUnlockedMap());
       character.hp = d.maxHp; character.mana = d.maxMana; character.points = 5;
       account.profile.characters[slot] = character;
       if (!isObj(account.server)) account.server = {};
@@ -12070,7 +12277,7 @@ export function createGameServer(options = {}) {
           drops: chars.reduce((n, c) => n + (c.stats?.drops || 0), 0),
           kills: chars.reduce((n, c) => n + (c.kills || 0), 0),
           permadeathEnabled: PERMADEATH_ENABLED,
-          unlockedMap: store.world?.unlockedMap || 1,
+          unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, bossFirstKillAt: store.boss?.firstKillAt || null,
           circulation: reconciliation.circulation,
           salesCount: sales.length,
           salesVolume: sales.reduce((n, m) => n + (m.priceGlorys || 0), 0),
@@ -12594,7 +12801,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: .5, petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: ensureDailyXpBonus(Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: .5, petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: ensureDailyXpBonus(Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -12787,6 +12994,29 @@ export function createGameServer(options = {}) {
             }
             const { accountKey: _hiddenAccountKey, ...publicResult } = result;
             return json(result.ok ? 200 : (result.status || 400), publicResult);
+          }
+          if (req.method === 'POST' && url.pathname === '/api/admin/world/map-release') {
+            // Marcelo libera/trava a fase: valor absoluto idempotente.
+            const body = await readBody(16_384);
+            if (!isObj(body) || ![1, 2].includes(body.releasedMapCap))
+              return json(400, { ok: false, reason: 'Informe releasedMapCap 1 ou 2.' });
+            const result = await commit(() => {
+              if (!isObj(store.world)) store.world = { unlockedMap: 1 };
+              const cur = normalizeMapRelease(store.world.mapRelease);
+              if (cur.cap === body.releasedMapCap)
+                return { ok: true, changed: false, __noSave: true, ...mapReleaseState() };
+              const at = Date.now();
+              store.world.mapRelease = { cap: body.releasedMapCap, epoch: cur.epoch + 1, at,
+                audit: [...cur.audit, { at, before: cur.cap, after: body.releasedMapCap,
+                  adminLogin: adminCookieSession(req) ? adminLogin : 'admin-token',
+                  reason: clean(body.reason || '', 240) || null }].slice(-50) };
+              return { ok: true, changed: true, ...mapReleaseState() };
+            });
+            if (result.ok && result.changed)
+              broadcast({ type: 'mapUnlocked', unlockedMap: result.unlockedMap,
+                earnedUnlockedMap: result.earnedUnlockedMap, releasedMapCap: result.releasedMapCap,
+                map2Locked: result.map2Locked, attackSpeedCap: result.attackSpeedCap });
+            return json(result.ok ? 200 : (result.status || 503), result);
           }
           if (url.pathname === '/api/admin/accounts/character-slots' && (req.method === 'GET' || req.method === 'POST')) {
             // Slots de personagem pelo dashboard (Marcelo 2026-12-17):
@@ -13174,7 +13404,7 @@ export function createGameServer(options = {}) {
             existing: !!result.existing, manualReview: !!result.manualReview,
             ignored: !!result.ignored });
         }
-        if (req.method === 'GET' && url.pathname === '/api/world/monsters') return json(200, { ok: true, monsters: [...monsters.values()].map(monsterPublic), bossDome: BOSS_DOME, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), bossFirstKillAt: store.boss.firstKillAt, tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest) });
+        if (req.method === 'GET' && url.pathname === '/api/world/monsters') return json(200, { ok: true, monsters: [...monsters.values()].map(monsterPublic), bossDome: BOSS_DOME, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), bossFirstKillAt: store.boss.firstKillAt, tribute: store.boss.tribute.map(({ accountKey, ...rest }) => rest) });
         if (req.method === 'GET' && url.pathname === '/api/memorial') return json(200, { ok: true, memorial: store.memorial.slice(-200).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at })) });
         if (req.method === 'GET' && url.pathname === '/api/ranking') return json(200, { ok: true, ranking: rankingPublic() });
         if (req.method === 'GET' && url.pathname === '/api/guilds') return json(200, { ok: true, guilds: Object.values(store.guilds).map(guildSummary) });
@@ -14132,7 +14362,7 @@ export function createGameServer(options = {}) {
     saveStore,
     flushStore: async () => { for (const c of clients.values()) if (c.player) persistLiveChar(c); return saveStore(); },
     unlockNextMap,
-    getUnlockedMap: () => store.world?.unlockedMap || 1,
+    getUnlockedMap: () => effectiveUnlockedMap(), getEarnedUnlockedMap: () => earnedUnlockedMap(), getMapReleaseState: () => mapReleaseState(),
     getDailyXpBonus: () => ensureDailyXpBonus(Date.now()),
     getStoreState: () => ({ schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt, recovered: storageRecovered, migrated: storageMigrated, savedAccounts: Object.keys(store.accounts).length, storageOk: !storageError, sessionsOk: !sessionsLoadError, ready: readyState }),
   };
