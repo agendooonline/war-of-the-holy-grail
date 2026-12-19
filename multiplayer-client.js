@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-pet-skills-completas';
+  const BUILD_ID = '20261219-vda-200-400-600';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -920,7 +920,7 @@
     // Contagem de pontos: pontos livres recalculados
     // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot
     // velho com points errado nao desfaz nem duplica ponto no merge.
-    const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(50, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 5; return out2; };
+    const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(50, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 6; return out2; };
     const normalCount = chars => (chars || []).filter(c => c && !c.reviveExtra).length;
     const serverUnlocked = Number.isInteger(server.account?.characterSlotsUnlocked) ? server.account.characterSlotsUnlocked : 1;
     const localUnlocked = Number.isInteger(local.account?.characterSlotsUnlocked) ? local.account.characterSlotsUnlocked : 1;
@@ -3651,7 +3651,7 @@
     }
     else if (msg.type === 'mapUnlocked' || msg.type === 'bossFirstKill') {
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
-      if (msg.type === 'mapUnlocked') toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + String(msg.attackSpeedCap || 3 * msg.unlockedMap).replace('.', ',') + 'x.', 6000);
+      if (msg.type === 'mapUnlocked') toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + String(msg.attackSpeedCap || 3 * Math.min(3, msg.unlockedMap || 1)).replace('.', ',') + 'x.', 6000);
     }
     else if (msg.type === 'selfState' || msg.type === 'moveCorrection' || msg.type === 'playerCorrection' ||
              msg.type === 'positionCorrection' || msg.type === 'authoritativeState' || msg.type === 'correction') applyCorrection(msg);
