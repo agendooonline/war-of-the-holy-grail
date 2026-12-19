@@ -385,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-tiles-sem-subinfo';
+  const BUILD_ID = '20261219-pet-pacifico';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -3510,7 +3510,7 @@
     const pets = rawPets?.unlocked && rawPets?.progress ? rawPets
       : game.account && typeof normalizePetProgress === 'function' ? normalizePetProgress(game.account) : null;
     if (pets && msg.mode) {
-      const serverMode = msg.mode === 'protect' ? 'protect' : 'attack';
+      const serverMode = ['protect','passive'].includes(msg.mode) ? msg.mode : 'attack';
       // Persiste no espelho local so quando muda: snapshot periodico le
       // o localStorage e modo velho ali desfazia a Protecao no servidor.
       if (pets.mode !== serverMode) {
@@ -3535,7 +3535,7 @@
     // ensurePetState ja recria sozinho se nao ha pet ou o tipo mudou.
     const pet = typeof ensurePetState === 'function' ? ensurePetState() : (game.pet || (game.pet = { type: msg.petType }));
     if (!pet) return;
-    pet.type = msg.petType; pet.mode = msg.mode === 'protect' ? 'protect' : 'attack';
+    pet.type = msg.petType; pet.mode = ['protect','passive'].includes(msg.mode) ? msg.mode : 'attack';
     pet.level = Math.max(1, Math.round(num(msg.level, pet.level || 1)));
     pet.hp = Math.max(0, num(msg.hp, pet.hp || 0)); pet.maxHp = Math.max(1, num(msg.maxHp, pet.maxHp || 1));
     pet.mana = Math.max(0, num(msg.mana, pet.mana || 0)); pet.maxMana = Math.max(1, num(msg.maxMana, pet.maxMana || 1));
