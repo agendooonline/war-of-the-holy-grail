@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-pet-reset-pontos';
+  const BUILD_ID = '20261219-pet-up-hp-mana';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -3679,7 +3679,7 @@
             const prog = pets.progress[msg.petXp.petType] || { level: 1, xp: 0, attrs: {} };
             prog.level = msg.petXp.level; prog.xp = msg.petXp.xp;
             pets.progress[msg.petXp.petType] = prog;
-            if (msg.petXp.levelsGained > 0) toastSafe('Pet subiu para o nível ' + msg.petXp.level + '! +' + (msg.petXp.levelsGained * 3) + ' pontos de atributo.', 5200);
+            if (msg.petXp.levelsGained > 0) toastSafe('Pet subiu para o nível ' + msg.petXp.level + '! +' + (msg.petXp.levelsGained * 5) + ' HP máximo, +' + msg.petXp.levelsGained + ' mana máxima, +' + (msg.petXp.levelsGained * 3) + ' pontos de atributo.', 5200);
             if (typeof saveAccount === 'function') saveAccount(game.account);
             if (typeof updatePetHud === 'function') updatePetHud();
             if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets();
