@@ -385,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-defesa-ui-cache';
+  const BUILD_ID = '20261219-tiles-sem-subinfo';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -1250,7 +1250,8 @@
       }
       if (merged.chest) { game.chest = merged.chest.items || []; game.chestCapacity = merged.chest.capacity || 20; }
       if (merged.guild !== undefined) game.guild = merged.guild;
-      if (merged.market) game.market = merged.market;
+      if (merged.market) { game.market = merged.market;
+        if (Array.isArray(merged.market.listings)) { marketListings = merged.market.listings.map(normalizeServerListing).filter(Boolean); serverMarketKnown = true; game.market.listings = marketListings; } }
       if (merged.account) game.account = merged.account;
       if (typeof saveGame === 'function') saveGame(true); // gasto/bau preservado entra no espelho e enfileira sync
       if (preservedChestMove && typeof saveChest === 'function') saveChest();
@@ -1342,6 +1343,7 @@
     // conta logada. Nada da resposta escreve em espelho/tela/revisao
     // da conta atual se o escopo nao for mais o atual.
     const scope = captureAuthScope(user.id);
+    if (!explicitSnapshot && game && typeof saveGame === 'function') saveGame(true);
     const snapshotToSend = explicitSnapshot || snapshotProfile(user.id);
     const baseRevision = serverRevision;
     const isCurrent = () => authScopeIsCurrent(scope);
@@ -2337,6 +2339,11 @@
     const wanted = escrow.payloadItem || escrow.items[0] || null;
     const sourceType = escrow.sourceType, quantity = escrow.quantity;
     if (!restoreEscrow(escrow)) { toastSafe('Não consegui preparar o anúncio. Nada foi anunciado.'); return false; }
+    // Escrow devolvido precisa estar no snapshot: saveGame tem throttle e
+    // o save do debito pode ter gravado contador/count ja reduzido; sem
+    // forcar, o sync debita o servidor e o anuncio de stack e recusado.
+    if (game && typeof saveGame === 'function') saveGame(true);
+    if (typeof saveChest === 'function') saveChest();
     toastSafe('Sincronizando com o servidor antes de anunciar...');
     (async () => {
       let synced = false;
@@ -3899,7 +3906,9 @@
       if (listing) {
         marketListings = [listing, ...marketListings.filter(l => l.id !== listing.id)];
         applyGlorysBalance(msg.glorys); applyMarketState(marketListings, msg.glorys);
+        if (typeof uiState !== 'undefined') uiState.marketTab = 'mine';
         toastSafe('Anúncio confirmado pelo servidor: ' + itemLabel(listing.item, listing.quantity) + '.');
+        if (typeof renderService === 'function' && game?.serviceId === 'vendor') renderService('vendor');
       }
     }
     else if (msg.type === 'marketCancelled' || msg.type === 'listingCancelled') {
