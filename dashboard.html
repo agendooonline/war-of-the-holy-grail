@@ -143,6 +143,9 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <select id="petType"></select>
 <label for="petReason">Motivo (opcional, fica na auditoria)</label><input id="petReason" autocomplete="off" placeholder="Ex.: liberado pelo Marcelo">
 <button id="petGrantBtn" type="button">Liberar pet</button>
+<h3 style="margin:18px 0 6px">Nível do pet já liberado</h3>
+<p class="small">Não libera pet novo nem troca o pet ativo. Só sobe o pet selecionado acima para o nível 50, mantendo pontos já distribuídos. O resto dos pontos fica livre para distribuir no jogo.</p>
+<button id="petLevelBtn" type="button">Colocar pet no nível 50</button>
 <p class="small" id="petHint" role="status"></p>
 <div id="petAudit"></div>
 </div>
@@ -821,6 +824,8 @@ $('slotsSetBtn').onclick = async () => {
 let petTarget = null; // { term, login, account, pets }
 let petArmed = null; // { login, petType, characterKey, expiresAt }
 let petArmTimer = null;
+let petLevelArmed = null; // { login, petType, level, expiresAt }
+let petLevelArmTimer = null;
 function disarmPetGrant() {
   petArmed = null;
   if (petArmTimer) { clearTimeout(petArmTimer); petArmTimer = null; }
@@ -828,6 +833,25 @@ function disarmPetGrant() {
   if (btn) { btn.classList.remove('danger'); btn.removeAttribute('aria-pressed');
     btn.textContent = 'Liberar pet'; }
   const hint = $('petHint'); if (hint) hint.textContent = '';
+}
+function selectedPet() {
+  if (!petTarget) return null;
+  return (petTarget.pets.catalog || []).find(p => p.key === $('petType').value) || null;
+}
+function disarmPetLevel() {
+  petLevelArmed = null;
+  if (petLevelArmTimer) { clearTimeout(petLevelArmTimer); petLevelArmTimer = null; }
+  refreshPetLevelBtn();
+}
+function refreshPetLevelBtn() {
+  const btn = $('petLevelBtn'); if (!btn) return;
+  btn.classList.remove('danger'); btn.removeAttribute('aria-pressed');
+  const pet = selectedPet();
+  if (!petTarget || !pet) { btn.disabled = true; btn.textContent = 'Colocar pet no nível 50'; return; }
+  if (!pet.unlocked) { btn.disabled = true; btn.textContent = 'Colocar pet no nível 50'; return; }
+  if ((pet.level || 1) >= 50) { btn.disabled = true; btn.textContent = pet.name + ' já está no nível 50'; return; }
+  btn.disabled = false;
+  btn.textContent = 'Colocar ' + pet.name + ' no nível 50';
 }
 function selectedPetCharacter() {
   const value = $('petCharacter').value;
@@ -860,16 +884,21 @@ function renderPetAccount(account, petsState) {
   $('petType').innerHTML = (pets.catalog || []).map(pet =>
     '<option value="' + esc(pet.key) + '">' + esc(pet.name) + ' (' + esc(pet.biomeName) + ')' +
     (pet.active ? ' - ativo' : pet.unlocked ? ' - já liberado' : ' - bloqueado') +
+    (pet.unlocked ? ' - nível ' + esc(pet.level || 1) : '') +
     '</option>').join('');
   const firstLocked = (pets.catalog || []).find(pet => !pet.unlocked);
   $('petType').value = (pets.catalog || []).some(pet => pet.key === previousPet)
     ? previousPet : (firstLocked ? firstLocked.key : (pets.catalog?.[0]?.key || ''));
   const audit = pets.audit || [];
   $('petAudit').innerHTML = audit.length
-    ? '<h3>Últimas liberações de pet</h3>' + table(['Quando', 'Pet', 'Ativou', 'Admin', 'Motivo'],
+    ? '<h3>Últimas ações de pet</h3>' + table(['Quando', 'Pet', 'Ação', 'Admin', 'Motivo'],
         [...audit].reverse().map(e => [esc(when(e.at)), esc(e.petName || e.petType),
-          e.activated ? 'sim' : 'não', esc(e.adminLogin || '-'), esc(e.reason || '-')]))
-    : '<p class="small">Nenhuma liberação manual de pet registrada nesta conta.</p>';
+          e.action === 'admin-set-pet-level'
+            ? 'nível ' + esc(e.beforeLevel ?? '?') + ' -> ' + esc(e.afterLevel ?? 50)
+            : 'liberou' + (e.activated ? ' e ativou' : ''),
+          esc(e.adminLogin || '-'), esc(e.reason || '-')]))
+    : '<p class="small">Nenhuma ação manual de pet registrada nesta conta.</p>';
+  refreshPetLevelBtn();
 }
 async function searchPetAccount(termOverride) {
   const term = (termOverride || $('petAccount').value).trim();
@@ -879,13 +908,13 @@ async function searchPetAccount(termOverride) {
   $('petSearchBtn').disabled = true;
   try {
     const d = await api('/api/admin/accounts/pets?account=' + encodeURIComponent(term));
-    disarmPetGrant();
+    disarmPetGrant(); disarmPetLevel();
     renderPetAccount(d.account, d.pets);
   } catch (err) {
     if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
     else if (err.data?.candidates?.length) {
       const candidates = err.data.candidates;
-      petTarget = null; disarmPetGrant();
+      petTarget = null; disarmPetGrant(); disarmPetLevel();
       $('petError').textContent = err.message;
       $('petResult').hidden = false;
       $('petAccountLabel').textContent = 'Escolha a conta exata:';
@@ -904,9 +933,10 @@ $('petSearchBtn').onclick = () => searchPetAccount();
 $('petAccount').addEventListener('keydown', ev => {
   if (ev.key === 'Enter') { ev.preventDefault(); searchPetAccount(); }
 });
-$('petType').addEventListener('change', () => disarmPetGrant());
-$('petCharacter').addEventListener('change', () => disarmPetGrant());
+$('petType').addEventListener('change', () => { disarmPetGrant(); disarmPetLevel(); });
+$('petCharacter').addEventListener('change', () => { disarmPetGrant(); disarmPetLevel(); });
 $('petGrantBtn').onclick = async () => {
+  disarmPetLevel();
   $('petError').textContent = '';
   if (!petTarget) { $('petError').textContent = 'Busque a conta primeiro.'; return; }
   if ($('petAccount').value.trim() !== petTarget.term) {
@@ -970,6 +1000,74 @@ $('petGrantBtn').onclick = async () => {
   } finally {
     $('petGrantBtn').disabled = false;
     if (!petArmed) $('petGrantBtn').textContent = 'Liberar pet';
+  }
+};
+
+
+$('petLevelBtn').onclick = async () => {
+  disarmPetGrant();
+  $('petError').textContent = '';
+  if (!petTarget) { $('petError').textContent = 'Busque a conta primeiro.'; return; }
+  if ($('petAccount').value.trim() !== petTarget.term) {
+    $('petError').textContent = 'A busca mudou. Clique em Buscar conta de novo antes de subir o nível.';
+    return;
+  }
+  const pet = selectedPet();
+  if (!pet) { $('petError').textContent = 'Escolha um pet válido.'; return; }
+  if (!pet.unlocked) {
+    disarmPetLevel();
+    $('petHint').textContent = pet.name + ' ainda está bloqueado. Libere o pet primeiro; nível não libera pet.';
+    return;
+  }
+  if ((pet.level || 1) >= 50) {
+    disarmPetLevel();
+    $('petHint').textContent = pet.name + ' já está no nível 50 nesta conta. Nada mudou.';
+    return;
+  }
+  const level = pet.level || 1;
+  const pointsAfter = Math.max(0, 147 - (pet.allocated || 0));
+  if (!petLevelArmed || petLevelArmed.login !== petTarget.login ||
+      petLevelArmed.petType !== pet.key || petLevelArmed.level !== level ||
+      petLevelArmed.expiresAt <= Date.now()) {
+    petLevelArmed = { login: petTarget.login, petType: pet.key, level, expiresAt: Date.now() + 30000 };
+    if (petLevelArmTimer) clearTimeout(petLevelArmTimer);
+    petLevelArmTimer = setTimeout(disarmPetLevel, 30000);
+    const btn = $('petLevelBtn');
+    btn.classList.add('danger'); btn.setAttribute('aria-pressed', 'true');
+    btn.textContent = 'Confirmar: ' + pet.name + ' nível ' + level + ' -> 50';
+    $('petHint').textContent = 'Clique de novo para colocar o pet ' + pet.name +
+      ' da conta ' + petTarget.login + ' do nível ' + level + ' para 50. Pontos livres: ' +
+      (pet.points ?? 0) + ' -> ' + pointsAfter +
+      '. Não libera pet novo e não troca o ativo. Expira em 30 segundos.';
+    return;
+  }
+  const login = petTarget.login, petType = pet.key;
+  petLevelArmed = null;
+  if (petLevelArmTimer) { clearTimeout(petLevelArmTimer); petLevelArmTimer = null; }
+  $('petLevelBtn').disabled = true;
+  $('petLevelBtn').textContent = 'Colocando nível 50…';
+  try {
+    const d = await api('/api/admin/accounts/pets/level-50', { method: 'POST',
+      body: JSON.stringify({ account: login, petType, confirmation: petType + ':50',
+        expectedLevel: level, reason: $('petReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('petAccount').value = login;
+    renderPetAccount(d.account, d.pets);
+    $('petType').value = petType;
+    refreshPetLevelBtn();
+    $('petHint').textContent = d.changed
+      ? 'Pronto: ' + d.pet.name + ' nível ' + d.beforeLevel + ' -> 50 na conta ' + login +
+        '. Pontos livres agora: ' + d.pointsAfter + '.'
+      : d.pet.name + ' já estava no nível 50 nesta conta. Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('petError').textContent = err.message;
+      if (err.data?.account) { $('petAccount').value = login; renderPetAccount(err.data.account, err.data.pets); $('petType').value = petType; refreshPetLevelBtn(); }
+    }
+  } finally {
+    refreshPetLevelBtn();
   }
 };
 

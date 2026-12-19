@@ -1989,12 +1989,19 @@ function normalizePetAdminAudit(raw) {
       slotIndex: Number.isInteger(e.character.slotIndex) ? e.character.slotIndex : null,
       createdAt: Number.isFinite(e.character.createdAt) && e.character.createdAt > 0 ? e.character.createdAt : null,
     } : null;
-    out.push({ id, at, action: 'admin-grant-pet', petType: pet.key, petName: pet.name,
+    const isLevel = e.action === 'admin-set-pet-level';
+    const lvl = v => Number.isInteger(v) && v >= 1 && v <= PET_MAX_LEVEL ? v : null;
+    const num = v => Number.isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : null;
+    out.push({ id, at, action: isLevel ? 'admin-set-pet-level' : 'admin-grant-pet',
+      petType: pet.key, petName: pet.name,
       biomeId: pet.biomeId, biomeName: pet.biomeName,
-      beforeUnlocked: e.beforeUnlocked === true, afterUnlocked: true,
+      beforeUnlocked: isLevel ? true : e.beforeUnlocked === true, afterUnlocked: true,
       activeBefore: PET_KEYS.has(e.activeBefore) ? e.activeBefore : null,
       activeAfter: PET_KEYS.has(e.activeAfter) ? e.activeAfter : null,
-      activated: e.activated === true, character,
+      activated: isLevel ? false : e.activated === true, character,
+      ...(isLevel ? { beforeLevel: lvl(e.beforeLevel), afterLevel: lvl(e.afterLevel),
+        beforeXp: num(e.beforeXp), afterXp: num(e.afterXp),
+        pointsBefore: num(e.pointsBefore), pointsAfter: num(e.pointsAfter) } : {}),
       source: clean(e.source, 40) || 'admin-dashboard',
       adminLogin: clean(e.adminLogin, 80) || null,
       reason: clean(e.reason, 240) || null });
@@ -2958,7 +2965,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-canal-unico');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-pet-nivel50-admin');
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -4411,8 +4418,8 @@ export function createGameServer(options = {}) {
         const localOnlyPetAudit = localPetAudit.filter(e => !freshPetAuditIds.has(e.id));
         if (localOnlyPetAudit.length) {
           a.server.petAdminAudit = normalizePetAdminAudit([...freshPetAudit, ...localOnlyPetAudit]);
-          const latestLocalGrant = localOnlyPetAudit[localOnlyPetAudit.length - 1];
-          const latestFreshGrant = freshPetAudit[freshPetAudit.length - 1] || null;
+          const latestLocalGrant = [...localOnlyPetAudit].reverse().find(e => e.action === 'admin-grant-pet') || { activated: false };
+          const latestFreshGrant = [...freshPetAudit].reverse().find(e => e.action === 'admin-grant-pet') || null;
           if (latestLocalGrant.activated && a.server.pets.unlocked[latestLocalGrant.petType] &&
               (!latestFreshGrant || latestLocalGrant.at > latestFreshGrant.at) &&
               (!a.server.pets.active || a.server.pets.active === latestLocalGrant.activeBefore)) {
@@ -11579,6 +11586,9 @@ export function createGameServer(options = {}) {
     const catalog = PET_CATALOG.map(pet => ({
       ...pet, unlocked: !!pets.unlocked[pet.key], active: pets.active === pet.key,
       kills: pets.kills[pet.key] || 0, level: pets.progress[pet.key]?.level || 1,
+      xp: pets.progress[pet.key]?.xp || 0,
+      points: petDerivedAttrs(pet.key, pets.progress[pet.key]).points,
+      allocated: PET_ATTR_KEYS.reduce((n, k) => n + Math.max(0, Math.floor(pets.progress[pet.key]?.attrs?.[k] || 0)), 0),
     }));
     const unlockedCount = catalog.filter(pet => pet.unlocked).length;
     return { catalog, active: pets.active || null,
@@ -11781,6 +11791,104 @@ export function createGameServer(options = {}) {
           xpBonus: result.pets.unlockedCount * PET_XP_PER, adminGranted: true });
       }
       notifyProfile(result.accountKey, 'pet-granted-admin');
+      saveSoon(true);
+    }
+    return result;
+  }
+
+
+  // Colocar pet ja liberado no nivel 50 pelo dashboard (Marcelo
+  // 2026-12-19: "Coloque meu pet lv50"). So sobe, nunca rebaixa, nao
+  // libera pet bloqueado, nao troca ativo, nao distribui pontos.
+  // Attrs alocados, kills, modo, inventario, cooldown, attrResetSeq e
+  // pet caido ficam intactos. HP/mana atuais ganham so o delta natural
+  // de level up (+5 HP, +1 mana por nivel), sem cura cheia nem revive.
+  async function setPetLevel50Admin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const petType = clean(body.petType || body.pet || '', 48).trim();
+    const pet = PET_CATALOG_BY_KEY.get(petType);
+    if (!pet)
+      return { ok: false, status: 400, code: 'invalid_pet',
+        reason: 'Pet inválido. Escolha um dos 15 pets comuns da lista.' };
+    const confirmation = clean(body.confirmation || body.confirm || '', 64).trim();
+    if (confirmation !== pet.key + ':50')
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: confirme colocando ' + pet.name + ' no nível 50.' };
+    const expectedLevel = Number.isInteger(body.expectedLevel) ? body.expectedLevel : null;
+    const reason = clean(body.reason || '', 240) || null;
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+      account.server.pets = normalizePets(account.server.pets);
+      const pets = account.server.pets;
+      if (!pets.unlocked[pet.key])
+        return { ok: false, status: 409, code: 'pet_locked',
+          reason: pet.name + ' ainda está bloqueado nesta conta. Libere o pet primeiro; nível não libera pet.',
+          account: accountAdminPublic(accountKey, account), pets: petAdminState(account) };
+      const before = normalizePetProgressEntry(pets.progress[pet.key]);
+      const pointsBefore = petDerivedAttrs(pet.key, before).points;
+      if (before.level >= PET_MAX_LEVEL)
+        return { ok: true, changed: false, existing: true, alreadyLevel50: true, accountKey,
+          pet: { ...pet, unlocked: true, active: pets.active === pet.key, level: before.level, points: pointsBefore },
+          beforeLevel: before.level, afterLevel: before.level, levelsGained: 0,
+          pets: petAdminState(account), account: accountAdminPublic(accountKey, account), __noSave: true };
+      if (expectedLevel !== null && expectedLevel !== before.level)
+        return { ok: false, status: 409, code: 'level_changed',
+          reason: 'O nível mudou desde a busca (agora ' + before.level + '). Busque a conta de novo e confirme.',
+          account: accountAdminPublic(accountKey, account), pets: petAdminState(account) };
+      const after = normalizePetProgressEntry({ level: PET_MAX_LEVEL, xp: before.xp, attrs: before.attrs });
+      pets.progress[pet.key] = after;
+      const levelsGained = after.level - before.level;
+      const pointsAfter = petDerivedAttrs(pet.key, after).points;
+      // Vitais persistidos: delta natural, clampado; caido nao revive.
+      const savedVitals = isObj(pets.vitals?.[pet.key]) ? pets.vitals[pet.key] : null;
+      if (savedVitals) {
+        const max = petVitalsDerived(pet.key, after);
+        const down = pets.down?.[pet.key]?.until > Date.now() || !(Number(savedVitals.hp) > 0);
+        pets.vitals[pet.key] = {
+          hp: down ? 0 : Math.min(max.maxHp, Math.max(0, Number(savedVitals.hp) || 0) + PET_HP_PER_LEVEL * levelsGained),
+          mana: Math.min(max.maxMana, Math.max(0, Number(savedVitals.mana) || 0) + PET_MANA_PER_LEVEL * levelsGained),
+          at: savedVitals.at || Date.now() };
+      }
+      const auditEntry = { id: newId('petlevel'), at: Date.now(),
+        action: 'admin-set-pet-level', source: 'admin-dashboard',
+        adminLogin: adminLoginUsed, petType: pet.key, petName: pet.name,
+        biomeId: pet.biomeId, biomeName: pet.biomeName,
+        beforeUnlocked: true, afterUnlocked: true,
+        activeBefore: pets.active || null, activeAfter: pets.active || null, activated: false,
+        character: null, beforeLevel: before.level, afterLevel: after.level,
+        beforeXp: before.xp, afterXp: after.xp, pointsBefore, pointsAfter, reason };
+      account.server.petAdminAudit = normalizePetAdminAudit(
+        [...petAdminAuditOf(account), auditEntry]);
+      account.updatedAt = Date.now();
+      bumpRevision(accountKey, 'pet-level-50-admin', false);
+      return { ok: true, changed: true, existing: false, alreadyLevel50: false, accountKey,
+        pet: { ...pet, unlocked: true, active: pets.active === pet.key, level: after.level, points: pointsAfter },
+        beforeLevel: before.level, afterLevel: after.level, levelsGained,
+        pointsBefore, pointsAfter, audit: auditEntry,
+        pets: petAdminState(account), account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      for (const c of clients.values()) {
+        if (c.accountKey !== result.accountKey || !c.player || c.superseded) continue;
+        const wasActive = c.player.petType === result.pet.key;
+        const wasDown = !!c.player.petDown || !(c.player.petHp > 0);
+        ensurePetRuntime(c);
+        if (wasActive && c.player.petType === result.pet.key) {
+          // Runtime manda online: delta natural sem cura cheia/revive.
+          if (!wasDown && !c.player.petDown)
+            c.player.petHp = Math.min(c.player.petMaxHp, Math.max(0, c.player.petHp || 0) + PET_HP_PER_LEVEL * result.levelsGained);
+          c.player.petMana = Math.min(c.player.petMaxMana, Math.max(0, c.player.petMana || 0) + PET_MANA_PER_LEVEL * result.levelsGained);
+          const acc = store.accounts[result.accountKey];
+          if (acc && isObj(acc.server?.pets)) {
+            if (!isObj(acc.server.pets.vitals)) acc.server.pets.vitals = {};
+            acc.server.pets.vitals[result.pet.key] = { hp: Math.max(0, c.player.petHp || 0), mana: Math.max(0, c.player.petMana || 0), at: Date.now() };
+          }
+        }
+        sendPetState(c, true);
+        broadcastState(c, true);
+      }
+      notifyProfile(result.accountKey, 'pet-level-50-admin');
       saveSoon(true);
     }
     return result;
@@ -12855,7 +12963,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -13175,6 +13283,30 @@ export function createGameServer(options = {}) {
               account: result.account });
             const { accountKey: _hiddenPetAccountKey, ...publicPetGrant } = result;
             return json(200, publicPetGrant);
+          }
+
+
+          if (req.method === 'POST' && url.pathname === '/api/admin/accounts/pets/level-50') {
+            // Nivel 50 em pet ja liberado: conta sem ambiguidade,
+            // confirmacao pet:50 e nivel esperado conferidos no commit.
+            // Auth admin + header CSRF ja foram exigidos acima.
+            const body = await readBody(16_384);
+            if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+            const target = clean(body.account || body.login || body.email || '', 254).trim();
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe conta, personagem ou email.' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira conta, personagem ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            const result = await setPetLevel50Admin(accountKey, body,
+              adminCookieSession(req) ? adminLogin : 'admin-token');
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              account: result.account, pets: result.pets });
+            const { accountKey: _hiddenPetLevelAccountKey, ...publicPetLevel } = result;
+            return json(200, publicPetLevel);
           }
 
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/rename-character') {
