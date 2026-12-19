@@ -2872,7 +2872,7 @@ body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;ma
           <p class="landingStory">O Cálice Partido chamou os heróis para uma guerra sem volta. Cada passo escreve uma lenda. Cada queda encerra uma história.</p>
         </div>
         <div class="landingProof" aria-label="Destaques do jogo">
-          <div class="landingProofCard"><div class="landingClasses" aria-hidden="true"><span class="landingSprite" style="background-image:url('assets/ext-art5.webp?v=c6e1e494b35928cb')"></span><span class="landingSprite" style="background-image:url('assets/ext-art6.webp?v=d47b696d71d5f76c')"></span><span class="landingSprite" style="background-image:url('assets/ext-art7.webp?v=a4b20b3d288f1628')"></span><span class="landingSprite" style="background-image:url('assets/ext-art8.webp?v=eaef34c284b25fa7')"></span></div><b>4 classes</b><span>Guerreiro, Arqueira, Mago e Sacerdote</span></div>
+          <div class="landingProofCard"><div class="landingClasses" aria-hidden="true"><span class="landingSprite" style="background-image:url('assets/ext-art5.webp?v=c6e1e494b35928cb')"></span><span class="landingSprite" style="background-image:url('assets/ext-art6.webp?v=d47b696d71d5f76c')"></span><span class="landingSprite" style="background-image:url('assets/ext-art7.webp?v=10f71ae82bd96f0c')"></span><span class="landingSprite" style="background-image:url('assets/ext-art8.webp?v=eaef34c284b25fa7')"></span></div><b>4 classes</b><span>Guerreiro, Arqueira, Mago e Sacerdote</span></div>
           <div class="landingProofCard"><div class="landingClasses" aria-hidden="true"><span class="landingSprite pet" style="background-image:url('assets/ext-art9.webp?v=31fbefc7827d47bd')"></span></div><b>Pets de batalha</b><span>Um companheiro ao seu lado</span></div>
           <div class="landingProofCard"><div class="landingBiomes" aria-hidden="true"><span class="landingBiome" style="background-image:url('assets/ext-art16.webp?v=2a8d4cbcd5bcd946')"></span><span class="landingBiome" style="background-image:url('assets/ext-art17.webp?v=c8ba3cd8069097ee')"></span><span class="landingBiome" style="background-image:url('assets/ext-art19.webp?v=ec12a63f91bde5d6')"></span><span class="landingBiome" style="background-image:url('assets/ext-art18.webp?v=0a4ce8ac65565ecf')"></span><span class="landingBiome" style="background-image:url('assets/ext-art20.webp?v=56005dd98eaad009')"></span><span class="landingBiome kaito"><img src="assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b" alt=""></span></div><b>6 biomas</b><span>Até a arena do Mestre Kaito</span></div>
           <div class="landingProofCard"><div class="landingClasses landingGuilds" aria-hidden="true"><span class="landingSprite" style="background-image:url('assets/ext-art5.webp?v=c6e1e494b35928cb')"></span><span class="landingGuildNpc"></span><span class="landingSprite" style="background-image:url('assets/ext-art8.webp?v=eaef34c284b25fa7')"></span></div><b>Guilds e raids</b><span>PT, mercado e boss em grupo</span></div>
@@ -3630,7 +3630,7 @@ const SKILLS={
   {name:'Bola de Fogo',icon:'🔥',mana:18,cd:6,mult:1.7,desc:'Explode em área no cursor.'},
   {name:'Fúria Arcana',icon:'☄️',mana:38,cd:18,mult:1.7,desc:'170% do dano base por hit. Marca um círculo no chão: 5 hits de raios de energia, um a cada 0,75s, em quem estiver dentro. Sair do círculo desvia.'},
   {name:'Raio em Cadeia',icon:'⚡',mana:22,cd:8,desc:'Salta entre até 4 monstros.'},
-  {name:'Nova de Gelo',icon:'🧊',mana:24,cd:11,mult:4.65,desc:'465% do dano base e lentidão ao redor.'}],
+  {name:'Meteoro de Gelo',icon:'☄️',mana:24,cd:11,mult:0.67,desc:'Meteoro de gelo no cursor por 7s: 1 hit por segundo, 67% cada, lentidão.'}],
  priest:[
   {name:'Manto da Graça',icon:'💚',mana:22,cd:9,mult:1.05,desc:'Cura você e todo mundo da PT no mesmo mapa, mesmo separados dentro dele: 15% do HP máximo de cada um +1 por ponto de Fé (+5 a cada 5 de Fé). No solo, limpa a lentidão de teia/maldição e a maldição do chefe só do Sacerdote; não limpa lentidão da PT nem de duelo. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
   {name:'Louvor Divino',icon:'🎵',mana:30,cd:60,desc:'XP para você e a party no mesmo mapa ao conjurar, por 10 minutos: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Recast mais fraco não rebaixa buff maior.'},
@@ -5508,9 +5508,9 @@ function tabsHtml(tabs,active,fnName,countText=''){
  return `<div class="tabs" role="tablist"><button class="arrowBtn" onclick="${fnName}('${tabs[(idx-1+tabs.length)%tabs.length].id}')" aria-label="Aba anterior">◀</button>${tabs.map(t=>`<button class="tabBtn" role="tab" aria-selected="${t.id===active}" onclick="${fnName}('${t.id}')">${t.label}</button>`).join('')}<button class="arrowBtn" onclick="${fnName}('${tabs[(idx+1)%tabs.length].id}')" aria-label="Próxima aba">▶</button>${countText?`<span class="tabCount">${countText}</span>`:''}</div>`;
 }
 
-const ASSET_VERSIONS={'assets/sprite-warrior-leap-tween.webp':'e8aa81a93f6c1535','assets/sprite-archer-leap-tween.webp':'f9b1ef5ecf6e446c','assets/sprite-mage-leap-tween.webp':'581f510a8b130436','assets/sprite-priest-leap-tween.webp':'b7a50b80465f99a4','assets/sprite-dualblade-leap-tween.webp':'a4e3a1b814e938a2','assets/mob-goblin-leap-tween.webp':'4ad1350e69e83c82','assets/mob-wolf-leap-tween.webp':'d75c947fa85b412e','assets/mob-cultist-leap-tween.webp':'83bc39f53e7ce13d','assets/mob-spider-leap-tween.webp':'f53c46960c1690cb','assets/mob-brute-leap-tween.webp':'43433fe6c5eefbba','assets/mob-shaman-leap-tween.webp':'fd4a97deaf448d94','assets/mob-ogre-leap-tween.webp':'a50f09d3daf9f29d'};
+const ASSET_VERSIONS={'assets/sprite-warrior-leap-tween.webp':'e8aa81a93f6c1535','assets/sprite-archer-leap-tween.webp':'f9b1ef5ecf6e446c','assets/sprite-mage-leap-tween.webp':'581d308e786fb062','assets/sprite-priest-leap-tween.webp':'b7a50b80465f99a4','assets/sprite-dualblade-leap-tween.webp':'a4e3a1b814e938a2','assets/mob-goblin-leap-tween.webp':'4ad1350e69e83c82','assets/mob-wolf-leap-tween.webp':'d75c947fa85b412e','assets/mob-cultist-leap-tween.webp':'83bc39f53e7ce13d','assets/mob-spider-leap-tween.webp':'f53c46960c1690cb','assets/mob-brute-leap-tween.webp':'43433fe6c5eefbba','assets/mob-shaman-leap-tween.webp':'fd4a97deaf448d94','assets/mob-ogre-leap-tween.webp':'a50f09d3daf9f29d'};
 function assetUrl(src){const v=ASSET_VERSIONS[src];return v?src+'?v='+v:src}
-const SPRITE_SHEETS={"warrior": "assets/ext-art5.webp?v=c6e1e494b35928cb", "archer": "assets/ext-art6.webp?v=d47b696d71d5f76c", "mage": "assets/ext-art7.webp?v=a4b20b3d288f1628", "priest": "assets/ext-art8.webp?v=eaef34c284b25fa7", "dualblade": "assets/sprite-dualblade.webp?v=c52cc98094093eb4"};
+const SPRITE_SHEETS={"warrior": "assets/ext-art5.webp?v=c6e1e494b35928cb", "archer": "assets/ext-art6.webp?v=d47b696d71d5f76c", "mage": "assets/ext-art7.webp?v=10f71ae82bd96f0c", "priest": "assets/ext-art8.webp?v=eaef34c284b25fa7", "dualblade": "assets/sprite-dualblade.webp?v=c52cc98094093eb4"};
 
 // frame 0 das 4 classes olha para frente, Arqueira incluida
 const SPRITE_FRAME=256,SPRITE_FRAMES=24,SPRITE_IMAGES={};
@@ -6335,6 +6335,149 @@ function castRainSkill(p,target,kind){
  for(let h=0;h<5;h++)game.telegraphs.push({x:tx,y:ty,r:170,timer:.45+h*.75,duration:.45+h*.75,friendly:true,rain:kind,damage:isOnlineMode()?0:rollDamage(1.7).amount,color:kind==='arrows'?'132,204,22':'192,132,252'});
  burst(tx,ty,kind==='arrows'?'#a3e635':'#c084fc',26);
 }
+function castIceMeteorSkill(p,target){
+ // Meteoro de Gelo (Marcelo 2026-12-19): cai onde o cursor estiver,
+ // clamp 700 do conjurador, 7 hits, 1 por segundo, raio 220.
+ // Online o dano e do servidor; aqui e predicao visual + solo.
+ const td=dist(target,p),tc=td>700?700/td:1,tx=p.x+(target.x-p.x)*tc,ty=p.y+(target.y-p.y)*tc;
+ for(let h=0;h<7;h++)game.telegraphs.push({x:tx,y:ty,r:220,timer:.45+h*1,duration:.45+h*1,friendly:true,rain:'iceMeteor',slow:3,damage:isOnlineMode()?0:rollDamage(0.67).amount,color:'125,211,252'});
+ spawnIceMeteorFx(tx,ty,220);
+}
+function spawnIceMeteorFx(x,y,r){
+ if(!game)return;game.iceMeteors=game.iceMeteors||[];
+ game.iceMeteors.push({x,y,r:r||220,startedAt:Date.now(),seed:Math.abs(Math.sin(x*12.9898+y*78.233)*43758.5453)%1});
+ if(game.iceMeteors.length>6)game.iceMeteors.splice(0,game.iceMeteors.length-6);
+}
+function iceMeteorRand(seed,n){const v=Math.sin(seed*997+n*131.7)*43758.5453;return v-Math.floor(v)}
+// Arte do Meteoro de Gelo (frente 01 STI 2026-12-19): pixel medieval facetado,
+// contorno grosso azul-noite, tons chapados e coordenadas quantizadas em 3px.
+// Sem gradiente suave, sem shadowBlur, sem anel perfeito: cratera irregular,
+// placas de gelo rachadas, lajes de runa da maga e cristais agrupados.
+function iceQ(v){return Math.round(v/3)*3}
+function icePoly(pts,fill,stroke,lw){ctx.beginPath();pts.forEach((q,i)=>i?ctx.lineTo(iceQ(q[0]),iceQ(q[1])):ctx.moveTo(iceQ(q[0]),iceQ(q[1])));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||3;ctx.lineJoin='miter';ctx.stroke()}}
+function iceCrystal(x,y,h,w,lean,dark){
+ ctx.fillStyle='rgba(8,47,73,.38)';ctx.beginPath();ctx.ellipse(x,y+4,w*1.2,w*.34,0,0,Math.PI*2);ctx.fill();
+ const tx=x+lean*h,ty=y-h,my=y-h*.54;
+ icePoly([[x-w,y],[tx,ty],[x+w*.78,y]],dark?'#1f639c':'#2b7cb5','#123a5c',3.5); // faceta direita, sombra
+ icePoly([[x-w,y],[tx,ty],[x-w*.06,my],[x-w*.34,y]],'#7cc7ea','#123a5c',3.5); // faceta esquerda, luz
+ icePoly([[x-w*.02,my],[tx,ty],[x+w*.2,my],[x+w*.1,y],[x-w*.04,y]],'#dff6ff',null); // espinha brilhante
+ icePoly([[x-w*.62,y-h*.3],[x-w*.16,y-h*.4],[x-w*.34,y-h*.13]],'rgba(255,255,255,.8)',null); // lasca de luz
+ ctx.strokeStyle='rgba(18,58,92,.65)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(iceQ(x+w*.34),iceQ(y-h*.2));ctx.lineTo(iceQ(x+w*.12),iceQ(y-h*.44));ctx.stroke(); // trinca
+ icePoly([[x-w*1.3,y+3],[x-w*.42,y-8],[x+w*.12,y+3]],'#7cc7ea','#123a5c',2.5); // entulho na base
+ icePoly([[x+w*.2,y+3],[x+w*.88,y-10],[x+w*1.34,y+3]],'#4ea6d4','#123a5c',2.5);
+}
+function iceRuneSlab(x,y,a,kind){
+ ctx.save();ctx.translate(iceQ(x),iceQ(y));ctx.rotate(a+Math.PI/2);
+ ctx.fillStyle='rgba(8,47,73,.4)';ctx.beginPath();ctx.ellipse(0,8,20,6,0,0,Math.PI*2);ctx.fill();
+ icePoly([[-22,10],[-16,-11],[14,-15],[23,7],[11,14],[-12,14]],'#475569','#17202b',3.5);
+ icePoly([[-16,-11],[14,-15],[19,-3],[-11,-1]],'#7d8ea3',null); // topo da pedra
+ icePoly([[11,14],[23,7],[19,-3],[-11,-1],[-5,11]],'#334155',null); // lado em sombra
+ ctx.scale(1.55,1.55);ctx.strokeStyle=kind%2?'#c084fc':'#67e8f9';ctx.lineWidth=2.6;ctx.lineCap='square';ctx.beginPath();
+ if(kind%4===0){ctx.moveTo(0,-7);ctx.lineTo(0,6);ctx.moveTo(0,-3);ctx.lineTo(6,-7);ctx.moveTo(0,2);ctx.lineTo(-6,-2)}
+ else if(kind%4===1){ctx.moveTo(-5,-6);ctx.lineTo(5,-6);ctx.lineTo(0,1);ctx.lineTo(0,7)}
+ else if(kind%4===2){ctx.moveTo(-6,5);ctx.lineTo(0,-7);ctx.lineTo(6,5);ctx.moveTo(-3,0);ctx.lineTo(3,0)}
+ else{ctx.moveTo(0,-7);ctx.lineTo(6,0);ctx.lineTo(0,7);ctx.lineTo(-6,0);ctx.closePath()}
+ ctx.stroke();
+ ctx.fillStyle='#e9d5ff';ctx.fillRect(-2,-2,4,4); // ametista da maga no centro da runa
+ ctx.restore();
+}
+function drawIceMeteorGround(cam){
+ for(const fx of game.iceMeteors||[]){
+  const age=(Date.now()-fx.startedAt)/1000;if(age>7.9)continue;
+  const fade=age>7.45?clamp(1-(age-7.45)/.45,0,1):1;
+  ctx.save();ctx.globalAlpha=fade;
+  // Cratera congelada irregular (nunca disco perfeito), borda perto do raio real.
+  const blob=(scale,fill,off)=>{const pts=[];for(let i=0;i<30;i++){const a=i/30*Math.PI*2+fx.seed,rr=fx.r*scale*(.93+iceMeteorRand(fx.seed,i+off)*.07);pts.push([fx.x+Math.cos(a)*rr,fx.y+Math.sin(a)*rr*.96])}icePoly(pts,fill,null)};
+  blob(1,'rgba(13,84,133,.25)',10);
+  blob(.76,'rgba(56,150,205,.2)',60);
+  blob(.48,'rgba(165,227,255,.22)',110);
+  // Placas de gelo quebradas dentro da cratera.
+  for(let i=0;i<11;i++){const a=iceMeteorRand(fx.seed,i+210)*Math.PI*2,d=fx.r*(.22+iceMeteorRand(fx.seed,i+240)*.58),cx=fx.x+Math.cos(a)*d,cy=fx.y+Math.sin(a)*d*.94,w=20+iceMeteorRand(fx.seed,i+270)*30,h=w*(.42+iceMeteorRand(fx.seed,i+300)*.2),rot=iceMeteorRand(fx.seed,i+330)*Math.PI;
+   const pts=[[-w,-h*.4],[-w*.3,-h],[w*.7,-h*.7],[w,h*.3],[w*.2,h],[-w*.7,h*.7]].map(q=>[cx+q[0]*Math.cos(rot)-q[1]*Math.sin(rot),cy+q[0]*Math.sin(rot)+q[1]*Math.cos(rot)]);
+   icePoly(pts,i%3?'rgba(191,234,255,.18)':'rgba(125,211,252,.22)','rgba(18,58,92,.34)',2.5)}
+  // Rachaduras grossas com borda de luz, ramificadas, sem teia fina.
+  for(let i=0;i<5;i++){let a=iceMeteorRand(fx.seed,i+400)*Math.PI*2;let px=fx.x+Math.cos(a)*fx.r*.2,py=fx.y+Math.sin(a)*fx.r*.19;
+   for(let seg=0;seg<3;seg++){const len=fx.r*(.1+iceMeteorRand(fx.seed,i*10+seg+430)*.07),nx=px+Math.cos(a)*len,ny=py+Math.sin(a)*len*.94;
+    ctx.strokeStyle='rgba(9,52,86,.62)';ctx.lineWidth=5-seg;ctx.lineCap='square';ctx.beginPath();ctx.moveTo(iceQ(px),iceQ(py));ctx.lineTo(iceQ(nx),iceQ(ny));ctx.stroke();
+    ctx.strokeStyle='rgba(234,252,255,.55)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(iceQ(px),iceQ(py+3));ctx.lineTo(iceQ(nx),iceQ(ny+3));ctx.stroke();
+    if(seg===1){const ba=a+(i%2?.7:-.7);ctx.strokeStyle='rgba(9,52,86,.5)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(iceQ(px),iceQ(py));ctx.lineTo(iceQ(px+Math.cos(ba)*fx.r*.17),iceQ(py+Math.sin(ba)*fx.r*.16));ctx.stroke()}
+    px=nx;py=ny;a+=(iceMeteorRand(fx.seed,i*10+seg+460)-.5)*.95}}
+  // Neve pixelada (quadradinhos, nao borrao).
+  for(let i=0;i<110;i++){const a=iceMeteorRand(fx.seed,i+500)*Math.PI*2,d=Math.sqrt(iceMeteorRand(fx.seed,i+620))*fx.r*.95,sx=fx.x+Math.cos(a)*d,sy=fx.y+Math.sin(a)*d*.95,sz=i%5?3:5;
+   ctx.fillStyle=i%4?'rgba(255,255,255,.5)':'rgba(103,232,249,.55)';ctx.fillRect(iceQ(sx),iceQ(sy),sz,sz)}
+  // Cristais agrupados e irregulares: altos atras, baixos na frente.
+  const clusterDeg=[-168,-142,-116,-90,-63,-37,-13,16,45,78,112,148];
+  clusterDeg.forEach((deg,i)=>{const a=deg*Math.PI/180+fx.seed*.5,bx=fx.x+Math.cos(a)*fx.r*.96,by=fx.y+Math.sin(a)*fx.r*.92;
+   const back=Math.sin(a)<-.25,front=Math.sin(a)>.45;
+   const grow=clamp((age-i*.035)/.38,0,1),ease=1-Math.pow(1-grow,3);if(ease<=0)return;
+   const h=((back?68:front?26:46)+iceMeteorRand(fx.seed,i+760)*(back?30:front?12:20))*ease;
+   const tx=-Math.sin(a),ty=Math.cos(a)*.4,lean=(iceMeteorRand(fx.seed,i+790)-.5)*.34;
+   iceCrystal(bx+tx*22,by+ty*22,h*.58,15+iceMeteorRand(fx.seed,i+820)*6,lean+.16,true);
+   iceCrystal(bx-tx*21,by-ty*21,h*.72,17+iceMeteorRand(fx.seed,i+850)*6,lean-.14,false);
+   iceCrystal(bx,by,h,23+iceMeteorRand(fx.seed,i+880)*8,lean,i%3===0)});
+  // Lajes de runa medievais marcando o raio real de 220.
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2+fx.seed*2+.22;iceRuneSlab(fx.x+Math.cos(a)*fx.r*.985,fx.y+Math.sin(a)*fx.r*.95,a,i)}
+  ctx.restore();
+ }
+}
+function drawIceMeteorSky(cam){
+ for(const fx of game.iceMeteors||[]){
+  const age=(Date.now()-fx.startedAt)/1000;if(age>7.9)continue;
+  // Neve caindo dentro da zona, em quadradinhos pixel.
+  ctx.save();for(let i=0;i<26;i++){const a=iceMeteorRand(fx.seed,i+900)*Math.PI*2,d=Math.sqrt(iceMeteorRand(fx.seed,i+940))*fx.r*.9;
+   const fallY=((age*(34+iceMeteorRand(fx.seed,i+980)*30)+iceMeteorRand(fx.seed,i+1020)*300)%300)-150;
+   ctx.fillStyle='rgba(255,255,255,.65)';const sz=i%4?3:5;ctx.fillRect(iceQ(fx.x+Math.cos(a)*d+Math.sin(age*2+i)*6),iceQ(fx.y+Math.sin(a)*d*.92+fallY*.55),sz,sz)}
+  ctx.restore();
+  for(let k=0;k<7;k++){
+   const impact=.45+k,fall=clamp(1-(impact-age)/.45,0,1),since=age-impact;
+   const ox=(iceMeteorRand(fx.seed,k+300)-.5)*fx.r*1.05,oy=(iceMeteorRand(fx.seed,k+340)-.5)*fx.r*.8;
+   const ix=fx.x+ox,iy=fx.y+oy;
+   if(age<impact&&fall>0){
+    const e=fall*fall,mx=ix+285*(1-e),my=iy-445*(1-e),size=29+13*e;
+    // Sombra de queda no ponto do impacto (leitura de gameplay).
+    ctx.save();ctx.fillStyle=`rgba(8,47,73,${.16+.3*e})`;ctx.beginPath();ctx.ellipse(ix,iy+6,16+40*e,(16+40*e)*.4,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.save();
+    // Rastro em fitas facetadas e lascas pixel, sem linha suave com blur.
+    const dx=.54,dy=-.84,px=.84,py=.54;
+    [[0,155,size*.44,'rgba(165,227,255,.34)'],[-size*.5,120,size*.3,'rgba(56,189,248,.3)'],[size*.5,128,size*.32,'rgba(192,132,252,.16)']].forEach((rib,ri)=>{
+     const oxr=px*rib[0],oyr=py*rib[0],len=rib[1]*(.55+.45*e),wid=rib[2];
+     icePoly([[mx+oxr+px*wid,my+oyr+py*wid],[mx+oxr+dx*len,my+oyr+dy*len],[mx+oxr-px*wid,my+oyr-py*wid],[mx+oxr-dx*size*.4,my+oyr-dy*size*.4]],rib[3],null)});
+    for(let s=0;s<16;s++){const t=s/16,d=size*.7+t*205,jx=(iceMeteorRand(fx.seed,k*40+s+1100)-.5)*size*1.5,jy=(iceMeteorRand(fx.seed,k*40+s+1140)-.5)*size*1.5;
+     ctx.fillStyle=s%3?'rgba(234,252,255,.85)':'rgba(103,232,249,.8)';const sz=s%4?4:7;ctx.fillRect(iceQ(mx+dx*d+px*jx),iceQ(my+dy*d+py*jy),sz,sz)}
+    // Espinhos de gelo na traseira (lado do rastro).
+    for(let s=0;s<4;s++){const bx=mx+size*(.28+s*.2),by=my-size*(.52-s*.24),len=size*(.75-s*.1);
+     icePoly([[bx-8,by+10],[bx+dx*len,by+dy*len],[bx+12,by-4]],s%2?'#7cc7ea':'#c9f2ff','#123a5c',3)}
+    // Corpo: rocha de gelo facetada, tons chapados, contorno grosso.
+    const pts=[];for(let s=0;s<11;s++){const a=s/11*Math.PI*2+fx.seed*4+k,rr=size*(.78+iceMeteorRand(fx.seed,k*20+s)*.34);pts.push([mx+Math.cos(a)*rr,my+Math.sin(a)*rr*.9])}
+    const cx=mx-size*.08,cy=my-size*.1,tones=['#c9f2ff','#5db3e2','#2b76ad','#8fd8f7','#1d5f8f','#a8e2fb','#3d94c9','#27567e','#7cc7ea','#eafcff','#4ea6d4'];
+    pts.forEach((q,s)=>icePoly([[cx,cy],q,pts[(s+1)%pts.length]],tones[s],null));
+    icePoly(pts,null,'#102f4a',4.5);
+    icePoly([[mx-size*.72,my+size*.34],[mx-size*.1,my+size*.78],[mx+size*.55,my+size*.55],[mx+size*.2,my+size*.16]],'rgba(51,65,85,.88)','#102f4a',3); // barriga de pedra escura
+    icePoly([[mx-size*.66,my-size*.42],[mx-size*.18,my-size*.78],[mx+size*.3,my-size*.5],[mx-size*.05,my-size*.14]],'#ffffff',null); // coroa de neve
+    ctx.strokeStyle='rgba(16,47,74,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(iceQ(mx-size*.45),iceQ(my+size*.05));ctx.lineTo(iceQ(mx-size*.05),iceQ(my-size*.28));ctx.lineTo(iceQ(mx+size*.38),iceQ(my-size*.05));ctx.stroke(); // trinca
+    ctx.fillStyle='#ffffff';ctx.fillRect(iceQ(mx-size*.52),iceQ(my-size*.62),5,5);ctx.fillRect(iceQ(mx-size*.52)-5,iceQ(my-size*.62)+2,15,3);ctx.fillRect(iceQ(mx-size*.52)+2,iceQ(my-size*.62)-5,3,15); // brilho pixel
+    ctx.restore();
+   }
+   if(since>=0&&since<.42){
+    const q=since/.42;ctx.save();ctx.globalAlpha=1-q*.85;
+    // Estrela de impacto facetada (sem anel de elipse).
+    const star=(r,fill,rot)=>{const pts=[];for(let s=0;s<16;s++){const a=s/16*Math.PI*2+rot,rr=s%2?r*.42:r*(.8+iceMeteorRand(fx.seed,k*30+s+1200)*.35);pts.push([ix+Math.cos(a)*rr,iy+Math.sin(a)*rr*.52])}icePoly(pts,fill,'#123a5c',2.5)};
+    star(52+105*q,'rgba(234,252,255,.92)',fx.seed+k);
+    star(30+58*q,'rgba(103,232,249,.9)',fx.seed+k+.4);
+    // Lascas voando com arco, cada uma com duas facetas.
+    for(let s=0;s<13;s++){const a=s/13*Math.PI*2+iceMeteorRand(fx.seed,k*40+s+1300)*.4,d=(26+118*q)*(0.7+iceMeteorRand(fx.seed,k*40+s+1340)*.55);
+     const sx=ix+Math.cos(a)*d,sy=iy+Math.sin(a)*d*.55-Math.sin(q*Math.PI)*(34+iceMeteorRand(fx.seed,k*40+s+1380)*46),len=11+iceMeteorRand(fx.seed,k*40+s+1420)*15;
+     ctx.save();ctx.translate(iceQ(sx),iceQ(sy));ctx.rotate(a+q*2.4);
+     icePoly([[len,0],[-len*.6,-len*.34],[-len*.25,0]],'#eafcff','#123a5c',2.5);
+     icePoly([[len,0],[-len*.25,0],[-len*.6,len*.34]],'#3d94c9','#123a5c',2.5);
+     ctx.restore()}
+    for(let s=0;s<18;s++){const a=iceMeteorRand(fx.seed,k*50+s+1500)*Math.PI*2,d=q*(40+iceMeteorRand(fx.seed,k*50+s+1540)*120);
+     ctx.fillStyle=s%3?'#ffffff':'#67e8f9';const sz=s%4?4:6;ctx.fillRect(iceQ(ix+Math.cos(a)*d),iceQ(iy+Math.sin(a)*d*.55-Math.sin(q*Math.PI)*30),sz,sz)}
+    ctx.restore();
+   }
+  }
+ }
+}
 function useSkill(i){
  if(!game||game.paused)return;const p=game.player,skill=SKILLS[p.classId][i],unlock=skillUnlockLevel(i,p.accelerated);
  const citySafe=inCity(p);
@@ -6359,7 +6502,7 @@ function useSkill(i){
  if(p.classId==='mage'){
    if(i===0){const r=rollDamage(1.7);fireProjectile(ang,650,r.amount,r.crit,{explode:120,color:'#fb923c',r:14,life:1.4,skill:true})}
    if(i===2){let pool=near.filter(m=>dist(m,p)<560).sort((a,b)=>dist(a,p)-dist(b,p)).slice(0,4);pool.forEach((m,idx)=>{burst(m.x,m.y,'#facc15',18);hit(m,1.65-idx*.18)})}
-   if(i===3)near.filter(m=>dist(m,p)<220+m.radius).forEach(m=>hit(m,4.65,3));
+   if(i===3)castIceMeteorSkill(p,target);
    if(i===1)castRainSkill(p,target,'arcane')
  }
  if(p.classId==='priest'){
@@ -7013,7 +7156,7 @@ function updateProjectiles(dt){
    t.timer-=dt;
    if(t.timer<=0&&!t.done){
      t.done=true;
-     if(t.friendly){for(const m of game.monsters){if(m.dead)continue;const tdx=m.x-t.x,tdy=m.y-t.y,tr=t.r+m.radius;if(tdx*tdx+tdy*tdy<tr*tr)damageMonster(m,t.damage,false,{skill:true})}burst(t.x,t.y,'#fde047',42)}
+     if(t.friendly){for(const m of game.monsters){if(m.dead)continue;const tdx=m.x-t.x,tdy=m.y-t.y,tr=t.r+m.radius;if(tdx*tdx+tdy*tdy<tr*tr){if(t.slow&&m.state!=='return')m.slowUntil=Math.max(m.slowUntil||0,Date.now()+t.slow*1000);if(t.rain==='iceMeteor')applyStatus(m,'chill',3,t.damage*.055);damageMonster(m,t.damage,false,{skill:true})}}burst(t.x,t.y,'#fde047',t.rain==='iceMeteor'?0:42)}
      else if(t.line&&t.monster&&!t.monster.dead&&t.patternId==='shot'){
        const victim=t.targetPet&&game.pet&&!game.pet.down?game.pet:p;
        const inRange=!t.autoAttack||Math.hypot(victim.x-t.monster.x,victim.y-t.monster.y)<=(t.hitRange||monsterAutoAttackHitRange(t.monster));
@@ -7031,6 +7174,7 @@ function updateFx(dt){trimFxArrays();
  compactInPlace(game.particles,p=>p.life>0);
  if(game.rings){for(const r of game.rings){r.r+=(r.maxR-r.r)*dt*7;r.life-=dt}compactInPlace(game.rings,r=>r.life>0)}
  if(game.skillRectFx){for(const r of game.skillRectFx)r.life-=dt;compactInPlace(game.skillRectFx,r=>r.life>0)}
+ if(game.iceMeteors)compactInPlace(game.iceMeteors,fx=>(Date.now()-fx.startedAt)/1000<=7.9);
  for(const t of game.texts){t.y-=38*dt;t.life-=dt}
  compactInPlace(game.texts,t=>t.life>0);
 }
@@ -7776,13 +7920,13 @@ function spawnSkillFx(index){
    const fx=p.classId==='warrior'||p.classId==='dualblade'?'slash':p.classId==='archer'?'streak':p.classId==='mage'?(index===1||index===2?'lightning':index===3?'ice':'flame'):'ray';
    game.particles.push({x:p.x,y:p.y-10,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-rand(0,55),life:rand(.35,.9),color:index===3&&p.classId==='mage'?'#7dd3fc':color,r:rand(3,8),fx,angle:a});
  }
- ringFx(p.x,p.y,color,105+index*28);
+ ringFx(p.x,p.y,p.classId==='mage'&&index===3?'#7dd3fc':color,105+index*28);
  if(p.classId==='warrior'){burst(p.x,p.y,'#fbbf24',fxCount(22,8));if(index===3)ringFx(p.x,p.y,'#ef4444',190)}
  if(p.classId==='archer'){const ang=angleTo(p,target);for(let k=-3;k<=3;k++)game.particles.push({x:p.x,y:p.y-18,vx:Math.cos(ang+k*.13)*520,vy:Math.sin(ang+k*.13)*520,life:.34,color:'#ecfccb',r:4,fx:'streak',angle:ang+k*.13})}
  if(p.classId==='mage'&&index===0){burst(target.x,target.y,'#fb923c',fxCount(34,12));ringFx(target.x,target.y,'#f97316',130)}
  if(p.classId==='mage'&&index===1){burst(target.x,target.y,'#c084fc',fxCount(28,10));ringFx(target.x,target.y,'#a855f7',170)}
  if(p.classId==='mage'&&index===2)burst(target.x,target.y,'#facc15',fxCount(28,10));
- if(p.classId==='mage'&&index===3){burst(p.x,p.y,'#7dd3fc',fxCount(34,12));ringFx(p.x,p.y,'#bae6fd',170)}
+ if(p.classId==='mage'&&index===3){/* meteoro nasce no cursor: castIceMeteorSkill/skillRain desenha */}
  if(p.classId==='dualblade'){if(index===1)spawnBladeDanceFx(p.x,p.y,angleTo(p,target));else{burst(p.x,p.y-10,index===3?'#fde047':'#fca5a5',fxCount(index===3?38:26,12));ringFx(p.x,p.y,index===3?'#facc15':'#dc2626',index===3?260:130)}}
  if(p.classId==='priest'){burst(p.x,p.y-28,'#fde047',fxCount(32,12));ringFx(p.x,p.y,'#fef08a',150);for(let i=0;i<fxCount(12,5);i++)game.particles.push({x:p.x+rand(-70,70),y:p.y+30,vx:rand(-18,18),vy:rand(-190,-90),life:rand(.5,1),color:'#fff7d6',r:rand(2,4),fx:'ray',angle:-Math.PI/2})}
 }
@@ -9109,6 +9253,7 @@ function draw(){
  }
  for(const t of game.telegraphs){
    if(!(t.shape==='line'||t.line)&&(t.x<cam.x-(t.r||70)-180||t.x>cam.x+VIEW_W()+(t.r||70)+180||t.y<cam.y-(t.r||70)-180||t.y>cam.y+VIEW_H()+(t.r||70)+180))continue;
+   if(t.rain==='iceMeteor')continue; // Meteoro de Gelo tem arte propria no chao, sem anel generico
    const prog=clamp(1-t.timer/t.duration,0,1),alpha=.16+.46*prog;
    ctx.save();ctx.fillStyle=`rgba(${t.color},${alpha})`;ctx.strokeStyle=`rgba(${t.color},.96)`;ctx.lineWidth=3;
    if(t.shape==='line'||t.line){
@@ -9136,6 +9281,7 @@ function draw(){
    // Telegraph sem escrita no mundo; forma/cor mostram a area.
    ctx.restore();
  }
+ drawIceMeteorGround(cam);
  drawDrops(cam);
  drawMobCorpses(cam);
  drawPriestBolts();
@@ -9178,6 +9324,7 @@ const aimed=game.settings.aimReticle===false?null:aimTarget();
  for(const pt of game.particles){if(pt.x<cam.x-80||pt.x>cam.x+VIEW_W()+80||pt.y<cam.y-80||pt.y>cam.y+VIEW_H()+80)continue;ctx.globalAlpha=clamp(pt.life*1.6,0,1);ctx.fillStyle=pt.color;if(lowFx)ctx.fillRect(pt.x-pt.r,pt.y-pt.r,pt.r*2,pt.r*2);else{ctx.beginPath();ctx.arc(pt.x,pt.y,pt.r,0,Math.PI*2);ctx.fill()}}
  for(const r of game.rings||[]){if(r.x<cam.x-r.maxR-40||r.x>cam.x+VIEW_W()+r.maxR+40||r.y<cam.y-r.maxR-40||r.y>cam.y+VIEW_H()+r.maxR+40)continue;ctx.save();ctx.globalAlpha=clamp(r.life*1.7,0,1);ctx.strokeStyle=r.color;ctx.lineWidth=5;ctx.shadowColor=r.color;ctx.shadowBlur=lowFx?0:14;ctx.beginPath();ctx.ellipse(r.x,r.y,r.r,r.r*.45,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
  ctx.globalAlpha=1;
+ drawIceMeteorSky(cam);
  for(const pt of game.particles){
    if(!pt.fx||pt.x<cam.x-90||pt.x>cam.x+VIEW_W()+90||pt.y<cam.y-90||pt.y>cam.y+VIEW_H()+90)continue;
    ctx.save();ctx.globalAlpha=clamp(pt.life*1.8,0,1);ctx.translate(pt.x,pt.y);ctx.rotate(pt.angle||0);
@@ -11171,7 +11318,7 @@ const SKILL_DETAILS={
   {mult:1.7,damage:'170% do dano base em cada monstro na explosão',effect:'Projétil na direção do cursor, alcance 700. Para no primeiro corpo e explode em raio 120 nesse impacto.'},
   {mult:1.7,hits:5,damage:'170% do dano base por hit, 5 hits: até 850% se o monstro ficar dentro o tempo todo',effect:'Círculo de raio 170 no chão, no cursor (alcance 800). Primeiro hit após 0,45s, depois raios de energia a cada 0,75s. Sair do círculo desvia dos hits seguintes.'},
   {mult:1.65,damage:'165% no 1º alvo, 147% no 2º, 129% no 3º e 111% no 4º: até 551% somando os 4',effect:'Salta entre até 4 monstros mais perto de você, alcance 560.'},
-  {mult:4.65,damage:'465% do dano base em cada monstro atingido',effect:'Nova ao redor de você, raio 220. Lentidão de 3s: monstro anda a 45% da velocidade.'}],
+  {mult:0.67,hits:7,damage:'67% do dano base por hit, 7 hits em 7 segundos: até 469% se o monstro ficar dentro o tempo todo',effect:'Meteoro de gelo cai no cursor (alcance 700), círculo de raio 220 no chão. Primeiro hit após 0,45s, depois 1 hit por segundo. Cada hit aplica lentidão de 3s: monstro anda a 45% da velocidade. Sair do círculo desvia dos hits seguintes.'}],
  priest:[
   {mult:1.05,damage:'105% do dano base em monstros a até 230 de você, fora da cidade',effect:'Cura você e todo mundo da PT no mesmo mapa, sem limite de distância dentro dele. Outro mapa não cura: 15% do HP máximo de cada um +1 por ponto de Fé do Sacerdote. No solo, limpa a lentidão de teia/maldição e a maldição do chefe só do Sacerdote; não limpa lentidão da PT nem de duelo. Escudo de -25% de dano por 4,2s fica só no Sacerdote. Na cidade cura sem causar dano.'},
   {mult:0,damage:'Sem dano. É buff de XP',effect:'XP por 10 minutos para você e a party no mesmo mapa no momento da conjuração: +15% +0,05% por ponto de Devoção (+0,25% a cada 5). Recast mais fraco não rebaixa buff maior. Pode conjurar na cidade.'},
@@ -11982,7 +12129,7 @@ function applyStatus(m,kind,seconds,power=0){
 function applyClassStatus(m,classId,skillIndex,amount){
  if(classId==='warrior'||classId==='dualblade')return applyStatus(m,'bleed',4,amount*.045);
  if(classId==='archer')return applyStatus(m,'marked',skillIndex===3?6:4,0); // Flecha de Gelo e a tecla 4
- if(classId==='mage')return applyStatus(m,skillIndex===3?'chill':'burn',skillIndex===3?3:4,amount*.055); // Nova de Gelo e a tecla 4
+ if(classId==='mage')return applyStatus(m,skillIndex===3?'chill':'burn',skillIndex===3?3:4,amount*.055); // Meteoro de Gelo e a tecla 4
  if(classId==='priest')return applyStatus(m,'marked',5,0);
  return false;
 }
@@ -13635,9 +13782,9 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,resetPetAttrs,executeResetPetAttrs,petAllocatedPoints,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,petTooltipHtml,showPetTooltip,petMiniPrimary,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,PET_HP_PER_LEVEL,PET_MANA_PER_LEVEL,PET_MANA_GROWTH_PER_LEVEL,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILLS,petSkillFor,petSkillManaCost,petDropBonusActive,petSpeedBonusActive,applyPetVenom,petVenomMoveMult,petVenomAttackCooldownMult,petCritBonus,petReflectAmount,consumePetFreeSkill,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,dropChanceAtLeastOne,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
- BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
+ BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261219-arqueira-range-672"></script>
+<script src="multiplayer-client.js?v=20261219-meteoro-roxo-aprovados"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

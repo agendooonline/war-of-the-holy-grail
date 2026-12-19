@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-arqueira-range-672';
+  const BUILD_ID = '20261219-meteoro-roxo-aprovados';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -3850,7 +3850,8 @@
       if (game && (msg.duel || msg.casterId !== myId)) {
         const telegraph = (msg.telegraphMs || 450) / 1000;
         for (let h = 0; h < (msg.hits || 5); h++)
-          game.telegraphs.push({ x: msg.x, y: msg.y, r: msg.r || 170, timer: telegraph + h * ((msg.intervalMs || 750) / 1000), duration: telegraph + h * ((msg.intervalMs || 750) / 1000), friendly: true, rain: msg.kind, damage: 0, color: msg.kind === 'arrows' ? '132,204,22' : '192,132,252' });
+          game.telegraphs.push({ x: msg.x, y: msg.y, r: msg.r || 170, timer: telegraph + h * ((msg.intervalMs || 750) / 1000), duration: telegraph + h * ((msg.intervalMs || 750) / 1000), friendly: true, rain: msg.kind, damage: 0, color: msg.kind === 'arrows' ? '132,204,22' : msg.kind === 'iceMeteor' ? '125,211,252' : '192,132,252' });
+        if (msg.kind === 'iceMeteor' && typeof spawnIceMeteorFx === 'function') spawnIceMeteorFx(msg.x, msg.y, msg.r || 220);
       }
     }
     else if (msg.type === 'playerSlow') {
@@ -4438,7 +4439,7 @@
     if (p.level < unlock) return toastSafe(skill.name + ' libera no nível ' + unlock + '.');
     if (game.skillCds[i] > 0) return;
     if (!p.petFreeSkill && p.mana < skill.mana) return (typeof deniedFeedback==='function'?deniedFeedback('mana','skill'+i):toastSafe('Mana insuficiente.'));
-    const isRain = i === 1 && (p.classId === 'archer' || p.classId === 'mage');
+    const isRain = (i === 1 && (p.classId === 'archer' || p.classId === 'mage')) || (i === 3 && p.classId === 'mage'); // Meteoro de Gelo tambem e circulo no cursor
     const isPureBuff = (p.classId === 'priest' && (i === 1 || i === 3)) || (p.classId === 'warrior' && i === 1); // Louvor/Coracao/Egide: buff puro, sem mirar oponente
     if (!isRain && !isPureBuff && !duelAimOk()) { toastSafe('Mire no duelista para usar a habilidade nele.'); return; }
     const ang = aimAngleNow(); p.facing = ang; p.aimAngle = ang;
