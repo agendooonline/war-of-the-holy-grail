@@ -385,20 +385,38 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-defesa-500-teto-50';
+  const BUILD_ID = '20261219-defesa-ui-cache';
   let buildReloading = false;
   function checkBuildHandshake(data) {
-    // Aba/cliente velho com servidor novo: recarrega uma vez por build
-    // (index e no-store, entao o reload traz HTML+cliente atuais).
+    // Aba/cliente velho com servidor novo: recarrega com URL versionada.
+    // Se o primeiro reload cair ainda no deploy e trouxer HTML velho,
+    // tenta de novo apos 15s em vez de ficar preso no build antigo
+    // (Marcelo 2026-12-19: Defesa 206,7 mostrando reducao 50%).
     if (!data || !data.buildId || data.buildId === BUILD_ID || buildReloading) return false;
     try {
-      if (sessionStorage.getItem('wohg-build-reload') === data.buildId) return false;
-      sessionStorage.setItem('wohg-build-reload', data.buildId);
+      const raw = sessionStorage.getItem('wohg-build-reload') || '';
+      const [seenBuild, seenAt] = raw.split(':');
+      if (seenBuild === data.buildId && Date.now() - Number(seenAt || 0) < 15000) return false;
+      sessionStorage.setItem('wohg-build-reload', data.buildId + ':' + Date.now());
     } catch {}
     buildReloading = true;
-    try { location.reload(); } catch {}
+    try {
+      const url = new URL(location.href);
+      url.searchParams.set('build', data.buildId);
+      location.replace(url.toString());
+    } catch { try { location.reload(); } catch {} }
     return true;
   }
+  // Aba aberta durante deploy pode nao reconectar na hora: confere o
+  // build a cada 15s e atualiza sozinha, sem Ctrl+F5.
+  setInterval(async () => {
+    if (buildReloading || document.hidden) return;
+    try {
+      const res = await fetch('/api/auth/status', { method: 'GET', cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      checkBuildHandshake(data);
+    } catch {}
+  }, 15000);
   let probePromise = null, probeRetryAt = 0;
   async function probeServer(maxMs = 30000) {
     if (serverMode === true) return true;
