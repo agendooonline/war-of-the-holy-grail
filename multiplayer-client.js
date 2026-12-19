@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-contador-online';
+  const BUILD_ID = '20261219-arqueira-range-672';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -4367,7 +4367,7 @@
     const p = game.player, ang = aimAngleNow();
     const toOpponent = Math.atan2(opponent.y - p.y, opponent.x - p.x);
     const diff = Math.abs(((toOpponent - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
-    const range = p.classId === 'warrior' ? 240 : p.classId === 'priest' ? 420 : 680;
+    const range = p.classId === 'warrior' ? 240 : p.classId === 'priest' ? 420 : p.classId === 'archer' ? 762 : 680; // Arqueira 672+90, espelho do gate do servidor
     return Math.hypot(opponent.x - p.x, opponent.y - p.y) <= range && diff < .55;
   }
   function sendDuelAttack(kind, skillIndex = null, extra = {}) {
