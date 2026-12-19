@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-pet-nivel50-admin';
+  const BUILD_ID = '20261219-slot-sem-bypass';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -1249,7 +1249,7 @@
       if (merged.market) { game.market = merged.market;
         if (Array.isArray(merged.market.listings)) { marketListings = merged.market.listings.map(normalizeServerListing).filter(Boolean); serverMarketKnown = true; game.market.listings = marketListings; } }
       if (merged.account) game.account = merged.account;
-      if (typeof saveGame === 'function') saveGame(true); // gasto/bau preservado entra no espelho e enfileira sync
+      if (saved && saved.classId === game.player.classId && (saved.createdAt ?? null) === (game.player.createdAt ?? null) && typeof saveGame === 'function') saveGame(true); // recusado nao ressuscita no espelho
       if (preservedChestMove && typeof saveChest === 'function') saveChest();
       if (typeof updateHud === 'function') updateHud();
       refreshInventoryPanels();
@@ -3756,8 +3756,15 @@
     }
     else if (msg.type === 'characterRequired') {
       intentionalClose = true; authFailed = true; connectionStatus = 'escolha um personagem';
-      toastSafe(msg.message || 'Escolha um personagem salvo da conta.', 7000);
       try { ws?.close(); } catch {}
+      ws = null; myId = null; joinedFor = null;
+      if (typeof closePanels === 'function') closePanels();
+      ['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id => document.getElementById(id)?.classList.add('hidden'));
+      document.getElementById('deathScreen')?.classList.add('hidden');
+      document.getElementById('startScreen')?.classList.remove('hidden');
+      if (typeof game !== 'undefined') game = null; // sem solo com personagem recusado
+      if (typeof buildClassChoices === 'function') buildClassChoices();
+      toastSafe(msg.message || 'Escolha um personagem salvo da conta.', 7000);
       renderPanel(true);
     }
     else if (msg.type === 'priestBolt') { if (typeof spawnPriestBolt === 'function' && msg.casterId !== myId) spawnPriestBolt(msg.x, msg.y - 18, msg.tx, msg.ty - 10, msg.hit); } // dedupe por autor/id: proprio ja previu (PvE e duelo), outro Sacerdote perto aparece
@@ -4207,7 +4214,7 @@
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
       // HP/nivel nao vao como verdade. Servidor deve carregar personagem pela conta e slot.
       send({ type: 'join', token: serverToken, account: user ? user.login : '', slotIndex: p.slotIndex,
-        name: p.name, classId: p.classId, predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
+        name: p.name, classId: p.classId, createdAt: p.createdAt || null, predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
         facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing||0):p.facing||0, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.moveAngle ?? p.facing ?? 0):p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0,
         petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y,
         petFacing: pet?.facing || 0, petMoving: !!pet?.moving,
