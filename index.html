@@ -2794,6 +2794,44 @@ body:has(#startScreen:not(.hidden)) #mpChat,body:has(#startScreen:not(.hidden)) 
 @media(max-height:820px){.stashTabs{min-height:36px}.stashTab{height:36px;min-height:36px}.stashGrid,.stashGridChest{gap:6px!important}.stashGrid{width:min(100%,max(280px,calc((100dvh - 490px)*1.6)));margin:0 auto}.stashGridChest{width:min(100%,max(210px,calc((100dvh - 490px)*1.2)))}}
 body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;max-width:min(560px,calc(100vw - 32px))!important}
 @media(max-width:760px){.stashLayout{grid-template-columns:1fr!important}.stashGrid,.stashGridChest{grid-template-columns:repeat(6,minmax(0,1fr))!important;width:100%}.filterBar{flex-wrap:wrap}.filterBar input{min-width:0;flex:1}.stashBulk button{min-width:0;flex:1}}
+
+/* MERCADO_FILTROS_20261219: previa v2 aprovada. Filtros em tiles, grade 6x3, pocoes pequenas. */
+#servicePanel.mk2Wide{width:min(1868px,97vw)!important;max-height:96dvh;overflow:auto}
+.mk2Top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.mk2Top .glorysBar{flex:1;min-width:180px;margin:0}
+.mk2Pots{display:flex;gap:8px;align-items:center}
+.mk2Pot{display:flex;gap:5px;align-items:center;padding:5px 8px;border:2px solid rgba(201,162,78,.55);border-radius:14px;background:linear-gradient(165deg,#2b2114,#14100a)}
+.mk2Pot .itemArt{width:38px;height:38px;display:block}
+.mk2Pot b{color:#ffe9ad;font-size:14px;white-space:nowrap}
+.mk2Pot button{min-height:34px;padding:4px 8px;font-weight:800;border-radius:10px}
+.mk2Layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
+.mk2Filters{border:2px solid rgba(201,162,78,.5);border-radius:18px;padding:12px;background:linear-gradient(165deg,rgba(43,33,20,.92),rgba(16,12,8,.96));position:sticky;top:0}
+.mk2Filters h3{margin:10px 0 7px;color:#ffe9ad;font-size:15px;letter-spacing:.04em}
+.mk2Filters h3:first-child{margin-top:0}
+.mk2CatGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.mk2Cat{min-height:64px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:800;padding:5px 2px;position:relative}
+.mk2Cat .itemArt,.mk2Cat svg,.mk2Cat .atlasIcon{width:34px;height:34px;display:block}
+.mk2Cat small{font-size:10px;opacity:.85}
+.mk2Cat.mk2On,.mk2Chip.mk2On,.mk2Gem.mk2On{outline:3px solid #f5c542;box-shadow:0 0 14px rgba(245,197,66,.55)}
+.mk2Cat.mk2Zero{opacity:.45}
+.mk2Chips{display:flex;flex-wrap:wrap;gap:6px}
+.mk2Chip{min-height:40px;border-radius:999px;padding:5px 11px;font-weight:800;display:inline-flex;gap:6px;align-items:center}
+.mk2Chip .classSprite,.mk2Chip img{width:26px;height:26px;object-fit:contain}
+.mk2Gems{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.mk2Gem{min-height:42px;border-radius:12px;font-weight:800;font-size:12px}
+.mk2Gem i{display:inline-block;width:12px;height:12px;border-radius:3px;transform:rotate(45deg);margin-right:5px;vertical-align:-1px}
+.mk2Search{width:100%;min-height:44px;font-size:16px;border-radius:12px;padding:8px 11px;box-sizing:border-box}
+.mk2Grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.mk2Grid .listingWrap{min-width:0}
+.mk2Grid .itemTile{width:100%;aspect-ratio:1;height:auto}
+.mk2Bar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+.mk2Bar select{min-height:40px;border-radius:10px;font-weight:800}
+.mk2Pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;font-weight:900;color:#ffe9ad}
+.mk2Pager button{min-width:48px;min-height:44px;border-radius:12px;font-weight:900}
+.mk2Empty{grid-column:1/-1;text-align:center;padding:44px 16px;color:#e8dcc0;font-weight:800}
+.mk2Count{color:#d6c7a3;font-weight:800}
+@media(max-width:1024px){.mk2Layout{grid-template-columns:1fr}.mk2Filters{position:static}.mk2Grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:620px){.mk2Grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.mk2CatGrid{grid-template-columns:repeat(3,1fr)}}
 </style>
 </head>
 <body>
@@ -10543,10 +10581,10 @@ function serviceHeader(npc){
 }
 function listingTileHtml(listing,source,actions){
  const price=listing.priceGlorys,fee=marketFeeGlorys(price||0),net=marketSellerNetGlorys(price||0);
- const sellerClass=CLASSES[listing.sellerClassId]||CLASSES[listing.ownerClassId]||null;
+ const sellerClassId=(listing.sellerClassId||listing.ownerClassId);const sellerClass=sellerClassId==='dualblade'?null:(CLASSES[sellerClassId]||null);
  const sellerLabel=sellerClass?`${listing.ownerName} • ${sellerClass.name}`:listing.ownerName;
  const extra=`${price} Glorys`;
- const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Vendedor ${escapeHtml(sellerLabel)}" title="Vendedor: ${escapeHtml(sellerLabel)}">${classSpriteHtml(listing.sellerClassId||listing.ownerClassId,'seller')}</span>`:'';
+ const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Vendedor ${escapeHtml(sellerLabel)}" title="Vendedor: ${escapeHtml(sellerLabel)}">${classSpriteHtml(sellerClassId,'seller')}</span>`:'';
  return `<div class="listingWrap"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}<span class="priceSeal" aria-label="Preço ${price} Glorys">${price} G</span></div><span class="sellerNameUnder" title="Vendedor: ${escapeHtml(sellerLabel)}">${escapeHtml(listing.ownerName)}</span></div>`;
 }
 function selectSmithItem(id){uiState.smithItemId=id;uiState.smithTab='fortify';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
@@ -10945,8 +10983,313 @@ function smithFortifyPreviewHtml(item,req){
   :`Falha: perde 1 ${mat} e mantém +${item.fortify||0}.`;
  return `${gains||'sem ganho de atributo'}<br>${fail}`;
 }
+// =====================================================================
+// War of the Holy Grail, mercado novo (STI 2026-12-19, frente 02/10)
+// Modelo de dados e classificação de anúncios: categoria, classe da
+// arma, raridade e subcategoria de consumível, a partir do anúncio
+// como ele já existe hoje (listingPublic do server.mjs e
+// normalizeMarketListing do index.html). Nenhum campo novo é exigido
+// do servidor: tudo deriva de listing.sourceType + listing.item
+// (kind, slot, classReq, rarity, gem/gemLevel, name).
+//
+// Pronto para colar no index.html (sem import, sem dependência).
+// O bloco module.exports no fim só existe para o teste em Node;
+// no navegador ele é ignorado.
+//
+// Regras que este arquivo fixa:
+// - Categoria: weapons (weapon+offhand), armor, helmets, gloves,
+//   boots, accessories (amulet/earring/ring/bracelet), pet
+//   (coleira/sino), consumables. Cosmético (visual_boss) e item
+//   desconhecido/legado sem slot não têm tile na grade 3x3 aprovada:
+//   category 'cosmetic'/'unknown', onlyInAll=true, aparecem em Todos,
+//   na busca e no filtro de raridade, nunca somem.
+// - Classe: só arma primária/secundária tem classReq (regra atual do
+//   jogo). Espadachim (dualblade) é classe exclusiva: classReq fica
+//   guardado em cls.classReq, mas cls.publicClassId é null e o item
+//   só casa com o filtro de classe 'all'. Nunca renderizar medalhão
+//   nem o nome da classe a partir de publicClassId null.
+// - Raridade: confia em item.rarity válido (é a cor da borda do
+//   tile). Sem raridade válida, cai na raridade canônica do kind
+//   (SPECIAL_ITEM_DEFS do servidor, gema por gemLevel, visual
+//   mítico, poção comum) e por último 'common'.
+// - Consumível: pots (potion_hp/potion_mp e sourceType potHp/potMp),
+//   buffs (elixir_damage, food), materials (material_tear,
+//   material_sun, pliers, igual ao itemCategory atual), gems (gem).
+//   Utilitários sem tile próprio (reset, chest_expansion,
+//   pet_inventory_expansion, character_slot) ficam consumable
+//   'utility': aparecem em Consumíveis/Todos/busca e somem quando um
+//   dos 4 subfiltros está ligado. Decisão aberta no RELATORIO.md.
+// - Coleira/sino de pet ainda NÃO existem no código (nenhum kind ou
+//   slot). A classificação já aceita as formas futuras prováveis e
+//   um fallback por nome só quando kind/slot não dizem nada, para o
+//   anúncio nunca cair em categoria errada por nome forjado.
+// =====================================================================
+
+const MARKET_CATEGORIES = [
+  { id: 'all', label: 'Todos' },
+  { id: 'weapons', label: 'Armas' },
+  { id: 'armor', label: 'Armaduras' },
+  { id: 'helmets', label: 'Elmos' },
+  { id: 'gloves', label: 'Luvas' },
+  { id: 'boots', label: 'Botas' },
+  { id: 'accessories', label: 'Acessórios' },
+  { id: 'pet', label: 'Pet' },
+  { id: 'consumables', label: 'Consumíveis' },
+];
+const MARKET_PUBLIC_CLASS_IDS = ['warrior', 'archer', 'mage', 'priest']; // sem dualblade, de propósito
+const MARKET_CLASS_LABELS = { warrior: 'Guerreiro', archer: 'Arqueira', mage: 'Mago', priest: 'Sacerdote' };
+const MARKET_RARITY_IDS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
+const MARKET_RARITY_LABELS = { common: 'Comum', uncommon: 'Incomum', rare: 'Raro', epic: 'Épico', legendary: 'Lendário', mythic: 'Mítico' };
+const MARKET_CONSUMABLE_IDS = ['pots', 'buffs', 'materials', 'gems'];
+const MARKET_CONSUMABLE_LABELS = { pots: 'Pots', buffs: 'Buffs', materials: 'Materiais', gems: 'Gemas', utility: 'Utilitários' };
+const MARKET_PAGE_SIZE = 18; // grade 6x3 da prévia aprovada
+
+const MARKET_SLOT_CATEGORY = {
+  weapon: 'weapons', offhand: 'weapons',
+  armor: 'armor', helmet: 'helmets', gloves: 'gloves', boots: 'boots',
+  amulet: 'accessories', earring: 'accessories', ring: 'accessories', bracelet: 'accessories',
+  // Formas futuras prováveis da coleira e do sino do pet. Hoje o
+  // servidor rejeita slot fora de SLOTS no normalizeItem, então isto
+  // só passa a existir quando o item de pet for implementado.
+  pet_collar: 'pet', pet_bell: 'pet', collar: 'pet', bell: 'pet', coleira: 'pet', sino: 'pet',
+};
+const MARKET_SLOT_LABELS = {
+  weapon: 'Arma primária', offhand: 'Arma secundária', helmet: 'Elmo', armor: 'Armadura',
+  gloves: 'Luvas', boots: 'Botas', amulet: 'Amuleto', earring: 'Brinco', ring: 'Anel',
+  bracelet: 'Braçadeira', visual: 'Cosmético', pet_collar: 'Coleira do pet', pet_bell: 'Sino do pet',
+};
+// kind -> [categoria, subcategoria de consumível ou null]
+// Espelha ITEM_KINDS/SPECIAL_ITEM_DEFS do server.mjs.
+const MARKET_KIND_CLASS = {
+  equipment: [null, null], // categoria vem do slot
+  potion_hp: ['consumables', 'pots'],
+  potion_mp: ['consumables', 'pots'],
+  elixir_damage: ['consumables', 'buffs'],
+  food: ['consumables', 'buffs'],
+  material_tear: ['consumables', 'materials'],
+  material_sun: ['consumables', 'materials'],
+  pliers: ['consumables', 'materials'], // igual ao itemCategory atual (cliente e servidor)
+  gem: ['consumables', 'gems'],
+  reset: ['consumables', 'utility'],
+  chest_expansion: ['consumables', 'utility'],
+  pet_inventory_expansion: ['consumables', 'utility'], // Mochila do Companheiro NÃO é coleira/sino
+  character_slot: ['consumables', 'utility'],
+  visual_boss: ['cosmetic', null],
+  // Formas futuras prováveis do equipamento de pet.
+  pet_equipment: ['pet', null],
+  pet_collar: ['pet', null],
+  pet_bell: ['pet', null],
+};
+// Raridade canônica quando item.rarity falta ou é inválida
+// (SPECIAL_ITEM_DEFS do server.mjs; gema e visual tratados à parte).
+const MARKET_KIND_RARITY = {
+  material_tear: 'epic', material_sun: 'legendary', reset: 'epic',
+  chest_expansion: 'legendary', pet_inventory_expansion: 'legendary',
+  character_slot: 'legendary', elixir_damage: 'uncommon', food: 'uncommon',
+  pliers: 'rare', potion_hp: 'common', potion_mp: 'common', visual_boss: 'mythic',
+};
+// Sinônimos de busca: os que já existem no cliente (SEARCH_SYNONYMS)
+// mais os de categoria/classe/raridade montados na classificação.
+const MARKET_SEARCH_SYNONYMS = {
+  character_slot: 'chave slot personagem heroi novo desbloquear liberar',
+  chest_expansion: 'expansao bau espaco',
+  pet_inventory_expansion: 'mochila companheiro pet expansao inventario seguro slot espaco',
+  reset: 'pergaminho reset atributo redistribuir',
+  material_tear: 'lagrima deusa fortificacao material',
+  material_sun: 'sol divino fortificacao material',
+  pliers: 'alicate gema socket material',
+  elixir_damage: 'elixir dano buff',
+  food: 'banquete cacador comida hp buff',
+  potion_hp: 'pocao hp vida pot',
+  potion_mp: 'pocao mana mp pot',
+  gem: 'gema socket',
+  visual_boss: 'cosmetico visual skin manto coroa',
+  pet_collar: 'coleira pet companheiro',
+  pet_bell: 'sino pet companheiro',
+  pet_equipment: 'coleira sino pet companheiro',
+};
+
+const marketNormalizeText = value => String(value || '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// Fallback por nome, SÓ para legado sem kind/slot úteis. Nome de
+// equipamento é texto livre: um amuleto chamado "Coleira do Herói"
+// continua acessório porque o slot manda. Aqui o nome só decide
+// quando nada mais decide, e mesmo assim só entre pet/consumível.
+function marketLegacyKindFromName(name) {
+  const n = ' ' + marketNormalizeText(name).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  if (/\bcoleira\b/.test(n)) return 'pet_collar';
+  if (/\bsino\b/.test(n)) return 'pet_bell';
+  if (/\bpocao de (hp|vida)\b/.test(n)) return 'potion_hp';
+  if (/\bpocao de mana\b/.test(n)) return 'potion_mp';
+  if (/\blagrima da deusa\b/.test(n)) return 'material_tear';
+  if (/\bsol divino\b/.test(n)) return 'material_sun';
+  if (/\bgema de\b/.test(n)) return 'gem';
+  if (/\bmanto do ultimo guardiao\b/.test(n) || /\bcoroa carmesim\b/.test(n)) return 'visual_boss';
+  return null;
+}
+
+// Classifica UM anúncio (objeto listing como o cliente já recebe).
+// Aceita também um item solto (sem listing em volta), para reusar na
+// tela de anunciar. Nunca lança erro e nunca devolve null: anúncio
+// estranho vira category 'unknown' e continua visível em Todos.
+function classifyMarketListing(listing) {
+  const src = listing && typeof listing === 'object' ? listing : {};
+  const item = src.item && typeof src.item === 'object' ? src.item
+    : (src.kind || src.slot || src.name ? src : null); // item solto
+  const sourceType = src.sourceType === 'potHp' || src.sourceType === 'potMp' ? src.sourceType : 'item';
+
+  // kind efetivo: sourceType de poção manda mesmo sem item (anúncio
+  // antigo só com sourceType+quantity, que o servidor ainda aceita
+  // na carga); depois item.kind; legado sem kind cai no slot e,
+  // por último, no nome canônico.
+  let kind = null;
+  if (sourceType === 'potHp') kind = 'potion_hp';
+  else if (sourceType === 'potMp') kind = 'potion_mp';
+  else if (item && typeof item.kind === 'string' && item.kind) kind = item.kind;
+  else if (item && item.slot && MARKET_SLOT_CATEGORY[item.slot]) kind = 'equipment';
+  else if (item) kind = marketLegacyKindFromName(item.name);
+
+  const slot = item && typeof item.slot === 'string' ? item.slot : null;
+  const kindClass = MARKET_KIND_CLASS[kind] || null;
+
+  let category = 'unknown';
+  let consumable = null;
+  if (kind === 'equipment' || (!kindClass && slot && MARKET_SLOT_CATEGORY[slot])) {
+    category = MARKET_SLOT_CATEGORY[slot] || 'unknown';
+  } else if (kindClass) {
+    category = kindClass[0] || MARKET_SLOT_CATEGORY[slot] || 'unknown';
+    consumable = kindClass[1];
+  }
+  // Equipamento de pet declarado por slot, mesmo com kind equipment.
+  if (slot && MARKET_SLOT_CATEGORY[slot] === 'pet') { category = 'pet'; consumable = null; }
+
+  // Classe da arma: mesma regra do itemClassRequirement atual, só
+  // weapon/offhand. classReq em outro slot é dado antigo e cai.
+  const rawClassReq = item && (slot === 'weapon' || slot === 'offhand') ? item.classReq : null;
+  const classReq = MARKET_PUBLIC_CLASS_IDS.includes(rawClassReq) || rawClassReq === 'dualblade'
+    ? rawClassReq : null;
+  const publicClassId = MARKET_PUBLIC_CLASS_IDS.includes(classReq) ? classReq : null;
+
+  // Raridade: a do item se válida; senão a canônica do kind/gema.
+  let rarity = item && MARKET_RARITY_IDS.includes(item.rarity) ? item.rarity : null;
+  if (!rarity && kind === 'gem') {
+    const lv = Math.max(1, Math.min(10, Math.floor(Number(item && item.gemLevel) || 1)));
+    rarity = lv >= 5 ? 'legendary' : lv >= 3 ? 'epic' : 'rare'; // igual ao normalizeItem do servidor
+  }
+  if (!rarity) rarity = MARKET_KIND_RARITY[kind] || 'common';
+
+  const quantityRaw = Math.floor(Number(src.quantity != null ? src.quantity : item && item.count) || 1);
+  const quantity = Math.max(1, Math.min(100, quantityRaw));
+  const priceGlorys = Number.isInteger(src.priceGlorys) && src.priceGlorys > 0 ? src.priceGlorys : null;
+  const sellerName = String(src.ownerName || src.sellerName || '');
+  const sellerClassId = MARKET_PUBLIC_CLASS_IDS.includes(src.sellerClassId) ? src.sellerClassId
+    : MARKET_PUBLIC_CLASS_IDS.includes(src.ownerClassId) ? src.ownerClassId : null;
+  // sellerClassId dualblade (anúncio do Marcelo) vira null aqui de
+  // propósito: a vitrine pública não mostra a classe exclusiva.
+
+  const categoryLabel = (MARKET_CATEGORIES.find(c => c.id === category) || {}).label
+    || (category === 'cosmetic' ? 'Cosméticos' : 'Outros');
+  const searchText = marketNormalizeText([
+    item && item.name, item && item.desc, kind, slot, MARKET_SLOT_LABELS[slot],
+    categoryLabel, consumable && MARKET_CONSUMABLE_LABELS[consumable],
+    MARKET_RARITY_LABELS[rarity], publicClassId && MARKET_CLASS_LABELS[publicClassId],
+    item && item.gem, MARKET_SEARCH_SYNONYMS[kind], sellerName,
+    priceGlorys != null ? String(priceGlorys) : '',
+  ].filter(Boolean).join(' '));
+  // Repare: 'dualblade'/'Espadachim' nunca entram no searchText.
+
+  return {
+    category,                       // id de MARKET_CATEGORIES, ou 'cosmetic'/'unknown'
+    categoryLabel,
+    onlyInAll: category === 'cosmetic' || category === 'unknown',
+    consumable,                     // 'pots'|'buffs'|'materials'|'gems'|'utility'|null
+    kind, slot,
+    slotLabel: MARKET_SLOT_LABELS[slot] || null,
+    classReq,                       // pode ser 'dualblade'; uso interno
+    publicClassId,                  // null p/ Espadachim e p/ não-arma; é este que a UI usa
+    isExclusiveClass: classReq === 'dualblade',
+    rarity,
+    rarityLabel: MARKET_RARITY_LABELS[rarity],
+    rarityRank: MARKET_RARITY_IDS.indexOf(rarity),
+    quantity,
+    priceGlorys,                    // null = anúncio legado sem preço válido
+    unitPriceGlorys: priceGlorys != null ? priceGlorys / quantity : null,
+    isLegacy: priceGlorys == null,
+    sellerName,
+    sellerClassId,                  // público ou null, nunca dualblade
+    fortify: Math.max(0, Math.min(15, Math.floor(Number(item && item.fortify) || 0))),
+    searchText,
+  };
+}
+
+// Filtro completo da vitrine. filters:
+// { category='all', classId='all', rarities=[] (vazio = todas),
+//   consumable=null, search='', onlyAffordable=false, balance=0,
+//   sort='priceAsc'|'recent'|null, page=1, pageSize=18 }
+// Devolve { total, page, pageCount, pageSize, listings, counts }
+// com listings já paginados (18) e counts por categoria calculado
+// SEM o filtro de categoria (para o contador nos tiles), mas com
+// todos os outros filtros aplicados.
+function filterMarketListings(listings, filters) {
+  const f = filters || {};
+  const category = f.category || 'all';
+  const classId = MARKET_PUBLIC_CLASS_IDS.includes(f.classId) ? f.classId : 'all';
+  const rarities = new Set((Array.isArray(f.rarities) ? f.rarities : []).filter(r => MARKET_RARITY_IDS.includes(r)));
+  const consumable = MARKET_CONSUMABLE_IDS.includes(f.consumable) ? f.consumable : null;
+  const tokens = marketNormalizeText(f.search).split(/\s+/).filter(Boolean);
+  const balance = Math.max(0, Math.floor(Number(f.balance) || 0));
+  const pageSize = Math.max(1, Math.floor(Number(f.pageSize) || MARKET_PAGE_SIZE));
+
+  const rows = (Array.isArray(listings) ? listings : [])
+    .map(listing => ({ listing, cls: classifyMarketListing(listing) }))
+    .filter(({ cls }) => !cls.isLegacy) // legado sem preço não é venda; servidor já fecha os dele
+    .filter(({ cls }) => classId === 'all' || cls.publicClassId === classId)
+    .filter(({ cls }) => !rarities.size || rarities.has(cls.rarity))
+    .filter(({ cls }) => !consumable || cls.consumable === consumable)
+    .filter(({ cls }) => !f.onlyAffordable || cls.priceGlorys <= balance)
+    .filter(({ cls }) => tokens.every(t => cls.searchText.includes(t)));
+
+  const counts = { all: rows.length };
+  for (const c of MARKET_CATEGORIES) if (c.id !== 'all') counts[c.id] = 0;
+  counts.cosmetic = 0; counts.unknown = 0;
+  for (const { cls } of rows) counts[cls.category] = (counts[cls.category] || 0) + 1;
+
+  const visible = category === 'all' ? rows : rows.filter(({ cls }) => cls.category === category);
+  if (f.sort === 'priceAsc') {
+    visible.sort((a, b) => a.cls.priceGlorys - b.cls.priceGlorys
+      || b.cls.rarityRank - a.cls.rarityRank
+      || (b.listing.createdAt || 0) - (a.listing.createdAt || 0)
+      || String(a.listing.id || '').localeCompare(String(b.listing.id || '')));
+  } else if (f.sort === 'priceDesc') {
+    visible.sort((a,b)=>b.cls.priceGlorys-a.cls.priceGlorys||(b.listing.createdAt||0)-(a.listing.createdAt||0));
+  } else if (f.sort === 'rarity') {
+    visible.sort((a,b)=>b.cls.rarityRank-a.cls.rarityRank||a.cls.priceGlorys-b.cls.priceGlorys);
+  } else if (f.sort === 'recent') {
+    visible.sort((a, b) => (b.listing.createdAt || 0) - (a.listing.createdAt || 0));
+  }
+  // Sem sort: mantém a ordem recebida (servidor já manda createdAt desc).
+
+  const total = visible.length;
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.max(1, Math.min(pageCount, Math.floor(Number(f.page) || 1)));
+  return {
+    total, page, pageCount, pageSize, counts,
+    listings: visible.slice((page - 1) * pageSize, page * pageSize).map(r => r.listing),
+  };
+}
+
+
+function setMarketFilter(key,value){uiState[key]=value;uiState.marketPage=1;if(key==='marketClass'&&value!=='all')uiState.marketCat='weapons';if(key==='marketConsumable'&&value!=='all')uiState.marketCat='consumables';if(key==='marketCat'){if(value!=='weapons')uiState.marketClass='all';if(value!=='consumables')uiState.marketConsumable='all'}renderService('vendor')}
+function toggleMarketRarity(r){const a=uiState.marketRarities||[];uiState.marketRarities=a.includes(r)?a.filter(x=>x!==r):[...a,r];uiState.marketPage=1;renderService('vendor')}
+function setMarketPage(p){uiState.marketPage=p;renderService('vendor')}
+function marketFilterState(glorys){return{category:uiState.marketCat||'all',classId:uiState.marketClass||'all',rarities:uiState.marketRarities||[],consumable:uiState.marketConsumable||'all',search:uiState.marketSearch||'',onlyAffordable:!!uiState.marketOnlyAffordable,balance:glorys,sort:uiState.marketSort||'priceAsc',page:uiState.marketPage||1,pageSize:18}}
+function npcPotionStripHtml(glorys){
+ const tile=(kind,art,name,unit,have)=>`<span class="mk2Pot" aria-label="${name}, ${unit} Glorys cada, você tem ${have}"><span class="itemArt">${typeArtHtml(art)}</span><b>${unit} G</b>${[1,5,10].map(q=>`<button type="button" ${glorys<unit*q?'disabled':''} onclick="buyNpcPotion('${kind}',${q})" title="Comprar ${q} ${name} por ${unit*q} Glorys">x${q}</button>`).join('')}</span>`;
+ return `<span class="mk2Pots">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,game.player.potMp)}</span>`;
+}
 function renderService(id){
- game.serviceId=id;hideItemTooltip(true);
+ game.serviceId=id;hideItemTooltip(true);$('servicePanel').classList.toggle('mk2Wide',id==='vendor');
  const p=game.player,npc=NPCS.find(n=>n.id===id),online=isOnlineMode();let html=serviceHeader(npc);
  if(id==='smith'){
   /* Ferreiro como inventário: herói | bigorna | mochila.
@@ -11098,19 +11441,35 @@ function renderService(id){
   const glorys=marketGlorysBalance();
   const own=game.market.listings.filter(l=>(l.mine||l.ownerId===ownerId)&&!l.simulated);
   const rarityRank={mythic:6,legendary:5,epic:4,rare:3,uncommon:2,common:1};
-  const others=game.market.listings.filter(l=>!((l.mine||l.ownerId===ownerId)&&!l.simulated))
-   .filter(l=>!online||!l.simulated)
-   .filter(l=>{const q=normalizeSearchText(uiState.marketSearch).trim();if(!q)return true;return (itemSearchText(l.item)+' '+normalizeSearchText(l.ownerName)+' '+l.priceGlorys).includes(q)})
-   .filter(l=>!uiState.marketOnlyAffordable||glorys>=l.priceGlorys)
-   .sort((a,b)=>(rarityRank[b.item.rarity]||0)-(rarityRank[a.item.rarity]||0)||a.priceGlorys-b.priceGlorys);
-  html+=`<div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b></div>
+  const othersAll=game.market.listings.filter(l=>!((l.mine||l.ownerId===ownerId)&&!l.simulated)).filter(l=>!online||!l.simulated);
+  const marketView=filterMarketListings(othersAll,marketFilterState(glorys));
+  uiState.marketPage=marketView.page;
+  const others=marketView.listings;
+  html+=`<div class="mk2Top"><div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b></div>${uiState.marketTab==='others'?npcPotionStripHtml(glorys):''}</div>
   ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}`;
   if(uiState.marketTab==='others'){
-   html+=npcPotionShopHtml(glorys);
-   html+=`<div class="toolbar"><input id="marketSearch" type="text" placeholder="Buscar item ou jogador" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
-   <label><input type="checkbox" ${uiState.marketOnlyAffordable?'checked':''} onchange="uiState.marketOnlyAffordable=this.checked;renderService('vendor')"> Só o que meu saldo paga</label></div>
-   <div class="marketGrid">${others.map(listing=>listingTileHtml(listing,'marketOthers',
-      [{label:glorys>=listing.priceGlorys?`Comprar por ${listing.priceGlorys} Glorys`:'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="emptyState" style="grid-column:1/-1">Nenhum anúncio de outro jogador agora.</div>'}</div>`;
+   const catIcons={all:'bag',weapons:'sword',armor:'armor',helmets:'helmet',gloves:'gloves',boots:'boots',accessories:'amulet',pet:'pets',consumables:'potionHp'};
+   const rarityColors={common:'#9ca3af',uncommon:'#22c55e',rare:'#3b82f6',epic:'#a855f7',legendary:'#f59e0b',mythic:'#f43f5e'};
+   const filtersHtml=`<aside class="mk2Filters" aria-label="Filtros do mercado">
+    <input id="marketSearch" class="mk2Search" type="text" placeholder="Buscar item ou jogador" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;uiState.marketPage=1;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
+    <h3>Categoria</h3><div class="mk2CatGrid">${MARKET_CATEGORIES.map(c=>{const n=marketView.counts?.[c.id]??'';return `<button type="button" class="mk2Cat${uiState.marketCat===c.id?' mk2On':''}${n===0?' mk2Zero':''}" aria-pressed="${uiState.marketCat===c.id}" onclick="setMarketFilter('marketCat','${c.id}')"><span class="itemArt">${typeArtHtml(catIcons[c.id]||'bag')}</span>${c.id==='pet'?'Pet':c.label}<small>${n}</small></button>`}).join('')}</div>
+    <h3>Classe da arma</h3><div class="mk2Chips"><button type="button" class="mk2Chip${uiState.marketClass==='all'?' mk2On':''}" onclick="setMarketFilter('marketClass','all')">Todas</button>${MARKET_PUBLIC_CLASS_IDS.map(id=>`<button type="button" class="mk2Chip${uiState.marketClass===id?' mk2On':''}" aria-pressed="${uiState.marketClass===id}" onclick="setMarketFilter('marketClass','${id}')">${classSpriteHtml(id,'seller')}${MARKET_CLASS_LABELS[id]}</button>`).join('')}</div>
+    <h3>Raridade</h3><div class="mk2Gems">${MARKET_RARITY_IDS.map(r=>`<button type="button" class="mk2Gem${(uiState.marketRarities||[]).includes(r)?' mk2On':''}" aria-pressed="${(uiState.marketRarities||[]).includes(r)}" onclick="toggleMarketRarity('${r}')"><i style="background:${rarityColors[r]}"></i>${MARKET_RARITY_LABELS[r]}</button>`).join('')}</div>
+    <h3>Consumíveis</h3><div class="mk2Chips"><button type="button" class="mk2Chip${uiState.marketConsumable==='all'?' mk2On':''}" onclick="setMarketFilter('marketConsumable','all')">Todos</button>${MARKET_CONSUMABLE_IDS.map(id=>`<button type="button" class="mk2Chip${uiState.marketConsumable===id?' mk2On':''}" aria-pressed="${uiState.marketConsumable===id}" onclick="setMarketFilter('marketConsumable','${id}')">${MARKET_CONSUMABLE_LABELS[id]}</button>`).join('')}</div>
+   </aside>`;
+   html+=`<div class="mk2Layout">${filtersHtml}<div>
+    <div class="mk2Bar"><span class="mk2Count">${marketView.total} de ${othersAll.length} anúncios</span>
+    <label>Ordenar <select aria-label="Ordenar anúncios" onchange="uiState.marketSort=this.value;uiState.marketPage=1;renderService('vendor')">
+     <option value="priceAsc"${uiState.marketSort==='priceAsc'?' selected':''}>Menor preço</option>
+     <option value="priceDesc"${uiState.marketSort==='priceDesc'?' selected':''}>Maior preço</option>
+     <option value="recent"${uiState.marketSort==='recent'?' selected':''}>Mais recente</option>
+     <option value="rarity"${uiState.marketSort==='rarity'?' selected':''}>Raridade</option></select></label>
+    <label><input type="checkbox" ${uiState.marketOnlyAffordable?'checked':''} onchange="uiState.marketOnlyAffordable=this.checked;uiState.marketPage=1;renderService('vendor')"> Só o que meu saldo paga</label>
+    <span class="small">Taxa de 3% do vendedor</span></div>
+    <div class="mk2Grid">${others.map(listing=>listingTileHtml(listing,'marketOthers',
+      [{label:glorys>=listing.priceGlorys?`Comprar por ${listing.priceGlorys} Glorys`:'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="mk2Empty">Nenhum anúncio neste filtro.</div>'}</div>
+    <div class="mk2Pager"><button ${marketView.page<=1?'disabled':''} onclick="setMarketPage(${marketView.page-1})" aria-label="Página anterior">‹</button><span>${marketView.page} / ${marketView.pageCount}</span><button ${marketView.page>=marketView.pageCount?'disabled':''} onclick="setMarketPage(${marketView.page+1})" aria-label="Próxima página">›</button></div>
+   </div></div>`;
   }else if(uiState.marketTab==='mine'){
    html+=`<div class="marketGrid">${own.map(listing=>listingTileHtml(listing,'marketMine',
      [{label:'Retirar anúncio',onclick:`hideItemTooltip(true);doCancelListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="emptyState" style="grid-column:1/-1">Nenhum anúncio seu.</div>'}</div>`;
@@ -12017,7 +12376,7 @@ function filterItems(items,search='',filter='all'){
  });
 }
 function toggleItemLock(item){item.locked=!item.locked;return item.locked}
-const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
+const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
 function findPlayerItemById(id){
  if(!game)return null;
  const inv=game.player.inventory.find(i=>i.id===id);if(inv)return{source:'inventory',item:inv};
@@ -13784,7 +14143,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261219-lobo-buff-425"></script>
+<script src="multiplayer-client.js?v=20261219-mercado-filtros"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
