@@ -2699,6 +2699,31 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
  .titleLayout.authLocked .authPanel{padding:16px 18px!important}.authTabs{margin-bottom:10px}.authTabs button{min-height:44px!important}
  .titleLayout.authLocked .authGrid{gap:8px}.authGrid input{min-height:44px}.authRemember{min-height:38px;margin-top:8px}
 }
+
+/* STI_LANDING_LAYER_20261218 */
+.titleScreen{align-items:flex-start!important}
+.titleLayout{margin-block:auto}
+.titleScene,.gameLogo{pointer-events:none}
+.titleHead{position:relative;z-index:3}
+.titleLayout.authLocked .gameLogo{width:clamp(220px,30dvh,300px)!important;margin:0 auto 2px!important}
+.landingGrid{position:relative;z-index:1;margin-top:0}
+.landingHero{min-height:min(560px,calc(100dvh - 285px));background:linear-gradient(180deg,rgba(3,5,10,.18),rgba(3,4,8,.55) 42%,rgba(4,3,2,.97) 82%),url("assets/ext-art1.webp?v=65b3765db8ed62c5") center 42%/cover no-repeat}
+.landingCopy{background:rgba(4,3,2,.78);border:1px solid rgba(255,233,173,.34);border-radius:18px;padding:20px 22px;box-shadow:0 18px 42px rgba(0,0,0,.55);backdrop-filter:blur(4px)}
+.landingCopy p.landingStory{color:#fff8e6;font-weight:650;text-shadow:0 2px 8px #000,0 0 18px rgba(0,0,0,.85)}
+.landingProofCard{background:linear-gradient(180deg,rgba(16,10,5,.94),rgba(6,4,3,.97))}
+.landingActions button{width:auto!important;flex:1 1 200px;margin-top:0!important}
+.landingClasses{height:62px;margin:0 0 2px}
+.landingBiome.kaito img{width:100%;height:100%;max-width:58px}
+.titleLayout.authLocked .authPanel{justify-content:flex-start;border-radius:26px;padding:24px}
+.titleLayout.authLocked .authGrid{grid-template-columns:1fr}
+.titleLayout.authLocked .authActions{margin-top:auto;padding-top:14px}
+.titleLayout.authLocked .authActions .action{min-width:0;flex:1 1 100%}
+.authForgotLink{display:block;margin:4px auto 0;padding:8px 12px;background:none!important;border:0!important;box-shadow:none!important;color:#ffe9ad!important;font-size:14px;font-weight:800;text-decoration:underline;cursor:pointer}
+#authMessage{min-height:0;margin-top:10px}
+#authMessage:not(:empty){padding:10px 12px;border:1px solid rgba(255,120,120,.65);border-radius:12px;background:rgba(70,12,12,.72);color:#fff1f1;font-weight:800}
+body:has(#startScreen:not(.hidden)) #mpChat,body:has(#startScreen:not(.hidden)) #mpPanel,body:has(#startScreen:not(.hidden)) #mpSocial,body:has(#startScreen:not(.hidden)) #mpDuelBanner,body:has(#startScreen:not(.hidden)) #mpInspect,body:has(#startScreen:not(.hidden)) #dailyXpBonusBanner{display:none!important}
+@media(max-width:820px){.titleLayout.authLocked .gameLogo{width:min(220px,58vw)!important;margin-bottom:0!important}.landingCopy{padding:16px;padding-top:16px}.landingHero{min-height:0}.landingActions .landingPlay{min-width:0}.landingSprite{flex:0 1 54px}}
+@media(max-width:430px){.landingCopy{padding-top:16px}}
 @media(prefers-reduced-motion:reduce){.landingSprite{animation:none}}
 
 </style>
@@ -2775,7 +2800,7 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
         <div class="landingCopy">
           <span class="landingEyebrow"><i></i> RPG hardcore no navegador</span>
           <h2>A vida é uma só,<br><em>tente não morrer!</em></h2>
-          <p>Explore seis biomas, monte sua guild e encare o Mestre Kaito. Se cair, seu herói vira memorial.</p>
+          <p class="landingStory">O Cálice Partido chamou os heróis para uma guerra sem volta. Cada passo escreve uma lenda. Cada queda encerra uma história.</p>
           <div class="landingActions">
             <button type="button" class="action landingPlay" onclick="landingPlay()">Jogar agora</button>
             <button type="button" class="action secondary landingCreate" onclick="landingCreate()">Criar conta</button>
@@ -2784,10 +2809,10 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
         <div class="landingProof" aria-label="Destaques do jogo">
           <div class="landingProofCard"><div class="landingClasses" aria-hidden="true"><span class="landingSprite" style="background-image:url('assets/ext-art5.webp?v=c6e1e494b35928cb')"></span><span class="landingSprite" style="background-image:url('assets/ext-art6.webp?v=d47b696d71d5f76c')"></span><span class="landingSprite" style="background-image:url('assets/ext-art7.webp?v=a4b20b3d288f1628')"></span><span class="landingSprite" style="background-image:url('assets/ext-art8.webp?v=eaef34c284b25fa7')"></span></div><b>4 classes</b><span>Guerreiro, Arqueira, Mago e Sacerdote</span></div>
           <div class="landingProofCard"><div class="landingClasses" aria-hidden="true"><span class="landingSprite pet" style="background-image:url('assets/ext-art9.webp?v=31fbefc7827d47bd')"></span></div><b>Pets de batalha</b><span>Um companheiro lutando ao seu lado</span></div>
-          <div class="landingProofCard"><div class="landingBiomes" aria-hidden="true"><span class="landingBiome" style="background-image:url('assets/env-texture-floresta.webp')"></span><span class="landingBiome" style="background-image:url('assets/env-texture-deserto.webp')"></span><span class="landingBiome" style="background-image:url('assets/env-texture-pantano.webp')"></span><span class="landingBiome" style="background-image:url('assets/env-texture-neve.webp')"></span><span class="landingBiome" style="background-image:url('assets/env-texture-floresta-sombria.webp')"></span><span class="landingBiome kaito"><img src="assets/boss-kaito-ajuda.webp" alt=""></span></div><b>6 biomas</b><span>Até a arena do Mestre Kaito</span></div>
-          <div class="landingProofCard"><div class="landingClasses" aria-hidden="true"><img src="assets/npc-guild.webp" alt="" style="width:58px;height:58px;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 8px 7px rgba(0,0,0,.55))"></div><b>Guilds e raids</b><span>PT, mercado e boss em grupo</span></div>
+          <div class="landingProofCard"><div class="landingBiomes" aria-hidden="true"><span class="landingBiome" style="background-image:url('assets/ext-art16.webp?v=2a8d4cbcd5bcd946')"></span><span class="landingBiome" style="background-image:url('assets/ext-art17.webp?v=c8ba3cd8069097ee')"></span><span class="landingBiome" style="background-image:url('assets/ext-art19.webp?v=ec12a63f91bde5d6')"></span><span class="landingBiome" style="background-image:url('assets/ext-art18.webp?v=0a4ce8ac65565ecf')"></span><span class="landingBiome" style="background-image:url('assets/ext-art20.webp?v=56005dd98eaad009')"></span><span class="landingBiome kaito"><img src="assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b" alt=""></span></div><b>6 biomas</b><span>Até a arena do Mestre Kaito</span></div>
+          <div class="landingProofCard"><div class="landingClasses" aria-hidden="true"><span style="display:block;width:58px;height:58px;background-image:url('assets/ext-NPC_SPRITE_DATA.webp?v=68cf218a657a1024');background-size:400% 100%;background-position:66.666% 0;background-repeat:no-repeat;image-rendering:pixelated;filter:drop-shadow(0 8px 7px rgba(0,0,0,.55))"></span></div><b>Guilds e raids</b><span>PT, mercado e boss em grupo</span></div>
         </div>
-        <div class="landingAlpha">Alpha fechado: permadeath desligado temporariamente para testes.</div>
+        <div class="landingAlpha">Alpha: permadeath desligado nos testes.</div>
       </section>
       <section id="authPanel" class="authPanel" aria-label="Entrar ou criar conta"></section>
     </div>
@@ -3223,11 +3248,11 @@ async function saveAccountDetails(details={}){
 // Valores do formulario ficam so em memoria (nada vai p/ localStorage).
 // CPF e nascimento sao limpos da memoria apos cada tentativa e o CPF
 // completo nunca volta para o campo depois de erro.
-let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,detailsSubmitting=false,deleteSubmitting=false,accountDetailsOpen=false;
+let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,authSubmitStartedAt=0,detailsSubmitting=false,deleteSubmitting=false,accountDetailsOpen=false;
 function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus();if(accountDetailsOpen){const f=$('accountFooter');if(f&&f.scrollIntoView)setTimeout(()=>f.scrollIntoView({behavior:'smooth',block:'start'}),30)}}
 const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',birthDate:'',adultDeclaration:false,remember:true};
 const accountFormValues={name:'',email:'',cpf:'',birthDate:'',adultDeclaration:false,currentPassword:'',newPassword:'',confirmPassword:''};
-const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
+const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration'};
 const ACCOUNT_FIELD_IDS={name:'accountName',email:'accountEmail',cpf:'accountCpf',birthDate:'accountBirthDate',adultDeclaration:'accountAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
 function clearSensitiveFormValues(){authFormValues.cpf='';authFormValues.birthDate='';authFormValues.adultDeclaration=false;accountFormValues.cpf='';accountFormValues.birthDate='';accountFormValues.adultDeclaration=false}
 function captureAuthForm(){
@@ -3245,7 +3270,7 @@ function bindCpfMask(){
   el.addEventListener('input',()=>{el.value=formatCpfInput(el.value)});}
 }
 function focusAuthError(field){
- const ids=[ACCOUNT_FIELD_IDS[field],AUTH_FIELD_IDS[field],'authEmail','authLogin','authPassword'].filter(Boolean);
+ const ids=[AUTH_FIELD_IDS[field],ACCOUNT_FIELD_IDS[field],'authEmail','authLogin','authPassword'].filter(Boolean);
  const el=ids.map(id=>$(id)).find(Boolean);
  if(el&&el.focus){el.focus();if(el.select&&!['password','date','checkbox'].includes(el.type)&&el.id!=='authCpf'&&el.id!=='accountCpf')try{el.select()}catch{}}
 }
@@ -3344,9 +3369,8 @@ function renderAuth(){
   const form=$('authForm');if(form)form.onsubmit=submitPasswordRecovery;
   return;
  }
- const creating=authMode==='create';const hasLegacy=legacyProfileExists()&&!loadAuthStore().legacyClaimedBy;
+ const creating=authMode==='create';
  panel.innerHTML=`<div class="authTabs" role="tablist" aria-label="Entrar ou criar conta"><button type="button" role="tab" aria-selected="${!creating}" onclick="landingPlay()">Entrar</button><button type="button" role="tab" aria-selected="${creating}" onclick="landingCreate()">Criar conta</button></div><div class="authHead"><h2>${creating?'Criar conta':'Entrar na conta'}</h2>${creating?'<span class="small">Só para maiores de 18 anos.</span>':''}</div>
- ${hasLegacy?'<div class="note">Achamos um salvamento antigo neste navegador. Ao criar sua conta, personagens, baú, anúncios e guild antigos passam para ela, sem apagar nada.</div>':''}
  <form id="authForm" novalidate>
  <div class="authGrid">
   ${creating?`<label for="authName">Nome<input id="authName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" required placeholder="Seu nome" value="${escapeHtml(authFormValues.name)}"${inv('name')}></label>
@@ -3359,21 +3383,22 @@ function renderAuth(){
   <label class="authDeclaration authFull" for="authAdultDeclaration"><input id="authAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
  </div>
  <label class="authRemember" for="authRemember"><input id="authRemember" name="remember" type="checkbox" ${authFormValues.remember?'checked':''}> Lembrar login neste aparelho por 30 dias</label>
+ <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>
  <div class="authActions">
   <button id="authSubmit" type="submit" class="action">${creating?'Criar conta e jogar':'Entrar e jogar'}</button>
-  <button id="authToggle" type="button" class="action secondary" onclick="toggleAuthMode()">${creating?'Já tenho conta':'Criar conta'}</button>
-  ${creating?'':'<button type="button" class="action secondary" onclick="showForgotMode()">Esqueci minha senha</button>'}
+  ${creating?'':'<button type="button" class="authForgotLink" onclick="showForgotMode()">Esqueci minha senha</button>'}
  </div>
  </form>
- <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>
 `;
  const form=$('authForm');if(form)form.onsubmit=submitAuth;
  bindCpfMask();
 }
-function toggleAuthMode(){if(authSubmitting)return;captureAuthForm();clearSensitiveFormValues();authMode=authMode==='create'?'login':'create';authMessage='';authErrorField=null;renderAuth();const el=$(authMode==='create'?'authName':'authLogin');if(el)el.focus()}
+function toggleAuthMode(){if(authBusy()||landingPendingFocus())return;captureAuthForm();clearSensitiveFormValues();authMode=authMode==='create'?'login':'create';authMessage='';authErrorField=null;renderAuth();const el=$(authMode==='create'?'authName':'authLogin');if(el)el.focus()}
 function landingFocusAuth(fieldId){const panel=$('authPanel');if(panel&&panel.scrollIntoView&&window.innerWidth<=820)panel.scrollIntoView({behavior:'smooth',block:'start'});const el=$(fieldId);if(el)setTimeout(()=>el.focus({preventScroll:window.innerWidth>820}),window.innerWidth<=820?280:30)}
-function landingPlay(){if(authSubmitting)return;if(authMode!=='login'){captureAuthForm();clearSensitiveFormValues();authMode='login';authMessage='';authErrorField=null;renderAuth()}landingFocusAuth('authLogin')}
-function landingCreate(){if(authSubmitting)return;if(authMode!=='create'){captureAuthForm();clearSensitiveFormValues();authMode='create';authMessage='';authErrorField=null;renderAuth()}landingFocusAuth('authName')}
+function authBusy(){if(!authSubmitting)return false;if(Date.now()-authSubmitStartedAt>25000){authSubmitting=false;return false}return true}
+function landingPendingFocus(){const u=currentAuthUser();if(!u||accountCompleteClient(u))return false;renderAuth();const el=$('accountCpf')||$('accountBirthDate');if(el)setTimeout(()=>el.focus(),30);return true}
+function landingPlay(){if(authBusy()||landingPendingFocus())return;if(authMode!=='login'){captureAuthForm();clearSensitiveFormValues();authMode='login';authMessage='';authErrorField=null;renderAuth()}landingFocusAuth('authLogin')}
+function landingCreate(){if(authBusy()||landingPendingFocus())return;if(authMode!=='create'){captureAuthForm();clearSensitiveFormValues();authMode='create';authMessage='';authErrorField=null;renderAuth()}landingFocusAuth('authName')}
 let passwordResetToken='';
 function showForgotMode(){if(authSubmitting)return;captureAuthForm();authMode='forgot';authMessage='';authErrorField=null;renderAuth();const el=$('authLogin');if(el)el.focus()}
 function showLoginMode(){if(authSubmitting)return;authMode='login';authMessage='';authErrorField=null;passwordResetToken='';renderAuth();const el=$('authLogin');if(el)el.focus()}
@@ -3405,7 +3430,7 @@ async function submitAuth(event){
  if(event&&event.preventDefault)event.preventDefault();
  if(authSubmitting)return; // trava duplo envio (Enter + clique, clique duplo)
  captureAuthForm();
- authSubmitting=true;
+ authSubmitting=true;authSubmitStartedAt=Date.now();
  const submitBtn=$('authSubmit'),toggleBtn=$('authToggle');
  if(submitBtn){submitBtn.disabled=true;submitBtn.textContent=authMode==='create'?'Criando conta...':'Entrando...'}
  if(toggleBtn)toggleBtn.disabled=true;
@@ -13315,7 +13340,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261218-landing-gancho-final"></script>
+<script src="multiplayer-client.js?v=20261218-sti-landing-layer"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

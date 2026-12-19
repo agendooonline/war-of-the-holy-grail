@@ -385,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261218-landing-gancho-final';
+  const BUILD_ID = '20261218-sti-landing-layer';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega uma vez por build
@@ -1723,7 +1723,6 @@
       ['Conta local conectada', 'Conta conectada no servidor'],
       ['Personagens, baú, anúncios e guild desta conta.', 'Personagens, baú, anúncios e guild salvos no servidor.'],
       ['Conta local deste protótipo, salva neste navegador. Conta real do multiplayer exigirá servidor.', 'Conta salva no servidor. CPF só aparece mascarado para você.'],
-      ['Achamos um salvamento antigo neste navegador. Ao criar sua conta, personagens, baú, anúncios e guild antigos passam para ela, sem apagar nada.', 'Salvamento antigo neste navegador só passa para conta antiga ainda vazia no servidor, sem apagar nada.'],
     ];
     let node;
     while ((node = walker.nextNode())) for (const [from, to] of replacements) node.nodeValue = node.nodeValue.replace(from, to);
@@ -1735,7 +1734,7 @@
         label.style.cssText = 'display:flex;align-items:center;gap:10px;margin-top:14px;cursor:pointer;color:#f3d9a4;font-weight:700;min-height:44px';
         label.innerHTML = '<input id="authRemember" type="checkbox" checked style="width:22px;height:22px;accent-color:#d9ad55"> Lembrar login neste aparelho por 30 dias';
         const actions = panelEl.querySelector('.authActions');
-        if (actions) panelEl.insertBefore(label, actions); else panelEl.appendChild(label);
+        if (actions && actions.parentNode === panelEl) panelEl.insertBefore(label, actions); else if (actions) actions.parentNode.insertBefore(label, actions); else panelEl.appendChild(label);
       }
     } else if (rememberedInLocal && serverToken && !panelEl.querySelector('[data-remember-note]')) {
       const note = document.createElement('div');
