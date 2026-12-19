@@ -385,7 +385,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-pet-vitalidade-90';
+  const BUILD_ID = '20261219-pet-vitalidade-embaixo';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -666,19 +666,13 @@
     return value;
   }
   const isMaterialKind = item => ['material_tear', 'material_sun'].includes(item?.kind);
-  const ptDropSignature = item => {
-    const pt = item?.ptDrop; if (!pt?.partyId) return null;
-    const elig = (Array.isArray(pt.eligible) ? pt.eligible : []).map(e => e.accountId + ':' + e.slotIndex).sort().join(',');
-    return pt.partyId + '|' + elig;
-  };
-  const stackKeyOf = item => (item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind))
-    + (ptDropSignature(item) ? '@pt:' + ptDropSignature(item) : '');
+  const stackKeyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : String(item.kind);
   function normalizeProfileStacks(profile) {
     if (!profile) return profile;
     const normalizeList = list => {
       if (!Array.isArray(list)) return list;
       const prepared = list.filter(Boolean).map(item => {
-        const copy = clone(item);
+        const copy = clone(item); delete copy.ptDrop; // sem selo PT
         if (isMaterialKind(copy)) {
           const tear = copy.kind === 'material_tear';
           copy.name = tear ? '💧 Lágrima da Deusa' : '☀️ Sol Divino';
@@ -695,14 +689,13 @@
       const out = [], groups = new Map();
       for (const item of prepared) {
         if (!isMaterialKind(item)) { out.push(item); continue; }
-        const key = stackKeyOf(item); // elegibilidade separa pack de material
+        const key = stackKeyOf(item);
         if (!groups.has(key)) {
-          const g = { template: item, total: 0, locked: false, ptDrop: item.ptDrop ? clone(item.ptDrop) : null };
+          const g = { template: item, total: 0, locked: false };
           groups.set(key, g); out.push(g);
         }
         const g = groups.get(key);
         g.total += item.count || 1; g.locked = g.locked || !!item.locked;
-        if (item.ptDrop && g.ptDrop && item.ptDrop.droppedAt && (!g.ptDrop.droppedAt || item.ptDrop.droppedAt < g.ptDrop.droppedAt)) g.ptDrop = clone(item.ptDrop);
       }
       return out.flatMap(entry => {
         if (!entry.template || entry.total === undefined) return [entry];
@@ -710,13 +703,16 @@
         while (remaining > 0) {
           const count = Math.min(50, remaining);
           const item = { ...clone(entry.template), id: i === 0 ? entry.template.id : entry.template.id + ':pack' + (i + 1), count, locked: entry.locked };
-          if (entry.ptDrop) item.ptDrop = clone(entry.ptDrop); else delete item.ptDrop;
+          delete item.ptDrop;
           chunks.push(item); remaining -= count; i++;
         }
         return chunks;
       });
     };
-    for (const c of profile.characters || []) if (c) c.inventory = normalizeList(c.inventory || []);
+    for (const c of profile.characters || []) if (c) {
+      c.inventory = normalizeList(c.inventory || []);
+      for (const item of Object.values(c.equipment || {})) if (item) delete item.ptDrop; // equipado tambem sem selo
+    }
     if (profile.chest) profile.chest.items = normalizeList(profile.chest.items || []);
     if (profile.account?.pets?.inventory) profile.account.pets.inventory.items = normalizeList(profile.account.pets.inventory.items || []);
     return profile;
@@ -901,11 +897,12 @@
         const template = refStack.get(keyOf(row.item));
         if (!template) return false;
         item = { ...clone(template), id: row.item.id, count: row.item.count || 1, locked: !!row.item.locked };
-        if (row.item.ptDrop) item.ptDrop = clone(row.item.ptDrop); else delete item.ptDrop;
+        delete item.ptDrop;
       } else {
         const template = refUnique.get(row.item.id);
         if (!template) return false;
         item = { ...clone(template), locked: !!row.item.locked };
+        delete item.ptDrop;
       }
       if (row.where === 'chest') out.chest.items.push(item);
       else if (row.where === 'equipment' && ((item.kind === 'equipment' && item.slot === row.equipSlot) || (item.kind === 'visual_boss' && row.equipSlot === 'visual'))
@@ -918,7 +915,7 @@
     return true;
   }
   function mergeProfilesMonotonic(local, server, scopeOrOwner = null) {
-    if (!server) return local; if (!local) return server;
+    if (!server) return normalizeProfileStacks(local); if (!local) return normalizeProfileStacks(server);
     // Dono do merge e o da resposta/snapshot, nao quem estiver logado
     // quando a resposta volta: pending/lapide/loot de B nunca entram
     // no merge de A, e o pending explicito de A nao se perde.
@@ -1026,7 +1023,7 @@
     // Dedupe global: mesmo item nao fica na mochila e no bau/equipado ao
     // mesmo tempo. Stack soma por tipo com teto no maior total conhecido,
     // nunca uniao de ids que duplica gema/material ao trocar de pilha.
-    // Stack dropado na PT nao funde com stack comum nem de outra sessao.
+    // Stack funde por tipo, sem selo PT: marcado antigo soma no comum.
     const keyOf = stackKeyOf;
     const collect = profile => {
       const rows = [];
@@ -3005,19 +3002,17 @@
     });
     setTimeout(() => box.remove(), 30000);
   }
-  // Transferencia de item dropado na PT: so aliado atual que ja estava
-  // na PT no drop. Venda no Vendedor segue normal p/ qualquer item.
+  // Transferencia de item p/ aliado da PT atual: qualquer item, sem
+  // regra de origem (Marcelo 2026-12-19). Venda segue normal tambem.
   function partyItemSend(item) {
-    if (!item?.ptDrop?.partyId) return toastSafe('Só item que dropou durante esta PT pode ser transferido.');
-    if (!party || party.id !== item.ptDrop.partyId) return toastSafe('Esse item dropou em outra PT. Transferência só durante aquela PT; vender segue normal.');
+    if (!item) return;
+    if (!party) return toastSafe('Entre numa PT para transferir item.');
     if (item.locked) return toastSafe('Item travado. Destrave para transferir.');
-    const eligible = item.ptDrop.eligible || [];
-    const members = (party.members || []).filter(m => m.id !== myId
-      && eligible.some(e => e.accountId === m.accountId && e.slotIndex === m.slotIndex));
-    if (!members.length) return toastSafe('Ninguém que estava na PT quando esse item dropou está nela agora.');
+    const members = (party.members || []).filter(m => m.id !== myId);
+    if (!members.length) return toastSafe('Nenhum aliado na PT agora.');
     const qty = item.stackable ? (item.count || 1) : 1;
     const label = esc(item.name) + (qty > 1 ? ' x' + qty : '');
-    showPrompt('<b>Transferir p/ aliado da PT</b><br>' + label + '<br><span class="mpSmall">Só quem já estava na PT quando o item dropou. Não é troca: vai para quem você escolher, se a pessoa aceitar.</span>',
+    showPrompt('<b>Transferir p/ aliado da PT</b><br>' + label + '<br><span class="mpSmall">Não é troca: vai para quem você escolher, se a pessoa aceitar.</span>',
       [...members.map(m => ({ label: m.name, run: () => showPrompt(
         '<b>Confirmar transferência</b><br>' + label + ' para <b>' + esc(m.name) + '</b>?<br><span class="mpSmall">A pessoa confirma e precisa de espaço na mochila.</span>',
         [{ label: 'Transferir', run: () => sendGuarded({ type: 'partyItemSend', requestId: requestId('ptitem'), itemId: item.id, targetId: m.id }) },
@@ -3027,7 +3022,7 @@
   window.partyItemSend = partyItemSend;
   function showPartyItemOffer(msg) {
     const qty = msg.quantity || 1;
-    showPrompt('<b>Item da PT</b><br><b>' + esc(msg.fromName) + '</b> quer te enviar ' + esc(msg.itemLabel) + (qty > 1 ? ' x' + qty : '') + '.<br><span class="mpSmall">Você estava na PT quando esse item dropou. Precisa de espaço na mochila.</span>',
+    showPrompt('<b>Transferência de item</b><br><b>' + esc(msg.fromName) + '</b> quer te enviar ' + esc(msg.itemLabel) + (qty > 1 ? ' x' + qty : '') + '.<br><span class="mpSmall">Precisa de espaço na mochila.</span>',
       [{ label: 'Aceitar', run: () => sendGuarded({ type: 'partyItemRespond', offerId: msg.offerId, accept: true }) },
        { label: 'Recusar', run: () => sendGuarded({ type: 'partyItemRespond', offerId: msg.offerId, accept: false }) }]);
   }

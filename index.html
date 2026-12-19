@@ -2778,7 +2778,6 @@ body:has(#startScreen:not(.hidden)) #mpChat,body:has(#startScreen:not(.hidden)) 
 .stashLayout{grid-template-columns:minmax(0,3fr) minmax(0,4fr)!important;align-items:stretch!important}
 .stashCol{display:flex;flex-direction:column;min-width:0}
 .stashTabs{min-height:44px;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
-.tilePtBadge{position:absolute;left:50%;top:4px;transform:translateX(-50%);z-index:3;padding:1px 5px;border:1px solid rgba(125,211,252,.8);border-radius:999px;background:rgba(8,47,73,.88);color:#bae6fd;font:900 10px Georgia;line-height:1.3}
 .stashGrid{grid-template-columns:repeat(8,minmax(0,1fr))!important;gap:8px!important;align-content:start}
 .stashGridChest{grid-template-columns:repeat(6,minmax(0,1fr))!important}
 @media(max-height:820px){.stashTabs{min-height:36px}.stashTab{height:36px;min-height:36px}.stashGrid,.stashGridChest{gap:6px!important}.stashGrid{width:min(100%,max(280px,calc((100dvh - 490px)*1.6)));margin:0 auto}.stashGridChest{width:min(100%,max(210px,calc((100dvh - 490px)*1.2)))}}
@@ -3700,7 +3699,7 @@ function petDerivedAttrs(type,progRaw,map=(typeof unlockedMap!=='undefined'?unlo
  const defenseDamageMult=1-Math.min(PET_DEFENSE_MAX_REDUCTION,Math.max(0,defense||0)*PET_DEFENSE_REDUCTION_PER_POINT);
  return{level:prog.level,xp:prog.xp,xpNext:prog.level>=PET_MAX_LEVEL?0:petXpForLevel(prog.level),points:Math.max(0,(prog.level-1)*3-allocated),attrs,allocated:prog.attrs,
   damageMult:Math.min(1.6,1+Math.max(0,attrs.forca-5)*.008+(prog.level-1)*.003),
-  critChance:Math.min(10,Math.max(0,attrs.sorte-5)*.2),defense,defenseDamageMult,defenseReductionPct:(1-defenseDamageMult)*100,
+  critChance:Math.min(10,Math.max(0,attrs.sorte-5)*.2),defense,vitalityHpBonus:(prog.attrs.vitalidade||0)*PET_HP_PER_VITALITY,defenseDamageMult,defenseReductionPct:(1-defenseDamageMult)*100,
   attackSpeedMult:petAttackSpeedMult(attrs.agilidade,map),attackSpeedCap:petAttackSpeedCapForMap(map),
   attacksPerSecond:petAttackSpeedMult(attrs.agilidade,map)/PET_ATTACK_COOLDOWN, // VDA real: base 1 ataque a cada 1,25s
   attackCooldown:PET_ATTACK_COOLDOWN/petAttackSpeedMult(attrs.agilidade,map),
@@ -3904,9 +3903,9 @@ function renderPets(){
  const portrait=(pet,big=false)=>`<div class="petPortrait" style="box-shadow:inset 0 0 ${big?30:18}px ${pet.color}66"><span class="mobSpritePreview mobSprite-${pet.spriteKey||pet.mobType}" role="img" aria-label="${escapeHtml(pet.name)}"></span></div>`;
  const attrRows=activeKey?PET_ATTR_KEYS.map(k=>{
   const def=PET_ATTR_DEFS[k],value=activeDerived.attrs[k],allocated=activeDerived.allocated[k]||0;
-  const vda=k==='agilidade'?` <span class="small">• VDA ${activeDerived.attacksPerSecond.toFixed(2).replace('.',',')}/s</span>`:''; // Marcelo 2026-12-18: VDA por segundo junto da Agilidade
-  const defesa=k==='vitalidade'?` <span class="small">• Defesa ${activeDerived.defense.toFixed(1).replace('.',',')} (-${activeDerived.defenseReductionPct.toFixed(1).replace('.',',')}% dano • teto 50% em 90 Vitalidade)</span>`:''; // Marcelo 2026-12-18: Vitalidade tambem da Defesa, visivel na aba
-  return `<div class="petAttrRow"><div><b>${def.label}</b> <span class="small">${String(value).replace('.',',')}</span>${vda}${defesa}</div><span class="small">${allocated} pts</span><button type="button" onclick="allocatePetAttr('${activeKey}','${k}')" ${activeDerived.points<1?'disabled':''} aria-label="Aumentar ${def.label} do pet">+</button></div>`;
+  const infoText=k==='forca'?`+${((activeDerived.damageMult-1)*100).toFixed(1).replace('.',',')}% dano`:k==='agilidade'?`VDA ${activeDerived.attacksPerSecond.toFixed(2).replace('.',',')}/s`:k==='vitalidade'?`${activeDerived.vitalityHpBonus} Vida • ${activeDerived.defense.toFixed(1).replace('.',',')} Defesa`:`${activeDerived.critChance.toFixed(2).replace('.',',')}% crítico`;
+  const info=`<div class="small">${infoText}</div>`; // Marcelo 2026-12-19: informação sempre embaixo do atributo do pet
+  return `<div class="petAttrRow"><div><b>${def.label}</b> <span class="small">${String(value).replace('.',',')}</span>${info}</div><span class="small">${allocated} pts</span><button type="button" onclick="allocatePetAttr('${activeKey}','${k}')" ${activeDerived.points<1?'disabled':''} aria-label="Aumentar ${def.label} do pet">+</button></div>`;
  }).join(''):'';
  const hero=activePet?`<div class="petHero">${portrait(activePet,true)}<div><span class="petLevelBadge">Nível ${activeDerived.level}</span><h3 style="margin:6px 0 2px">${escapeHtml(activePet.name)}</h3></div></div>
   <div class="petProgress" role="progressbar" aria-label="XP do pet" aria-valuemin="0" aria-valuemax="${activeDerived.xpNext||activeDerived.xp}" aria-valuenow="${activeDerived.xp}"><i style="width:${xpPct}%"></i><span>${activeDerived.level>=PET_MAX_LEVEL?'Nível Maximo (50)':formatPetNumber(activeDerived.xp)+' / '+formatPetNumber(activeDerived.xpNext)+' XP'}</span></div>
@@ -9206,7 +9205,7 @@ function itemTileHtml(item,opts={}){
  return `<article class="itemTile ${RARITIES[item.rarity]?item.rarity:'common'}${item.perfect?' perfect':''}${wrong?' wrongClass':''}${opts.selected?' selected':''} ${opts.className||''}"${attrs} role="button" aria-label="${escapeHtml(cleanItemName(item))}, ${escapeHtml(RARITIES[item.rarity]?.name||'Especial')}${item.locked?', travado':''}">
   <span class="itemArt">${itemArtHtml(item)}</span>
   ${item.fortify?`<span class="tileFortify">+${item.fortify}</span>`:''}
-  ${item.perfect||(item.kind==='gem'&&(item.gemLevel||1)>=8)?'<span class="tilePerfectStar" aria-hidden="true">★</span>':''}${wrong?'<span class="wrongClassMark" aria-hidden="true">×</span>':''}${lockBadgeHtml(item)}${item.ptDrop?.partyId?'<span class="tilePtBadge" aria-hidden="true">PT</span>':''}${tileSocketsHtml(item)}
+  ${item.perfect||(item.kind==='gem'&&(item.gemLevel||1)>=8)?'<span class="tilePerfectStar" aria-hidden="true">★</span>':''}${wrong?'<span class="wrongClassMark" aria-hidden="true">×</span>':''}${lockBadgeHtml(item)}${tileSocketsHtml(item)}
   ${(item.count||1)>1?`<span class="tileQty">${item.count}</span>`:''}
  </article>`;
 }
@@ -9238,13 +9237,13 @@ function bagTileActions(item,index,context){
  else{
   if(item.kind==='equipment')acts.push({label:'Equipar',disabled:!!item.locked,onclick:`hideItemTooltip(true);equipItem(${index})`},{label:'Sockets',onclick:`hideItemTooltip(true);selectSocketItem('${onclickArg(item.id)}')`});
   if(isVisualItem(item))acts.push({label:'Equipar visual',disabled:!!item.locked,onclick:`hideItemTooltip(true);equipItem(${index})`});
-  if(usable)acts.push({label:'Usar',onclick:`hideItemTooltip(true);useInventoryItem(${index})`});
+  if(usable)acts.push({label:'Usar',disabled:!!item.locked,onclick:`hideItemTooltip(true);useInventoryItem(${index})`});
   if(item.kind==='gem'&&item.gemLevel<10)acts.push({label:'Sintetizar 3 → Nv '+(item.gemLevel+1),disabled:(item.count||1)<3,onclick:`hideItemTooltip(true);doSynthesize(${index})`});
  }
- if(context==='bag'&&item.ptDrop?.partyId){
+ if(context==='bag'){
   const ptNow=(()=>{try{return window.__MP_TEST__?.party||null}catch{return null}})();
-  const hasEligible=ptNow?.id===item.ptDrop.partyId&&(ptNow.members||[]).some(m=>m.id!==window.__MP_TEST__?.myId&&(item.ptDrop.eligible||[]).some(e=>e.accountId===m.accountId&&e.slotIndex===m.slotIndex));
-  if(hasEligible)acts.push({label:'Transferir p/ aliado da PT',disabled:!!item.locked,onclick:`hideItemTooltip(true);window.partyItemSend&&window.partyItemSend(game.player.inventory[${index}])`});
+  const hasAlly=!!ptNow&&(ptNow.members||[]).some(m=>m.id!==window.__MP_TEST__?.myId);
+  if(hasAlly)acts.push({label:'Transferir p/ aliado da PT',disabled:!!item.locked,onclick:`hideItemTooltip(true);window.partyItemSend&&window.partyItemSend(game.player.inventory[${index}])`});
  }
  acts.push({label:item.locked?'Destravar':'Travar',onclick:`hideItemTooltip(true);${context==='chest'?`toggleChestLock(${index})`:`toggleLockById('${onclickArg(item.id)}')`}`});
  return acts;
@@ -11013,7 +11012,7 @@ function toggleHelp(){
  <h3>Morte e personagens</h3>
  <div class="listCard"><div class="listText"><b>Permadeath desativado.</b> Morreu, volta para a Cidade Central com personagem, nível, XP e itens intactos.<br>Conta começa com <b>1 slot</b>; Chave do Novo Herói libera +1, até <b>5 slots</b>.<br>Trocar de personagem em combate recente deixa o anterior vulnerável por 10s.</div></div>
  <h3>Party e drops</h3>
- <div class="listCard"><div class="listText">PT até <b>10</b>. XP dividido igualmente entre ativos na faixa de <b>5 níveis do líder</b>, no mapa inteiro; 10s sem bater para de receber.<br>Drop: <b>todos da PT no mapa rolam</b>, até 3 itens por mob. Transferência só para quem já estava na PT quando dropou.</div></div>
+ <div class="listCard"><div class="listText">PT até <b>10</b>. XP dividido igualmente entre ativos na faixa de <b>5 níveis do líder</b>, no mapa inteiro; 10s sem bater para de receber.<br>Drop: <b>todos da PT no mapa rolam</b>, até 3 itens por mob. Item pode ser vendido ou transferido para aliado da PT.</div></div>
  </div><div class="helpCol">
  <h3>Mapa e portais</h3>
  <p class="small">Saia pela ponte e encoste no portal no fim dela para entrar no bioma.</p>
@@ -11257,6 +11256,7 @@ function renderSettings(){
 function setSetting(key,value){const settings=game?game.settings:loadSettings();settings[key]=value;if(key==='auraMode'){settings.auraMode=normalizeAuraMode(settings);settings.reducedAura=settings.auraMode==='reduced'}if(key==='reducedAura'){settings.auraMode=value?'reduced':'full'}saveSettings(settings);if(game)game.settings=settings;renderSettings();if(key==='volume')sfx('ui');if(key==='music'||key==='musicVolume')updateMusic(true)}
 function useInventoryItem(index){
  const p=game.player,item=p.inventory[index];if(!item)return;
+ if(item.locked)return toast('Item travado. Destrave para usar.');
  const consume=()=>{if(item.count>1)item.count--;else p.inventory.splice(index,1)};
  if(item.kind==='reset'){
    ATTRS.forEach(([k])=>p.attrs[k]=5);p.points=5+(p.level-1)*5;consume();const dReset=derived(p);p.hp=clamp(p.hp,1,dReset.maxHp);p.mana=clamp(p.mana,0,dReset.maxMana);
@@ -11326,6 +11326,7 @@ function socketCountForItem(item,rng=Math.random){
 }
 function normalizeItem(item){
  if(!item||typeof item!=='object')return item;
+ delete item.ptDrop; // sem selo PT (Marcelo 2026-12-19)
  item.id=item.id?sanitizedItemId(item.id):(Date.now()+'-'+Math.random().toString(16).slice(2));
  if(!RARITIES[item.rarity])item.rarity='common';
  item.locked=!!item.locked;
@@ -11391,7 +11392,6 @@ function makeGemItem(gem,gemLevel){
  name:`💎 Gema de ${gem} Nv ${clamp(gemLevel||1,1,10)}`,desc:`${def.icon} ${def.label} em socket. Bônus dobra por nível. 3 iguais sintetizam a próxima.`};
 }
 function isMaterialKind(item){return['material_tear','material_sun'].includes(typeof item==='string'?item:item?.kind)}
-function ptDropSignature(item){const pt=item?.ptDrop;if(!pt?.partyId)return null;const elig=(Array.isArray(pt.eligible)?pt.eligible:[]).map(e=>e.accountId+':'+e.slotIndex).sort().join(',');return pt.partyId+'|'+elig}
 function stackCapOf(item){return isMaterialKind(item)?50:100} // Marcelo 2026-12-17: Lagrima/Sol pack de 50
 function normalizeStackList(items){
  const groups=new Map(),order=[],seenUniqueIds=new Set();
@@ -11406,12 +11406,9 @@ function normalizeStackList(items){
   }
   const material=isMaterialKind(item);
   const key=material?stackKey(item):stackKey(item)+'|'+(item.locked?'locked':'open');
-  if(!groups.has(key)){const group={template:item,total:0,material,locked:false,ptDrop:item.ptDrop?JSON.parse(JSON.stringify(item.ptDrop)):null};groups.set(key,group);order.push({group})}
+  if(!groups.has(key)){const group={template:item,total:0,material,locked:false};groups.set(key,group);order.push({group})}
   const group=groups.get(key);group.total+=Math.max(1,Math.floor(item.count||1));
-  if(material){
-   group.locked=group.locked||!!item.locked;
-   if(item.ptDrop&&group.ptDrop&&item.ptDrop.droppedAt&&(!group.ptDrop.droppedAt||item.ptDrop.droppedAt<group.ptDrop.droppedAt))group.ptDrop=JSON.parse(JSON.stringify(item.ptDrop));
-  }
+  if(material)group.locked=group.locked||!!item.locked;
  }
  const usedIds=new Set(order.filter(e=>e.item).map(e=>e.item.id)),out=[];
  for(const entry of order){
@@ -11421,24 +11418,22 @@ function normalizeStackList(items){
    const chunk=Math.min(cap,remaining);let id=chunkIndex===0?template.id:template.id+':pack'+(chunkIndex+1);
    while(usedIds.has(id))id+=':pack';
    usedIds.add(id);
-   const item={...template,id,count:chunk};
-   if(group.material){item.locked=group.locked;if(group.ptDrop)item.ptDrop=JSON.parse(JSON.stringify(group.ptDrop));else delete item.ptDrop}
+   const item={...template,id,count:chunk};delete item.ptDrop;
+   if(group.material)item.locked=group.locked;
    out.push(item);remaining-=chunk;chunkIndex++;
   }
  }
  return out;
 }
 function stackKey(item){
- const base=item.kind==='gem'?`gem:${item.gem}:${item.gemLevel}`:String(item.kind);
- const sig=ptDropSignature(item); // elegibilidade separa pack, inclusive material
- return sig?base+'@pt:'+sig:base;
+ return item.kind==='gem'?`gem:${item.gem}:${item.gemLevel}`:String(item.kind);
 }
 function stackMergeCompatible(existing,item){
  return stackKey(existing)===stackKey(item)&&(isMaterialKind(item)||!!existing.locked===!!item.locked);
 }
 function mergeMaterialInto(existing,item){
  if(!isMaterialKind(item))return;
- existing.locked=!!existing.locked||!!item.locked; // mesma assinatura: elegibilidade intacta
+ existing.locked=!!existing.locked||!!item.locked;
 }
 function addStackToList(list,item,capacity){
  normalizeItem(item);
@@ -11473,10 +11468,10 @@ function addStackToList(list,item,capacity){
  if(physicalCount(list)>=capacity)return false;list.push(item);return true;
 }
 function consumeFromInventory(player,predicate,amount=1){
- // Stack travado nunca e consumido; comum sai antes do marcado de PT.
+ // Stack travado nunca e consumido.
  let need=amount;const found=[];
  const order=player.inventory.map((item,i)=>({item,i})).filter(({item})=>!item.locked&&predicate(item))
-  .sort((a,b)=>(a.item.ptDrop?.partyId?1:0)-(b.item.ptDrop?.partyId?1:0)||a.i-b.i);
+  .sort((a,b)=>a.i-b.i);
  for(const {item,i} of order){if(need<=0)break;const take=Math.min(item.count||1,need);found.push([i,take]);need-=take}
  if(need>0)return false;
  for(const [i,take] of found.reverse()){const item=player.inventory[i];if((item.count||1)>take)item.count-=take;else player.inventory.splice(i,1)}
@@ -13411,7 +13406,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261219-pet-vitalidade-90"></script>
+<script src="multiplayer-client.js?v=20261219-pet-vitalidade-embaixo"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

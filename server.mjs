@@ -1516,47 +1516,16 @@ const SPECIAL_ITEM_DEFS = {
   potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP de drop. Use para guardar no contador e beber com Q.', rarity: 'common' },
   potion_mp: { name: '🔵 Poção de Mana', desc: 'Poção de Mana de drop. Use para guardar no contador e beber com R.', rarity: 'common' },
 };
-// Item de PT (Marcelo 2026-12-17): negociavel e vendavel normalmente.
-// A unica diferenca e poder transferir, enquanto estiver na PT, para
-// aliado que JA estava na PT quando o item dropou. A marca guarda a
-// sessao e os membros elegiveis do drop (conta opaca + slot do
-// personagem; login nunca entra). Quem entrou depois nao recebe.
-// Stack so funde com a mesma assinatura de elegibilidade: comum nao
-// ganha transferencia e unidade elegivel nao perde a dela na fusao.
-// A marca no item e exibicao; quem manda e o registro do servidor.
-const ptEligibleKey = e => e.accountId + ':' + e.slotIndex;
-const ptDropOf = item => {
-  const raw = item?.ptDrop;
-  if (!isObj(raw) || typeof raw.partyId !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(raw.partyId)) return null;
-  const seen = new Set(), eligible = [];
-  for (const e of Array.isArray(raw.eligible) ? raw.eligible.slice(0, 10) : []) {
-    if (!isObj(e) || typeof e.accountId !== 'string' || !/^[A-Za-z0-9_.:-]{1,80}$/.test(e.accountId)) continue;
-    if (!Number.isInteger(e.slotIndex) || e.slotIndex < 0 || e.slotIndex > 12) continue;
-    const entry = { accountId: e.accountId, slotIndex: e.slotIndex, name: clean(e.name, 40) };
-    if (seen.has(ptEligibleKey(entry))) continue;
-    seen.add(ptEligibleKey(entry)); eligible.push(entry);
-  }
-  eligible.sort((a, b) => ptEligibleKey(a).localeCompare(ptEligibleKey(b)));
-  return { partyId: raw.partyId, droppedAt: Number.isFinite(raw.droppedAt) ? Math.floor(raw.droppedAt) : 0, eligible };
-};
-const ptDropSignature = item => {
-  const pt = ptDropOf(item);
-  return pt ? pt.partyId + '|' + pt.eligible.map(ptEligibleKey).join(',') : null;
-};
+// Marcelo 2026-12-19: sem selo PT e sem regra de transferencia da PT.
+// Item e normal: vendavel no mercado e transferivel p/ aliado da PT
+// atual, tenha dropado onde for. Nenhuma marca de origem no item.
 const MATERIAL_KINDS = new Set(['material_tear', 'material_sun']);
 const isMaterialKind = item => MATERIAL_KINDS.has(typeof item === 'string' ? item : item?.kind);
 const stackCapOf = item => isMaterialKind(item) ? 50 : 100; // Marcelo 2026-12-17: Lagrima/Sol em pack de 50
-const stackKeyOf = item => {
-  const base = item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
-  // Nome/raridade/nivel nao separam material, mas elegibilidade de PT
-  // separa: pack comum, pack de uma PT e pack de outra composicao da
-  // mesma PT ficam em tiles distintos, sem conceder nem apagar envio.
-  const sig = ptDropSignature(item);
-  return sig ? base + '@pt:' + sig : base;
-};
+const stackKeyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
 const canonicalStackKey = key => {
   if (typeof key !== 'string') return key;
-  if (key.includes('@pt:')) return key;
+  if (key.includes('@pt:')) key = key.split('@pt:')[0]; // chave antiga marcada volta ao pack comum
   if (key.startsWith('gem:')) return key;
   const kind = key.split(':')[0];
   return STACKABLE_KINDS.has(kind) ? kind : key;
@@ -1578,7 +1547,6 @@ function normalizeItem(raw) {
   if (!raw.id) return null;
   const id = sanitizedItemId(raw.id);
   const item = { id, kind: raw.kind, name: clean(raw.name, 80) || raw.kind, level: int(raw.level, 1, MAX_LEVEL, 1), rarity: RARITIES[raw.rarity] ? raw.rarity : 'common', locked: !!raw.locked };
-  const ptDrop = ptDropOf(raw); if (ptDrop) item.ptDrop = ptDrop;
   if (raw.desc) item.desc = clean(raw.desc, 220);
   if (item.kind === 'equipment') {
     if (!SLOTS.includes(raw.slot)) return null;
@@ -1644,24 +1612,19 @@ function normalizeStackList(items) {
       // passam a contar a mesma coisa (sem falso "mochila cheia").
       if (item.id && seenUniqueIds.has(item.id)) continue;
       if (item.id) seenUniqueIds.add(item.id);
+      delete item.ptDrop;
       order.push({ item }); continue;
     }
     const material = isMaterialKind(item);
-    // Material: trava nao separa (pack fica travado). Elegibilidade
-    // separa sempre, via stackKeyOf, inclusive entre drops da mesma PT
-    // com composicoes diferentes.
+    // Material: trava nao separa (pack fica travado).
     const key = material ? stackKeyOf(item) : stackKeyOf(item) + '|' + (item.locked ? 'locked' : 'open');
     if (!groups.has(key)) {
-      const g = { template: item, total: 0, material, locked: false, ptDrop: ptDropOf(item) };
+      const g = { template: item, total: 0, material, locked: false };
       groups.set(key, g); order.push({ group: g });
     }
     const g = groups.get(key);
     g.total += Math.max(1, Math.floor(item.count || 1));
-    if (material) {
-      g.locked = g.locked || !!item.locked; // trava de qualquer unidade protege o pack
-      const pt = ptDropOf(item);
-      if (pt && g.ptDrop && pt.droppedAt && (!g.ptDrop.droppedAt || pt.droppedAt < g.ptDrop.droppedAt)) g.ptDrop = pt;
-    }
+    if (material) g.locked = g.locked || !!item.locked; // trava de qualquer unidade protege o pack
   }
   const usedIds = new Set(order.filter(e => e.item).map(e => e.item.id));
   const out = [];
@@ -1675,10 +1638,8 @@ function normalizeStackList(items) {
       while (usedIds.has(id)) id += ':pack';
       usedIds.add(id);
       const item = { ...clone(template), id, count: chunk };
-      if (g.material) {
-        item.locked = g.locked;
-        if (g.ptDrop) item.ptDrop = clone(g.ptDrop); else delete item.ptDrop;
-      }
+      delete item.ptDrop; // marca antiga some na normalizacao
+      if (g.material) item.locked = g.locked;
       out.push(item);
       remaining -= chunk; chunkIndex++;
     }
@@ -2879,7 +2840,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-pet-vitalidade-90');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261219-pet-vitalidade-embaixo');
   // Semaforo de scrypt: no maximo N derivacoes ao mesmo tempo (CPU
   // pequena do Render), fila com teto e prazo. Estourou: 503 tratado,
   // nunca fila infinita segurando login/cadastro/troca/exclusao.
@@ -3027,7 +2988,7 @@ export function createGameServer(options = {}) {
   const chatHistory = [];
   const parties = new Map();
   const partyInvites = new Map();
-  const partyItemOffers = new Map(); // envio de item dropado na PT (pendente de confirmacao)
+  const partyItemOffers = new Map(); // envio de item p/ aliado da PT (pendente de confirmacao)
   const duels = new Map();
   const duelInvites = new Map();
   const monsters = buildMonsterCatalog(options.bossHpMultiplier ?? 1);
@@ -3106,12 +3067,8 @@ export function createGameServer(options = {}) {
     // transferencia legitima mantem o id e troca o dono; duplicado muda de id
     if (existing && existing.owner !== accountKey && !opts.transfer) item.id = newId('item');
     const prev = store.items[item.id];
-    // Procedencia de drop de PT: opts.ptDrop explicito manda (spawn do
-    // drop, compra que limpa a marca); sem opts, vale a do registro
-    // anterior ou a copia do item (split de stack herda a marca).
-    const ptDrop = opts.ptDrop !== undefined ? ptDropOf({ ptDrop: opts.ptDrop }) : (ptDropOf(prev) || ptDropOf(item));
-    if (ptDrop) item.ptDrop = clone(ptDrop); else delete item.ptDrop;
-    store.items[item.id] = { id: item.id, owner: accountKey, kind: item.kind, stackable: !!item.stackable, stackKey: item.stackable ? stackKeyOf(item) : null, core: itemCore(item), source: prev?.source || source, createdAt: prev?.createdAt || Date.now(), ...(ptDrop ? { ptDrop: clone(ptDrop) } : {}) };
+    delete item.ptDrop; // sem marca de PT (Marcelo 2026-12-19)
+    store.items[item.id] = { id: item.id, owner: accountKey, kind: item.kind, stackable: !!item.stackable, stackKey: item.stackable ? stackKeyOf(item) : null, core: itemCore(item), source: prev?.source || source, createdAt: prev?.createdAt || Date.now() };
     return item;
   }
   function escrowItems() {
@@ -3133,7 +3090,7 @@ export function createGameServer(options = {}) {
       seen.add(item.id);
       if (item.stackable) { const t = totals[owner] || (totals[owner] = {}); const k = stackKeyOf(item); t[k] = (t[k] || 0) + (item.count || 1); }
       if (!store.items[item.id]) registerItem(owner, item, 'recompute');
-      else store.items[item.id].owner = owner;
+      else { store.items[item.id].owner = owner; delete store.items[item.id].ptDrop; delete item.ptDrop; }
     };
     for (const key in store.accounts) {
       const profile = store.accounts[key].profile;
@@ -3230,8 +3187,7 @@ export function createGameServer(options = {}) {
   function listingPublic(l) {
     const priceGlorys = validGlorysPrice(l.priceGlorys) ? l.priceGlorys : null;
     const item = l.item ? (normalizeItem(clone(l.item)) || clone(l.item)) : normalizeItem({ id: 'listing-' + l.id, kind: l.sourceType === 'potMp' ? 'potion_mp' : 'potion_hp', name: l.sourceType === 'potMp' ? '🔵 Poção de Mana' : '🧪 Poção de HP', rarity: 'common', level: 1, count: l.quantity || 1 });
-    // Anuncio e venda normal: marca/elegiveis de PT nao vao p/ vitrine
-    // nem passam ao comprador (compra limpa a elegibilidade).
+    // Anuncio e venda normal, sem selo PT na vitrine.
     if (item) { delete item.ptDrop; item.count = int(l.quantity, 1, 100, item.count || 1); }
     const sellerClassId = sellerClassOfListing(l);
     return { id: l.id, ownerName: l.sellerName, ownerId: l.sellerAccountId, sellerName: l.sellerName, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
@@ -3241,7 +3197,7 @@ export function createGameServer(options = {}) {
   const itemLabelOf = (item, quantity) => item ? ((quantity || item.count || 1) > 1 ? (quantity || item.count) + 'x ' : '') + String(item.name || item.kind || 'item') : 'item';
   function bundleOfListing(listing) {
     if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') return { potions: { [listing.sourceType]: listing.quantity } };
-    const item = clone(listing.item); item.count = listing.quantity;
+    const item = clone(listing.item); delete item.ptDrop; item.count = listing.quantity;
     return { items: [item] };
   }
   function duelStateFor(c) {
@@ -5199,7 +5155,26 @@ export function createGameServer(options = {}) {
   function lootGuards(account) {
     if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
     if (!Array.isArray(account.server.lootGuards)) account.server.lootGuards = [];
-    for (const g of account.server.lootGuards) if (g && g.stackKey) g.stackKey = canonicalStackKey(g.stackKey);
+    for (const g of account.server.lootGuards) {
+      if (!g) continue;
+      if (g.item) delete g.item.ptDrop;
+      if (g.stackKey && g.stackKey.includes('@pt:') && !g.ptCanon) {
+        // Guarda antiga media so a particao marcada; sem selo a chave e
+        // comum, entao stackQty vira o total atual da chave (perfil +
+        // escrow) uma unica vez, senao snapshot velho apagava o pickup.
+        g.stackKey = canonicalStackKey(g.stackKey);
+        const inProfile = account.profile ? collectItems(account.profile)
+          .filter(({ item }) => item.stackable && stackKeyOf(item) === g.stackKey)
+          .reduce((n, { item }) => n + (item.count || 1), 0) : 0;
+        let inEscrow = 0;
+        try {
+          const myKey = Object.keys(store.accounts).find(k => store.accounts[k] === account);
+          for (const { item, owner } of escrowItems()) if (owner === myKey && item.stackable && stackKeyOf(item) === g.stackKey) inEscrow += item.count || 1;
+        } catch {}
+        g.stackQty = Math.max(g.stackQty || 0, inProfile + inEscrow);
+        g.ptCanon = true;
+      } else if (g.stackKey) g.stackKey = canonicalStackKey(g.stackKey);
+    }
     return account.server.lootGuards;
   }
   function recordLootGuard(accountKey, slotIndex, drop, char) {
@@ -5798,7 +5773,7 @@ export function createGameServer(options = {}) {
       // Migracao autorizada de conta pre-corte vazia: itens que ja existiam
       // no salvamento antigo entram no registro, sem apagar nada. Item de
       // outra conta ganha id novo no registro, nunca rouba identidade.
-      for (const { item } of collectItems(incoming)) registerItem(accountKey, item, 'legacy-migration', { ptDrop: null });
+      for (const { item } of collectItems(incoming)) registerItem(accountKey, item, 'legacy-migration');
       for (const k of Object.keys(afterAgg.byStack)) explainedGain[k] = Math.max(explainedGain[k] || 0, gainedStack(k));
     }
     // Sintese/encaixe/fortify/alicate/comida/expansao: so comando
@@ -5835,10 +5810,7 @@ export function createGameServer(options = {}) {
         seenIds.add(item.id);
         const reg = store.items[item.id];
         if (!reg || reg.owner !== accountKey) { corr(`item nao registrado pelo servidor removido: ${item.name}`); return false; }
-        // Marca de drop de PT e do registro: snapshot nao marca item
-        // antigo/comprado como drop da PT nem apaga a marca legitima.
-        const regPtDrop = ptDropOf(reg);
-        if (regPtDrop) item.ptDrop = clone(regPtDrop); else delete item.ptDrop;
+        delete item.ptDrop; // marca antiga de PT nao volta pelo snapshot
         // nucleo imutavel; fortify/sockets/locked podem mudar com material
         const core = reg.core, oldItem = beforeAgg.ids.get(item.id);
         Object.assign(item, { kind: core.kind, name: core.name, rarity: core.rarity, level: core.level });
@@ -5868,21 +5840,18 @@ export function createGameServer(options = {}) {
         return true;
       }
       // stackavel: teto pelo ledger da conta (perfil + escrow + drops)
-      // Idem no stack: a marca valida e a do registro daquele id; id
-      // novo de split so herda se a chave de stack marcada ja tem
-      // total no ledger (o teto abaixo barra quantidade inventada).
-      const regPtDrop = store.items[item.id]?.owner === accountKey ? ptDropOf(store.items[item.id]) : null;
-      // Pack so herda a marca do registro com a MESMA assinatura de
-      // elegibilidade: snapshot fundido/misturado nao remarca o total.
-      if (regPtDrop && ptDropSignature(item) === ptDropSignature({ ptDrop: regPtDrop })) item.ptDrop = clone(regPtDrop);
-      else if (store.items[item.id]) delete item.ptDrop;
+      delete item.ptDrop;
       const key = stackKeyOf(item);
       const regCore = store.items[item.id]?.core;
       if (regCore && store.items[item.id].owner === accountKey) {
         Object.assign(item, { kind: regCore.kind, name: regCore.name, rarity: regCore.rarity, level: regCore.level });
         if (regCore.desc) item.desc = regCore.desc; else delete item.desc;
       }
-      const ledgerTotal = (store.stackTotals[accountKey]?.[key] || 0) + (explainedGain[key] || 0);
+      // Ledger antigo separava pack marcado (@pt:): soma tudo na chave
+      // comum p/ item fundido nao ser cortado na migracao sem selo.
+      const ledgerTotal = Object.entries(store.stackTotals[accountKey] || {})
+        .reduce((n, [k, v]) => n + (canonicalStackKey(k) === key ? (v || 0) : 0), 0)
+        + (explainedGain[key] || 0);
       const allowedInProfile = Math.max(0, ledgerTotal - (escrowQtyByStack[key] || 0));
       const used = stackUsed[key] || 0;
       if (used >= allowedInProfile) { corr(`stack acima do registrado removido: ${item.name}`); return false; }
@@ -6463,13 +6432,8 @@ export function createGameServer(options = {}) {
     if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') {
       deliverOrOverflow(accountKey, listing.sourceType, listing.quantity, slotIndex);
     } else {
-      // Item comprado nao e drop de PT: a marca sai (item e registro)
-      // antes da entrega, senao fundia com stack marcado do comprador
-      // e voltava enviavel. Sem espaco, a marca volta e nada muda.
-      const listingPtDrop = ptDropOf(store.items[listing.item.id]) || ptDropOf(listing.item);
-      registerItem(listing.sellerAccountKey, listing.item, 'market-buy', { transfer: true, ptDrop: null });
+      registerItem(listing.sellerAccountKey, listing.item, 'market-buy', { transfer: true });
       if (!deliverToAccount(accountKey, listing.item, listing.quantity, slotIndex)) {
-        if (listingPtDrop) registerItem(listing.sellerAccountKey, listing.item, 'market-buy', { transfer: true, ptDrop: listingPtDrop });
         return { ok: false, reason: 'Comprador sem espaço na mochila e no baú.', glorys: gloryBalanceOf(buyer), priceGlorys };
       }
       buyerGuard = recordDeliveryGuard(accountKey, slotIndex, listing.item);
@@ -6733,15 +6697,13 @@ export function createGameServer(options = {}) {
   }
   function storedChar(c) { return c.accountKey && c.slotIndex !== null ? store.accounts[c.accountKey]?.profile.characters[c.slotIndex] : null; }
 
-  // ---------- Transferencia de item dropado na PT (Marcelo 2026-12-17) ----------
-  // Item de PT e negociavel/vendavel normalmente. A transferencia e a
-  // unica diferenca: remetente na PT agora e destinatario aliado atual
-  // da mesma PT que JA estava nela quando o item dropou. Quem entrou
-  // depois, item antigo/comprado/de outra sessao/solo nao entra: a
-  // marca valida e a do registro do servidor, nunca a do navegador. O item fica
-  // com quem envia ate o destinatario confirmar; no aceite tudo e
-  // revalidado e a transferencia e atomica (tira de um, entra no outro,
-  // mesmo id; split de stack ganha id proprio com a mesma marca).
+  // ---------- Transferencia de item p/ aliado da PT ----------
+  // Marcelo 2026-12-19: sem selo PT e sem regra de origem. Qualquer
+  // item da mochila (drop solo, PT, comprado, antigo) pode ser enviado
+  // para aliado da PT atual. O item fica com quem envia ate o
+  // destinatario confirmar; no aceite tudo e revalidado e a
+  // transferencia e atomica (tira de um, entra no outro, mesmo id;
+  // split de stack ganha id proprio).
   const PARTY_ITEM_OFFER_TTL_MS = 30000;
   function partyItemRoom(char, item, quantity) {
     if (!char) return false;
@@ -6769,17 +6731,13 @@ export function createGameServer(options = {}) {
     const item = senderChar.inventory[index];
     if (item.locked) return { ok: false, reason: 'Item travado. Destrave para enviar.' };
     const reg = store.items[item.id];
-    const mark = reg && reg.owner === sender.accountKey ? ptDropOf(reg) : null;
-    if (!mark || mark.partyId !== party.id)
-      return { ok: false, reason: 'Só item que dropou durante esta PT pode ser transferido. Item antigo ou comprado não entra.' };
-    const targetAccountId = store.accounts[target.accountKey]?.id || null;
-    if (!mark.eligible.some(e => e.accountId === targetAccountId && e.slotIndex === target.slotIndex))
-      return { ok: false, reason: target.player.name + ' não estava na PT quando esse item dropou, então não pode receber a transferência.' };
-    item.ptDrop = clone(mark); // exibicao alinhada ao registro
+    if (reg && reg.owner !== sender.accountKey)
+      return { ok: false, reason: 'Item não pertence a esta conta.' };
+    delete item.ptDrop;
     const quantity = item.stackable ? (item.count || 1) : 1;
     if (!partyItemRoom(targetChar, item, quantity))
       return { ok: false, reason: 'Mochila de ' + target.player.name + ' sem espaço para esse item.' };
-    return { ok: true, party, senderChar, targetChar, index, item, quantity, mark };
+    return { ok: true, party, senderChar, targetChar, index, item, quantity };
   }
   function partyItemResultFor(offer, client, extra = {}) {
     const account = store.accounts[client.accountKey];
@@ -6854,21 +6812,27 @@ export function createGameServer(options = {}) {
     if (!v.ok) return finishPartyItemOffer(offer, 'rejected', v.reason);
     if (v.quantity < offer.quantity)
       return finishPartyItemOffer(offer, 'rejected', 'A quantidade do item mudou. Envie de novo.');
+    const fingerprint = it => JSON.stringify([it.kind, it.name, it.rarity, it.level, it.slot || null, it.classReq || null,
+      it.damage || 0, it.defense || 0, it.hp || 0, it.mana || 0, it.main || 0, it.crit || 0, it.fortify || 0,
+      it.sockets || [], it.extraStats || [], it.gem || null, it.gemLevel || null]);
+    if (fingerprint(v.item) !== fingerprint(offer.item))
+      return finishPartyItemOffer(offer, 'rejected', 'O item mudou depois da oferta. Envie de novo.');
     // Atomico: espaco ja provado; tira do remetente e entrega na
     // mochila do destinatario (nunca bau), sem passar por escrow.
     const quantity = offer.quantity;
     const delivered = clone(v.item); delivered.count = quantity;
     if (v.item.stackable && (v.item.count || 1) > quantity) {
       v.item.count -= quantity;
-      delivered.id = newId('item'); // split: identidade propria, mesma marca
+      delivered.id = newId('item'); // split: identidade propria
     } else v.senderChar.inventory.splice(v.index, 1);
     if (delivered.stackable) {
       let remaining = quantity, firstChunk = true;
       for (const ex of v.targetChar.inventory) {
         if (!remaining) break;
-        if (ex.stackable && stackKeyOf(ex) === stackKeyOf(delivered) && (ex.count || 1) < stackCapOf(delivered)) {
+        if (ex.stackable && stackKeyOf(ex) === stackKeyOf(delivered) && (ex.count || 1) < stackCapOf(delivered)
+          && (isMaterialKind(delivered) || !!ex.locked === !!delivered.locked)) {
           const add = Math.min(stackCapOf(delivered) - (ex.count || 1), remaining);
-          if (isMaterialKind(delivered)) ex.locked = !!ex.locked || !!delivered.locked; // mesma assinatura: elegibilidade intacta
+          if (isMaterialKind(delivered)) ex.locked = !!ex.locked || !!delivered.locked;
           ex.count = (ex.count || 1) + add; remaining -= add;
         }
       }
@@ -6879,7 +6843,7 @@ export function createGameServer(options = {}) {
       }
     } else v.targetChar.inventory.push(delivered);
     v.targetChar.inventory = normalizeStackList(v.targetChar.inventory.map(normalizeItem).filter(Boolean));
-    registerItem(target.accountKey, delivered, 'party-item-send', { transfer: true, ptDrop: v.mark });
+    registerItem(target.accountKey, delivered, 'party-item-send', { transfer: true });
     // Guardas: snapshot velho do remetente nao ressuscita o enviado;
     // o do destinatario nao apaga o recebido.
     if (delivered.stackable) lowerLootGuardsForStack(sender.accountKey, delivered, quantity);
@@ -6943,7 +6907,7 @@ export function createGameServer(options = {}) {
   // Inspecionar outro personagem (Marcelo 2026-12-18): clique no jogador
   // no mundo, no nome da PT ou no nome de amigo mostra equipamentos e
   // mochila em modo leitura. Snapshot sanitizado do servidor: item sem
-  // id real e sem marca de PT; nada de conta, login, email, CPF, Glorys
+  // id real; nada de conta, login, email, CPF, Glorys
   // ou bau. Autorizacao: mesmo mapa, mesma PT ou amizade do personagem
   // que olha. Amigo offline abre pelo codigo ja conhecido de quem olha.
   function inspectItemPublic(raw) {
@@ -7765,7 +7729,7 @@ export function createGameServer(options = {}) {
   // ownerAccountId e o id opaco da conta (mesmo da presenca, nunca o login):
   // sem ele o cliente nao sabia que o drop reservado era de outro e o E/clique
   // tentava esse drop e ignorava o pegavel do lado.
-  const dropPublic = d => ({ mapId: mapIdAt(d.x, d.y), dropId: d.id, type: d.type, label: d.label, item: d.item ? clone(d.item) : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || d.item?.kind === 'character_slot', ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
+  const dropPublic = d => ({ mapId: mapIdAt(d.x, d.y), dropId: d.id, type: d.type, label: d.label, item: d.item ? (() => { const it = clone(d.item); delete it.ptDrop; return it; })() : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || d.item?.kind === 'character_slot', ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
 
   // ---------- Combate, XP, morte, drops, duelo ----------
   // Estado autoritativo dos buffs com remainingMs: o cliente soma ao
@@ -8069,18 +8033,7 @@ export function createGameServer(options = {}) {
     broadcastState(c, true);
     return false;
   }
-  // Marca do drop: sessao + quem estava na PT naquele momento. Solo ou
-  // PT desfeita (1 pessoa) nao marca. Membro em outro mapa/morto segue
-  // elegivel: estava na PT; a transferencia exige os dois na PT atual.
-  function partyDropMark(party) {
-    if (!party || party.members.size < 2) return null;
-    const eligible = [...party.members].map(id => clients.get(id))
-      .filter(o => o?.player && o.accountKey && Number.isInteger(o.slotIndex))
-      .map(o => ({ accountId: store.accounts[o.accountKey]?.id || '', slotIndex: o.slotIndex, name: o.player.name }))
-      .filter(e => e.accountId);
-    return eligible.length >= 2 ? { partyId: party.id, droppedAt: Date.now(), eligible } : null;
-  }
-  function spawnDrop({ type, item = null, label, x, y, ownerAccountKey, reservedFor = null, bossChest = false, ttlMs = 120000, ptDrop = null }) {
+  function spawnDrop({ type, item = null, label, x, y, ownerAccountKey, reservedFor = null, bossChest = false, ttlMs = 120000 }) {
     // Chave do Novo Heroi no chao e protegida do dono: reserva permanente
     // e sem expiracao. Drop raro de 1 em 20000 nao some por relogio nem
     // vai para outro jogador depois de 5 segundos.
@@ -8090,9 +8043,7 @@ export function createGameServer(options = {}) {
       protectedOwner: protectedKey,
       reservedUntil: protectedKey ? PROTECTED_DROP_EXPIRES_AT : Date.now() + (bossChest ? ttlMs : 5000),
       expiresAt: protectedKey ? PROTECTED_DROP_EXPIRES_AT : Date.now() + ttlMs, bossChest };
-    // Drop durante a PT nasce com sessao + elegiveis daquele momento.
-    // Solo nao marca; bau do Chefe marca pela PT de quem recebe.
-    if (item) registerItem(ownerAccountKey, item, bossChest ? 'boss-chest' : 'drop', { ptDrop });
+    if (item) registerItem(ownerAccountKey, item, bossChest ? 'boss-chest' : 'drop');
     store.pendingDrops[drop.id] = drop;
     sendNearby(drop.x, drop.y, { type: 'dropSpawned', drop: dropPublic(drop) }, 2600);
     return drop;
@@ -8204,7 +8155,7 @@ export function createGameServer(options = {}) {
         const baseAngle = dropMembers.length > 1 ? (index / dropMembers.length) * Math.PI * 2 : rng() * Math.PI * 2;
         const angle = baseAngle + slot * 0.85;
         const radius = (dropMembers.length > 1 ? 34 : 14) + slot * 24;
-        drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey, ptDrop: partyDropMark(party) })));
+        drops.push(dropPublic(spawnDrop({ ...drop, x: m.x + Math.cos(angle) * radius, y: m.y + Math.sin(angle) * radius, ownerAccountKey: member.accountKey, reservedFor: member.accountKey })));
       });
     });
     // Bau individual do Boss: grupo (party no momento da contribuicao ou
@@ -8231,7 +8182,7 @@ export function createGameServer(options = {}) {
         let chestDrop = null;
         for (let i = 0; i < 12 && !chestDrop; i++) { const r = rollDrop(m.level, 0, false, true, member.player.classId, rng, m.biome); if (r?.type === 'item') chestDrop = r; }
         if (!chestDrop) { const item = makeItem(m.level, 'boss', member.player.classId, rng, m.biome); chestDrop = { type: 'item', item, label: item.name }; }
-        const chest = spawnDrop({ ...chestDrop, x: member.player.x + (rng() - 0.5) * 60, y: member.player.y + (rng() - 0.5) * 60, ownerAccountKey: accountKey, reservedFor: accountKey, bossChest: true, ttlMs: 600000, ptDrop: partyDropMark(partyOf(member)) });
+        const chest = spawnDrop({ ...chestDrop, x: member.player.x + (rng() - 0.5) * 60, y: member.player.y + (rng() - 0.5) * 60, ownerAccountKey: accountKey, reservedFor: accountKey, bossChest: true, ttlMs: 600000 });
         drops.push(dropPublic(chest));
         bossChestFor.push(member.id);
         const mine = contributionForClient(member, m);
@@ -9043,21 +8994,19 @@ export function createGameServer(options = {}) {
       if (petItem) return { item: petItem, where: 'petInventory' };
       return null;
     };
-    // Consumo autoritativo: stack TRAVADO nunca e consumido e stack comum
-    // sai antes do stack marcado de PT (ptDrop), p/ nao queimar o
-    // transferivel da party enquanto houver comum.
+    // Consumo autoritativo: stack TRAVADO nunca e consumido.
     const consumable = item => !item.locked;
     const consumeStack = (kind, qty = 1, gem = null, gemLevel = null) => {
       let need = qty; const plan = [];
       const order = char.inventory.map((item, i) => ({ item, i }))
         .filter(({ item }) => item.kind === kind && consumable(item) && (!gem || (item.gem === gem && item.gemLevel === gemLevel)))
-        .sort((a, b) => (a.item.ptDrop?.partyId ? 1 : 0) - (b.item.ptDrop?.partyId ? 1 : 0) || a.i - b.i);
+        .sort((a, b) => a.i - b.i);
       for (const { item, i } of order) {
         if (need <= 0) break;
         const take = Math.min(item.count || 1, need); plan.push([i, take, item]); need -= take;
       }
       if (need > 0) return false;
-      // Remocao por identidade: plan vem ordenado comum antes de ptDrop,
+      // Remocao por identidade: plan vem na ordem da mochila,
       // nao por indice decrescente. Splice pelo indice velho duplicava
       // gema e destruia item alheio (espada/elmo) entre os stacks.
       for (const [, take, item] of plan) {
@@ -12425,7 +12374,7 @@ export function createGameServer(options = {}) {
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: ensureDailyXpBonus(Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: store.world?.unlockedMap || 1, attackSpeedCap: attackSpeedCapForMap(store.world?.unlockedMap || 1), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: ensureDailyXpBonus(Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
