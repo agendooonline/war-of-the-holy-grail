@@ -3662,6 +3662,37 @@ const PET_KILL_GOAL=50000,PET_XP_BONUS_PER_PET=.01,PET_DAMAGE_RATIO=.07,PET_BOSS
 const PET_MAX_LEVEL=50,PET_INVENTORY_BASE_CAP=3,PET_INVENTORY_MAX_CAP=20,PET_ATTR_KEYS=['forca','agilidade','vitalidade','sorte'];
 const PET_MODES=['attack','protect','passive'],PET_SKILL_DAMAGE_RATIO=.70,PET_SKILL_MANA=30,PET_SKILL_COOLDOWN_S=12,PET_ATTACK_RANGE=620,PET_PROTECT_RANGE=620,PET_DOWN_S=300,PET_DOWN_CITY_S=60,PET_BASE_HP=100,PET_BASE_MANA=50,PET_HP_PER_VITALITY=5,PET_DEFENSE_BASE=0,PET_DEFENSE_PER_VITALITY=1,PET_DEFENSE_PER_LEVEL=0,PET_DEFENSE_MAX_REDUCTION=.5,PET_ATTACK_SPEED_CAP_PER_MAP=2,PET_AGILITY_FOR_CAP=100;
 const normalizePetMode=mode=>PET_MODES.includes(mode)?mode:'attack';
+const PET_SKILLS={
+  forest_goblin: { kind: 'damage', name: 'Adaga do Goblin', value: .70, cooldownMs: 12000, desc: 'Dano considerável: 70% do dano base do dono.' },
+  forest_wolf: { kind: 'speed', name: 'Passo da Matilha', value: .5, durationMs: 8000, cooldownMs: 18000, desc: '+0,5 de velocidade de ataque por 8s, acima do teto.' },
+  forest_spider: { kind: 'root', name: 'Teia Paralisante', value: 1.2, durationMs: 1200, cooldownMs: 16000, desc: 'Prende o mob por 1,2 segundo. Boss de bioma fica preso por 0,6 segundo; Chefe do Mapa é imune.' },
+  desert_goblin: { kind: 'drop', name: 'Olho do Saqueador', value: .01, durationMs: 10000, cooldownMs: 18000, desc: '+1% de chance de drop total por 10s.' },
+  desert_cultist: { kind: 'dodge', name: 'Miragem', value: .20, durationMs: 5000, cooldownMs: 16000, desc: 'Dono ganha 20% de esquiva por 5 segundos.' },
+  desert_brute: { kind: 'shield', name: 'Pele de Pedra', value: .10, durationMs: 6000, cooldownMs: 18000, desc: 'Escudo de 10% do HP máximo do dono por 6 segundos.' },
+  swamp_cultist: { kind: 'mark', name: 'Marca da Podridão', value: .15, durationMs: 6000, cooldownMs: 18000, desc: 'Mob marcado recebe +15% de dano por 6 segundos. Não acumula com outra Marca da Podridão.' },
+  swamp_spider: { kind: 'venom', name: 'Veneno Lento', value: .30, durationMs: 4000, cooldownMs: 16000, desc: 'Movimento e velocidade de ataque do mob 30% mais lentos por 4 segundos. Boss de bioma resiste metade do tempo; Chefe do Mapa é imune.' },
+  swamp_shaman: { kind: 'hp', name: 'Bênção do Brejo', value: .10, cooldownMs: 20000, desc: 'Cura 10% do HP máximo do dono a cada 20 segundos.' },
+  snow_wolf: { kind: 'crit', name: 'Faro da Nevasca', value: .10, durationMs: 6000, cooldownMs: 18000, desc: '+10% de chance de crítico para o dono por 6 segundos.' },
+  snow_brute: { kind: 'taunt', name: 'Rugido Provocador', value: 3, durationMs: 3000, cooldownMs: 18000, desc: 'Puxa o aggro dos mobs próximos para o pet por 3 segundos. Boss de bioma resiste metade do tempo; Chefe do Mapa é imune.' },
+  snow_shaman: { kind: 'mana', name: 'Fonte Glacial', value: .10, cooldownMs: 15000, desc: 'Recupera 10% da mana máxima do dono a cada 15 segundos.' },
+  darkforest_cultist: { kind: 'freeSkill', name: 'Rito do Vazio', value: 1, cooldownMs: 20000, desc: 'A próxima skill do dono não gasta mana.' },
+  darkforest_spider: { kind: 'cleanse', name: 'Passo Sombrio', value: 1, durationMs: 5000, cooldownMs: 18000, desc: 'Remove lentidão do dono e dá imunidade a lentidão por 5 segundos.' },
+  darkforest_brute: { kind: 'reflect', name: 'Espinhos Sombrios', value: .25, durationMs: 5000, cooldownMs: 18000, desc: 'Reflete 25% do dano recebido pelo dono por 5 segundos.' },
+};
+const petSkillFor=key=> PET_SKILLS[key] || PET_SKILLS.forest_goblin;
+const petDropBonusActive=(player,pet,now=Date.now())=>pet?.type==='desert_goblin'&&normalizePetMode(pet.mode)!=='passive'&&!pet.down&&(player?.petDropUntil||0)>now?PET_SKILLS.desert_goblin.value:0;
+// Skills aprovadas 2026-12-19: marca e estado unico no mob. Dois Cultistas
+// do Pantano renovam prazo, dano continua +15% uma vez, sem multiplicar.
+const petMarkDamageMult=(monster,now=Date.now())=>now<(monster?.petMarkUntil||0)?1+PET_SKILLS.swamp_cultist.value:1;
+const applyPetMark=(monster,now=Date.now(),durationMs=PET_SKILLS.swamp_cultist.durationMs)=>{if(!monster||monster.dead||monster.state==='return')return 0;monster.petMarkUntil=Math.max(monster.petMarkUntil||0,now+durationMs);return Math.max(0,monster.petMarkUntil-now)};
+const applyPetRoot=(monster,now=Date.now(),durationMs=PET_SKILLS.forest_spider.durationMs)=>{if(!monster||monster.boss||monster.dead||monster.state==='return'||now<(monster.petRootUntil||0))return 0;const effectiveMs=monster.category==='boss'?Math.round(durationMs/2):durationMs;monster.petRootUntil=now+effectiveMs;return effectiveMs};
+const applyPetVenom=(monster,now=Date.now(),durationMs=PET_SKILLS.swamp_spider.durationMs)=>{if(!monster||monster.boss||monster.dead||monster.state==='return')return 0;const effectiveMs=monster.category==='boss'?Math.round(durationMs/2):durationMs;monster.petVenomUntil=Math.max(monster.petVenomUntil||0,now+effectiveMs);return Math.max(0,monster.petVenomUntil-now)};
+const petVenomMoveMult=(monster,now=Date.now())=>now<(monster?.petVenomUntil||0)?1-PET_SKILLS.swamp_spider.value:1;
+const petVenomAttackCooldownMult=(monster,now=Date.now())=>now<(monster?.petVenomUntil||0)?1/(1-PET_SKILLS.swamp_spider.value):1;
+const petCritBonus=(owner,now=Date.now())=>now<(owner?.petCritUntil||0)?PET_SKILLS.snow_wolf.value*100:0;
+const petReflectAmount=(owner,amount,now=Date.now())=>now<(owner?.petReflectUntil||0)?Math.max(0,amount||0)*PET_SKILLS.darkforest_brute.value:0;
+const consumePetFreeSkill=owner=>{if(!owner?.petFreeSkill)return false;owner.petFreeSkill=false;return true};
+
 // Marcelo 2026-12-19: player sobe 1% a cada 10 de Defesa, teto 50% em
 // 500; Guerreiro teto 70% em 700. Pet: 90 de Vitalidade total = teto 50%.
 const PLAYER_DEFENSE_MAX_REDUCTION=.5,WARRIOR_DEFENSE_MAX_REDUCTION=.7;
@@ -3732,7 +3763,7 @@ function petVitalsDerived(type,progRaw,ownerMaxHp=500,ownerMaxMana=100){
  const baseVit=(PET_SPECIES_ATTRS[PET_DEFS[type]?.mobType]||PET_SPECIES_ATTRS.wolf).base.vitalidade;
  return{maxHp:Math.round(PET_BASE_HP+Math.max(0,d.attrs.vitalidade-baseVit)*PET_HP_PER_VITALITY),
   maxMana:Math.round(PET_BASE_MANA+(d.level-1)*2),
-  skillDamageRatio:PET_SKILL_DAMAGE_RATIO,skillMana:PET_SKILL_MANA,skillCooldownS:PET_SKILL_COOLDOWN_S};
+  skill:petSkillFor(type),skillDamageRatio:petSkillFor(type).kind==='damage'?petSkillFor(type).value:PET_SKILL_DAMAGE_RATIO,skillMana:PET_SKILL_MANA,skillCooldownS:petSkillFor(type).cooldownMs/1000};
 }
 function petMode(account=game?game.account:loadAccount()){return normalizePetMode(normalizePetProgress(account).mode)}
 function setPetMode(mode){
@@ -3743,7 +3774,7 @@ function setPetMode(mode){
  // na hora; o petState do servidor confirma e corrige se divergir.
  const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
  pets.mode=next;saveAccount(account);
- if(game?.pet){game.pet.mode=next;if(next!=='protect'){game.pet.protectTargetId=null;for(const m of game.monsters){m.petTauntUntil=0;if(next==='passive')m.petAggroUntil=0}}if(next==='passive')game.pet.targetId=null}
+ if(game?.pet){game.pet.mode=next;if(next!=='protect'){game.pet.protectTargetId=null;for(const m of game.monsters){m.petTauntUntil=0;if(next==='passive'){m.petAggroUntil=0;m.petSkillTauntUntil=0}}}if(next==='passive')game.pet.targetId=null}
  toast(next==='protect'?'Pet: Proteção':next==='passive'?'Pet: Pacífico':'Pet: Ataque');
  updatePetHud();if(!$('petsPanel').classList.contains('hidden'))renderPets();
  if(typeof globalThis.__MP_PET_COMMAND__==='function')globalThis.__MP_PET_COMMAND__('mode',{mode:next});
@@ -3753,11 +3784,11 @@ function castPetSkill(){
  if(typeof globalThis.__MP_PET_COMMAND__==='function'&&globalThis.__MP_PET_COMMAND__('skill'))return true;
  const pet=ensurePetState();if(!pet||!game)return false;
  if(pet.down){toast('Pet caído. Ele volta em '+Math.ceil(Math.max(0,(pet.downUntil-Date.now())/1000))+'s.');return false}
- const target=petTargetByMode(pet);
- if(!target){toast('Pet sem alvo no alcance da skill.');return false}
+ const target=petTargetByMode(pet),skill=petSkillFor(pet.type);
+ if((skill.kind==='damage'||skill.kind==='venom')&&!target){toast('Pet sem alvo no alcance da skill.');return false}
  if(Date.now()<(pet.skillReadyAt||0)){toast('Skill do pet em cooldown.');return false}
  if((pet.mana||0)<PET_SKILL_MANA){toast('Mana do pet insuficiente para a skill.');return false}
- if(dist(pet,target)>430+target.radius){toast('Alvo fora do alcance da skill do pet.');return false}
+ if((skill.kind==='damage'||skill.kind==='venom')&&dist(pet,target)>430+target.radius){toast('Alvo fora do alcance da skill do pet.');return false}
  return petUseSkill(pet,target);
 }
 const PET_BASE_DEFS={
@@ -3775,7 +3806,7 @@ for(const biome of BIOMES.filter(b=>!b.bossBiome)){
  for(const mobType of biome.types){
   const base=PET_BASE_DEFS[mobType],key=biome.id+'_'+mobType;
   PET_DEFS[key]={key,biomeId:biome.id,biomeName:biome.name,mobType,mobName:biome.names?.[mobType]||MONSTER_TYPES[mobType].name,
-   name:base.name+' '+PET_BIOME_SUFFIX[biome.id],spriteKey:biome.id==='forest'?mobType:key,icon:base.icon,color:biome.monsterColor||base.color,ranged:base.ranged,desc:base.desc};
+   name:base.name+' '+PET_BIOME_SUFFIX[biome.id],skill:petSkillFor(key),spriteKey:biome.id==='forest'?mobType:key,icon:base.icon,color:biome.monsterColor||base.color,ranged:base.ranged,desc:base.desc};
  }
 }
 function petKeyForMonster(m){
@@ -3783,11 +3814,11 @@ function petKeyForMonster(m){
  const key=(m.biome||'')+'_'+m.type;
  return PET_DEFS[key]?key:null;
 }
-function emptyPetProgress(){return{kills:{},unlocked:{},progress:{},down:{},active:null,recalled:false,mode:'attack',inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}}}
+function emptyPetProgress(){return{kills:{},unlocked:{},progress:{},down:{},vitals:{},skillReadyAt:0,active:null,recalled:false,mode:'attack',inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}}}
 function normalizePetProgress(account){
  if(!account||typeof account!=='object')return emptyPetProgress();
  const raw=account.pets&&typeof account.pets==='object'?account.pets:{};
- const pets={kills:{},unlocked:{},progress:{},down:{},active:null,recalled:false,mode:normalizePetMode(raw.mode),inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}};for(const type of Object.keys(PET_DEFS)){const d=raw.down?.[type];if(d&&Number(d.until)>Date.now())pets.down[type]={at:Math.min(Number(d.at)||Date.now(),Date.now()),until:Math.min(Number(d.until),Date.now()+PET_DOWN_S*1000)}}
+ const pets={kills:{},unlocked:{},progress:{},down:{},vitals:{},skillReadyAt:Math.min(Math.max(0,Number(raw.skillReadyAt)||0),Date.now()+25000),active:null,recalled:false,mode:normalizePetMode(raw.mode),inventory:{items:[],capacity:PET_INVENTORY_BASE_CAP}};for(const type of Object.keys(PET_DEFS)){const d=raw.down?.[type];if(d&&Number(d.until)>Date.now())pets.down[type]={at:Math.min(Number(d.at)||Date.now(),Date.now()),until:Math.min(Number(d.until),Date.now()+PET_DOWN_S*1000)};const v=raw.vitals?.[type];if(v&&typeof v==='object')pets.vitals[type]={hp:Math.max(0,Number(v.hp)||0),mana:Math.max(0,Number(v.mana)||0),at:Math.min(Math.max(0,Number(v.at)||0),Date.now())}}
  for(const type of Object.keys(PET_DEFS)){
   const legacyType=PET_DEFS[type].mobType,firstLegacy=Object.keys(PET_DEFS).find(k=>PET_DEFS[k].mobType===legacyType),kills=Math.max(0,Math.floor(Number(raw.kills?.[type])||0),type===firstLegacy?Math.floor(Number(raw.kills?.[legacyType])||0):0);
   pets.kills[type]=kills;
@@ -3831,11 +3862,12 @@ let petFilter='all';
 function petMilestone(kills){const pct=clamp(kills/PET_KILL_GOAL*100,0,100);return pct>=100?'Desbloqueado':pct>=90?'Reta final':pct>=75?'Quase lá':pct>=50?'Metade do caminho':pct>=25?'Farm ganhando corpo':pct>=10?'Primeiros passos':'Começo da caçada'}
 function closestLockedPet(account=game?game.account:loadAccount()){const pets=normalizePetProgress(account);const keys=Object.keys(PET_DEFS).filter(k=>!pets.unlocked[k]);if(!keys.length)return null;const key=keys.sort((a,b)=>(pets.kills[b]||0)-(pets.kills[a]||0))[0];return{key,pet:PET_DEFS[key],kills:pets.kills[key]||0,remaining:Math.max(0,PET_KILL_GOAL-(pets.kills[key]||0)),pct:clamp((pets.kills[key]||0)/PET_KILL_GOAL*100,0,100)}}
 function setPetFilter(filter){petFilter=['all','unlocked','locked','closest'].includes(filter)?filter:'all';renderPets();return petFilter}
-function recallPet(){if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petRecall'))return true;const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);if(!pets.active)return false;pets.active=null;pets.recalled=true;saveAccount(account);if(game){game.pet=null;game._petTypeCache=null;toast('🐾 Pet recolhido.')}renderPets();return true}
+function recallPet(){if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petRecall'))return true;const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);if(!pets.active)return false;if(game?.pet){pets.vitals[game.pet.type]={hp:Math.max(0,game.pet.hp||0),mana:Math.max(0,game.pet.mana||0),at:Date.now()};pets.skillReadyAt=Math.max(pets.skillReadyAt||0,game.pet.skillReadyAt||0)}pets.active=null;pets.recalled=true;saveAccount(account);if(game){for(const m of game.monsters)m.petSkillTauntUntil=0;game.pet=null;game._petTypeCache=null;toast('🐾 Pet recolhido.')}renderPets();return true}
 function selectPet(type){
  if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petSelect',{petType:type}))return true;
  const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
  if(!PET_DEFS[type]||!pets.unlocked[type]){toast('Pet bloqueado: 50.000 abates daquele tipo.');return false}
+ if(game?.pet){pets.vitals[game.pet.type]={hp:Math.max(0,game.pet.hp||0),mana:Math.max(0,game.pet.mana||0),at:Date.now()};pets.skillReadyAt=Math.max(pets.skillReadyAt||0,game.pet.skillReadyAt||0)}
  pets.active=type;pets.recalled=false;saveAccount(account);
  if(game){game.pet=null;ensurePetState(true);toast(`🐾 ${PET_DEFS[type].name} ativo.`)}
  renderPets();return true;
@@ -3909,7 +3941,7 @@ function renderPets(){
  }).join(''):'';
  const hero=activePet?`<div class="petHero">${portrait(activePet,true)}<div><span class="petLevelBadge">Nível ${activeDerived.level}</span><h3 style="margin:6px 0 2px">${escapeHtml(activePet.name)}</h3></div></div>
   <div class="petProgress" role="progressbar" aria-label="XP do pet" aria-valuemin="0" aria-valuemax="${activeDerived.xpNext||activeDerived.xp}" aria-valuenow="${activeDerived.xp}"><i style="width:${xpPct}%"></i><span>${activeDerived.level>=PET_MAX_LEVEL?'Nível Maximo (50)':formatPetNumber(activeDerived.xp)+' / '+formatPetNumber(activeDerived.xpNext)+' XP'}</span></div>
-  <div class="small">Pontos livres: <b>${activeDerived.points}</b></div>
+  <div class="small">Skill: <b>${escapeHtml(activePet.skill.name)}</b> • ${escapeHtml(activePet.skill.desc)}</div><div class="small">Pontos livres: <b>${activeDerived.points}</b></div>
   <div class="petAttrRows">${attrRows}</div>
   <div class="petModeBtns" style="margin-top:8px;flex-direction:row;flex-wrap:wrap"><button type="button" class="${pets.mode==='attack'?'active':''}" onclick="setPetMode('attack')">Ataque</button><button type="button" class="${pets.mode==='protect'?'active':''}" onclick="setPetMode('protect')">Proteção</button><button type="button" class="${pets.mode==='passive'?'active':''}" onclick="setPetMode('passive')">Pacífico</button></div>
   <button onclick="recallPet()" style="margin-top:10px">Recolher pet</button>`
@@ -3932,7 +3964,7 @@ function renderPets(){
   const derived=isUnlocked?petDerivedAttrs(key,pets.progress[key]):null;
   const pct=isUnlocked?(derived.level>=PET_MAX_LEVEL?100:clamp(derived.xp/Math.max(1,derived.xpNext)*100,0,100)):clamp(kills/PET_KILL_GOAL*100,0,100);
   const label=isUnlocked?`Nível ${derived.level}${derived.points?' • '+derived.points+' pts':''}`:`${formatPetNumber(kills)}/50.000`;
-  return `<button class="petMini${isUnlocked?'':' locked'}${isActive?' active':''}" onclick="${isUnlocked?`selectPet('${key}')`:''}" ${isUnlocked?'':'disabled'} title="${escapeHtml(pet.name)} • ${escapeHtml(pet.biomeName)}">${portrait(pet)}<b>${escapeHtml(pet.name)}</b><span>${label}</span><div class="petMiniBar"><i style="width:${pct}%"></i></div></button>`;
+  return `<button class="petMini${isUnlocked?'':' locked'}${isActive?' active':''}" onclick="${isUnlocked?`selectPet('${key}')`:''}" ${isUnlocked?'':'disabled'} title="${escapeHtml(pet.name)} • ${escapeHtml(pet.biomeName)} • ${escapeHtml(pet.skill.name)}: ${escapeHtml(pet.skill.desc)}">${portrait(pet)}<b>${escapeHtml(pet.name)}</b><span>${label}</span><span>${escapeHtml(pet.skill.name)}</span><div class="petMiniBar"><i style="width:${pct}%"></i></div></button>`;
  }).join('');
  $('petsPanel').innerHTML=`${panelHeader('bag','Pets',`Bônus de XP +${unlocked}%`,``)}
  <div class="petScreen">
@@ -3961,15 +3993,18 @@ function ensurePetState(force=false){
  const vitals=petVitalsDerived(type,pets.progress[type],ownerDerived.maxHp,ownerDerived.maxMana);
  const petDerived=petDerivedAttrs(type,pets.progress[type]);
  if(force||!game.pet||game.pet.type!==type){
-  const p=game.player;
+  const p=game.player,savedVitals=pets.vitals?.[type],restSeconds=savedVitals?.at?Math.max(0,(Date.now()-savedVitals.at)/1000):0;
+  const samePet=game.pet?.type===type?game.pet:null;
   game.pet={type,x:p.x-54,y:p.y+34,facing:p.facing||0,moving:false,attackCd:.35,attackAnimUntil:0,targetId:null,seed:Math.random()*10,
-   mode:normalizePetMode(pets.mode),level:petDerived.level,hp:pets.down?.[type]?.until>Date.now()?0:vitals.maxHp,maxHp:vitals.maxHp,mana:vitals.maxMana,maxMana:vitals.maxMana,
-   skillReadyAt:0,down:pets.down?.[type]?.until>Date.now(),downAt:pets.down?.[type]?.at||0,downUntil:pets.down?.[type]?.until||0,protectTargetId:null,derivedPet:petDerived};
+   mode:normalizePetMode(pets.mode),level:petDerived.level,hp:pets.down?.[type]?.until>Date.now()?0:samePet?clamp(samePet.hp,0,vitals.maxHp):savedVitals?clamp((Number(savedVitals.hp)||0)+vitals.maxHp*.025*restSeconds,0,vitals.maxHp):vitals.maxHp,maxHp:vitals.maxHp,mana:samePet?clamp(samePet.mana,0,vitals.maxMana):savedVitals?clamp((Number(savedVitals.mana)||0)+9*restSeconds,0,vitals.maxMana):vitals.maxMana,maxMana:vitals.maxMana,
+   skillReadyAt:Math.max(pets.skillReadyAt||0,samePet?.skillReadyAt||0),down:pets.down?.[type]?.until>Date.now(),downAt:pets.down?.[type]?.at||0,downUntil:pets.down?.[type]?.until||0,protectTargetId:null,derivedPet:petDerived};
  }else{
   game.pet.mode=normalizePetMode(pets.mode);game.pet.level=petDerived.level;game.pet.derivedPet=petDerived;
   game.pet.maxHp=vitals.maxHp;game.pet.maxMana=vitals.maxMana;
   game.pet.hp=clamp(Number.isFinite(game.pet.hp)?game.pet.hp:vitals.maxHp,0,vitals.maxHp);
   game.pet.mana=clamp(Number.isFinite(game.pet.mana)?game.pet.mana:vitals.maxMana,0,vitals.maxMana);
+  game.pet.skillReadyAt=Math.max(game.pet.skillReadyAt||0,pets.skillReadyAt||0);
+  pets.vitals[type]={hp:Math.max(0,game.pet.hp||0),mana:Math.max(0,game.pet.mana||0),at:Date.now()};
  }
  return game.pet;
 }
@@ -4009,18 +4044,56 @@ function petTargetByMode(pet=ensurePetState()){
 function petTarget(){return petTargetByMode()}
 function petDamageAmount(target,skill=false){
  if(!game)return 0;
- const ratio=skill?PET_SKILL_DAMAGE_RATIO:target?.boss?PET_BOSS_DAMAGE_RATIO:PET_DAMAGE_RATIO;
+ const ratio=skill?(petSkillFor(normalizePetProgress(game.account).active).value||PET_SKILL_DAMAGE_RATIO):target?.boss?PET_BOSS_DAMAGE_RATIO:PET_DAMAGE_RATIO;
  const pets=normalizePetProgress(game.account),derivedPet=pets.active?petDerivedAttrs(pets.active,pets.progress[pets.active]):null;
  // Pet nao recebe buff do Sacerdote nem elixir, solo e online iguais.
  // Skill: 70% do dano base do dono, multiplicado pelos atributos do pet.
  return Math.max(1,derived({...game.player,buffUntil:0,elixirUntil:0}).damage*ratio*(derivedPet?.damageMult||1));
 }
 function petUseSkill(pet,target){
- if(!pet||!target||pet.down||Date.now()<(pet.skillReadyAt||0)||(pet.mana||0)<PET_SKILL_MANA)return false;
- if(dist(pet,target)>430+target.radius)return false;
+ const skill=pet?petSkillFor(pet.type):null;
+ if(!pet||pet.down||normalizePetMode(pet.mode)==='passive'||inCity(game.player)||Date.now()<(pet.skillReadyAt||0)||(pet.mana||0)<PET_SKILL_MANA)return false;
+ if((skill.kind==='damage'||skill.kind==='root'||skill.kind==='mark'||skill.kind==='venom')&&(!target||dist(pet,target)>430+target.radius))return false;
  const def=PET_DEFS[pet.type],pets=normalizePetProgress(game.account);
  const petDerived=pets.active?petDerivedAttrs(pets.active,pets.progress[pets.active]):null;
- pet.mana-=PET_SKILL_MANA;pet.skillReadyAt=Date.now()+PET_SKILL_COOLDOWN_S*1000;
+ if(skill.kind!=='damage'){
+  const d=derived(game.player),now=Date.now();let amount=0,fxTarget=game.player;
+  if(skill.kind==='root'||skill.kind==='mark'||skill.kind==='venom'){
+   const durationMs=skill.kind==='root'?applyPetRoot(target,now,skill.durationMs):skill.kind==='mark'?applyPetMark(target,now,skill.durationMs):applyPetVenom(target,now,skill.durationMs);
+   if(!durationMs)return false;
+   fxTarget=target;target.state='chase';target.alertTimer=0;
+   if(!target.boss)target.petAggroUntil=now+8000;
+   if(skill.kind==='root'){cancelMonsterAutoAttack(target);addText(target.x,target.y-target.radius-34,'🕸️ PRESO','#e7e5e4',15,1)}
+   else if(skill.kind==='mark')addText(target.x,target.y-target.radius-34,'☠️ +15% DANO','#a3e635',15,1);
+   else addText(target.x,target.y-target.radius-34,'🧪 VENENO LENTO -30%','#84cc16',15,1);
+  }
+  else if(skill.kind==='hp'){amount=Math.min(d.maxHp-game.player.hp,Math.round(d.maxHp*skill.value));if(amount<=0)return false;game.player.hp+=amount;addText(game.player.x,game.player.y-48,'+'+amount+' HP','#4ade80',14,1)}
+  else if(skill.kind==='mana'){amount=Math.min(d.maxMana-game.player.mana,Math.round(d.maxMana*skill.value));if(amount<=0)return false;game.player.mana+=amount;addText(game.player.x,game.player.y-48,'+'+amount+' Mana','#60a5fa',14,1)}
+  else if(skill.kind==='speed'){game.player.petSpeedUntil=now+skill.durationMs;addText(game.player.x,game.player.y-48,'+0,5 Velocidade de ataque','#facc15',14,1)}
+  else if(skill.kind==='drop'){game.player.petDropUntil=now+skill.durationMs;addText(game.player.x,game.player.y-48,'+1% chance de drop','#facc15',14,1)}
+  else if(skill.kind==='dodge'){game.player.petDodgeUntil=now+skill.durationMs;addText(game.player.x,game.player.y-48,'Miragem: 20% esquiva','#bae6fd',14,1)}
+  else if(skill.kind==='shield'){amount=Math.round(d.maxHp*skill.value);game.player.petShieldAmount=Math.max(now<(game.player.petShieldUntil||0)?(game.player.petShieldAmount||0):0,amount);game.player.petShieldUntil=now+skill.durationMs;addText(game.player.x,game.player.y-48,'Pele de Pedra '+amount,'#d6d3d1',14,1)}
+  else if(skill.kind==='crit'){game.player.petCritUntil=now+skill.durationMs;addText(game.player.x,game.player.y-48,'Faro da Nevasca: +10% crítico','#e0f2fe',14,1)}
+  else if(skill.kind==='freeSkill'){if(game.player.petFreeSkill)return false;game.player.petFreeSkill=true;addText(game.player.x,game.player.y-48,'Rito do Vazio: próxima skill sem mana','#c084fc',14,1)}
+  else if(skill.kind==='cleanse'){game.webSlowUntil=0;game.duelSlowUntil=0;game.player.petSlowImmuneUntil=now+skill.durationMs;addText(game.player.x,game.player.y-48,'Passo Sombrio: sem lentidão','#a78bfa',14,1)}
+  else if(skill.kind==='reflect'){game.player.petReflectUntil=now+skill.durationMs;addText(game.player.x,game.player.y-48,'Espinhos Sombrios: reflete 25%','#e879f9',14,1)}
+  else if(skill.kind==='taunt'){
+   let taunted=0;
+   for(const m of game.monsters){
+    if(m.dead||m.boss||m.state==='return'||pointInBossDome(game.player)||dist(m,pet)>420+m.radius)continue;
+    const effectiveMs=m.category==='boss'?Math.round(skill.durationMs/2):skill.durationMs;
+    m.petSkillTauntUntil=Math.max(m.petSkillTauntUntil||0,now+effectiveMs);m.state='chase';m.alertTimer=0;
+    if(m.pendingAttack){m.pendingAttack.targetPet=true;m.pendingAttack.x=pet.x;m.pendingAttack.y=pet.y;m.pendingAttack.faceAngle=angleTo(m,pet)}for(const t of game.telegraphs)if(t.monster===m&&t.autoAttack){t.targetPet=true;t.snapshotX=pet.x;t.snapshotY=pet.y;if(t.line){t.x2=pet.x;t.y2=pet.y}}
+    taunted++;
+   }
+   if(!taunted)return false;amount=taunted;fxTarget=pet;
+   addText(pet.x,pet.y-52,'🦍 RUGIDO PROVOCADOR','#fbbf24',15,1);
+  }
+  else return false;
+  pet.mana-=PET_SKILL_MANA;pet.skillReadyAt=now+skill.cooldownMs;pets.skillReadyAt=pet.skillReadyAt;pets.vitals[pet.type]={hp:Math.max(0,pet.hp||0),mana:Math.max(0,pet.mana||0),at:now};saveAccount(game.account);pet.attackAnimUntil=now+420;pet.facing=angleTo(pet,fxTarget);
+  sfx('petAttack',clamp((pet.x-game.player.x)/650,-1,1),1);ringFx(fxTarget.x,fxTarget.y,def.color,58);burst(fxTarget.x,fxTarget.y-14,def.color,18);updatePetHud();return true;
+ }
+ pet.mana-=PET_SKILL_MANA;pet.skillReadyAt=Date.now()+skill.cooldownMs;pets.skillReadyAt=pet.skillReadyAt;pets.vitals[pet.type]={hp:Math.max(0,pet.hp||0),mana:Math.max(0,pet.mana||0),at:Date.now()};saveAccount(game.account);
  pet.attackAnimUntil=Date.now()+420;pet.facing=angleTo(pet,target);pet.targetId=target.id;
  const crit=Math.random()*100<(petDerived?.critChance||0);
  const amount=petDamageAmount(target,true)*(crit?1.5:1);
@@ -4037,11 +4110,11 @@ function damagePet(amount,source='monstro',sourceLevel=null,sourceCategory=null)
  const pets=normalizePetProgress(game.account),petDerived=petDerivedAttrs(pet.type,pets.progress[pet.type]);
  let taken=sourceLevel===null?1:monsterCombatModifiers(sourceCategory,sourceLevel,petDerived.level).damageTaken;
  const reduced=petDamageAfterDefense(amount,petDerived,taken);
- pet.hp=Math.max(0,pet.hp-reduced);markCombat();
+ pet.hp=Math.max(0,pet.hp-reduced);pets.vitals[pet.type]={hp:pet.hp,mana:Math.max(0,pet.mana||0),at:Date.now()};markCombat();
  addText(pet.x,pet.y-42,'-'+Math.round(reduced),'#fca5a5',13,.9);burst(pet.x,pet.y-12,'#ef4444',7);
  if(pet.hp<=0){
   pet.down=true;pet.downAt=Date.now();pet.downUntil=pet.downAt+PET_DOWN_S*1000;{const pets=normalizePetProgress(game.account);pets.down[pet.type]={at:pet.downAt,until:pet.downUntil};saveAccount(game.account)}pet.moving=false;pet.targetId=null;pet.protectTargetId=null;
-  for(const m of game.monsters){m.petTauntUntil=0;m.petAggroUntil=0;if(m.pendingAttack?.targetPet)cancelMonsterAutoAttack(m)}
+  for(const m of game.monsters){m.petTauntUntil=0;m.petAggroUntil=0;m.petSkillTauntUntil=0;if(m.pendingAttack?.targetPet)cancelMonsterAutoAttack(m)}
   toast('Seu pet caiu. Ele revive em 5 minutos, ou em 1 minuto se você voltar para a Cidade Central.',5200);
  }
  updatePetHud();return pet.down;
@@ -4151,7 +4224,7 @@ function updatePet(dt){
  if(normalizePetMode(pet.mode)==='protect'&&target){
   pet.protectTargetId=target.id;
   if(!target.boss){target.petTauntUntil=now+4000;target.state='chase';
-   if(target.pendingAttack)target.pendingAttack.targetPet=true;}
+   if(target.pendingAttack){target.pendingAttack.targetPet=true;target.pendingAttack.x=pet.x;target.pendingAttack.y=pet.y;target.pendingAttack.faceAngle=angleTo(target,pet)}for(const t of game.telegraphs)if(t.monster===target&&t.autoAttack){t.targetPet=true;t.snapshotX=pet.x;t.snapshotY=pet.y;if(t.line){t.x2=pet.x;t.y2=pet.y}}}
  }else{
   pet.protectTargetId=null;
   for(const m of game.monsters)if(m!==target)m.petTauntUntil=0;
@@ -4195,9 +4268,11 @@ function updatePet(dt){
   if(!pet.moving){pet.x=destX;pet.y=destY;pet.vx=0;pet.vy=0;pet.settled=true}
   else if(!target)pet.facing=a;
  }
+ const skill=petSkillFor(pet.type),ownerDerived=derived(p);
+ const supportWanted=!inCity(p)&&normalizePetMode(pet.mode)!=='passive'&&((skill.kind==='hp'&&p.hp<ownerDerived.maxHp)||(skill.kind==='mana'&&p.mana<ownerDerived.maxMana)||(skill.kind==='speed'&&!!target&&now>=(p.petSpeedUntil||0))||(skill.kind==='drop'&&!!target&&now>=(p.petDropUntil||0))||(skill.kind==='dodge'&&!!target&&now>=(p.petDodgeUntil||0))||(skill.kind==='shield'&&!!target&&(now>=(p.petShieldUntil||0)||!(p.petShieldAmount>0)))||(skill.kind==='root'&&!!target&&!target.boss&&now>=(target.petRootUntil||0))||(skill.kind==='mark'&&!!target&&now>=(target.petMarkUntil||0))||(skill.kind==='venom'&&!!target&&!target.boss&&now>=(target.petVenomUntil||0))||(skill.kind==='crit'&&!!target&&now>=(p.petCritUntil||0))||(skill.kind==='freeSkill'&&!!target&&!p.petFreeSkill)||(skill.kind==='cleanse'&&(now<(game.webSlowUntil||0)||now<(game.duelSlowUntil||0))&&now>=(p.petSlowImmuneUntil||0))||(skill.kind==='reflect'&&!!target&&now>=(p.petReflectUntil||0))||(skill.kind==='taunt'&&!!target&&now>=(target.petSkillTauntUntil||0)));
+ if(supportWanted)petUseSkill(pet,target);
  if(target&&!inCity(p)){
-  // Skill automatica quando pronta; clique no HUD antecipa a mesma skill.
-  if(now>=(pet.skillReadyAt||0)&&pet.mana>=PET_SKILL_MANA&&dist(pet,target)<=430+target.radius)petUseSkill(pet,target);
+  if(skill.kind==='damage'&&now>=(pet.skillReadyAt||0)&&pet.mana>=PET_SKILL_MANA&&dist(pet,target)<=430+target.radius)petUseSkill(pet,target);
   else if(pet.attackCd<=0&&dist(pet,target)<=range+target.radius){
    const petDerived=pet.derivedPet||null;
    pet.attackCd=petDerived?.attackCooldown||PET_ATTACK_COOLDOWN;pet.attackAnimUntil=now+360;pet.facing=angleTo(pet,target);
@@ -4701,9 +4776,20 @@ function rollDrop(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rn
 // servidor). Cada tipo rola contra a propria taxa atual; se mais de 3
 // acertarem, ficam os 3 mais raros.
 const MAX_DROPS_PER_PLAYER_PER_MOB=3;
-function rollDrops(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random,biome=null){
- const hits=[];
- for(const [kind,rate] of Object.entries(dropRates(diff,elite,boss)))if(rng()<rate)hits.push([kind,rate]);
+function dropChanceAtLeastOne(diff=0,elite=false,boss=false){return 1-Object.values(dropRates(diff,elite,boss)).reduce((none,rate)=>none*(1-rate),1)}
+function rollDrops(monsterLevel,diff=0,elite=false,boss=false,playerClass=null,rng=Math.random,biome=null,dropBonus=0){
+ const rates=dropRates(diff,elite,boss),hits=[];
+ for(const [kind,rate] of Object.entries(rates))if(rng()<rate)hits.push([kind,rate]);
+ // Saqueador: +1 ponto percentual na chance total de pelo menos 1 item.
+ // Sem drop normal, extra com bonus/(1-P); item pelo peso da tabela.
+ if(!hits.length&&dropBonus>0){
+  const noneChance=Object.values(rates).reduce((none,rate)=>none*(1-rate),1),totalRate=Object.values(rates).reduce((sum,rate)=>sum+rate,0);
+  if(noneChance>0&&totalRate>0&&rng()<Math.min(1,dropBonus/noneChance)){
+   let pick=rng()*totalRate;
+   for(const [kind,rate] of Object.entries(rates)){if(pick<rate){hits.push([kind,rate]);break}pick-=rate}
+   if(!hits.length)hits.push(Object.entries(rates).at(-1));
+  }
+ }
  hits.sort((a,b)=>a[1]-b[1]);
  return hits.slice(0,MAX_DROPS_PER_PLAYER_PER_MOB).map(([kind])=>materializeDrop(kind,monsterLevel,elite,boss,playerClass,rng,biome));
 }
@@ -4717,11 +4803,11 @@ function derived(p){
  const damage=(cls.damage+mainValue*efficiency+(p.classId==='dualblade'?a.forca*DUALBLADE_STRENGTH_DAMAGE_PER_POINT:0)+e.damage)*(p.buffUntil>Date.now()?(p.buffMult||buffMult):1)*(p.elixirUntil>Date.now()?1.3:1);
  const egideOn=p.classId==='warrior'&&(p.egideUntil||0)>Date.now(),heartOn=(p.heartUntil||0)>Date.now();
  const dualbladePassive=dualbladePassiveActive(p.classId,p.level,p.accelerated);
- const defense=(a.defesa*.75+e.defense)*(1+extra.defense/100)*(egideOn?1.10:1),crit=clamp(5+a.destreza*.35+e.crit,5,60),attackMult=attackSpeedMultiplier(a.destreza,unlockedMap,dualbladePassive),rate=cls.rate/attackMult;
+ const defense=(a.defesa*.75+e.defense)*(1+extra.defense/100)*(egideOn?1.10:1),crit=clamp(5+a.destreza*.35+e.crit,5,60),petSpeedBonus=(p.petSpeedUntil||0)>Date.now()?.5:0,attackMult=attackSpeedMultiplier(a.destreza,unlockedMap,dualbladePassive)+petSpeedBonus,rate=cls.rate/attackMult;
  const maxHp=Math.round((125+a.vitalidade*13+a.defesa*2+e.hp)*(1+extra.hp/100)*(egideOn?1.15:1)*(heartOn?(p.heartMult||1):1)),maxMana=Math.round(62+a.inteligencia*4+a.fe*5+e.mana);
  const defenseDamageMult=defenseDamageMultFor(defense,p.classId),mitigation=(1-defenseDamageMult)*100,defenseReductionCap=defenseReductionCapForClass(p.classId)*100,attacksPerSecond=1/rate,critDamage=1.75;
  const power=Math.round(damage*attacksPerSecond*4+maxHp*.22+maxMana*.12+defense*3+crit*1.4);
- return{maxHp,maxMana,damage,defense,crit,rate,mainKey,priestBranch:priestBranchOf(p),extraStats:extra,attacksPerSecond,critDamage,mitigation,defenseDamageMult,defenseReductionCap,power,mainValue,healPct,healFlatBonus,buffMult,heartMult,louvorMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,dualbladePassive),dualbladePassive,unlockedMap,attackSpeedCapped:attackMult>=attackSpeedCapForMap(unlockedMap,dualbladePassive)};
+ return{maxHp,maxMana,damage,defense,crit,rate,mainKey,priestBranch:priestBranchOf(p),extraStats:extra,attacksPerSecond,critDamage,mitigation,defenseDamageMult,defenseReductionCap,power,mainValue,healPct,healFlatBonus,buffMult,heartMult,louvorMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,dualbladePassive),dualbladePassive,unlockedMap,attackSpeedCapped:attackMult-petSpeedBonus>=attackSpeedCapForMap(unlockedMap,dualbladePassive),petSpeedBonus};
 }
 function attributeHint(p,key){
  const main=key===mainAttrFor(p),d0=derived(p);
@@ -4849,7 +4935,7 @@ function spawnMonster(type,x,y,level,variant=null){
  const baseName=String(rawName).replace(/\s*\*+\s*$/,'').replace(/^👑\s*Elite:\s*/i,'');
  return{id:Math.random().toString(16).slice(2),type,baseName,name:monsterDisplayName(baseName,category),category,stars:monsterStars(category),icon:base.icon,color:variant?.color||(base.boss?base.color:biome.monsterColor||base.color),biome:biome.id,elite,x,y,homeX:x,homeY:y,level,
  hp:stats.hp,maxHp:stats.hp,baseMaxHp:stats.hp,raidParticipants:1,raidScaledFor:0,damage:stats.damage*(affix?.id==='flamejante'?1.18:1),defense:stats.defense+(affix?.id==='blindado'?10:0),speed:base.speed*MONSTER_CATEGORIES[category].speed*agility.moveMult*(affix?.id==='veloz'?1.28:affix?.id==='blindado'?.82:1),range:base.range,xp:stats.xp,radius:base.radius*MONSTER_CATEGORIES[category].radius,agility:agility.agility,agilityMoveMult:agility.moveMult,agilityAttackMult:agility.attackMult,attackCooldownS:agility.attackCooldownS,attackCd:agility.attackCooldownS,windup:base.windup,pendingAttack:null,charging:false,chargeUntil:0,ranged:!!base.ranged,boss:!!base.boss,mapBoss:!!base.boss,baseSpeed:base.speed,baseAttackCd:base.attackCd,baseDamage:stats.damage,baseWindup:base.windup,heat:0,heatTier:1,phaseTransitionUntil:0,phaseRageStartedAt:0,phaseRageUntil:0,phaseRagePhase:0,phaseRageIntensity:0,
- state:'idle',timer:rand(0,1),alertTimer:0,unseenFor:0,alertedAt:0,slowUntil:0,tauntUntil:0,dashHitAt:0,respawn:0,dead:false,lastHitAt:0,strafeDir:Math.random()<.5?-1:1,attackAnimUntil:0,knockX:0,knockY:0,faceAngle:0,behavior:(typeof MONSTER_BEHAVIORS!=='undefined'?MONSTER_BEHAVIORS[type]:null)||'direto',affix,statuses:{},phase:1,specialCd:rand(2.2,4.2),chargeUntil:0,chargeAngle:0,patternCd:rand(2.4,4.4),patternIndex:0,patternState:null,guardUntil:0,guardCd:rand(3.5,6),guardHp:0,guardMaxHp:0,guardAngle:0,vulnerableUntil:0,summonedBy:null,despawnAt:0,noDrop:false,noXp:false,pendingSpawn:null,deathX:null,deathY:null,respawnRetries:0,wanderTarget:null,wanderTargetAt:0,wanderMoving:false,wanderStuckMs:0,wanderPauseUntil:Date.now()+Math.random()*4000,wanderLookAt:0,returnStuckMs:0,stuckSide:1,moveAngle:0};
+ state:'idle',timer:rand(0,1),alertTimer:0,unseenFor:0,alertedAt:0,slowUntil:0,petRootUntil:0,petMarkUntil:0,petVenomUntil:0,petSkillTauntUntil:0,tauntUntil:0,dashHitAt:0,respawn:0,dead:false,lastHitAt:0,strafeDir:Math.random()<.5?-1:1,attackAnimUntil:0,knockX:0,knockY:0,faceAngle:0,behavior:(typeof MONSTER_BEHAVIORS!=='undefined'?MONSTER_BEHAVIORS[type]:null)||'direto',affix,statuses:{},phase:1,specialCd:rand(2.2,4.2),chargeUntil:0,chargeAngle:0,patternCd:rand(2.4,4.4),patternIndex:0,patternState:null,guardUntil:0,guardCd:rand(3.5,6),guardHp:0,guardMaxHp:0,guardAngle:0,vulnerableUntil:0,summonedBy:null,despawnAt:0,noDrop:false,noXp:false,pendingSpawn:null,deathX:null,deathY:null,respawnRetries:0,wanderTarget:null,wanderTargetAt:0,wanderMoving:false,wanderStuckMs:0,wanderPauseUntil:Date.now()+Math.random()*4000,wanderLookAt:0,returnStuckMs:0,stuckSide:1,moveAngle:0};
 }
 function initialMonsters(){
  const monsters=[];
@@ -5097,7 +5183,7 @@ function cleanItemName(item){return String(item?.name||'Item').replace(/^[^\p{L}
 function tipAttrRows(item){
  const e=itemEffectiveStats(item),rows=[];
  const fmt=(v,suffix)=>suffix==='%'?String(Math.round(v*10)/10).replace('.',','):String(Math.round(v));
- const add=(label,key,suffix='')=>{const total=e[key]||0;if(total)rows.push(`<div class="tipRow"><span>${label}</span><span class="tipVal">+${fmt(total,suffix)}${suffix}</span></div>`)};
+ const add=(label,key,suffix='')=>{const total=e[key]||0;if(total)rows.push(`<div class="tipRow"><span>${label}</span><span>${escapeHtml(pet.skill.name)}</span><span class="tipVal">+${fmt(total,suffix)}${suffix}</span></div>`)};
  add('Dano','damage');add('Defesa','defense');add('Vida Máx.','hp');add('Mana Máx.','mana');add('Atributo principal','main');add('Crítico','crit','%');
  return rows.join('');
 }
@@ -5693,7 +5779,7 @@ $('deathReturnBtn').onclick=()=>{
 function queueInput(action){if(!game)return;game.inputQueue=game.inputQueue||[];const until=performance.now()+INPUT_BUFFER_MS,old=game.inputQueue.find(q=>q.action===action);if(old)old.until=until;else game.inputQueue.push({action,until});if(game.inputQueue.length>5)game.inputQueue.splice(0,game.inputQueue.length-5);game.inputBuffer=game.inputQueue[game.inputQueue.length-1]||null;buildSkills()}
 function inputQueued(action){return !!(game&&game.inputQueue&&game.inputQueue.some(q=>q.action===action&&performance.now()<=q.until))}
 function clearQueuedInput(action){if(!game||!game.inputQueue)return;game.inputQueue=action?game.inputQueue.filter(q=>q.action!==action):[];game.inputBuffer=game.inputQueue[game.inputQueue.length-1]||null}
-function skillReady(i){if(!game)return false;const p=game.player,skill=SKILLS[p.classId][i];return !!skill&&!skill.passive&&p.level>=skillUnlockLevel(i,p.accelerated)&&game.skillCds[i]<=0&&p.mana>=skill.mana}
+function skillReady(i){if(!game)return false;const p=game.player,skill=SKILLS[p.classId][i];return !!skill&&!skill.passive&&p.level>=skillUnlockLevel(i,p.accelerated)&&game.skillCds[i]<=0&&(p.petFreeSkill||p.mana>=skill.mana)}
 function slotFxClass(slot){if(!game)return'';const now=performance.now();let c='';if(game.readyFlash&&now-(game.readyFlash[slot]||0)<500)c+=' justReady';if(inputQueued(slot))c+=' queued';if(game.deniedFlash&&game.deniedFlash.slot===slot&&now-game.deniedFlash.at<420)c+=' denied';return c}
 function markReady(slot){if(!game)return;game.readyFlash=game.readyFlash||{};game.readyFlash[slot]=performance.now();buildSkills()}
 // Negado sem texto entupido: anel azul, gotas caindo, barra de mana pisca, slot treme.
@@ -5703,7 +5789,7 @@ function pressSkill(i){if(!game||game.paused)return false;const p=game.player,sk
  if(p.level<unlock){deniedFeedback('locked','skill'+i);const now=performance.now();if(!game.lockedToastAt||now-game.lockedToastAt>2500){game.lockedToastAt=now;toast(`${skill.name} libera no nível ${unlock}${p.accelerated?' no teste acelerado':' na regra final'}.`)}return false}
  if(skill.passive){clearQueuedInput('skill'+i);toast(`${skill.name} é passiva e já está ativa: +25% de velocidade de ataque, teto ${String(attackSpeedCapForMap(unlockedMap,true)).replace('.',',')}x no mapa ${unlockedMap}.`);return false}
  if(skillReady(i)){clearQueuedInput('skill'+i);useSkill(i);return true}
- queueInput('skill'+i);if(game.skillCds[i]<=0&&p.mana<skill.mana)deniedFeedback('mana','skill'+i);return false}
+ queueInput('skill'+i);if(game.skillCds[i]<=0&&!p.petFreeSkill&&p.mana<skill.mana)deniedFeedback('mana','skill'+i);return false}
 function pressBasic(){if(!game||game.paused||inCity(game.player))return false;if(game.attackTimer<=0){clearQueuedInput('basic');basicAttack();return true}queueInput('basic');return false}
 function runBufferedInput(){if(!game||!game.inputQueue||!game.inputQueue.length)return;const now=performance.now();const hitchGrace=Math.min(250,Math.max(0,(game._frameDtMs||0)-34));game.inputQueue=game.inputQueue.filter(q=>now<=q.until+hitchGrace);
  for(const q of [...game.inputQueue]){let done=false;if(q.action==='dash'&&game.dashCd<=0){done=true;tryDash()}else if(q.action==='basic'&&game.attackTimer<=0&&!inCity(game.player)){done=true;basicAttack()}else if(q.action.startsWith('skill')){const i=Number(q.action.slice(5));if(skillReady(i)){done=true;useSkill(i)}}
@@ -5823,6 +5909,12 @@ function buffBarEntries(now=Date.now()){
  if(p.egideUntil>now)out.push({id:'egide',art:'sun',pct:'+15%',timer:fmt(p.egideUntil-now),label:'Égide Solar: +10% de defesa e +15% de HP máximo. Restam '+fmt(p.egideUntil-now)+'.'});
  if(p.louvorUntil>now)out.push({id:'louvor',art:'holy',skill:['priest',1],pct:'+'+formatPriestPct(p.louvorMult||1.15)+'%',timer:fmt(p.louvorUntil-now),label:'Louvor Divino: +'+formatPriestPct(p.louvorMult||1.15)+'% de XP. Restam '+fmt(p.louvorUntil-now)+'.'});
  if(game.priestShieldUntil>now)out.push({id:'shield',art:'relic',pct:'-25%',timer:fmt(game.priestShieldUntil-now),label:'Escudo do Sacerdote: -25% de dano recebido só nele. Restam '+fmt(game.priestShieldUntil-now)+'.'});
+ if(p.petDodgeUntil>now)out.push({id:'petDodge',art:'relic',pct:'20%',timer:fmt(p.petDodgeUntil-now),label:'Miragem: 20% de esquiva. Restam '+fmt(p.petDodgeUntil-now)+'.'});
+ if(p.petShieldUntil>now&&(p.petShieldAmount||0)>0)out.push({id:'petShield',art:'relic',pct:String(Math.round(p.petShieldAmount)),timer:fmt(p.petShieldUntil-now),label:'Pele de Pedra: escudo de '+Math.round(p.petShieldAmount)+' de HP. Restam '+fmt(p.petShieldUntil-now)+'.'});
+ if(p.petCritUntil>now)out.push({id:'petCrit',art:'relic',pct:'+10%',timer:fmt(p.petCritUntil-now),label:'Faro da Nevasca: +10% de chance de crítico. Restam '+fmt(p.petCritUntil-now)+'.'});
+ if(p.petFreeSkill)out.push({id:'petFreeSkill',art:'relic',pct:'0',timer:'próxima',label:'Rito do Vazio: a próxima skill não gasta mana.'});
+ if(p.petSlowImmuneUntil>now)out.push({id:'petCleanse',art:'relic',pct:'livre',timer:fmt(p.petSlowImmuneUntil-now),label:'Passo Sombrio: imunidade a lentidão. Restam '+fmt(p.petSlowImmuneUntil-now)+'.'});
+ if(p.petReflectUntil>now)out.push({id:'petReflect',art:'relic',pct:'25%',timer:fmt(p.petReflectUntil-now),label:'Espinhos Sombrios: reflete 25% do dano recebido. Restam '+fmt(p.petReflectUntil-now)+'.'});
  return out;
 }
 function updateBuffBar(){
@@ -5900,17 +5992,24 @@ function updateTargetHud(now=Date.now(),bossArg){
  return target;
 }
 function markCombat(){game.lastCombat=Date.now()}
-function damagePlayer(amount,source='monstro',sourceLevel=null,sourceCategory=null){
+function damagePlayer(amount,source='monstro',sourceLevel=null,sourceCategory=null,sourceMonster=null){
  if(!game||inCity(game.player))return;const p=game.player,d=derived(p);
+ if(Date.now()<(p.petDodgeUntil||0)&&Math.random()<PET_SKILLS.desert_cultist.value){markCombat();addText(p.x,p.y-42,'ESQUIVOU','#bae6fd',15,1);ringFx(p.x,p.y,'#7dd3fc',58);return}
  const taken=sourceLevel===null?1:monsterCombatModifiers(sourceCategory,sourceLevel,p.level).damageTaken;
  const mitigation=d.defenseDamageMult; // teto 50%, Guerreiro 70%
  let roleMult=1;
  if(Date.now()<(game.tankStanceUntil||0)&&p.classId==='warrior')roleMult*=.62;
  if(Date.now()<(game.priestShieldUntil||0))roleMult*=.75;
  if(/Chefe|Kaito|CÁLICE|JULGAMENTO|GUARDA|MARCA DO DUELO/.test(source)&&p.classId!=='warrior')roleMult*=1.15;
- const reduced=Math.max(1,amount*taken*mitigation*roleMult);
+ let reduced=amount*taken*mitigation*roleMult;
+ if(Date.now()<(p.petShieldUntil||0)&&(p.petShieldAmount||0)>0){const absorbed=Math.min(reduced,p.petShieldAmount);p.petShieldAmount-=absorbed;reduced-=absorbed;if(p.petShieldAmount<=0)p.petShieldUntil=0;addText(p.x,p.y-58,'Pele de Pedra -'+Math.round(absorbed),'#d6d3d1',13,.9)}
+ reduced=reduced>0?Math.max(1,reduced):0;
  const hpBefore=p.hp;
- p.hp-=reduced;
+ if(reduced<=0){markCombat();updateHud();return}
+ p.hp-=reduced;const lethal=p.hp<=0;
+ const reflected=petReflectAmount(p,Math.min(reduced,Math.max(0,hpBefore)));
+ if(reflected>0&&sourceMonster&&!sourceMonster.dead&&sourceMonster.state!=='return'&&(sourceMonster.boss?pointInBossDome(p):!pointInBossDome(p)))damageMonster(sourceMonster,reflected,false,{fixedAmount:reflected,petReflect:true,fromX:p.x,fromY:p.y});
+ if(lethal)p.hp=Math.min(p.hp,0); // level up do reflect nao anula golpe letal
  game.recentHits=[...(game.recentHits||[]),{at:new Date().toISOString(),source:String(source||'desconhecido'),sourceLevel,category:sourceCategory,damage:Math.round(reduced*10)/10,hpBefore:Math.round(hpBefore*10)/10,hpAfter:Math.round(p.hp*10)/10,maxHp:d.maxHp,defense:Math.round(d.defense*10)/10,effectiveDefense:Math.round(d.defense*10)/10}].slice(-10);game.hurtUntil=Date.now()+260;game.hurtAt=Date.now();markCombat();if(game.settings.screenShake)game.shake=Math.max(game.shake,.18);sfx('hurt');addText(p.x,p.y-38,'-'+Math.round(reduced),'#fca5a5');burst(p.x,p.y,'#ef4444',8);
  if(p.hp<=0)die(source);updateHud();
 }
@@ -5926,7 +6025,7 @@ function die(source,serverDeathLog){
   p.x=CITY_CENTER.x;p.y=CITY_CENTER.y+360;p.hp=d.maxHp;p.mana=d.maxMana;
   // Morte limpa buffs igual ao online (respawnInCity): dano, XP, elixir,
   // escudo e tank nao atravessam a morte no solo.
-  p.buffUntil=0;p.buffMult=1;p.heartUntil=0;p.heartMult=1;p.elixirUntil=0;p.egideUntil=0;p.louvorUntil=0;p.louvorMult=1;game.priestShieldUntil=0;game.tankStanceUntil=0;
+  p.buffUntil=0;p.buffMult=1;p.heartUntil=0;p.heartMult=1;p.elixirUntil=0;p.egideUntil=0;p.louvorUntil=0;p.louvorMult=1;p.petDodgeUntil=0;p.petShieldUntil=0;p.petShieldAmount=0;p.petCritUntil=0;p.petFreeSkill=false;p.petSlowImmuneUntil=0;p.petReflectUntil=0;game.webSlowUntil=0;game.duelSlowUntil=0;game.priestShieldUntil=0;game.tankStanceUntil=0;
   game.dashCd=0;game.dashTime=0;game.skillCds=[0,0,0,0];if(game.player)game.player.skillReadyAt=[0,0,0,0];game.attackTimer=0;
   if(game.dome){game.dome.inside=false;game.dome.active=false;game.dome.countdown=BOSS_DOME.countdownSeconds;game.dome.event='outside'}
   game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];game.skillRectFx=[];
@@ -5984,7 +6083,7 @@ function damageMonster(m,amount,crit=false,opts={}){
  // Marcelo 2026-12-18: pet pega aggro se atacar primeiro (mob livre).
  if(opts.pet&&!m.boss&&(wasIdle||Date.now()<(m.petAggroUntil||0)))m.petAggroUntil=Date.now()+8000;
  if(wasIdle)alertAllies(m,'foi atacado');
- if(Math.random()>mod.hitChance){
+ if(!Number.isFinite(opts.fixedAmount)&&Math.random()>mod.hitChance){
    if(Date.now()-(m.lastMissTextAt||0)>350){m.lastMissTextAt=Date.now();addText(m.x+rand(-12,12),m.y-m.radius-12,diff>0?'NÍVEL ALTO: RESISTIU':'ERROU',diff>0?'#fb923c':'#d1d5db',diff>0?14:13,1.05)}
    burst(m.x,m.y-14,diff>0?'#fb923c':'#9ca3af',6);sfx(diff>0&&!SPECIAL_CATEGORIES.has(m.category)?'levelWall':'miss',clamp((m.x-game.player.x)/650,-1,1),.8);
    return;
@@ -5993,13 +6092,14 @@ function damageMonster(m,amount,crit=false,opts={}){
  const markBonus=Date.now()<(m.statuses?.marked?.until||0)?1.12:1;
  const counterBonus=Date.now()<(game.counterUntil||0)?1.25:1;
  const vulnerableBonus=Date.now()<(m.vulnerableUntil||0)?1.35:1;
- const guard=guardDamageInfo(m,amount,crit,opts);
- const rawAmount=amount*mod.damageDealt*mitigation*(opts.pet?1:markBonus*counterBonus*vulnerableBonus)*guard.multiplier;const finalAmount=opts.pet?rawAmount:Math.max(1,rawAmount);recordBestiary(m,'seen');
+ const guard=Number.isFinite(opts.fixedAmount)?{multiplier:1,blocked:false,backstab:false,broke:false}:guardDamageInfo(m,amount,crit,opts);
+ const rawAmount=amount*mod.damageDealt*mitigation*(opts.pet?1:markBonus*counterBonus*vulnerableBonus)*guard.multiplier*petMarkDamageMult(m); // Marca da Podridao +15% uma vez p/ player, PT e pet
+ const finalAmount=Number.isFinite(opts.fixedAmount)?Math.max(0,opts.fixedAmount):opts.pet?rawAmount:Math.max(1,rawAmount);recordBestiary(m,'seen');
  if(guard.blocked){addText(m.x,m.y-m.radius-34,'🛡️ DEFENDEU','#93c5fd',15,1);sfx('guardBlock',clamp((m.x-game.player.x)/650,-1,1),.9);ringFx(m.x,m.y-18,'#60a5fa',m.radius+34)}
  if(guard.backstab)addText(m.x,m.y-m.radius-36,'💥 PELAS COSTAS','#fde047',15,1);
  if(guard.broke)breakGuard(m);
- m.hp-=finalAmount;m.lastHitAt=Date.now();m.hurtUntil=Date.now()+180;const nowHit=Date.now();game.combo=nowHit<game.comboUntil?game.combo+1:1;game.comboUntil=nowHit+2600;game.bestCombo=Math.max(game.bestCombo||0,game.combo);if(crit)game.hitStop=Math.max(game.hitStop||0,.02);
- const kbA=angleTo({x:opts.fromX??game.player.x,y:opts.fromY??game.player.y},m),kb=(crit?15:8)*(opts.pet?.35:1)*(m.boss?.12:m.elite?.45:1);m.knockX+=Math.cos(kbA)*kb;m.knockY+=Math.sin(kbA)*kb;
+ m.hp-=finalAmount;m.lastHitAt=Date.now();m.hurtUntil=Date.now()+180;const nowHit=Date.now();if(!opts.petReflect){game.combo=nowHit<game.comboUntil?game.combo+1:1;game.comboUntil=nowHit+2600;game.bestCombo=Math.max(game.bestCombo||0,game.combo)}if(crit)game.hitStop=Math.max(game.hitStop||0,.02);
+ const kbA=angleTo({x:opts.fromX??game.player.x,y:opts.fromY??game.player.y},m),kb=(crit?15:8)*((opts.pet||opts.petReflect)?.35:1)*(m.boss?.12:m.elite?.45:1);m.knockX+=Math.cos(kbA)*kb;m.knockY+=Math.sin(kbA)*kb;
  if(crit&&game.settings.screenShake)game.shake=Math.max(game.shake,.12);
  if(diff>0&&!SPECIAL_CATEGORIES.has(m.category)&&!opts.pet&&Date.now()-(game.lastLevelWallTextAt||0)>1600){game.lastLevelWallTextAt=Date.now();addText(m.x,m.y-m.radius-38,'NÍVEL ALTO: DANO REDUZIDO','#fb923c',12,1.1)}addDamageText(m,finalAmount,crit,opts);
  burst(m.x,m.y,crit?'#fde047':m.color,fxCount(crit?20:7,3));if(crit||fxScale()>.55)spawnUiFx(opts.skill?(game.player.classId==='mage'?'fogo':game.player.classId==='priest'?'luz-sagrada':game.player.classId==='archer'?'flecha':'impacto-fisico'):'impacto-fisico',m.x,m.y-18,crit?132:96);if(crit){ringFx(m.x,m.y,'#facc15',72);for(let i=0;i<fxCount(10,4);i++)game.particles.push({x:m.x,y:m.y-12,vx:rand(-190,190),vy:rand(-210,-45),life:rand(.35,.7),color:'#fff3c4',r:rand(2,4.5),fx:'spark',angle:rand(0,Math.PI*2)})}sfx(crit?'crit':'hit');
@@ -6028,7 +6128,7 @@ function killMonster(m){
   if(!petBlocked&&petCanGainXp()){const petXp=grantPetXp(applyPetXp(petBaseXp*(Date.now()<(p.louvorUntil||0)?(p.louvorMult||1.15):1)*(1+characterExtraStats(p).xp/100)*dailyXpBonusMultiplier(),game.account),game.account);if(petXp){saveAccount(game.account);updatePetHud();if(petXp.levelsGained>0)toast('Pet subiu para o nível '+petXp.level+'! +'+(petXp.levelsGained*3)+' pontos de atributo.',5200);if(!$('petsPanel').classList.contains('hidden'))renderPets()}}}
  else gainXp(m.xp*mod.xp,{petBaseXp:petBlocked?0:petBaseXp});
  burst(m.x,m.y,'#fbbf24',m.boss?70:24);sfx('kill');
- const rolledDrops=m.noDrop?[]:rollDrops(m.level,m.level-p.level,m.elite,m.boss,p.classId,Math.random,m.biome);
+ const rolledDrops=m.noDrop?[]:rollDrops(m.level,m.level-p.level,m.elite,m.boss,p.classId,Math.random,m.biome,petDropBonusActive(p,game.pet));
  rolledDrops.forEach((drop,slot)=>{const angle=rand(0,Math.PI*2)+slot*.85,radius=14+slot*24,dropX=m.x+Math.cos(angle)*radius,dropY=m.y+Math.sin(angle)*radius;game.drops.push({...drop,x:dropX,y:dropY,bornAt:Date.now(),reservedUntil:Date.now()+5000});
   const rare=drop.type==='item'&&drop.item&&['rare','epic','legendary','mythic'].includes(drop.item.rarity);
   const style=dropRarityStyle(drop);burst(dropX,dropY-18,style.color,rare?54:16);ringFx(dropX,dropY,style.color,rare?92:48);
@@ -6040,7 +6140,7 @@ function killMonster(m){
  else if(m.elite)toast(m.name+' derrotado!',3500);
  saveGame();
 }
-function rollDamage(multiplier=1){const d=derived(game.player),crit=Math.random()*100<d.crit;return{amount:d.damage*multiplier*rand(.9,1.12)*(crit?1.75:1),crit}}
+function rollDamage(multiplier=1){const d=derived(game.player),crit=Math.random()*100<Math.min(100,d.crit+petCritBonus(game.player));return{amount:d.damage*multiplier*rand(.9,1.12)*(crit?1.75:1),crit}}
 function fireProjectile(angle,speed,damage,crit,opts={}){
  game.projectiles.push({x:game.player.x+Math.cos(angle)*PROJECTILE_SPAWN_OFFSET,y:game.player.y+Math.sin(angle)*PROJECTILE_SPAWN_OFFSET,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,damage,crit,r:opts.r||7,life:opts.life||1.1,explode:opts.explode||0,slow:opts.slow||0,color:opts.color||'#fde68a',kind:game.player.classId,skill:!!opts.skill,hit:new Set()});
 }
@@ -6115,8 +6215,8 @@ function useSkill(i){
  if(citySafe&&!((p.classId==='priest'&&i<=3)||(p.classId==='warrior'&&i===1)))return toast('Cidade segura.');
  if(p.level<unlock)return toast(`${skill.name} libera no nível ${unlock}${p.accelerated?' no teste acelerado':' na regra final'}.`);
  if(skill.passive)return toast(`${skill.name} é passiva: já está ativa, sem mana nem cooldown.`);
- if(game.skillCds[i]>0)return;if(p.mana<skill.mana)return deniedFeedback('mana','skill'+i);
- p.mana-=skill.mana;game.skillCds[i]=skill.cd;p.skillReadyAt=Array.isArray(p.skillReadyAt)?p.skillReadyAt:[0,0,0,0];p.skillReadyAt[i]=Date.now()+skill.cd*1000;const target=screenToWorld(),ang=aimAngleFromCursor(p,target),near=game.monsters.filter(m=>!m.dead);p.facing=ang;p.aimAngle=ang;ringFx(p.x,p.y,CLASSES[p.classId].color,86+i*22);game.attackAnim=.36;game.attackTimer=Math.max(game.attackTimer||0,.18);game.attackKind='skill'+i;markCombat();showSkillSplash(skill);spawnSkillFx(i);sfx('skill_'+p.classId);
+ if(game.skillCds[i]>0)return;if(!p.petFreeSkill&&p.mana<skill.mana)return deniedFeedback('mana','skill'+i);
+ if(!consumePetFreeSkill(p))p.mana-=skill.mana;game.skillCds[i]=skill.cd;p.skillReadyAt=Array.isArray(p.skillReadyAt)?p.skillReadyAt:[0,0,0,0];p.skillReadyAt[i]=Date.now()+skill.cd*1000;const target=screenToWorld(),ang=aimAngleFromCursor(p,target),near=game.monsters.filter(m=>!m.dead);p.facing=ang;p.aimAngle=ang;ringFx(p.x,p.y,CLASSES[p.classId].color,86+i*22);game.attackAnim=.36;game.attackTimer=Math.max(game.attackTimer||0,.18);game.attackKind='skill'+i;markCombat();showSkillSplash(skill);spawnSkillFx(i);sfx('skill_'+p.classId);
  const hit=(m,mult,slow=0)=>{const r=rollDamage(mult);if(slow&&m.state!=='return')m.slowUntil=Date.now()+slow*1000;applyClassStatus(m,p.classId,i,r.amount);damageMonster(m,r.amount,r.crit,{skill:true,skillIndex:i})};
  if(p.classId==='warrior'){
    if(i===0)near.filter(m=>dist(m,p)<150+m.radius&&Math.abs(((angleTo(p,m)-ang+Math.PI*3)%(Math.PI*2))-Math.PI)<1.35).forEach(m=>hit(m,1.65));
@@ -6368,7 +6468,7 @@ function updatePositionalAudio(dt){
  const bush=game.world.decor.find(d=>VEGETATION_KINDS.has(d.kind)&&Math.abs(d.x-p.x)<260&&Math.abs(d.y-p.y)<260);
  if(bush)sfx('leavesNear',clamp((bush.x-p.x)/260,-1,1),.38);
 }
-function playerSpeedMultiplier(){const now=Date.now();let mult=now<(game.webSlowUntil||0)?.55:1;if(now<(game.duelSlowUntil||0))mult=Math.min(mult,game.duelSlowFactor||.45);return mult} // lentidao de skill em duelo: 45%
+function playerSpeedMultiplier(){const now=Date.now();if(now<(game.player?.petSlowImmuneUntil||0))return 1;let mult=now<(game.webSlowUntil||0)?.55:1;if(now<(game.duelSlowUntil||0))mult=Math.min(mult,game.duelSlowFactor||.45);return mult} // lentidao de skill em duelo: 45%
 function cameraDesiredLook(){
  // Mira de verdade: vetor do mouse na tela a partir do jogador. aimAngle so
  // muda ao atacar, entao a camera antecipava a direcao do ultimo ataque.
@@ -6414,7 +6514,7 @@ function updatePlayer(dt){
    const dashDist=DASH_SPEED*dashStep,chunks=Math.max(1,Math.ceil(dashDist/16));
    for(let ci=0;ci<chunks;ci++){
      tryMove(p,Math.cos(game.dashDir)*dashDist/chunks,Math.sin(game.dashDir)*dashDist/chunks);
-     game.monsters.forEach(m=>{if(!m.dead&&dist(m,p)<m.radius+p.radius&&Date.now()-m.dashHitAt>500){m.dashHitAt=Date.now();damagePlayer(m.damage*.75,m.name+' (contato no dash)',m.level,m.category)}});
+     game.monsters.forEach(m=>{if(!isOnlineMode()&&!m.dead&&dist(m,p)<m.radius+p.radius&&Date.now()-m.dashHitAt>500){m.dashHitAt=Date.now();damagePlayer(m.damage*.75,m.name+' (contato no dash)',m.level,m.category,m)}});
      if(!game)return;
    }
  }else{
@@ -6463,7 +6563,7 @@ function updatePlayer(dt){
 function monsterAttack(m){
  if(isOnlineMode())return; // ataque online vem do servidor (telegraph/dano)
  const p=game.player,pet=game.pet;
- const targetPet=!m.boss&&pet&&!pet.down&&((normalizePetMode(pet.mode)==='protect'&&Date.now()<(m.petTauntUntil||0))||Date.now()<(m.petAggroUntil||0));
+ const targetPet=!m.boss&&pet&&!pet.down&&((normalizePetMode(pet.mode)==='protect'&&Date.now()<(m.petTauntUntil||0))||Date.now()<(m.petSkillTauntUntil||0)||Date.now()<(m.petAggroUntil||0));
  const victim=targetPet?pet:p;
  game.lastAttackerId=m.id;game.lastAttackerAt=Date.now();
  if(!targetPet&&(m.elite||m.boss)&&!m.patternState&&Date.now()>=(m.guardUntil||0)){
@@ -6473,14 +6573,14 @@ function monsterAttack(m){
  // Ranged de qualquer categoria e elite/mini/boss: autoataque instantaneo,
  // sem carga/telegraph. Cooldown atual da categoria: comum 2s, especial 1,75s.
  // Ranged dispara o projetil na hora; melee bate na hora se ainda no range.
- const teleS=monsterAutoAttackChargeS(m),hitRange=monsterAutoAttackHitRange(m);
+ const teleS=monsterAutoAttackChargeS(m)*petVenomAttackCooldownMult(m),hitRange=monsterAutoAttackHitRange(m);
  if(teleS<=0){
   m.attackStartedAt=Date.now();m.attackImpactAt=Date.now();m.attackAnimUntil=Date.now()+340;m.faceAngle=angleTo(m,victim);
-  m.charging=false;m.chargeUntil=0;m.pendingAttack=null;m.timer=monsterAutoAttackCooldownS(m);
+  m.charging=false;m.chargeUntil=0;m.pendingAttack=null;m.timer=monsterAutoAttackCooldownS(m)*petVenomAttackCooldownMult(m);
   if(Math.hypot(victim.x-m.x,victim.y-m.y)<=hitRange){
    if(m.ranged){const a=m.faceAngle;game.enemyProjectiles.push({x:m.x,y:m.y,vx:Math.cos(a)*470,vy:Math.sin(a)*470,damage:m.damage*(.9+Math.random()*.2),source:m.name,sourceLevel:m.level,sourceCategory:m.category,sourceMonsterId:m.id,targetPet,r:10,life:1.6,color:'#c084fc'})}
    else if(targetPet)damagePet(m.damage*(.9+Math.random()*.2),m.name,m.level,m.category);
-   else damagePlayer(m.damage*(.9+Math.random()*.2),m.name,m.level,m.category);
+   else damagePlayer(m.damage*(.9+Math.random()*.2),m.name,m.level,m.category,m);
   }
   return;
  }
@@ -6493,7 +6593,7 @@ function monsterAttack(m){
  }else{
    game.telegraphs.push({shape:'circle',x:m.x,y:m.y,r:hitRange,timer:teleS,duration:teleS,monster:m,color:'239,68,68',patternId:'strike',label:'GOLPE',damageMult:1,snapshotX:victim.x,snapshotY:victim.y,threatened:true,autoAttack:true,targetPet,hitRange,cancelRange:hitRange+MONSTER_AUTO_ATTACK_CANCEL_GRACE.melee});
  }
- m.timer=monsterAutoAttackCooldownS(m);
+ m.timer=monsterAutoAttackCooldownS(m)*petVenomAttackCooldownMult(m);
 }
 function cancelMonsterAutoAttack(m){
  if(!m?.pendingAttack)return false;
@@ -6641,11 +6741,12 @@ function updateMonsters(dt){
    if(m.dead){m.wanderMoving=false;m.respawn-=dt;if(m.respawn<=0&&!m.summonedBy)resetMonster(m);continue}
    if(!m.boss&&m.state==='idle'&&m.hp>=m.maxHp&&Math.hypot(m.x-m.homeX,m.y-m.homeY)<=210){const fdx=m.x-p.x,fdy=m.y-p.y;if((fdx>1900||fdx<-1900||fdy>1900||fdy<-1900||fdx*fdx+fdy*fdy>3610000)&&!hasStatuses(m)){m.wanderMoving=false;continue}}
    m.timer-=dt;updateMonsterStatuses(m,dt);if(m.dead)continue;
+   if(now<(m.petRootUntil||0)&&m.state!=='return'){cancelMonsterAutoAttack(m);m.wanderMoving=false;continue} // Teia Paralisante
    if(m.knockX||m.knockY){tryMoveMonster(m,m.knockX*dt*7,m.knockY*dt*7);m.knockX*=.72;m.knockY*=.72;if(Math.abs(m.knockX)<.2)m.knockX=0;if(Math.abs(m.knockY)<.2)m.knockY=0}
    if(m.boss&&!game.dome.active){m.state='idle';m.alertTimer=0;wanderStep(m,dt,now);continue}
    if(m.boss&&game.dome.active)applyBossHeat(m,dt*.55);
    const decision=monsterDecision(m,p,dt,now),aggro=decision.aggro;
-   const petVictim=!m.boss&&game.pet&&!game.pet.down&&((normalizePetMode(game.pet.mode)==='protect'&&now<(m.petTauntUntil||0))||now<(m.petAggroUntil||0))?game.pet:null;
+   const petVictim=!m.boss&&game.pet&&!game.pet.down&&!inCity(p)&&normalizePetMode(game.pet.mode)!=='passive'&&((normalizePetMode(game.pet.mode)==='protect'&&now<(m.petTauntUntil||0))||now<(m.petSkillTauntUntil||0)||now<(m.petAggroUntil||0))?game.pet:null;
    const chaseTarget=petVictim||p;
    const d=petVictim?Math.hypot(petVictim.x-m.x,petVictim.y-m.y):decision.distance;
    if(!petVictim&&decision.action==='alert'&&m.state==='idle'&&!allowedAggro.has(m.id)&&now-(m.lastHitAt||0)>5000){m.state='idle';continue}
@@ -6664,8 +6765,8 @@ function updateMonsters(dt){
      if(m.alertTimer<=0){m.state='chase';m.unseenFor=0}
      continue;
    }
-   if(decision.action==='reset'){healMonsterHome(m);continue}
-   if(decision.action==='return'){
+   if(decision.action==='reset'&&!petVictim){healMonsterHome(m);continue}
+   if(decision.action==='return'&&!petVictim){
      m.state='return';m.alertTimer=0;
      const hd=Math.hypot(m.homeX-m.x,m.homeY-m.y);
      if(hd>10){
@@ -6685,7 +6786,7 @@ function updateMonsters(dt){
    }
    if(now>=(m.guardUntil||0)&&!m.patternState)m.faceAngle=angleTo(m,chaseTarget);
    if(!petVictim&&updateMonsterSpecial(m,dt,d,now))continue;
-   const slow=(now<m.slowUntil||Date.now()<(m.statuses?.chill?.until||0))?.45:1;
+   const slow=((now<m.slowUntil||Date.now()<(m.statuses?.chill?.until||0))?.45:1)*petVenomMoveMult(m,now);
    const chaseSpeed=m.speed*(aggro.chaseSpeedMultiplier||1)*slow;
    const desired=m.ranged?330:m.range*.82;
    if(d>desired){
@@ -6728,7 +6829,7 @@ function projectileFirstBody(pr,prevX,prevY,enemy=false){
    if(t!==null&&(!best||t<best.t))best={kind,x,y,radius,ref,t};
  };
  for(const m of game.monsters){
-   if(m.dead||(pr.sourceMonsterId&&m.id===pr.sourceMonsterId))continue;
+   if(m.dead||(pr.sourceMonsterId&&(m.id===pr.sourceMonsterId||m.netId===pr.sourceMonsterId))||(pr.sourceMonsterNetId&&m.netId===pr.sourceMonsterNetId))continue; // online: servidor manda netId, id local e outro
    consider('monster',m.x,m.y,m.radius||22,m);
  }
  // O atirador nao se bloqueia; todo outro corpo bloqueia, inclusive o
@@ -6776,7 +6877,7 @@ function updateProjectiles(dt){
    if(hit.kind==='pet'&&hit.ref?.local)damagePet(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);
    else if(hit.kind==='player'&&hit.ref?.local){
      game.lastAttackerId=pr.sourceMonsterId||game.lastAttackerId;game.lastAttackerAt=Date.now();
-     damagePlayer(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory);
+     damagePlayer(pr.damage,pr.source,pr.sourceLevel,pr.sourceCategory,game.monsters.find(x=>x.id===pr.sourceMonsterId||x.netId===pr.sourceMonsterId)||null);
      if(!game)return;
    }
    // Outro mob na frente bloqueia sem dano amigo e protege quem esta atras.
@@ -7511,6 +7612,12 @@ function drawPlayer(p){
  drawEquippedVisual(p,bob,'front',anim); // fecho do manto / coroa
   ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle='rgba(255,217,120,.75)';ctx.lineWidth=3;ctx.shadowColor='rgba(246,196,83,.8)';ctx.shadowBlur=effectiveQuality()==='low'?0:10;ctx.beginPath();ctx.ellipse(p.x,p.y+32,34,11,0,0,Math.PI*2);ctx.stroke();ctx.strokeStyle='rgba(255,255,255,.34)';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(p.x,p.y+32,43,14,0,Math.PI*1.08,Math.PI*1.72);ctx.stroke();ctx.restore();
   if(anim.attacking){ctx.save();ctx.translate(p.x,p.y-18);ctx.rotate(aim);ctx.globalCompositeOperation='lighter';ctx.strokeStyle=art.accent||'#fde68a';ctx.globalAlpha=.28+attackSwing*.42;ctx.lineWidth=7;ctx.lineCap='round';ctx.shadowColor=art.accent||'#fde68a';ctx.shadowBlur=effectiveQuality()==='low'?0:14;ctx.beginPath();ctx.arc(34,0,48,-.72+attackSwing*.5,.48+attackSwing*.5);ctx.stroke();ctx.restore()}
+ if(Date.now()<(p.petDodgeUntil||0)){ctx.save();ctx.strokeStyle='rgba(125,211,252,.85)';ctx.lineWidth=3;ctx.setLineDash([8,7]);ctx.lineDashOffset=-Date.now()/35;ctx.beginPath();ctx.ellipse(p.x,p.y+30,46,15,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ if(Date.now()<(p.petShieldUntil||0)&&(p.petShieldAmount||0)>0){ctx.save();ctx.strokeStyle='rgba(214,211,209,.92)';ctx.lineWidth=5;ctx.shadowColor='#a8a29e';ctx.shadowBlur=effectiveQuality()==='low'?0:10;ctx.beginPath();ctx.arc(p.x,p.y-14,52,Math.PI*.08,Math.PI*.92,true);ctx.stroke();ctx.restore()}
+ if(Date.now()<(p.petCritUntil||0)){ctx.save();ctx.strokeStyle='rgba(224,242,254,.9)';ctx.lineWidth=3;ctx.setLineDash([4,7]);ctx.lineDashOffset=-Date.now()/30;ctx.beginPath();ctx.ellipse(p.x,p.y+30,52,17,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ if(p.petFreeSkill){ctx.save();ctx.strokeStyle='rgba(192,132,252,.95)';ctx.lineWidth=3;ctx.shadowColor='#a855f7';ctx.shadowBlur=effectiveQuality()==='low'?0:12;ctx.beginPath();ctx.arc(p.x,p.y-18,48,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ if(Date.now()<(p.petSlowImmuneUntil||0)){ctx.save();ctx.strokeStyle='rgba(167,139,250,.9)';ctx.lineWidth=3;ctx.setLineDash([12,8]);ctx.lineDashOffset=Date.now()/35;ctx.beginPath();ctx.ellipse(p.x,p.y+30,58,19,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ if(Date.now()<(p.petReflectUntil||0)){ctx.save();ctx.strokeStyle='rgba(232,121,249,.95)';ctx.lineWidth=4;ctx.shadowColor='#d946ef';ctx.shadowBlur=effectiveQuality()==='low'?0:12;for(let i=0;i<10;i++){const a=i*Math.PI/5+Date.now()/900;ctx.beginPath();ctx.moveTo(p.x+Math.cos(a)*42,p.y-14+Math.sin(a)*42);ctx.lineTo(p.x+Math.cos(a)*58,p.y-14+Math.sin(a)*58);ctx.stroke()}ctx.restore()}
  drawLabel(p.x,p.y,p.radius+18,`${capAura?'✦ ':''}${p.name} Nv ${p.level}`,p.hp,realMaxHp(p,d),true,0);
 }
 function spawnPriestBolt(x,y,tx,ty,hit=true){
@@ -7797,6 +7904,9 @@ function drawMonster(m,p){
   ctx.save();ctx.strokeStyle='rgba(250,204,21,.95)';ctx.lineWidth=4;ctx.setLineDash([8,6]);ctx.lineDashOffset=-now/55;
   ctx.beginPath();ctx.ellipse(m.x,m.y+24,m.radius+28,m.radius+12,0,0,Math.PI*2);ctx.stroke();ctx.restore();
  }
+ if(now<(m.petRootUntil||0)){ctx.save();ctx.strokeStyle='rgba(231,229,228,.92)';ctx.lineWidth=2;for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.beginPath();ctx.moveTo(m.x,m.y+18);ctx.lineTo(m.x+Math.cos(a)*(m.radius+24),m.y+18+Math.sin(a)*(m.radius*.45+12));ctx.stroke()}ctx.beginPath();ctx.ellipse(m.x,m.y+18,m.radius+18,m.radius*.42+8,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ if(now<(m.petMarkUntil||0)){ctx.save();ctx.strokeStyle='rgba(163,230,53,.95)';ctx.lineWidth=4;ctx.setLineDash([7,5]);ctx.lineDashOffset=-now/45;ctx.shadowColor='#84cc16';ctx.shadowBlur=effectiveQuality()==='low'?0:12;ctx.beginPath();ctx.ellipse(m.x,m.y+24,m.radius+22,m.radius*.48+10,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
+ if(now<(m.petVenomUntil||0)){ctx.save();ctx.strokeStyle='rgba(132,204,22,.95)';ctx.lineWidth=4;ctx.setLineDash([3,6]);ctx.lineDashOffset=now/40;ctx.shadowColor='#65a30d';ctx.shadowBlur=effectiveQuality()==='low'?0:10;ctx.beginPath();ctx.ellipse(m.x,m.y+24,m.radius+28,m.radius*.52+12,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
  // Marcelo ao vivo: todo mob mostra nome, estrela e nivel sempre, sem
  // precisar agrar/apanhar/mirar. Comum igual ao player ficava sem placa.
  const plateName=String(m.name||m.baseName||'Monstro').replace(/\s*\*+\s*$/,'');
@@ -8938,7 +9048,7 @@ const aimed=game.settings.aimReticle===false?null:aimTarget();
    ctx.fillStyle=pr.color;ctx.beginPath();ctx.arc(0,0,pr.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.85)';ctx.lineWidth=2;ctx.stroke();
    if(pr.kind==='priest'){ctx.strokeStyle='#fff7d6';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-pr.r,0);ctx.lineTo(pr.r,0);ctx.moveTo(0,-pr.r);ctx.lineTo(0,pr.r);ctx.stroke()}
    ctx.restore()}
- for(const pr of game.enemyProjectiles){if(pr.x<cam.x-100||pr.x>cam.x+VIEW_W()+100||pr.y<cam.y-100||pr.y>cam.y+VIEW_H()+100)continue;const a=Math.atan2(pr.vy,pr.vx);ctx.save();ctx.translate(pr.x,pr.y);ctx.rotate(a);ctx.strokeStyle=pr.color||'rgba(192,132,252,.65)';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-38,0);ctx.lineTo(0,0);ctx.stroke();ctx.fillStyle=pr.color||'#c084fc';ctx.shadowColor=pr.color||'#a855f7';ctx.shadowBlur=lowFx?0:14;ctx.beginPath();ctx.arc(0,0,pr.r,0,Math.PI*2);ctx.fill();ctx.restore()}
+ for(const pr of game.enemyProjectiles){if(pr.x<cam.x-100||pr.x>cam.x+VIEW_W()+100||pr.y<cam.y-100||pr.y>cam.y+VIEW_H()+100)continue;const a=Math.atan2(pr.vy,pr.vx);ctx.save();ctx.translate(pr.x,pr.y-28);ctx.rotate(a);ctx.strokeStyle=pr.color||'rgba(192,132,252,.65)';ctx.lineWidth=6;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-38,0);ctx.lineTo(0,0);ctx.stroke();ctx.fillStyle=pr.color||'#c084fc';ctx.shadowColor=pr.color||'#a855f7';ctx.shadowBlur=lowFx?0:14;ctx.beginPath();ctx.arc(0,0,pr.r,0,Math.PI*2);ctx.fill();ctx.restore()}
  for(const pt of game.particles){if(pt.x<cam.x-80||pt.x>cam.x+VIEW_W()+80||pt.y<cam.y-80||pt.y>cam.y+VIEW_H()+80)continue;ctx.globalAlpha=clamp(pt.life*1.6,0,1);ctx.fillStyle=pt.color;if(lowFx)ctx.fillRect(pt.x-pt.r,pt.y-pt.r,pt.r*2,pt.r*2);else{ctx.beginPath();ctx.arc(pt.x,pt.y,pt.r,0,Math.PI*2);ctx.fill()}}
  for(const r of game.rings||[]){if(r.x<cam.x-r.maxR-40||r.x>cam.x+VIEW_W()+r.maxR+40||r.y<cam.y-r.maxR-40||r.y>cam.y+VIEW_H()+r.maxR+40)continue;ctx.save();ctx.globalAlpha=clamp(r.life*1.7,0,1);ctx.strokeStyle=r.color;ctx.lineWidth=5;ctx.shadowColor=r.color;ctx.shadowBlur=lowFx?0:14;ctx.beginPath();ctx.ellipse(r.x,r.y,r.r,r.r*.45,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
  ctx.globalAlpha=1;
@@ -11758,7 +11868,7 @@ function applyClassStatus(m,classId,skillIndex,amount){
 }
 function statusIconsFor(m){
  if(game&&game.settings&&game.settings.statusIcons===false)return'';
- const now=Date.now();return Object.entries(m.statuses||{}).filter(([,v])=>v.until>now).map(([k])=>STATUS_DEFS[k]?.icon||'').join('');
+ const now=Date.now();return (now<(m.petRootUntil||0)?'🕸️':'')+(now<(m.petMarkUntil||0)?'☠️':'')+(now<(m.petVenomUntil||0)?'🧪':'')+(now<(m.petSkillTauntUntil||0)?'🦍':'')+Object.entries(m.statuses||{}).filter(([,v])=>v.until>now).map(([k])=>STATUS_DEFS[k]?.icon||'').join('');
 }
 function updateMonsterStatuses(m,dt){
  if(!game||m.dead||!m.statuses)return;const now=Date.now();
@@ -11833,21 +11943,22 @@ function updateBossPhase(m){
  return phase;
 }
 function updateMonsterSpecial(m,dt,d,now){
- const p=game.player;m.specialCd=Math.max(0,(m.specialCd||0)-dt);
- m.patternCd=Math.max(0,(m.patternCd||0)-dt);m.guardCd=Math.max(0,(m.guardCd||0)-dt);
+ const p=game.player,venomMult=petVenomMoveMult(m,now),sdt=dt*venomMult;
+ m.specialCd=Math.max(0,(m.specialCd||0)-sdt);
+ m.patternCd=Math.max(0,(m.patternCd||0)-sdt);m.guardCd=Math.max(0,(m.guardCd||0)-sdt);
  if(m.affix?.id==='flamejante'&&Math.random()<dt*8)game.particles.push({x:m.x+rand(-18,18),y:m.y+22,vx:rand(-20,20),vy:rand(-45,-15),life:.55,color:'#fb923c',r:rand(3,6),fx:'ember'});
 
  // Movimento depois do telegraph: investida e salto já foram anunciados.
  if(m.patternState?.phase==='charging'){
-  const st=m.patternState;tryMoveMonster(m,Math.cos(st.angle)*(m.boss?690:620)*dt,Math.sin(st.angle)*(m.boss?690:620)*dt);
-  if(!st.hitDone&&dist(m,p)<m.radius+p.radius+16){st.hitDone=true;damagePlayer(m.damage*1.12,m.name+' (investida)',m.level,m.category)}
+  const st=m.patternState;tryMoveMonster(m,Math.cos(st.angle)*(m.boss?690:620)*sdt,Math.sin(st.angle)*(m.boss?690:620)*sdt);
+  if(!st.hitDone&&dist(m,p)<m.radius+p.radius+16){st.hitDone=true;damagePlayer(m.damage*1.12,m.name+' (investida)',m.level,m.category,m)}
   if(now>=st.until)m.patternState=null;
   return true;
  }
  if(m.patternState?.phase==='leaping'){
   const st=m.patternState,total=340,prog=clamp(1-(st.until-now)/total,0,1);
   const nx=st.fromX+(st.toX-st.fromX)*prog,ny=st.fromY+(st.toY-st.fromY)*prog;
-  tryMoveMonster(m,nx-m.x,ny-m.y);
+  tryMoveMonster(m,(nx-m.x)*venomMult,(ny-m.y)*venomMult);
   if(now>=st.until){m.patternState=null;burst(m.x,m.y,'#d6b36a',20)}
   return true;
  }
@@ -11860,7 +11971,7 @@ function updateMonsterSpecial(m,dt,d,now){
  if(now<(m.guardUntil||0)){
   const wanted=angleTo(m,p),diff=((wanted-m.faceAngle+Math.PI*3)%(Math.PI*2))-Math.PI;
   m.faceAngle+=clamp(diff,-.55*dt,.55*dt);m.guardAngle=m.faceAngle;
-  if(d>(m.boss?190:150))tryMoveMonster(m,Math.cos(wanted)*m.speed*.34*dt,Math.sin(wanted)*m.speed*.34*dt);
+  if(d>(m.boss?190:150))tryMoveMonster(m,Math.cos(wanted)*m.speed*.34*sdt,Math.sin(wanted)*m.speed*.34*sdt);
   return true;
  }
  if(m.guardUntil&&now>=m.guardUntil){
@@ -11875,7 +11986,7 @@ function updateMonsterSpecial(m,dt,d,now){
   if(d<820&&m.patternCd<=0)return startMonsterPattern(m);
   // Longe e parado não é posição segura: o chefe avança para encurtar a luta.
   if(d>430&&(game.playerStillFor||0)>1.1){
-   const a=angleTo(m,p);tryMoveMonster(m,Math.cos(a)*m.speed*1.22*dt,Math.sin(a)*m.speed*1.22*dt);return true;
+   const a=angleTo(m,p);tryMoveMonster(m,Math.cos(a)*m.speed*1.22*sdt,Math.sin(a)*m.speed*1.22*sdt);return true;
   }
   return false;
  }
@@ -11884,7 +11995,7 @@ function updateMonsterSpecial(m,dt,d,now){
   if(d<650&&m.guardCd<=0&&m.patternCd>1.0)return startGuard(m);
   if(d<720&&m.patternCd<=0)return startMonsterPattern(m);
   if(d>400&&(game.playerStillFor||0)>1.1){
-   const a=angleTo(m,p);tryMoveMonster(m,Math.cos(a)*m.speed*1.18*dt,Math.sin(a)*m.speed*1.18*dt);return true;
+   const a=angleTo(m,p);tryMoveMonster(m,Math.cos(a)*m.speed*1.18*sdt,Math.sin(a)*m.speed*1.18*sdt);return true;
   }
  }
 
@@ -11908,8 +12019,8 @@ function updateMonsterSpecial(m,dt,d,now){
   return true;
  }
  if(m.type==='brute'){
-  if(now<(m.chargeUntil||0)){tryMoveMonster(m,Math.cos(m.chargeAngle)*m.speed*3.1*dt,Math.sin(m.chargeAngle)*m.speed*3.1*dt);
-   if(d<m.radius+p.radius+12&&now-(m.chargeHitAt||0)>900){m.chargeHitAt=now;damagePlayer(m.damage*1.15,m.name+' (investida)',m.level,m.category)}return true}
+  if(now<(m.chargeUntil||0)){tryMoveMonster(m,Math.cos(m.chargeAngle)*m.speed*3.1*sdt,Math.sin(m.chargeAngle)*m.speed*3.1*sdt);
+   if(d<m.radius+p.radius+12&&now-(m.chargeHitAt||0)>900){m.chargeHitAt=now;damagePlayer(m.damage*1.15,m.name+' (investida)',m.level,m.category,m)}return true}
   if(m.specialCd<=0&&d>230&&d<520){m.specialCd=6;m.chargeAngle=angleTo(m,p);
    m.patternState={id:'charge',label:'INVESTIDA',phase:'windup'};
    addMonsterTelegraph(m,{patternId:'charge',label:'INVESTIDA',shape:'line',x:m.x,y:m.y,x2:m.x+Math.cos(m.chargeAngle)*470,y2:m.y+Math.sin(m.chargeAngle)*470,width:62,duration:.76,damageMult:1.05,onResolve:()=>{
@@ -11917,10 +12028,10 @@ function updateMonsterSpecial(m,dt,d,now){
    return true}
  }
  if(m.type==='wolf'&&d>120&&d<360){
-  const a=angleTo(m,p)+Math.sin(now/420+m.homeX)*.85;tryMoveMonster(m,Math.cos(a)*m.speed*1.08*dt,Math.sin(a)*m.speed*1.08*dt);return true;
+  const a=angleTo(m,p)+Math.sin(now/420+m.homeX)*.85;tryMoveMonster(m,Math.cos(a)*m.speed*1.08*sdt,Math.sin(a)*m.speed*1.08*sdt);return true;
  }
  if(m.type==='goblin'&&d>90){
-  const a=angleTo(m,p)+Math.sin(now/180+m.homeY)*.55;tryMoveMonster(m,Math.cos(a)*m.speed*1.05*dt,Math.sin(a)*m.speed*1.05*dt);return true;
+  const a=angleTo(m,p)+Math.sin(now/180+m.homeY)*.55;tryMoveMonster(m,Math.cos(a)*m.speed*1.05*sdt,Math.sin(a)*m.speed*1.05*sdt);return true;
  }
  return false;
 }
@@ -11976,7 +12087,7 @@ function pointInTelegraph(point,t){
  return Math.hypot(point.x-t.x,point.y-t.y)<=t.r;
 }
 function addMonsterTelegraph(m,opts){
- const p=game.player,duration=Math.max(.72,(opts.duration||.85)*(m.boss?bossHeatTier(m).telegraphMult:1));
+ const p=game.player,duration=Math.max(.72,(opts.duration||.85)*(m.boss?bossHeatTier(m).telegraphMult:1)*petVenomAttackCooldownMult(m));
  const t={shape:opts.shape||'circle',x:opts.x??p.x,y:opts.y??p.y,x2:opts.x2,y2:opts.y2,r:opts.r||120,innerR:opts.innerR||0,
   angle:opts.angle??angleTo(m,p),arc:opts.arc||.78,width:opts.width||58,timer:duration,duration,monster:m,
   color:opts.color||(m.boss?'239,68,68':'232,121,249'),patternId:opts.patternId||'pattern',label:opts.label||'ATAQUE',
@@ -12139,7 +12250,7 @@ function resolveMonsterTelegraph(t){
  if(t.damageMult>0&&hit){
   if(m.boss)applyBossHeat(m,2);
   if(t.targetPet&&victim===game.pet)damagePet(m.damage*t.damageMult,m.name+' ('+t.label+')',m.level,m.category);
-  else damagePlayer(m.damage*t.damageMult,m.name+' ('+t.label+')',m.level,m.category);
+  else damagePlayer(m.damage*t.damageMult,m.name+' ('+t.label+')',m.level,m.category,m);
   if(!game)return;
   if(m.affix?.id==='vampirico'||t.patternId==='drainCone')m.hp=clamp(m.hp+m.maxHp*.035,0,m.maxHp);
   burst(t.x,t.y,m.boss?'#ef4444':'#e879f9',28);
@@ -12157,7 +12268,7 @@ function updateHazardZones(dt){
   if(Math.hypot(p.x-z.x,p.y-z.y)<=z.r){
    if(z.kind==='web')game.webSlowUntil=now+650;
    if(z.kind==='curse')game.webSlowUntil=now+450;
-   if(now>=z.tickAt){z.tickAt=now+620;damagePlayer(z.monster.damage*(z.kind==='ember'?.34:.22),z.monster.name+' (zona)',z.monster.level,z.monster.category);if(!game)return}
+   if(now>=z.tickAt){z.tickAt=now+620;damagePlayer(z.monster.damage*(z.kind==='ember'?.34:.22),z.monster.name+' (zona)',z.monster.level,z.monster.category,z.monster);if(!game)return}
   }
  }
  game.hazardZones=game.hazardZones.filter(z=>now<z.until&&!z.monster?.dead);
@@ -13401,12 +13512,12 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILLS,petSkillFor,petDropBonusActive,applyPetVenom,petVenomMoveMult,petVenomAttackCooldownMult,petCritBonus,petReflectAmount,consumePetFreeSkill,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,dropChanceAtLeastOne,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261219-pet-vitalidade-embaixo"></script>
+<script src="multiplayer-client.js?v=20261219-pet-skills-completas"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

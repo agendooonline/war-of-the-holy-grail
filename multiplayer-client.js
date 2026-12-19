@@ -203,27 +203,17 @@
   #mpSocial .mpCard{border:1px solid rgba(201,164,92,.55);border-radius:10px;padding:7px 8px;margin:6px 0;background:rgba(0,0,0,.22)}
   #mpSocial .mpSmall{font-size:11px;opacity:.92}.mpFriendCode{font-size:24px;font-weight:900;letter-spacing:4px;color:#ffd978}
   @media(max-width:900px){#mpSocial{top:180px;right:56px;max-height:calc(100dvh - 196px)}}
-  #mpInspect{position:fixed;left:14px;top:86px;z-index:55;width:min(438px,calc(100vw - 28px));max-height:calc(100dvh - 196px);overflow:auto;overscroll-behavior:contain;color:#fff7d6;background:linear-gradient(180deg,rgba(255,236,190,.14),transparent 30%),linear-gradient(180deg,rgba(59,36,19,.97),rgba(24,15,8,.97));border:2px solid #c9a45c;border-radius:18px;padding:14px;font-family:Georgia,serif;box-shadow:0 22px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,247,214,.22)}
-  #mpInspect h3{margin:0;font-size:22px;color:#ffd978;line-height:1.15;overflow-wrap:anywhere}
-  #mpInspect h4{margin:14px 0 7px;font-size:14px;color:#ffd978;letter-spacing:.04em;text-transform:uppercase}
-  #mpInspect .mpInspectHead{display:flex;gap:12px;align-items:center}
-  #mpInspect .mpInspectSprite{position:relative;width:78px;height:78px;flex:0 0 78px;border:1px solid rgba(255,217,120,.65);border-radius:16px;background:radial-gradient(circle at 50% 34%,rgba(254,240,138,.24),rgba(0,0,0,.38) 72%);display:grid;place-items:center;overflow:hidden}
-  #mpInspect .mpInspectSprite .spritePreview{width:78px;height:78px;position:relative;z-index:1}
-  #mpInspect .mpInspectWear{position:absolute;left:8%;top:2%;width:84%;height:84%;z-index:0;pointer-events:none;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 6px 8px rgba(0,0,0,.55))}
-  #mpInspect .mpInspectWear.crown{left:29%;top:-2%;width:42%;height:42%;z-index:2}
-  #mpInspect .waterRings{width:83px;height:52px;top:50%}
-  #mpInspect .waterRings i{border-width:2px}
-  #mpInspect .mpInspectMeta{font-size:13px;line-height:1.45;opacity:.96}
-  #mpInspect .mpInspectWho{min-width:0;flex:1}#mpInspect .mpInspectBtns{margin-left:auto;display:flex;gap:6px;align-self:flex-start;flex:0 0 auto}
-  #mpInspect button{background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:7px 11px;min-height:38px;cursor:pointer;font-family:Georgia,serif}
-  #mpInspect .mpInspectClose{font-size:19px;line-height:1;padding:5px 12px}
-  #mpInspect .mpInspectGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
-  #mpInspect .mpInspectBag{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
-  #mpInspect .mpInspectSlotLabel{font-size:10px;text-align:center;margin-top:3px;color:#e7d8ae;line-height:1.1}
-  #mpInspect .mpInspectPots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-width:220px}
+  #mpInspect{position:fixed;left:14px;top:86px;z-index:55;width:min(460px,calc(100vw - 28px));color:#fff7d6;background:linear-gradient(180deg,rgba(59,36,19,.97),rgba(24,15,8,.97));border:2px solid #c9a45c;border-radius:22px;padding:10px;font-family:Georgia,serif;box-shadow:0 22px 54px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,247,214,.22)}
+  #mpInspect .dollStage{height:396px!important;min-height:396px!important;margin:0;max-width:none}
+  #mpInspect .dollFigure{width:248px!important;height:248px!important;bottom:78px!important;z-index:3}
+  #mpInspect .dollFigure .spritePreview{width:248px!important;height:248px!important}
+  #mpInspect .dollPedestal{width:220px;height:54px;bottom:62px!important}
+  #mpInspect .dollName{bottom:84px!important;max-width:calc(100% - 190px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #mpInspect .mpInspectClose{position:absolute;right:8px;top:8px;z-index:9;width:38px;height:38px;min-height:38px;padding:0;border-radius:50%;background:linear-gradient(180deg,#8a5a2b,#5f3a17);color:#fff7d6;border:1px solid #ffd978;font-size:19px;line-height:1;cursor:pointer;font-family:Georgia,serif}
+  #mpInspect .mpInspectLoading{display:grid;place-items:center;height:396px;font-size:15px;color:#e7d8ae}
   #mpSocial .mpInspectName{background:none;border:0;color:#fff7d6;padding:2px 0;min-height:0;font:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted rgba(255,217,120,.65);text-underline-offset:3px}
   #mpSocial .mpInspectName:hover,#mpSocial .mpInspectName:focus-visible{color:#ffd978}
-  @media(max-width:760px){#mpInspect{left:8px;right:8px;top:auto;bottom:92px;width:auto;max-height:64dvh;padding:12px}#mpInspect .mpInspectBag{gap:5px}}
+  @media(max-width:760px){#mpInspect{left:8px;right:8px;top:auto;bottom:92px;width:auto;padding:8px}#mpInspect .dollStage{height:368px!important;min-height:368px!important}#mpInspect .dollFigure{width:216px!important;height:216px!important;bottom:72px!important}#mpInspect .dollFigure .spritePreview{width:216px!important;height:216px!important}#mpInspect .mpInspectLoading{height:368px}}
   @media(max-width:760px){#mpChat{bottom:104px;width:72vw}#mpPanel{top:14px;right:132px;max-width:92vw;max-height:calc(100dvh - 166px)}}`;
   document.head.appendChild(style);
   const panel = document.createElement('div'); panel.id = 'mpPanel'; panel.style.display = 'none';
@@ -231,7 +221,7 @@
   chat.innerHTML = '<div id="mpChatLog" aria-label="Histórico do chat"></div><button id="mpChatNew" type="button" aria-label="Ir para as mensagens novas"></button><input id="mpChatInput" maxlength="160" placeholder="Conversar (Enter)" aria-label="Conversar" readonly tabindex="-1">';
   const duelBanner = document.createElement('div'); duelBanner.id = 'mpDuelBanner'; duelBanner.style.display = 'none';
   const socialPanel=document.createElement('div');socialPanel.id='mpSocial';socialPanel.style.display='none';
-  const inspectPanel=document.createElement('div');inspectPanel.id='mpInspect';inspectPanel.style.display='none';inspectPanel.setAttribute('role','dialog');inspectPanel.setAttribute('aria-label','Itens de outro personagem');
+  const inspectPanel=document.createElement('div');inspectPanel.id='mpInspect';inspectPanel.style.display='none';inspectPanel.setAttribute('role','dialog');inspectPanel.setAttribute('aria-label','Equipamentos de outro personagem');
   document.body.append(panel, chat, duelBanner, socialPanel, inspectPanel);
 
   const sentPartyItems = new Map(); // id -> {at,key,quantity} do envio PT confirmado
@@ -385,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-pet-vitalidade-embaixo';
+  const BUILD_ID = '20261219-pet-skills-completas';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -2506,6 +2496,7 @@
   function endDuel(msg) {
     const wasDuel = !!activeDuel || !!msg.duelId;
     activeDuel = null; pendingDuelOut = null;
+    if (game) { game.duelSlowUntil = 0; game.webSlowUntil = 0; }
     if (game && Number.isFinite(msg.myHp ?? msg.hp)) {
       const maxHp = num(msg.myMaxHp ?? msg.maxHp, derived(game.player).maxHp);
       game.player.hp = clampNum(num(msg.myHp ?? msg.hp), 1, maxHp);
@@ -2560,54 +2551,35 @@
   }
 
 
-  // Inspecionar outro personagem (Marcelo 2026-12-18): painel somente
-  // leitura com equipamentos e mochila vindos do servidor. Clique curto
-  // no jogador no mundo, ou no nome na PT/Amigos. Segurar continua
-  // atacando e arrastar nao abre: o clique so vale ao soltar rapido e
-  // sem arrastar, entao combate, mira e andar nao mudam.
-  const INSPECT_SLOTS=[['weapon','Arma'],['offhand','Secundária'],['helmet','Capacete'],['armor','Armadura'],['gloves','Luvas'],['boots','Botas'],['amulet','Amuleto'],['earring','Brinco'],['ring','Anel'],['bracelet','Braçadeira']]; // cosmetico fora dos equipamentos: secao propria
-  const INSPECT_GHOST={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet',visual:'guardianMantle'};
-  const INSPECT_LABELS={visual:'Manto (skin)'};
-  function inspectTile(item,slotLabel){
-    if(!item)return '<div>'+emptyTileHtml({ghostType:INSPECT_GHOST[slotLabel]||'bag'})+(slotLabel?'<div class="mpInspectSlotLabel">'+esc(INSPECT_LABELS[slotLabel]||(INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
-    const tile=itemTileHtml(item,{source:'inspect',slot:item.slot||slotLabel||'',id:'inspect',noDrag:true});
-    return '<div>'+tile+(slotLabel?'<div class="mpInspectSlotLabel">'+esc(INSPECT_LABELS[slotLabel]||(INSPECT_SLOTS.find(x=>x[0]===slotLabel)||[])[1]||slotLabel)+'</div>':'')+'</div>';
+  // Inspecionar outro personagem (Marcelo 2026-12-19): so o palco do
+  // print, personagem no centro, equipamentos ao redor e nome com
+  // nivel embaixo. Sem classe, guild, status, mochila ou pocoes.
+  // Clique curto no jogador no mundo, ou no nome na PT/Amigos.
+  const INSPECT_SLOTS=['weapon','offhand','helmet','armor','gloves','boots','amulet','earring','ring','bracelet'];
+  const INSPECT_GHOST={weapon:'sword',offhand:'shield',helmet:'helmet',armor:'armor',gloves:'gloves',boots:'boots',amulet:'amulet',earring:'earring',ring:'ring',bracelet:'bracelet'};
+  function inspectTile(item,slot){
+    if(!item)return emptyTileHtml({ghostType:INSPECT_GHOST[slot]||'bag',className:'dollSlot pos-'+slot});
+    return itemTileHtml(item,{source:'inspect',slot,id:'inspect',noDrag:true,className:'dollSlot pos-'+slot});
   }
   function renderInspect(){
     if(!inspectState||!game){inspectPanel.style.display='none';return;}
     const d=inspectState.data;
     inspectPanel.style.display='block';
-    const scrollTop=inspectPanel.scrollTop;
+    const closeBtn='<button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button>';
     if(!d){
-      inspectPanel.innerHTML='<div class="mpInspectHead"><div class="mpInspectWho"><h3>'+esc(inspectState.label||'Personagem')+'</h3><div class="mpInspectMeta">Buscando itens...</div></div>'+
-        '<span class="mpInspectBtns"><button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button></span></div>';
+      inspectPanel.innerHTML='<div class="mpInspectLoading">Buscando...</div>'+closeBtn;
     }else{
-      const className=((typeof CLASSES!=='undefined'&&CLASSES[d.classId]?.name)||d.classId||'')+(d.classId==='priest'&&d.priestBranch?' '+(d.priestBranch==='healer'?'Healer':d.priestBranch==='buffer'?'Buffer':''):'');
       const visualWorn=d.equipment?.visual||null;
-      const visualWear=visualWorn&&typeof visualTypeOf==='function'?'<span class="mpInspectWear '+(visualTypeOf(visualWorn)==='crown'?'crown':'guardianMantle')+'" style="background-image:url(\''+(visualTypeOf(visualWorn)==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae')+'\')"></span>':'';
-      const sprite=visualWear+(visualWorn&&typeof visualTypeOf==='function'&&visualTypeOf(visualWorn)==='guardianMantle'&&typeof waterRingsHtml==='function'?waterRingsHtml():'')+(typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'card'):'');
-      const relation=d.relation==='party'?'na sua PT':d.relation==='friend'?'seu amigo':'no mesmo mapa';
-      const status=d.online?(d.sameMap?'online aqui':'online em outro mapa'):'offline';
-      const equip=INSPECT_SLOTS.map(([slot])=>inspectTile(d.equipment?.[slot]||null,slot)).join('');
-      const bagItems=(Array.isArray(d.inventory)?d.inventory:[]).filter(i=>i&&i.kind!=='visual_boss');
-      const bag=bagItems.map(item=>inspectTile(item)).join('')+
-        Array.from({length:Math.max(0,(d.inventoryCap||40)-bagItems.length)},()=>'<div>'+emptyTileHtml({})+'</div>').join('');
-      const pots=[['potion_hp','Poção de HP',d.potHp],['potion_mp','Poção de Mana',d.potMp]].map(([kind,name,count])=>
-        inspectTile({kind,name,rarity:'common',level:1,count:Math.max(0,count||0),desc:kind==='potion_hp'?'Restaura HP ao usar com Q.':'Restaura mana ao usar com R.'})).join('');
+      const visualWear=visualWorn&&typeof visualTypeOf==='function'?'<span class="dollVisualWear '+(visualTypeOf(visualWorn)==='crown'?'crown':'guardianMantle')+'" style="background-image:url(\''+(visualTypeOf(visualWorn)==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae')+'\')"></span>':'';
+      const sprite=visualWear+(visualWorn&&typeof visualTypeOf==='function'&&visualTypeOf(visualWorn)==='guardianMantle'&&typeof waterRingsHtml==='function'?waterRingsHtml():'')+(typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'doll'):'');
+      const equip=INSPECT_SLOTS.map(slot=>inspectTile(d.equipment?.[slot]||null,slot)).join('');
       inspectPanel.innerHTML=
-         '<div class="mpInspectHead"><div class="mpInspectSprite">'+sprite+'</div><div class="mpInspectWho"><h3>'+esc(d.name)+'</h3>'+
-        '<div class="mpInspectMeta">'+esc(className)+' • Nv '+esc(d.level)+(d.guildName?'<br>Guild: '+esc(d.guildName):'')+
-        '<br>'+esc(status)+' • '+esc(relation)+'</div></div>'+
-        '<span class="mpInspectBtns"><button id="mpInspectRefresh" title="Atualizar itens">Atualizar</button>'+
-        '<button class="mpInspectClose" id="mpInspectClose" aria-label="Fechar">×</button></span></div>'+
-        '<h4>Equipamentos</h4><div class="mpInspectGrid">'+equip+'</div>'+
-        '<h4>Cosméticos</h4><div class="mpInspectGrid">'+inspectTile(d.equipment?.visual||null,'visual')+'</div>'+
-        '<h4>Mochila ('+esc(d.inventoryTotal??bagItems.length)+'/'+esc(d.inventoryCap||40)+')</h4><div class="mpInspectBag">'+bag+'</div>'+
-        '<h4>Poções</h4><div class="mpInspectPots">'+pots+'</div>';
+        '<div class="dollStage" aria-label="Equipamentos do personagem">'+
+        '<div class="dollPedestal"></div>'+
+        '<div class="dollFigure">'+sprite+'</div>'+equip+
+        '<div class="dollName">'+esc(d.name)+' • Lv. '+esc(d.level)+'</div></div>'+closeBtn;
     }
-    inspectPanel.scrollTop=scrollTop;
     const close=document.getElementById('mpInspectClose');if(close)close.onclick=()=>closeInspect();
-    const refresh=document.getElementById('mpInspectRefresh');if(refresh)refresh.onclick=()=>requestInspect(inspectState.ref,true,inspectState.label);
   }
   function closeInspect(message){
     inspectState=null;inspectPanel.style.display='none';inspectPanel.innerHTML='';
@@ -2625,7 +2597,7 @@
     if(!inspectState)return;
     if(!msg.ok){closeInspect(msg.message||'Não deu para ver os itens desse personagem.');return;}
     const d=msg.inspect||null;if(!d){closeInspect('Não deu para ver os itens desse personagem.');return;}
-    const sig=JSON.stringify([d.name,d.classId,d.priestBranch,d.level,d.guildName,d.online,d.sameMap,d.equipment,d.inventory,d.potHp,d.potMp]);
+    const sig=JSON.stringify([d.name,d.classId,d.level,d.equipment]);
     inspectState.loading=false;inspectState.label=d.name;
     if(sig===inspectState.sig&&inspectState.data)return; // refresh igual nao mexe scroll/tooltip
     inspectState.data=d;inspectState.sig=sig;renderInspect();
@@ -2633,7 +2605,7 @@
   setInterval(()=>{
     if(!inspectState)return;
     if(!game||!myId){closeInspect();return;}
-    if(inspectState.data?.online&&!inspectState.loading)requestInspect(inspectState.ref,true,inspectState.label);
+    if(inspectState.data&&!inspectState.loading)requestInspect(inspectState.ref,true,inspectState.label);
   },2500);
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&inspectState){e.preventDefault();e.stopPropagation();closeInspect();}
@@ -3231,6 +3203,12 @@
         return;
       }
     }
+    if (msg.dodged && typeof addText === 'function') addText(p.x, p.y - 42, 'ESQUIVOU', '#bae6fd', 15, 1);
+    if (Number.isFinite(+msg.petShieldAmount)) p.petShieldAmount = Math.max(0, +msg.petShieldAmount);
+    if (Number.isFinite(+msg.petShieldRemainingMs)) p.petShieldUntil = Date.now() + Math.max(0, +msg.petShieldRemainingMs);
+    if (+msg.petShieldAbsorbed > 0 && typeof addText === 'function') addText(p.x, p.y - 58, 'Pele de Pedra -' + Math.round(+msg.petShieldAbsorbed), '#d6d3d1', 13, .9);
+    if (typeof msg.petFreeSkill === 'boolean') p.petFreeSkill = msg.petFreeSkill;
+    if (Number.isFinite(+msg.petReflectRemainingMs)) p.petReflectUntil = Date.now() + Math.max(0, +msg.petReflectRemainingMs);
     scheduleHudUpdate();
   }
   function monsterByNetId(netId) { return game && game.monsters.find(m => m.netId === netId); }
@@ -3312,6 +3290,10 @@
     if (Number.isFinite(+sm.radius)) m.radius = +sm.radius;
     if (Number.isFinite(+sm.xp)) m.xp = +sm.xp;
     if (sm.state) m.state = sm.state;
+    if (Number.isFinite(+sm.petRootRemainingMs)) m.petRootUntil = Date.now() + Math.max(0, +sm.petRootRemainingMs);
+    if (Number.isFinite(+sm.petMarkRemainingMs)) m.petMarkUntil = Date.now() + Math.max(0, +sm.petMarkRemainingMs);
+    if (Number.isFinite(+sm.petVenomRemainingMs)) m.petVenomUntil = Date.now() + Math.max(0, +sm.petVenomRemainingMs);
+    if (Number.isFinite(+sm.petSkillTauntRemainingMs)) m.petSkillTauntUntil = Date.now() + Math.max(0, +sm.petSkillTauntRemainingMs);
     if (sm.dead) { m.dead = true; m.respawn = num(sm.respawnSeconds, m.respawn || 20); }
     else if (+sm.hp > 0) { m.dead = false; m.respawn = 0; }
     return m;
@@ -3399,6 +3381,7 @@
       if (pred.egideUntil !== undefined) p.egideUntil = pred.egideUntil;
       if (pred.louvorUntil !== undefined) p.louvorUntil = pred.louvorUntil;
       if (pred.heartUntil !== undefined) { p.heartUntil = pred.heartUntil; p.heartMult = pred.heartMult; }
+      if (pred.petFreeSkill !== undefined) p.petFreeSkill = pred.petFreeSkill;
     }
     if (Number.isFinite(+msg.skillCdRemainingMs)) game.skillCds[msg.skillIndex] = Math.max(0, +msg.skillCdRemainingMs / 1000);
     applyAuthoritativeVitals(msg);
@@ -3420,6 +3403,7 @@
     correction = null;
     applyBuffSync(msg);
     if (!msg.buffs) { p.buffUntil = 0; p.heartUntil = 0; p.heartMult = 1; p.elixirUntil = 0; p.egideUntil = 0; p.louvorUntil = 0; p.louvorMult = 1; game.priestShieldUntil = 0; }
+    p.petCritUntil = 0; p.petFreeSkill = false; p.petSlowImmuneUntil = 0; p.petReflectUntil = 0; p.petDodgeUntil = 0; p.petShieldUntil = 0; p.petShieldAmount = 0; game.duelSlowUntil = 0; game.webSlowUntil = 0;
     game.dashCd = 0; game.dashTime = 0; game.skillCds = [0, 0, 0, 0]; game.attackTimer = 0;
     game.enemyProjectiles = []; game.telegraphs = []; game.hazardZones = []; game.skillRectFx = [];
     if (game.dome) { game.dome.inside = false; game.dome.active = false; }
@@ -3516,6 +3500,19 @@
     }
     if (!msg.petType) {
       if (pets) { pets.active = null; pets.recalled = true; }
+      // Buff do dono continua valendo mesmo com pet recolhido: HUD e
+      // predicao precisam receber o remaining, nao so com pet ativo.
+      if (game.player) {
+        game.player.petSpeedUntil = Date.now() + Math.max(0, num(msg.ownerSpeedRemainingMs, 0));
+        game.player.petDropUntil = Date.now() + Math.max(0, num(msg.ownerDropRemainingMs, 0));
+        game.player.petDodgeUntil = Date.now() + Math.max(0, num(msg.ownerDodgeRemainingMs, 0));
+        game.player.petShieldUntil = Date.now() + Math.max(0, num(msg.ownerShieldRemainingMs, 0));
+        game.player.petShieldAmount = Math.max(0, num(msg.ownerShieldAmount, 0));
+        game.player.petCritUntil = Date.now() + Math.max(0, num(msg.ownerCritRemainingMs, 0));
+        if (typeof msg.ownerFreeSkill === 'boolean') game.player.petFreeSkill = msg.ownerFreeSkill;
+        game.player.petSlowImmuneUntil = Date.now() + Math.max(0, num(msg.ownerSlowImmuneRemainingMs, 0));
+        game.player.petReflectUntil = Date.now() + Math.max(0, num(msg.ownerReflectRemainingMs, 0));
+      }
       game.pet = null; game._petTypeCache = null;
       if (typeof updatePetHud === 'function') updatePetHud();
       return;
@@ -3549,6 +3546,14 @@
     pet.down = !!msg.down;
     pet.downUntil = Date.now() + Math.max(0, num(msg.downRemainingMs, 0));
     pet.skillReadyAt = Date.now() + Math.max(0, num(msg.skillReadyInMs, 0));
+    if (game.player) game.player.petSpeedUntil = Date.now() + Math.max(0, num(msg.ownerSpeedRemainingMs, 0));
+    if (game.player) game.player.petDropUntil = Date.now() + Math.max(0, num(msg.ownerDropRemainingMs, 0));
+    if (game.player) game.player.petDodgeUntil = Date.now() + Math.max(0, num(msg.ownerDodgeRemainingMs, 0));
+    if (game.player) { game.player.petShieldUntil = Date.now() + Math.max(0, num(msg.ownerShieldRemainingMs, 0)); game.player.petShieldAmount = Math.max(0, num(msg.ownerShieldAmount, 0)); }
+    if (game.player) game.player.petCritUntil = Date.now() + Math.max(0, num(msg.ownerCritRemainingMs, 0));
+    if (game.player && typeof msg.ownerFreeSkill === 'boolean') game.player.petFreeSkill = msg.ownerFreeSkill;
+    if (game.player) game.player.petSlowImmuneUntil = Date.now() + Math.max(0, num(msg.ownerSlowImmuneRemainingMs, 0));
+    if (game.player) game.player.petReflectUntil = Date.now() + Math.max(0, num(msg.ownerReflectRemainingMs, 0));
     pet.targetId = msg.targetNetId || null;
     if (typeof updatePetHud === 'function') updatePetHud();
     const panelSig = [msg.petType, pet.level, pet.mode, pet.down ? 1 : 0].join('|');
@@ -3695,6 +3700,35 @@
         if (typeof sfx === 'function') sfx('petAttack', .25, msg.skill ? 1 : .75);
       }
     }
+    else if (msg.type === 'petSkill') {
+      const color = msg.skillKind === 'hp' ? '#4ade80' : msg.skillKind === 'mana' ? '#60a5fa' : msg.skillKind === 'dodge' ? '#7dd3fc' : msg.skillKind === 'shield' ? '#d6d3d1' : msg.skillKind === 'mark' ? '#a3e635' : msg.skillKind === 'root' ? '#e7e5e4' : msg.skillKind === 'venom' ? '#84cc16' : msg.skillKind === 'crit' ? '#e0f2fe' : msg.skillKind === 'taunt' ? '#fbbf24' : msg.skillKind === 'freeSkill' ? '#c084fc' : msg.skillKind === 'cleanse' ? '#a78bfa' : msg.skillKind === 'reflect' ? '#e879f9' : '#facc15';
+      if (game && typeof burst === 'function') burst(msg.tx, msg.ty - 14, color, 18);
+      if (game && typeof ringFx === 'function') ringFx(msg.tx, msg.ty, color, 58);
+      const targetMonster = msg.targetNetId ? monsterByNetId(msg.targetNetId) : null;
+      if (targetMonster && msg.skillKind === 'root') targetMonster.petRootUntil = Date.now() + Math.max(0, num(msg.durationMs, 1200));
+      if (targetMonster && msg.skillKind === 'mark') targetMonster.petMarkUntil = Date.now() + Math.max(0, num(msg.durationMs, 6000));
+      if (targetMonster && msg.skillKind === 'venom') targetMonster.petVenomUntil = Date.now() + Math.max(0, num(msg.durationMs, 4000));
+      if (game?.player && msg.ownerId === myId && msg.skillKind === 'dodge') game.player.petDodgeUntil = Date.now() + Math.max(0, num(msg.durationMs, 5000));
+      if (game?.player && msg.ownerId === myId && msg.skillKind === 'shield') { game.player.petShieldUntil = Date.now() + Math.max(0, num(msg.durationMs, 6000)); game.player.petShieldAmount = Math.max(game.player.petShieldAmount || 0, num(msg.amount)); }
+      if (game?.player && msg.ownerId === myId && msg.skillKind === 'crit') game.player.petCritUntil = Date.now() + Math.max(0, num(msg.durationMs, 6000));
+      if (game?.player && msg.ownerId === myId && msg.skillKind === 'freeSkill') game.player.petFreeSkill = true;
+      if (game?.player && msg.ownerId === myId && msg.skillKind === 'cleanse') { game.webSlowUntil = 0; game.duelSlowUntil = 0; game.player.petSlowImmuneUntil = Date.now() + Math.max(0, num(msg.durationMs, 5000)); }
+      if (game?.player && msg.ownerId === myId && msg.skillKind === 'reflect') game.player.petReflectUntil = Date.now() + Math.max(0, num(msg.durationMs, 5000));
+      const label = msg.skillKind === 'speed' ? '+0,5 Velocidade de ataque'
+        : msg.skillKind === 'drop' ? '+1% chance de drop'
+        : msg.skillKind === 'dodge' ? 'Miragem: 20% esquiva'
+        : msg.skillKind === 'shield' ? 'Pele de Pedra ' + Math.round(num(msg.amount))
+        : msg.skillKind === 'root' ? '🕸️ PRESO'
+        : msg.skillKind === 'mark' ? '☠️ +15% DANO'
+        : msg.skillKind === 'venom' ? '🧪 VENENO LENTO -30%'
+        : msg.skillKind === 'crit' ? 'Faro da Nevasca: +10% crítico'
+        : msg.skillKind === 'taunt' ? '🦍 RUGIDO PROVOCADOR'
+        : msg.skillKind === 'freeSkill' ? 'Rito do Vazio: próxima skill sem mana'
+        : msg.skillKind === 'cleanse' ? 'Passo Sombrio: sem lentidão'
+        : msg.skillKind === 'reflect' ? 'Espinhos Sombrios: reflete 25%'
+        : '+' + Math.round(num(msg.amount)) + (msg.skillKind === 'hp' ? ' HP' : ' Mana');
+      if (game && typeof addText === 'function') addText(msg.tx, msg.ty - 48, label, color, 14, 1);
+    }
     else if (msg.type === 'petDamage') {
       if (game && typeof addText === 'function') addText(msg.x, msg.y - 42, '-' + Math.round(num(msg.damage)), '#fca5a5', 13, .9);
       if (game && typeof burst === 'function') burst(msg.x, msg.y - 12, '#ef4444', 7);
@@ -3794,7 +3828,7 @@
       }
     }
     else if (msg.type === 'playerSlow') {
-      if (game) { game.duelSlowUntil = Date.now() + (msg.durationMs || 0); game.duelSlowFactor = msg.factor || 0.45; }
+      if (game && Date.now() >= (game.player?.petSlowImmuneUntil || 0)) { game.duelSlowUntil = Date.now() + (msg.durationMs || 0); game.duelSlowFactor = msg.factor || 0.45; }
     }
     else if (msg.type === 'duelProjectile') {
       if (game && Array.isArray(game.projectiles)) game.projectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, damage: 0, crit: false, r: msg.r || 7, life: (msg.lifeMs || 1100) / 1000, explode: msg.explode || 0, slow: 0, color: msg.explode ? '#fb923c' : '#d9f99d', kind: 'duel', skill: true, visualOnly: true, casterId: msg.casterId, ownerIsMe: msg.casterId === myId, hit: new Set() });
@@ -3805,6 +3839,7 @@
     }
     else if (msg.type === 'skillAck') {
       if (msg.seq != null) pendingSkillPredictions.delete(msg.seq);
+      if (game?.player && typeof msg.petFreeSkill === 'boolean') game.player.petFreeSkill = msg.petFreeSkill;
       // Buff da skill vem no priestBuff/vitals logo depois; ack nao limpa
       // predicao de buff que o servidor ainda vai confirmar.
     }
@@ -4072,7 +4107,7 @@
       }
     }
     else if (msg.type === 'enemyProjectile') {
-      if (game && Array.isArray(game.enemyProjectiles)) game.enemyProjectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, r: msg.r || 10, life: (msg.lifeMs || 1600) / 1000, damage: 0, visualOnly: true, sourceMonsterId: msg.sourceMonsterId || null, color: '#c084fc' });
+      if (game && Array.isArray(game.enemyProjectiles)) game.enemyProjectiles.push({ x: msg.x, y: msg.y, vx: msg.vx, vy: msg.vy, r: msg.r || 10, life: (msg.lifeMs || 1600) / 1000, damage: 0, visualOnly: true, sourceMonsterId: msg.sourceMonsterId || msg.sourceMonsterNetId || null, sourceMonsterNetId: msg.sourceMonsterNetId || msg.sourceMonsterId || null, color: '#c084fc' });
     }
     else if (msg.type === 'monsterHp' || msg.type === 'monsterState') {
       const m = monsterByNetId(msg.netId);
@@ -4346,7 +4381,7 @@
       const p = game.player, skill = SKILLS[p.classId]?.[i];
       if (!skill) return;
       const unlock = typeof skillUnlockLevel === 'function' ? skillUnlockLevel(i, p.accelerated) : 1;
-      if (p.level < unlock || game.skillCds[i] > 0 || p.mana < skill.mana) return originalUseSkill(i);
+      if (p.level < unlock || game.skillCds[i] > 0 || (!p.petFreeSkill && p.mana < skill.mana)) return originalUseSkill(i);
       // Cidade: skills de buff do Sacerdote (i<=3, inclui Louvor) e a
       // Egide do Guerreiro vao ao servidor, sem dano em mob.
       if (typeof inCity === 'function' && inCity(p) && !((p.classId === 'priest' && i <= 3) || (p.classId === 'warrior' && i === 1))) return originalUseSkill(i);
@@ -4362,7 +4397,7 @@
       // Predicao com snapshot: skillRejected desfaz mana/cd/cura/escudo
       // e o buff fantasma com o estado autoritativo do servidor.
       const pred = { skillIndex: i, mana: p.mana, hp: p.hp, skillCd: game.skillCds[i] || 0,
-        priestShieldUntil: game.priestShieldUntil || 0, egideUntil: p.egideUntil || 0, louvorUntil: p.louvorUntil || 0, heartUntil: p.heartUntil || 0, heartMult: p.heartMult || 1, predictedMana: null, predictedHp: null };
+        priestShieldUntil: game.priestShieldUntil || 0, egideUntil: p.egideUntil || 0, louvorUntil: p.louvorUntil || 0, heartUntil: p.heartUntil || 0, heartMult: p.heartMult || 1, petFreeSkill: !!p.petFreeSkill, predictedMana: null, predictedHp: null };
       pendingSkillPredictions.set(skillSeq, pred);
       if (pendingSkillPredictions.size > 12) pendingSkillPredictions.delete(pendingSkillPredictions.keys().next().value);
       const result = originalUseSkill(i);
@@ -4375,7 +4410,7 @@
     const unlock = typeof skillUnlockLevel === 'function' ? skillUnlockLevel(i, p.accelerated) : 1;
     if (p.level < unlock) return toastSafe(skill.name + ' libera no nível ' + unlock + '.');
     if (game.skillCds[i] > 0) return;
-    if (p.mana < skill.mana) return (typeof deniedFeedback==='function'?deniedFeedback('mana','skill'+i):toastSafe('Mana insuficiente.'));
+    if (!p.petFreeSkill && p.mana < skill.mana) return (typeof deniedFeedback==='function'?deniedFeedback('mana','skill'+i):toastSafe('Mana insuficiente.'));
     const isRain = i === 1 && (p.classId === 'archer' || p.classId === 'mage');
     const isPureBuff = (p.classId === 'priest' && (i === 1 || i === 3)) || (p.classId === 'warrior' && i === 1); // Louvor/Coracao/Egide: buff puro, sem mirar oponente
     if (!isRain && !isPureBuff && !duelAimOk()) { toastSafe('Mire no duelista para usar a habilidade nele.'); return; }
@@ -4392,7 +4427,7 @@
       sent = sendDuelAttack('skill', i, { rain: true, x: cursor.x, y: cursor.y }); // posicao do circulo; skillRain volta do servidor
     } else sent = sendDuelAttack('skill', i, { pureBuff: isPureBuff });
     if (!sent) return; // nao cobra mana/cd de skill que nem saiu
-    p.mana -= skill.mana; game.skillCds[i] = skill.cd;
+    if (p.petFreeSkill) p.petFreeSkill = false; else p.mana -= skill.mana; game.skillCds[i] = skill.cd;
     p.skillReadyAt = Array.isArray(p.skillReadyAt) ? p.skillReadyAt : [0, 0, 0, 0];
     p.skillReadyAt[i] = Date.now() + skill.cd * 1000;
     if (typeof updateHud === 'function') updateHud();
