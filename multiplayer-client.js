@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-meteoro-roxo-aprovados';
+  const BUILD_ID = '20261219-lobo-buff-425';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -3565,8 +3565,8 @@
     if (game.player) game.player.petReflectUntil = Date.now() + Math.max(0, num(msg.ownerReflectRemainingMs, 0));
     pet.targetId = msg.targetNetId || null;
     if (typeof updatePetHud === 'function') updatePetHud();
-    const panelSig = [msg.petType, pet.level, pet.mode, pet.down ? 1 : 0].join('|');
-    if (pet._panelSig !== panelSig) { pet._panelSig = panelSig; if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets(); }
+    const panelSig = [msg.petType, pet.level, pet.mode, pet.down ? 1 : 0, game.player?.petSpeedBonus || 0].join('|');
+    if (pet._panelSig !== panelSig) { pet._panelSig = panelSig; if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets(); if (typeof renderAttributes === 'function' && !document.getElementById('attributesPanel')?.classList.contains('hidden')) renderAttributes(); if (typeof updateBuffBar === 'function') updateBuffBar(); }
   }
   function onMessage(msg, socketScope = null) {
     const profileScope = socketScope || captureAuthScope();
