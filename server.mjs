@@ -595,7 +595,7 @@ const normalizePriestBranch = v => (v === 'healer' || v === 'buffer' ? v : null)
 const priestBranchOf = char => char?.classId === 'priest' ? normalizePriestBranch(char.priestBranch) : null;
 const mainAttrFor = char => char?.classId === 'priest' ? (PRIEST_BRANCHES[priestBranchOf(char)]?.main || 'fe') : (CLASSES[char?.classId]?.main || 'forca');
 const exclusiveDualbladeLogin = () => String(process.env.WOHG_EXCLUSIVE_DUALBLADE_LOGIN || 'freitas.dollar').trim().toLowerCase();
-const accountCanUseDualblade = account => !!account && String(account.login || '').trim().toLowerCase() === exclusiveDualbladeLogin();
+const accountCanUseDualblade = account => !!account && (String(account.login || '').trim().toLowerCase() === exclusiveDualbladeLogin() || account.server?.dualbladeUnlocked === true); // Marcelo 2026-12-21: classe tambem libera por item dropado do bioma 3 em diante
 const classAllowedForAccount = (account, classId) => classId !== EXCLUSIVE_DUALBLADE_CLASS || accountCanUseDualblade(account);
 // Combate: mesmos números do cliente (index.html). Básico ranged é projétil
 // manual nos dois lados; melee usa o mesmo cone de 1.15 rad.
@@ -892,8 +892,8 @@ function rollExtraStats(slot,rarity,perfect,rng){
 }
 const itemExtraStats=item=>{ const filled=(item.sockets||[]).filter(Boolean).length, mult=1+filled*.10, out={xp:0,hp:0,defense:0,allAttrs:0}; for(const e of normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot))out[e.stat]+=e.pct*mult; return out; };
 function characterExtraStats(char){ const raw={xp:0,hp:0,defense:0,allAttrs:0}; for(const [slot,item] of Object.entries(char.equipment||{})) if(item&&slot!==VISUAL_SLOT&&!isVisualItem(item)){const e=itemExtraStats({...item,slot:item.slot||slot}); for(const k in raw)raw[k]+=e[k];} const out={}; for(const k in raw)out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,Math.round(raw[k]*10)/10); out.raw=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Math.round(v*10)/10])); return out; }
-const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
-const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'elixir_damage', 'food', 'pliers', 'potion_hp', 'potion_mp']);
+const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
+const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock', 'elixir_damage', 'food', 'pliers', 'potion_hp', 'potion_mp']);
 const PET_KEYS = new Set();
 for (const b of BIOMES) if (!b.bossBiome) for (const t of b.types) PET_KEYS.add(b.id + '_' + t); // 15, so mob comum; Terras do Calice so tem Kaito, sem pet
 const PET_CATALOG = BIOMES.filter(b => !b.bossBiome).flatMap(b => b.types.map(mobType => ({
@@ -980,6 +980,11 @@ const GLORYS_ORDER_STATUSES = new Set(['pending_payment', 'expired', 'paid', 'ma
 const MP_PAYMENT_STATUSES = new Set(['pending', 'approved', 'authorized', 'in_process', 'in_mediation',
   'rejected', 'cancelled', 'refunded', 'charged_back']);
 const MP_TERMINAL_PAYMENT_STATUSES = new Set(['rejected', 'cancelled']);
+// Appmax (loja War of the Holy Grail, Marcelo 2026-12-21): status do
+// pedido na API, normalizados para o mesmo campo paymentStatus.
+const APPMAX_PAYMENT_STATUSES = new Set(['pending', 'approved', 'paid', 'authorized', 'refused', 'cancelled', 'refunded', 'chargeback', 'expired']);
+const PAYMENT_STATUSES_ALL = new Set([...MP_PAYMENT_STATUSES, ...APPMAX_PAYMENT_STATUSES]);
+const APPMAX_TERMINAL_STATUSES = new Set(['refused', 'cancelled', 'expired']);
 const cleanPaymentId = v => {
   const text = typeof v === 'number' && Number.isFinite(v) ? String(Math.trunc(v)) : String(v ?? '').trim();
   return /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/.test(text) ? text : null;
@@ -994,7 +999,7 @@ function normalizeManualReview(raw) {
   if (!reason) return null;
   return { reason, at: Number.isFinite(raw.at) ? raw.at : null,
     paymentId: cleanPaymentId(raw.paymentId),
-    paymentStatus: MP_PAYMENT_STATUSES.has(raw.paymentStatus) ? raw.paymentStatus : null,
+    paymentStatus: PAYMENT_STATUSES_ALL.has(raw.paymentStatus) ? raw.paymentStatus : null,
     amountBrlCents: Number.isInteger(raw.amountBrlCents) ? raw.amountBrlCents : null,
     expectedBrlCents: Number.isInteger(raw.expectedBrlCents) ? raw.expectedBrlCents : null,
     approvedAt: Number.isFinite(raw.approvedAt) ? raw.approvedAt : null };
@@ -1034,11 +1039,12 @@ function normalizeGlorysOrder(raw, key) {
     quoteStaleFallback: raw.quoteStaleFallback === true,
     createdAt, expiresAt,
     updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : createdAt,
-    paymentProvider: raw.paymentProvider === 'mercado_pago' ? 'mercado_pago' : null,
+    paymentProvider: ['mercado_pago', 'appmax'].includes(raw.paymentProvider) ? raw.paymentProvider : null,
+    appmaxCustomerId: cleanPaymentId(raw.appmaxCustomerId),
     paymentId: cleanPaymentId(raw.paymentId),
     previousPaymentIds: Array.isArray(raw.previousPaymentIds)
       ? [...new Set(raw.previousPaymentIds.map(cleanPaymentId).filter(Boolean))].slice(-5) : [],
-    paymentStatus: MP_PAYMENT_STATUSES.has(raw.paymentStatus) ? raw.paymentStatus : null,
+    paymentStatus: PAYMENT_STATUSES_ALL.has(raw.paymentStatus) ? raw.paymentStatus : null,
     paymentStatusDetail: typeof raw.paymentStatusDetail === 'string' ? clean(raw.paymentStatusDetail, 80) : null,
     paymentAttempt: Number.isInteger(raw.paymentAttempt) && raw.paymentAttempt >= 1 && raw.paymentAttempt <= 20
       ? raw.paymentAttempt : 1,
@@ -1630,6 +1636,7 @@ const SPECIAL_ITEM_DEFS = {
   chest_expansion: { name: '📦 Expansão de Baú', desc: '+1 espaço permanente no baú da cidade.', rarity: 'legendary' },
   pet_inventory_expansion: { name: '🎒 Mochila do Companheiro', desc: 'Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
   character_slot: { name: '🗝️ Chave do Novo Herói', desc: 'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
+  dualblade_unlock: { name: '⚔️ Juramento do Espadachim', desc: 'Use no inventário para liberar a classe Espadachim nesta conta, para sempre. O item é consumido. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.', rarity: 'mythic' },
   elixir_damage: { name: '⚗️ Elixir de Dano', desc: 'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.', rarity: 'uncommon' },
   food: { name: '🍖 Banquete de Caçador', desc: 'Recupera 55% do HP fora de combate.', rarity: 'uncommon' },
   pliers: { name: '🗜️ Alicate Imperfeito', desc: 'Remove gema de socket com 40% de sucesso.', rarity: 'rare' },
@@ -1883,12 +1890,17 @@ function dropRates(diff, elite, boss, biome = null) {
   const levelMod = levelDiffModifiers(diff).drop;
   const mod = levelMod / DROP_DIFFICULTY;
   const rates = boss
-    ? { potHp: 0.75 * levelMod, potMp: 0.45 * levelMod, equipment: 75 * EQUIPMENT_DROP_RATE_X3 * levelMod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, pet_inventory_expansion: 0.02 * mod, character_slot: 0.02 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod }
+    ? { potHp: 0.75 * levelMod, potMp: 0.45 * levelMod, equipment: 75 * EQUIPMENT_DROP_RATE_X3 * levelMod, material_tear: 0.20 * mod, material_sun: 0.08 * mod, gem: 0.25 * mod, reset: 0.03 * mod, chest_expansion: 0.02 * mod, pet_inventory_expansion: 0.02 * mod, character_slot: 0.02 * mod, dualblade_unlock: 0.015 * mod, elixir_damage: 0.10 * mod, food: 0.10 * mod, pliers: 0.05 * mod }
     : elite
-      ? { potHp: 0.27 * levelMod, potMp: 0.15 * levelMod, equipment: 5 * EQUIPMENT_DROP_RATE_X3 * levelMod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, pet_inventory_expansion: 0.001 * mod, character_slot: 0.001 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod }
-      : { potHp: 0.135 * levelMod, potMp: 0.0651 * levelMod, equipment: EQUIPMENT_DROP_RATE_X3 * levelMod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, pet_inventory_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
+      ? { potHp: 0.27 * levelMod, potMp: 0.15 * levelMod, equipment: 5 * EQUIPMENT_DROP_RATE_X3 * levelMod, material_tear: 0.012 * mod, material_sun: 0.004 * mod, gem: 0.018 * mod, reset: 0.002 * mod, chest_expansion: 0.001 * mod, pet_inventory_expansion: 0.001 * mod, character_slot: 0.001 * mod, dualblade_unlock: 0.0015 * mod, elixir_damage: 0.008 * mod, food: 0.008 * mod, pliers: 0.003 * mod }
+      : { potHp: 0.135 * levelMod, potMp: 0.0651 * levelMod, equipment: EQUIPMENT_DROP_RATE_X3 * levelMod, material_tear: 0.0025 * mod, material_sun: 0.0008 * mod, gem: 0.0035 * mod, reset: 0.0005 * mod, chest_expansion: 0.0003 * mod, pet_inventory_expansion: 0.0003 * mod, character_slot: 0.00015 * mod, dualblade_unlock: 0.0003 * mod, elixir_damage: 0.002 * mod, food: 0.002 * mod, pliers: 0.0005 * mod };
   const biomeFactor = dropRateMultForBiome(biome) / 3; // tabela base e o x3 anterior
   for (const kind in rates) rates[kind] = capDropRate(rates[kind] * biomeFactor);
+  // Marcelo 2026-12-21: Espadachim so dropa do bioma 3 em diante
+  // (swamp/snow/darkforest/bosslands). Comum mesmo nivel: 0,01%
+  // (1 em 10.000); elite 0,05%; Kaito 0,5%. Bioma 1-2 e sem bioma: 0.
+  if (!['swamp', 'snow', 'darkforest', 'bosslands'].includes(biome)) rates.dualblade_unlock = 0;
+  else rates.dualblade_unlock = boss ? 0.001 : elite ? 0.0005 : 0.0001 * levelMod; // taxa FINAL: Kaito 0,1%, elite/mini/boss de bioma 0,05% fixo, comum 0,01% mesmo nivel
   return rates;
 }
 function materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng, biome = null) {
@@ -2394,7 +2406,7 @@ function accountPrivatePublic(account) {
   const priv = isObj(account?.private) ? account.private : {};
   const cpf = storedCpfOf(account);
   const missingFields = accountMissingFields(account);
-  return { name: priv.name || null, email: priv.email || null, exclusiveDualblade: accountCanUseDualblade(account), hasCpf: !!cpf, cpfMasked: maskCpf(cpf),
+  return { name: priv.name || null, email: priv.email || null, exclusiveDualblade: accountCanUseDualblade(account), dualbladeUnlocked: account.server?.dualbladeUnlocked === true, hasCpf: !!cpf, cpfMasked: maskCpf(cpf),
     adultDeclared: !!normalizeEligibility(account?.eligibility),
     mustChangePassword: account?.mustChangePassword === true,
     profileComplete: missingFields.length === 0, missingFields };
@@ -3020,7 +3032,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-mercado-taxa5-sem-nome');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-espadachim-venda-appmax');
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -3106,6 +3118,19 @@ export function createGameServer(options = {}) {
   const mercadoPagoFetch = typeof mpOptions.fetchImpl === 'function' ? mpOptions.fetchImpl
     : (typeof options.mercadoPagoFetch === 'function' ? options.mercadoPagoFetch : globalThis.fetch);
   const mercadoPagoApiBase = String(mpOptions.apiBaseUrl || 'https://api.mercadopago.com').replace(/\/$/, '');
+  // Appmax loja War of the Holy Grail: credenciais so de variavel de
+  // ambiente do servidor (options injeta API falsa em teste). Sem os
+  // tres valores o Pix Appmax fica desligado e nenhuma cobranca nasce.
+  const amOptions = isObj(options.appmax) ? options.appmax : {};
+  const appmaxClientId = String(amOptions.clientId ?? process.env.APPMAX_CLIENT_ID ?? '').trim();
+  const appmaxClientSecret = String(amOptions.clientSecret ?? process.env.APPMAX_CLIENT_SECRET ?? '').trim();
+  const appmaxWebhookSecret = String(amOptions.webhookSecret ?? process.env.APPMAX_WEBHOOK_SECRET ?? '').trim();
+  const appmaxEnvironment = String(amOptions.environment ?? process.env.APPMAX_ENVIRONMENT ?? 'production').trim().toLowerCase() === 'sandbox' ? 'sandbox' : 'production';
+  const appmaxPixEnabled = !!appmaxClientId && !!appmaxClientSecret && !!appmaxWebhookSecret;
+  const appmaxFetch = typeof amOptions.fetchImpl === 'function' ? amOptions.fetchImpl : globalThis.fetch;
+  const appmaxApiBase = String(amOptions.apiBaseUrl || (appmaxEnvironment === 'sandbox' ? 'https://api.sandboxappmax.com.br' : 'https://api.appmax.com.br')).replace(/\/$/, '');
+  const appmaxAuthUrl = String(amOptions.authUrl || (appmaxEnvironment === 'sandbox' ? 'https://auth.sandboxappmax.com.br/oauth2/token' : 'https://auth.appmax.com.br/oauth2/token'));
+  const pixProviderEnabled = appmaxPixEnabled || mercadoPagoPixEnabled;
   const publicBaseUrl = String(options.publicBaseUrl || process.env.WOHG_PUBLIC_URL || '').replace(/\/$/, '');
   // Email de recuperacao: Resend (RESEND_API_KEY + WOHG_EMAIL_FROM) ou
   // webhook proprio (WOHG_PASSWORD_RESET_WEBHOOK_URL + segredo opcional).
@@ -3378,8 +3403,11 @@ export function createGameServer(options = {}) {
     const byName = chars.find(ch => ch && l.sellerName && ch.name === l.sellerName);
     return validClassId(byName?.classId) || null;
   }
+  const characterListingSummary = ch => ch ? { name: ch.name, classId: ch.classId, className: CLASSES[ch.classId]?.name || ch.classId, level: ch.level || 1, xp: ch.xp || 0, kills: ch.kills || 0, priestBranch: ch.priestBranch || null, attributes: clone(ch.attributes || {}), playSeconds: ch.playSeconds || 0 } : null;
+  const openCharacterListingFor = (accountKey, slotIndex) => Object.values(store.market.listings).find(l => l.status === 'open' && l.sourceType === 'character' && l.sellerAccountKey === accountKey && l.characterSlotIndex === slotIndex) || null;
   function listingPublic(l) {
     const priceGlorys = validGlorysPrice(l.priceGlorys) ? l.priceGlorys : null;
+    if (l.sourceType === 'character') return { id: l.id, ownerId: l.sellerAccountId, sellerClassId: validClassId(l.character?.classId), ownerClassId: validClassId(l.character?.classId), simulated: false, sourceType: 'character', item: null, character: characterListingSummary(l.character), quantity: 1, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
     const item = l.item ? (normalizeItem(clone(l.item)) || clone(l.item)) : normalizeItem({ id: 'listing-' + l.id, kind: l.sourceType === 'potMp' ? 'potion_mp' : 'potion_hp', name: l.sourceType === 'potMp' ? '🔵 Poção de Mana' : '🧪 Poção de HP', rarity: 'common', level: 1, count: l.quantity || 1 });
     // Anuncio e venda normal, sem selo PT na vitrine.
     if (item) { delete item.ptDrop; item.count = int(l.quantity, 1, 100, item.count || 1); }
@@ -3390,6 +3418,7 @@ export function createGameServer(options = {}) {
   const marketListingsPublic = () => Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic);
   const itemLabelOf = (item, quantity) => item ? ((quantity || item.count || 1) > 1 ? (quantity || item.count) + 'x ' : '') + String(item.name || item.kind || 'item') : 'item';
   function bundleOfListing(listing) {
+    if (listing.sourceType === 'character') return { character: characterListingSummary(listing.character) };
     if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') return { potions: { [listing.sourceType]: listing.quantity } };
     const item = clone(listing.item); delete item.ptDrop; item.count = listing.quantity;
     return { items: [item] };
@@ -3461,7 +3490,7 @@ export function createGameServer(options = {}) {
     // espelho velho (outro navegador, aba antiga) nao ressuscita no
     // merge personagem apagado pelo jogador ou pelo dashboard.
     p.deletedCharacters = (store.tombstones || [])
-      .filter(t => t.reason === 'deleted' && t.accountKey === accountKey &&
+      .filter(t => (t.reason === 'deleted' || t.reason === 'sold') && t.accountKey === accountKey &&
         // Lapide superada por personagem vivo no mesmo slot nunca vai
         // no perfil: ela so serve p/ barrar espelho velho quando o
         // slot esta vazio no servidor. Vivo no servidor manda.
@@ -3492,6 +3521,7 @@ export function createGameServer(options = {}) {
     acc.characterSlotsUnlocked = characterSlotsUnlocked; // espelho; fonte: account.server.characterSlotsUnlocked
     acc.characterSlotsMax = MAX_NORMAL_CHARACTER_SLOTS;
     acc.exclusiveDualblade = accountCanUseDualblade(account);
+    acc.dualbladeUnlocked = account.server.dualbladeUnlocked === true;
     acc.legacyMigrationPending = legacyMigrationEligible(account) && account.server.legacyMigrationPending === true && !profileHasData(p);
     p.account = acc;
   }
@@ -3573,7 +3603,7 @@ export function createGameServer(options = {}) {
       migrateWorldScalePoint(d);
       // Drop protegido (ex.: Chave do Novo Heroi) nunca fica na agua/
       // inalcancavel por causa da migracao: vai p/ respawn seguro da cidade.
-      if ((d.protectedOwner || d.item?.kind === 'character_slot') && !isWalkable(d.x, d.y, 12)) {
+      if ((d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock')) && !isWalkable(d.x, d.y, 12)) {
         d.x = CITY_CENTER.x; d.y = CITY_CENTER.y + 360;
       }
     }
@@ -3705,7 +3735,7 @@ export function createGameServer(options = {}) {
         : {};
       for (const g of Object.values(s.guilds)) if (!isObj(g.invites)) g.invites = {};
       s.market = { listings: isObj(raw.market) && isObj(raw.market.listings)
-        ? Object.fromEntries(Object.entries(raw.market.listings).filter(([, l]) => isObj(l) && (l.item || l.sourceType === 'potHp' || l.sourceType === 'potMp')))
+        ? Object.fromEntries(Object.entries(raw.market.listings).filter(([, l]) => isObj(l) && (l.item || l.sourceType === 'potHp' || l.sourceType === 'potMp' || (l.sourceType === 'character' && isObj(l.character)))))
         : {},
         transactions: isObj(raw.market) && Array.isArray(raw.market.transactions) ? raw.market.transactions.filter(isObj).slice(-10000) : [],
         glorysCredits: isObj(raw.market) && Array.isArray(raw.market.glorysCredits) ? raw.market.glorysCredits.filter(isObj).slice(-10000) : [] };
@@ -3729,7 +3759,8 @@ export function createGameServer(options = {}) {
           l.quantity = !countable ? 1 : Number.isFinite(+l.quantity) ? Math.min(int(l.quantity, 1, 100, 1), rawCount ?? 100) : Math.min(rawCount ?? 1, 100);
           item.count = l.quantity;
         } else l.quantity = int(l.quantity, 1, 100, 1);
-        if (!['item', 'potHp', 'potMp'].includes(l.sourceType)) l.sourceType = 'item';
+        if (!['item', 'potHp', 'potMp', 'character'].includes(l.sourceType)) l.sourceType = 'item';
+        if (l.sourceType === 'character') { l.character = normalizeCharacter(l.character, int(l.characterSlotIndex, 0, 12, 0)); l.quantity = 1; delete l.item; }
         if (!validGlorysPrice(l.priceGlorys)) delete l.priceGlorys; // antigo de troca: migra abaixo
         if (l.status !== 'open' && l.status !== 'closed-legacy') l.status = 'open';
         for (const [oid, offer] of Object.entries(l.offers)) {
@@ -3752,7 +3783,7 @@ export function createGameServer(options = {}) {
         if (!isObj(d)) continue;
         const item = d.item ? normalizeItem(d.item) : null;
         if (d.item && !item) continue;
-        const protectedKey = item?.kind === 'character_slot';
+        const protectedKey = (item?.kind === 'character_slot' || item?.kind === 'dualblade_unlock');
         if (!protectedKey && !Number.isFinite(d.expiresAt)) continue;
         s.pendingDrops[dropId] = { ...d, item,
           ...(protectedKey ? { protectedOwner: true, reservedFor: d.reservedFor || d.ownerAccountKey, reservedUntil: PROTECTED_DROP_EXPIRES_AT, expiresAt: PROTECTED_DROP_EXPIRES_AT } : {}) };
@@ -3843,7 +3874,7 @@ export function createGameServer(options = {}) {
         ...(normalizeEligibility(rawAccount.eligibility) ? { eligibility: normalizeEligibility(rawAccount.eligibility) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
-        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
+        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
@@ -4274,6 +4305,15 @@ export function createGameServer(options = {}) {
         for (const kind of ['potHp', 'potMp']) if (Number.isFinite(g[kind])) { const k = g.slotIndex + ':' + kind; provenPotionQty[k] = Math.max(provenPotionQty[k] || 0, g[kind]); }
         if (typeof g.id === 'string' && g.id.startsWith('loot:')) delete store.pendingDrops[g.id.slice(5)];
       }
+      // Espadachim liberado na instancia que perdeu o CAS so vale
+      // removendo o Juramento do perfil fresco (sem cunhar classe).
+      if (la.server?.dualbladeUnlocked === true && a.server?.dualbladeUnlocked !== true) {
+        const lists = [p.chest?.items || [], ...(p.characters || []).filter(Boolean).map(c => c.inventory || [])];
+        let removedUnlock = false;
+        for (const list of lists) { const i = list.findIndex(it => it?.kind === 'dualblade_unlock');
+          if (i >= 0) { if ((list[i].count || 1) > 1) list[i].count -= 1; else list.splice(i, 1); removedUnlock = true; break; } }
+        if (removedUnlock) a.server.dualbladeUnlocked = true;
+      }
       const localEligibility = normalizeEligibility(la.eligibility);
       if (localEligibility && !normalizeEligibility(a.eligibility)) a.eligibility = localEligibility;
       if (!isObj(a.server)) a.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
@@ -4504,7 +4544,7 @@ export function createGameServer(options = {}) {
       for (const drop of Object.values(local.pendingDrops)) {
         if (!isObj(drop) || !drop.id || collectedDropIds.has(drop.id) || store.pendingDrops[drop.id] || !drop.item) continue;
         if (freshIdsNow.has(drop.item.id) || excludedIds.has(drop.item.id)) continue;
-        const protectedKey = drop.item.kind === 'character_slot';
+        const protectedKey = (drop.item.kind === 'character_slot' || drop.item.kind === 'dualblade_unlock');
         if (!protectedKey && !(drop.expiresAt > Date.now())) continue;
         const copy = clone(drop);
         if (protectedKey) { copy.protectedOwner = true; copy.reservedFor = copy.reservedFor || copy.ownerAccountKey; copy.reservedUntil = PROTECTED_DROP_EXPIRES_AT; copy.expiresAt = PROTECTED_DROP_EXPIRES_AT; }
@@ -5969,6 +6009,10 @@ export function createGameServer(options = {}) {
     const elapsedSec = Math.max(0, (Date.now() - (account.updatedAt || Date.now())) / 1000);
     for (let slot = 0; slot < MAX_CHARACTER_SLOTS; slot++) {
       const old = stored.characters[slot], inc = incoming.characters[slot];
+      if (old && openCharacterListingFor(accountKey, slot)) {
+        incoming.characters[slot] = clone(old); // anunciado: snapshot nao apaga, nao equipa, nao mexe
+        continue;
+      }
       if (old && !inc) {
         const mark = deletionMarkFor(slot, old);
         const deathMark = mark?.reason === 'death';
@@ -5999,7 +6043,7 @@ export function createGameServer(options = {}) {
         const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.potHp === 0 && inc.potMp === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
         if (!classAllowedForAccount(account, inc.classId)) {
           incoming.characters[slot] = null;
-          corr('criacao recusada: Espadachim e classe exclusiva da conta do Marcelo');
+          corr('criacao recusada: Espadachim precisa do Juramento do Espadachim (drop do bioma 3 em diante)');
           continue;
         }
         if (inc.classId === 'priest' && !priestBranchOf(inc) && !legacyMigrationAccepted) {
@@ -6049,7 +6093,7 @@ export function createGameServer(options = {}) {
             continue;
           }
           if (!classAllowedForAccount(account, inc.classId)) {
-            rejectNew('criacao recusada: Espadachim e classe exclusiva da conta do Marcelo');
+            rejectNew('criacao recusada: Espadachim precisa do Juramento do Espadachim (drop do bioma 3 em diante)');
             continue;
           }
           if (inc.classId === 'priest' && !priestBranchOf(inc)) {
@@ -6786,7 +6830,7 @@ export function createGameServer(options = {}) {
   function marketCreateListing(accountKey, { slotIndex = null, sourceType = 'item', itemId = null, quantity = 1, priceGlorys = null, requestId = null } = {}) {
     const account = store.accounts[accountKey];
     if (!account) return { ok: false, reason: 'Conta não encontrada.' };
-    if (!['item', 'potHp', 'potMp'].includes(sourceType)) return { ok: false, reason: 'Tipo de anúncio inválido.' };
+    if (!['item', 'potHp', 'potMp', 'character'].includes(sourceType)) return { ok: false, reason: 'Tipo de anúncio inválido.' };
     // Preco escolhido por quem anuncia: inteiro positivo em Glorys. Texto,
     // fracao, zero e negativo sao recusados sem tirar item de ninguem.
     if (!validGlorysPrice(priceGlorys)) return { ok: false, reason: 'Preço em Glorys inválido. Use um número inteiro maior que zero.' };
@@ -6802,6 +6846,27 @@ export function createGameServer(options = {}) {
     if (Object.values(store.market.listings).filter(l => l.sellerAccountKey === accountKey && l.status === 'open').length >= 20)
       return { ok: false, reason: 'Limite de 20 anúncios abertos por conta.' };
     const sellerChar = (slotIndex !== null && account.profile.characters[slotIndex]) || account.profile.characters.find(Boolean);
+    if (sourceType === 'character') {
+      // Venda de personagem (Marcelo 2026-12-21): so vazio, sem nada
+      // equipado, nada no inventario e nenhuma pocao no contador.
+      // Personagem fica travado no perfil do vendedor (slot e nome
+      // reservados) ate vender ou cancelar; nao entra no jogo.
+      const slot = account.profile.characters.indexOf(sellerChar);
+      if (!sellerChar || slot < 0) return { ok: false, reason: 'Personagem não encontrado.' };
+      if (sellerChar.reviveExtra) return { ok: false, reason: 'Personagem de revive extra não pode ser vendido.' };
+      if (openCharacterListingFor(accountKey, slot)) return { ok: false, reason: 'Este personagem já está anunciado.' };
+      const online = [...clients.values()].find(c => c.accountKey === accountKey && c.player && c.slotIndex === slot);
+      if (online) return { ok: false, reason: 'Saia do jogo com esse personagem para anunciar.' };
+      if (Object.values(sellerChar.equipment || {}).some(Boolean)) return { ok: false, reason: 'Para vender o personagem, tire tudo que está equipado.' };
+      if ((sellerChar.inventory || []).length) return { ok: false, reason: 'Para vender o personagem, esvazie o inventário dele.' };
+      if ((sellerChar.potHp || 0) > 0 || (sellerChar.potMp || 0) > 0) return { ok: false, reason: 'Para vender o personagem, zere as poções dele.' };
+      const lid = newId('listing');
+      store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar.name, sellerClassId: validClassId(sellerChar.classId), sourceType, character: clone(sellerChar), characterSlotIndex: slot, quantity: 1, priceGlorys, status: 'open', createdAt: Date.now() };
+      bumpRevision(accountKey, 'market'); recomputeLedger();
+      const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid]), glorys: gloryBalanceOf(account) };
+      if (rid) { account.server.marketCreateRequests[rid] = { listingId: lid, listing: created.listing, at: Date.now() }; }
+      return created;
+    }
     let item;
     if (sourceType === 'potHp' || sourceType === 'potMp') {
       if (!sellerChar || (sellerChar[sourceType] || 0) < quantity) return { ok: false, reason: 'Poções insuficientes.' };
@@ -6835,6 +6900,12 @@ export function createGameServer(options = {}) {
     const listing = store.market.listings[listingId];
     if (!listing || (listing.status !== 'open' && listing.status !== 'closed-legacy')) return { ok: false, reason: 'Anúncio não encontrado.' };
     if (listing.sellerAccountKey !== accountKey) return { ok: false, reason: 'Anúncio de outro jogador.' };
+    if (listing.sourceType === 'character') {
+      const returned = bundleOfListing(listing);
+      delete store.market.listings[listingId];
+      bumpRevision(accountKey, 'market'); recomputeLedger();
+      return { ok: true, cancelled: listingId, listingId, returned, characterReturned: true, glorys: gloryBalanceOf(store.accounts[accountKey]) };
+    }
     const guard = (listing.sourceType === 'potHp' || listing.sourceType === 'potMp')
       ? deliverOrOverflow(accountKey, listing.sourceType, listing.quantity)
       : deliverOrOverflow(accountKey, listing.item, listing.quantity);
@@ -6859,9 +6930,40 @@ export function createGameServer(options = {}) {
     const sellerNetGlorys = priceGlorys - feeGlorys;
     if (gloryBalanceOf(buyer) < priceGlorys) return { ok: false, reason: 'Saldo de Glorys insuficiente.', glorys: gloryBalanceOf(buyer), priceGlorys };
     const buyerReceived = bundleOfListing(listing); let buyerGuard = null;
+    let boughtCharacterSlot = null;
+    if (listing.sourceType === 'character') {
+      const sellerSlot = listing.characterSlotIndex;
+      const char = seller.profile.characters[sellerSlot];
+      if (!char || !characterIdentityMatches(char, listing.character)) return { ok: false, reason: 'Personagem do anúncio não está mais disponível; anúncio mantido.' };
+      if (Object.values(char.equipment || {}).some(Boolean) || (char.inventory || []).length || (char.potHp || 0) > 0 || (char.potMp || 0) > 0)
+        return { ok: false, reason: 'Personagem anunciado não está vazio; compra recusada.' };
+      if (char.classId === 'dualblade' && !accountCanUseDualblade(buyer))
+        return { ok: false, reason: 'Para comprar um Espadachim, libere a classe antes com o Juramento do Espadachim.' };
+      if (normalCharacterCount(buyer.profile.characters) >= characterSlotsUnlockedOf(buyer))
+        return { ok: false, reason: 'Você não tem slot de personagem liberado livre. Use uma Chave do Novo Herói antes.', glorys: gloryBalanceOf(buyer), priceGlorys };
+      boughtCharacterSlot = buyer.profile.characters.findIndex((c, i) => !c && i < characterSlotsUnlockedOf(buyer));
+      if (boughtCharacterSlot < 0) { boughtCharacterSlot = buyer.profile.characters.length; }
+      const moved = clone(char);
+      moved.slotIndex = boughtCharacterSlot; moved.reviveExtra = false;
+      moved.friends = []; moved.friendCode = null;
+      moved.x = CITY_RESPAWN.x; moved.y = CITY_RESPAWN.y;
+      moved.hp = moved.maxHp || moved.hp; moved.mana = moved.maxMana || moved.mana;
+      moved.equipment = Object.fromEntries(Object.keys(moved.equipment || {}).map(k => [k, null]));
+      moved.inventory = []; moved.potHp = 0; moved.potMp = 0;
+      seller.profile.characters[sellerSlot] = null;
+      if (isObj(seller.server?.buffsBySlot)) delete seller.server.buffsBySlot[sellerSlot];
+      store.tombstones.push({ id: newId('tombstone'), accountKey: listing.sellerAccountKey, accountId: seller.id, name: char.name, classId: char.classId, level: char.level, cause: 'vendido no Vendedor', seconds: char.playSeconds || 0, at: new Date().toISOString(), reservedUntil: 0, createdAt: char.createdAt, slotIndex: sellerSlot, reason: 'sold' });
+      while (buyer.profile.characters.length <= boughtCharacterSlot) buyer.profile.characters.push(null);
+      buyer.profile.characters[boughtCharacterSlot] = moved;
+      ensureFriendCodes();
+      for (const a of Object.values(store.accounts)) for (const c of a.profile?.characters || [])
+        if (c && Array.isArray(c.friends)) c.friends = c.friends.filter(f => !(f.accountKey === listing.sellerAccountKey && f.slotIndex === sellerSlot));
+    }
     // Entrega primeiro: se nao couber, saldo e anuncio ficam intactos.
     if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') {
       deliverOrOverflow(accountKey, listing.sourceType, listing.quantity, slotIndex);
+    } else if (listing.sourceType === 'character') {
+      // personagem ja transferido acima, na mesma transacao
     } else {
       registerItem(listing.sellerAccountKey, listing.item, 'market-buy', { transfer: true });
       if (!deliverToAccount(accountKey, listing.item, listing.quantity, slotIndex)) {
@@ -6881,7 +6983,7 @@ export function createGameServer(options = {}) {
       sellerAccountKey: listing.sellerAccountKey, sellerAccountId: seller.id, sellerName: listing.sellerName,
       buyerAccountKey: accountKey, buyerAccountId: buyer.id,
       buyerName: buyer.profile.characters[slotIndex]?.name || buyer.profile.characters.find(Boolean)?.name || buyer.login,
-      item: listing.item ? { id: listing.item.id, kind: listing.item.kind, name: listing.item.name, rarity: listing.item.rarity || null, level: listing.item.level || null } : { kind: listing.sourceType, name: itemLabelOf(null, listing.quantity) },
+      item: listing.sourceType === 'character' ? { kind: 'character', name: 'Personagem ' + listing.character.name + ' (' + (CLASSES[listing.character.classId]?.name || listing.character.classId) + ' Nv ' + (listing.character.level || 1) + ')' } : listing.item ? { id: listing.item.id, kind: listing.item.kind, name: listing.item.name, rarity: listing.item.rarity || null, level: listing.item.level || null } : { kind: listing.sourceType, name: itemLabelOf(null, listing.quantity) },
       quantity: listing.quantity, priceGlorys, feeGlorys, sellerNetGlorys,
     };
     store.market.transactions.push(transaction);
@@ -6910,7 +7012,7 @@ export function createGameServer(options = {}) {
     bumpRevision(sellerAccountKey, 'market');
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: itemLabelOf(listing.item, listing.quantity), transactionId: transaction.id };
+    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id };
   }
 
   // Compra de pocao no Vendedor NPC (estoque do sistema, infinito):
@@ -6999,6 +7101,40 @@ export function createGameServer(options = {}) {
     bumpRevision(accountKey, 'character-slot');
     recomputeLedger();
     return { ok: true, duplicate: false, requestId: rid, characterSlotsUnlocked: account.server.characterSlotsUnlocked, characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS, profile: publicProfile(accountKey), revision: account.revision || 0 };
+  }
+
+  // Uso autoritativo do Juramento do Espadachim: consome 1, libera a
+  // classe na conta para sempre (account.server, snapshot nao forja).
+  // Ja liberado (inclui conta do Marcelo): recusa sem consumir.
+  function useDualbladeUnlockItem(accountKey, { itemId = null, slotIndex = null, requestId = null } = {}) {
+    const account = store.accounts[accountKey];
+    if (!account) return { ok: false, reason: 'Conta não encontrada.' };
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
+    if (!isObj(account.server.dualbladeUseRequests)) account.server.dualbladeUseRequests = {};
+    const rid = typeof requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(requestId) ? requestId : null;
+    if (rid && account.server.dualbladeUseRequests[rid])
+      return { ok: true, duplicate: true, requestId: rid, dualbladeUnlocked: true, profile: publicProfile(accountKey), revision: account.revision || 0 };
+    if (accountCanUseDualblade(account))
+      return { ok: false, reason: 'Espadachim já está liberado nesta conta. O item não foi consumido, pode vender no Vendedor.', dualbladeUnlocked: true };
+    const wantedId = itemId ? sanitizedItemId(itemId) : null;
+    const lists = [];
+    const chars = account.profile.characters || [];
+    if (Number.isInteger(slotIndex) && chars[slotIndex]) lists.push(chars[slotIndex].inventory || []);
+    for (const char of chars) if (char && (!Number.isInteger(slotIndex) || char !== chars[slotIndex])) lists.push(char.inventory || []);
+    lists.push(account.profile.chest?.items || []);
+    let found = null;
+    for (const list of lists) { const index = list.findIndex(i => i.kind === 'dualblade_unlock' && (!wantedId || i.id === wantedId));
+      if (index >= 0) { found = { list, index, item: list[index] }; break; } }
+    if (!found) return { ok: false, reason: 'Juramento do Espadachim não encontrado na mochila ou no baú.' };
+    if ((found.item.count || 1) > 1) found.item.count -= 1; else found.list.splice(found.index, 1);
+    account.server.dualbladeUnlocked = true;
+    lowerLootGuardsForStack(accountKey, found.item, 1);
+    if (rid) { account.server.dualbladeUseRequests[rid] = { at: Date.now() };
+      const keys = Object.keys(account.server.dualbladeUseRequests);
+      if (keys.length > 200) for (const old of keys.slice(0, keys.length - 200)) delete account.server.dualbladeUseRequests[old]; }
+    bumpRevision(accountKey, 'dualblade-unlock');
+    recomputeLedger();
+    return { ok: true, duplicate: false, requestId: rid, dualbladeUnlocked: true, profile: publicProfile(accountKey), revision: account.revision || 0 };
   }
 
   // ---------- Jogadores online, party, movimento ----------
@@ -8246,7 +8382,7 @@ export function createGameServer(options = {}) {
   // ownerAccountId e o id opaco da conta (mesmo da presenca, nunca o login):
   // sem ele o cliente nao sabia que o drop reservado era de outro e o E/clique
   // tentava esse drop e ignorava o pegavel do lado.
-  const dropPublic = d => ({ mapId: mapIdAt(d.x, d.y), dropId: d.id, type: d.type, label: d.label, item: d.item ? (() => { const it = clone(d.item); delete it.ptDrop; return it; })() : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || d.item?.kind === 'character_slot', ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
+  const dropPublic = d => ({ mapId: mapIdAt(d.x, d.y), dropId: d.id, type: d.type, label: d.label, item: d.item ? (() => { const it = clone(d.item); delete it.ptDrop; return it; })() : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock'), ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
 
   // ---------- Combate, XP, morte, drops, duelo ----------
   // Estado autoritativo dos buffs com remainingMs: o cliente soma ao
@@ -8588,7 +8724,7 @@ export function createGameServer(options = {}) {
     // Chave do Novo Heroi no chao e protegida do dono: reserva permanente
     // e sem expiracao. Drop raro de 1 em 20000 nao some por relogio nem
     // vai para outro jogador depois de 5 segundos.
-    const protectedKey = item?.kind === 'character_slot';
+    const protectedKey = (item?.kind === 'character_slot' || item?.kind === 'dualblade_unlock');
     const drop = { id: newId('drop'), type, item, label, x, y, ownerAccountKey,
       reservedFor: protectedKey ? (reservedFor || ownerAccountKey) : reservedFor,
       protectedOwner: protectedKey,
@@ -9824,8 +9960,12 @@ export function createGameServer(options = {}) {
       send(c, { type: 'characterRequired', code: 'character_slot_not_unlocked', message: 'Escolha um personagem salvo da conta (slotIndex ou nome). O servidor não aceita personagem inventado no join.', characters: alive });
       return;
     }
+    if (openCharacterListingFor(accountKey, slot)) {
+      send(c, { type: 'characterRequired', code: 'character_listed_for_sale', message: 'Este personagem está anunciado para venda. Cancele o anúncio no Vendedor para jogar com ele.', characters: [] });
+      return;
+    }
     if (!classAllowedForAccount(account, char.classId)) {
-      send(c, { type: 'characterRequired', code: 'exclusive_class_forbidden', message: 'Espadachim é classe exclusiva da conta do Marcelo.', characters: [] });
+      send(c, { type: 'characterRequired', code: 'exclusive_class_forbidden', message: 'Espadachim precisa do Juramento do Espadachim liberado nesta conta.', characters: [] });
       return;
     }
     // sessao duplicada do mesmo personagem: substitui, herdando fantasma em combate
@@ -9917,7 +10057,7 @@ export function createGameServer(options = {}) {
       drops: Object.values(store.pendingDrops).filter(d => {
         if (mapIdAt(d.x, d.y) !== clientMapId(c)) return false;
         const own = (d.reservedFor || d.ownerAccountKey) === accountKey;
-        if (d.bossChest || d.protectedOwner || d.item?.kind === 'character_slot') return own && d.expiresAt > Date.now();
+        if (d.bossChest || d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock')) return own && d.expiresAt > Date.now();
         if (d.expiresAt <= Date.now()) return false;
         if (own) return true;
         if (d.reservedFor && d.reservedUntil > Date.now()) return false;
@@ -10002,7 +10142,7 @@ export function createGameServer(options = {}) {
     if (!c.player) {
       // guild/mercado tambem funcionam sem personagem no mundo, com
       // token; ativa a sessao da conta igual ao join.
-      if (['guildCreate', 'guildInvite', 'guildRespond', 'guildLeave', 'guildRole', 'guildKick', 'guildTransfer', 'guildDissolve', 'guildPromote', 'guildDemote', 'guildSync', 'marketList', 'marketCreate', 'marketCancel', 'marketBuy', 'marketSync', 'syncRequest', 'useCharacterSlotItem'].includes(msg.type)) {
+      if (['guildCreate', 'guildInvite', 'guildRespond', 'guildLeave', 'guildRole', 'guildKick', 'guildTransfer', 'guildDissolve', 'guildPromote', 'guildDemote', 'guildSync', 'marketList', 'marketCreate', 'marketCancel', 'marketBuy', 'marketSync', 'syncRequest', 'useCharacterSlotItem', 'useDualbladeUnlockItem'].includes(msg.type)) {
         if (!msg.token && !c.sessionHash)
           return send(c, { type: 'authError', ...sessionNotice('auth-required') });
         const gate = msg.token ? completionGateForToken(msg.token)
@@ -10124,7 +10264,7 @@ export function createGameServer(options = {}) {
         };
         if (!drop) return fail(isChestClaim ? 'Baú do Chefe não encontrado ou já aberto.' : 'Drop não encontrado.');
         if (isChestClaim && !drop.bossChest) return fail('Esse drop não é o Baú do Chefe.');
-        const protectedKey = drop.protectedOwner || drop.item?.kind === 'character_slot';
+        const protectedKey = drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock');
         if (!protectedKey && drop.expiresAt < Date.now()) { delete store.pendingDrops[drop.id]; recomputeLedger(); return fail('Drop expirou.'); }
         if (protectedKey && (drop.reservedFor || drop.ownerAccountKey) !== accountKey) return fail('Chave do Novo Herói protegida para o dono do drop.');
         if (drop.reservedUntil > Date.now() && drop.reservedFor && drop.reservedFor !== accountKey) return fail('Drop reservado para o dono dele.');
@@ -10376,7 +10516,7 @@ export function createGameServer(options = {}) {
         if (!rateAllow(c, 'market', 30, 60000)) return sendSpecificError('marketError', 'Operações de mercado demais. Espere um pouco.');
         const result = await commit(() => {
           if (c.superseded || !sessionStillValid(c.sessionHash, accountKey)) return { ok: false, reason: sessionReplacedMessage('session-ended') };
-          if (msg.type === 'marketCreate') return marketCreateListing(accountKey, { slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null), sourceType: msg.sourceType, itemId: msg.itemId || msg.item?.id, quantity: msg.quantity, priceGlorys: msg.priceGlorys, requestId: msg.requestId || null });
+          if (msg.type === 'marketCreate') return marketCreateListing(accountKey, { slotIndex: msg.sourceType === 'character' ? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null) : (c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null)), sourceType: msg.sourceType, itemId: msg.itemId || msg.item?.id, quantity: msg.quantity, priceGlorys: msg.priceGlorys, requestId: msg.requestId || null });
           if (msg.type === 'marketCancel') return marketCancelListing(accountKey, clean(msg.listingId, 80));
           return marketBuyListing(accountKey, { listingId: clean(msg.listingId, 80), slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null) });
         }, { marketTransaction: true, accountKey });
@@ -10419,6 +10559,16 @@ export function createGameServer(options = {}) {
         });
         if (!result.ok) return sendSpecificError('characterSlotError', result.reason);
         send(c, { type: 'characterSlotUsed', requestId: msg.requestId || null, duplicate: !!result.duplicate, characterSlotsUnlocked: result.characterSlotsUnlocked, characterSlotsMax: result.characterSlotsMax, profile: result.profile, revision: result.revision });
+        return;
+      }
+      case 'useDualbladeUnlockItem': {
+        if (!rateAllow(c, 'dualbladeUnlock', 30, 60000)) return sendSpecificError('dualbladeUnlockError', 'Uso rápido demais. Espere um pouco.');
+        const result = await commit(() => {
+          if (c.superseded || !sessionStillValid(c.sessionHash, accountKey)) return { ok: false, reason: sessionReplacedMessage('session-ended') };
+          return useDualbladeUnlockItem(accountKey, { itemId: msg.itemId || msg.item?.id || null, slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null), requestId: msg.requestId || null });
+        });
+        if (!result.ok) return sendSpecificError('dualbladeUnlockError', result.reason);
+        send(c, { type: 'dualbladeUnlocked', requestId: msg.requestId || null, duplicate: !!result.duplicate, dualbladeUnlocked: true, profile: result.profile, revision: result.revision });
         return;
       }
       default:
@@ -11012,7 +11162,7 @@ export function createGameServer(options = {}) {
       for (const offer of [...partyItemOffers.values()]) if (offer.status === 'pending' && offer.expiresAt < now) finishPartyItemOffer(offer, 'expired', 'O envio expirou sem confirmação.');
       for (const [id, inv] of duelInvites) if (inv.expiresAt < now) duelInvites.delete(id);
       let dirty = false;
-      for (const [id, drop] of Object.entries(store.pendingDrops)) if (!drop.protectedOwner && drop.item?.kind !== 'character_slot' && drop.expiresAt < now) { delete store.pendingDrops[id]; broadcastMap(mapIdAt(drop.x, drop.y), { type: 'dropRemoved', dropId: id, expired: true }); dirty = true; }
+      for (const [id, drop] of Object.entries(store.pendingDrops)) if (!drop.protectedOwner && drop.item?.kind !== 'character_slot' && drop.item?.kind !== 'dualblade_unlock' && drop.expiresAt < now) { delete store.pendingDrops[id]; broadcastMap(mapIdAt(drop.x, drop.y), { type: 'dropRemoved', dropId: id, expired: true }); dirty = true; }
       for (const guild of Object.values(store.guilds)) for (const [id, inv] of Object.entries(guild.invites || {})) if (inv.expiresAt < now) { delete guild.invites[id]; dirty = true; }
       if (dirty) { recomputeLedger(); saveSoon(); }
     }
@@ -11471,7 +11621,7 @@ export function createGameServer(options = {}) {
     quoteStaleFallback: !!quote.staleFallback,
     quoteValidUntil: now + glorysOrderTtlMs, orderTtlMs: glorysOrderTtlMs,
     minUsdCents: GLORYS_BUY_MIN_USD_CENTS, maxUsdCents: GLORYS_BUY_MAX_USD_CENTS,
-    pixAvailable: mercadoPagoPixEnabled,
+    pixAvailable: pixProviderEnabled,
   });
   const glorysOrdersOfAccount = accountKey =>
     Object.values(store.glorysOrders || {}).filter(o => o.accountKey === accountKey)
@@ -13006,6 +13156,225 @@ export function createGameServer(options = {}) {
     pixSyncInFlight.set(paymentId, run);
     return run;
   }
+  // ---------- Appmax: OAuth, cliente, pedido, Pix, webhook ----------
+  // Loja War of the Holy Grail. Credito so depois de reconferir o
+  // pedido na API (id, status pago/aprovado, valor em centavos,
+  // produto Glorys e validade). Webhook so avisa; corpo nunca credita.
+  const APPMAX_WEBHOOK_PATH = '/api/webhooks/appmax';
+  let appmaxTokenCache = { token: null, expiresAt: 0 };
+  async function appmaxAccessToken() {
+    if (appmaxTokenCache.token && appmaxTokenCache.expiresAt > Date.now() + 60_000) return appmaxTokenCache.token;
+    const res = await appmaxFetch(appmaxAuthUrl, { method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: appmaxClientId, client_secret: appmaxClientSecret }).toString(),
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+    let data = null; try { data = await res.json(); } catch { data = null; }
+    const token = data?.access_token || data?.data?.access_token;
+    if (!res.ok || !token) { const e = new Error('appmax_auth_failed'); e.status = res.status; throw e; }
+    appmaxTokenCache = { token, expiresAt: Date.now() + Math.max(60, Number(data.expires_in || data.data?.expires_in || 3600) - 60) * 1000 };
+    return token;
+  }
+  async function appmaxApi(pathname, { method = 'GET', body = null, idempotencyKey = null } = {}, retried = false) {
+    const token = await appmaxAccessToken();
+    const res = await appmaxFetch(appmaxApiBase + pathname, { method,
+      headers: { 'content-type': 'application/json', accept: 'application/json', authorization: 'Bearer ' + token,
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined });
+    if (res.status === 401 && !retried) { appmaxTokenCache = { token: null, expiresAt: 0 };
+      return appmaxApi(pathname, { method, body, idempotencyKey }, true); }
+    let data = null; try { data = await res.json(); } catch { data = null; }
+    if (!res.ok) { const e = new Error('appmax_http_' + res.status); e.status = res.status; throw e; }
+    return data?.data ?? data;
+  }
+  const appmaxStatusOf = raw => {
+    const v = String(raw?.status || raw?.order_status || '').trim().toLowerCase();
+    if (['paid', 'approved', 'aprovado', 'pago'].includes(v)) return 'paid';
+    if (['refunded', 'refund', 'estornado'].includes(v)) return 'refunded';
+    if (['chargeback', 'charged_back'].includes(v)) return 'chargeback';
+    if (['cancelled', 'canceled', 'cancelado'].includes(v)) return 'cancelled';
+    if (['refused', 'rejected', 'recusado'].includes(v)) return 'refused';
+    if (['expired', 'expirado'].includes(v)) return 'expired';
+    return 'pending';
+  };
+  const appmaxAmountCentsOf = raw => {
+    for (const v of [raw?.total, raw?.amount, raw?.value, raw?.total_value, raw?.payment?.amount]) {
+      const n = Number(v); if (Number.isFinite(n) && n > 0) return Math.round(n);
+    }
+    return null;
+  };
+  async function ensureAppmaxPix(orderId, accountKey, clientIp = null) {
+    if (!appmaxPixEnabled) return { ok: false, code: 'pix_not_configured', order: pixOrderSnapshot(orderId) };
+    if (pixInFlight.has(orderId)) return pixInFlight.get(orderId);
+    const run = (async () => {
+      const order = (store.glorysOrders || {})[orderId];
+      if (!order || order.accountKey !== accountKey) return { ok: false, code: 'order_not_found', order: null };
+      if (glorysOrderStatusAt(order) !== 'pending_payment') return { ok: true, existing: true, order: glorysOrderPublic(order) };
+      if (order.pixQrCode && order.paymentProvider === 'appmax' && !APPMAX_TERMINAL_STATUSES.has(order.paymentStatus))
+        return { ok: true, existing: true, order: glorysOrderPublic(order) };
+      const account = store.accounts[accountKey];
+      const email = emailKeyOf(account), name = account?.private?.name || account?.login || 'Jogador';
+      const cpf = storedCpfOf(account);
+      if (!email || !cpf) {
+        await commit(() => { const f = (store.glorysOrders || {})[orderId];
+          if (f && glorysOrderStatusAt(f) === 'pending_payment') { f.pixError = 'Complete email e CPF da conta para gerar o Pix.'; f.pixErrorAt = Date.now(); f.updatedAt = Date.now(); }
+          return { ok: true }; });
+        return { ok: false, code: 'payer_data_missing', order: pixOrderSnapshot(orderId) };
+      }
+      try {
+        let customerId = order.appmaxCustomerId || null;
+        if (!customerId) {
+          const nameParts = String(name).trim().split(/\s+/);
+          const customer = await appmaxApi('/v1/customers', { method: 'POST',
+            idempotencyKey: 'wohg-' + orderId + '-customer',
+            body: { first_name: nameParts[0] || 'Jogador', last_name: nameParts.slice(1).join(' ') || nameParts[0] || 'Jogador',
+              email, ...(clientIp && clientIp !== 'unknown' ? { ip: clientIp } : {}) } });
+          customerId = cleanPaymentId(customer?.id || customer?.customer_id);
+          if (!customerId) throw new Error('appmax_customer_incomplete');
+        }
+        let appmaxOrderId = order.paymentProvider === 'appmax' ? order.paymentId : null;
+        if (!appmaxOrderId || APPMAX_TERMINAL_STATUSES.has(order.paymentStatus)) {
+          const attempt = order.paymentAttempt || 1;
+          const created = await appmaxApi('/v1/orders', { method: 'POST',
+            idempotencyKey: 'wohg-' + orderId + '-a' + attempt,
+            body: { customer_id: isNaN(Number(customerId)) ? customerId : Number(customerId),
+              products: [{ sku: 'glorys-' + order.glorys, name: 'Glorys War of the Holy Grail ' + order.glorys,
+                quantity: 1, unit_value: order.brlCents, type: 'digital' }],
+              external_id: orderId } });
+          appmaxOrderId = cleanPaymentId(created?.id || created?.order_id);
+          if (!appmaxOrderId) throw new Error('appmax_order_incomplete');
+        }
+        const exp = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(order.expiresAt);
+        const gp = t => exp.find(x => x.type === t)?.value;
+        const expiration = `${gp('year')}-${gp('month')}-${gp('day')} ${gp('hour')}:${gp('minute')}:${gp('second')}`;
+        const payment = await appmaxApi('/v1/payments/pix', { method: 'POST',
+          idempotencyKey: 'wohg-' + orderId + '-pix-a' + (order.paymentAttempt || 1),
+          body: { order_id: isNaN(Number(appmaxOrderId)) ? appmaxOrderId : Number(appmaxOrderId),
+            payment_data: { pix: { document_number: cpf, expiration_date: expiration } } } });
+        const pay = payment?.payment || payment || {};
+        const pixExpiresRaw = pay.pix_expiration_date || payment?.pix_expiration_date;
+        if (pixExpiresRaw) {
+          const pixExpiresMs = Date.parse(String(pixExpiresRaw).replace(' ', 'T') + '-03:00');
+          if (Number.isFinite(pixExpiresMs) && pixExpiresMs > order.expiresAt + 60_000)
+            throw new Error('appmax_pix_expiry_mismatch');
+        }
+        const qrCode = cleanPixQrCode(pay.pix_emv || pay.pix_qrcode_text || payment?.pix_emv);
+        const qrBase64 = cleanPixQrBase64(String(pay.pix_qrcode || '').replace(/^data:image\/\w+;base64,/, ''));
+        if (!qrCode) throw new Error('appmax_pix_incomplete');
+        const saved = await commit(() => {
+          const f = (store.glorysOrders || {})[orderId];
+          if (!f || f.accountKey !== accountKey) return { ok: false, status: 404 };
+          if (glorysOrderStatusAt(f) === 'pending_payment' && !f.pixQrCode) {
+            f.paymentProvider = 'appmax'; f.paymentId = appmaxOrderId; f.appmaxCustomerId = customerId;
+            f.paymentStatus = 'pending'; f.pixQrCode = qrCode; f.pixQrCodeBase64 = qrBase64;
+            f.pixError = null; f.pixErrorAt = null; f.updatedAt = Date.now();
+          }
+          return { ok: true, order: glorysOrderPublic(f) };
+        });
+        pixLastSyncAt.set(orderId, Date.now());
+        return { ok: !!saved.order?.pixAvailable, existing: false, order: saved.order || pixOrderSnapshot(orderId) };
+      } catch {
+        await commit(() => { const f = (store.glorysOrders || {})[orderId];
+          if (f && glorysOrderStatusAt(f) === 'pending_payment' && !f.pixQrCode) {
+            f.pixError = 'Não foi possível gerar o Pix agora. Seu pedido continua aguardando pagamento, tente de novo.';
+            f.pixErrorAt = Date.now(); f.updatedAt = Date.now(); }
+          return { ok: true }; });
+        return { ok: false, code: 'pix_create_failed', order: pixOrderSnapshot(orderId) };
+      }
+    })().finally(() => { pixInFlight.delete(orderId); });
+    pixInFlight.set(orderId, run);
+    return run;
+  }
+  async function syncAppmaxOrder(appmaxOrderIdRaw) {
+    const appmaxOrderId = cleanPaymentId(appmaxOrderIdRaw);
+    if (!appmaxOrderId) return { ok: false, status: 400, code: 'invalid_payment_id' };
+    const key = 'appmax:' + appmaxOrderId;
+    if (pixSyncInFlight.has(key)) return pixSyncInFlight.get(key);
+    const run = (async () => {
+      let remote;
+      try { remote = await appmaxApi('/v1/orders/' + encodeURIComponent(appmaxOrderId)); }
+      catch (err) {
+        if (err.status === 404) return { ok: true, ignored: true, code: 'payment_not_found' };
+        return { ok: false, status: 502, code: 'appmax_unavailable' };
+      }
+      const fetchedId = cleanPaymentId(remote?.id || remote?.order_id);
+      if (!fetchedId || fetchedId !== appmaxOrderId) return { ok: false, status: 502, code: 'appmax_mismatch' };
+      const orders = Object.values(store.glorysOrders || {});
+      const reference = String(remote?.external_id || remote?.external_reference || '');
+      const order = orders.find(o => o.id === reference) ||
+        orders.find(o => o.paymentProvider === 'appmax' && (o.paymentId === appmaxOrderId || (o.previousPaymentIds || []).includes(appmaxOrderId))) || null;
+      if (!order) return { ok: true, ignored: true, code: 'order_not_found' };
+      pixLastSyncAt.set(order.id, Date.now());
+      const status = appmaxStatusOf(remote);
+      const amountBrlCents = appmaxAmountCentsOf(remote);
+      const reviewBase = { paymentId: appmaxOrderId, paymentStatus: status, amountBrlCents, approvedAt: null };
+      if (status === 'paid') {
+        if (reference && reference !== order.id)
+          return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'external_reference_mismatch' })) };
+        if (remote?.payment_type && !String(remote.payment_type).toLowerCase().includes('pix'))
+          return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'payment_method_mismatch' })) };
+        if (amountBrlCents === null || amountBrlCents !== order.brlCents)
+          return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'amount_mismatch' })) };
+        if (order.status === 'paid') {
+          if (order.paymentId && order.paymentId !== appmaxOrderId)
+            return { ok: true, manualReview: true, duplicatePayment: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'duplicate_payment' })) };
+          return { ok: true, existing: true, order: glorysOrderPublic(order) };
+        }
+        if (order.status === 'manual_review') return { ok: true, manualReview: true, existing: true, order: glorysOrderPublic(order) };
+        const paidAtMs = remote?.paid_at
+          ? Date.parse(String(remote.paid_at).replace(' ', 'T') + (String(remote.paid_at).includes('T') ? '' : '-03:00'))
+          : Date.now();
+        if (!Number.isFinite(paidAtMs) || paidAtMs > order.expiresAt)
+          return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'approved_after_expiry' })) };
+        const credited = await creditPurchasedGlorys({ accountKey: order.accountKey, amount: order.glorys,
+          reference: order.id, reason: 'compra de Glorys via Pix Appmax, pedido ' + appmaxOrderId });
+        if (!credited.ok) return { ok: false, status: credited.status || 503, code: 'credit_failed' };
+        const saved = await commit(() => {
+          const f = (store.glorysOrders || {})[order.id];
+          if (!f) return { ok: false, status: 404 };
+          f.status = 'paid'; f.paymentProvider = 'appmax'; f.paymentId = appmaxOrderId;
+          f.paymentStatus = 'paid'; f.paidAt = Date.now(); f.pixError = null; f.pixErrorAt = null; f.updatedAt = Date.now();
+          return { ok: true, order: glorysOrderPublic(f), glorys: gloryBalanceOf(store.accounts[f.accountKey]) };
+        });
+        if (!saved.ok) return { ok: false, status: 503, code: 'order_save_retry' };
+        notifyAccount(order.accountKey, { type: 'glorysBuyOrder', order: saved.order, glorys: saved.glorys });
+        return { ok: true, credited: !credited.existing, existing: !!credited.existing, order: saved.order, glorys: saved.glorys };
+      }
+      const saved = await commit(() => {
+        const f = (store.glorysOrders || {})[order.id];
+        if (!f) return { ok: false, status: 404 };
+        if (f.status === 'paid' && ['refunded', 'chargeback'].includes(status)) {
+          if (!f.manualReview || f.manualReview.paymentId !== appmaxOrderId)
+            f.manualReview = normalizeManualReview({ ...reviewBase, reason: status + '_after_credit', at: Date.now(), expectedBrlCents: f.brlCents });
+        } else if (f.status === 'pending_payment' || f.status === 'expired') {
+          f.paymentProvider = 'appmax';
+          if (!f.paymentId || f.paymentId === appmaxOrderId || (f.previousPaymentIds || []).includes(appmaxOrderId)) {
+            f.paymentId = appmaxOrderId; f.paymentStatus = status;
+            if (APPMAX_TERMINAL_STATUSES.has(status) && f.status === 'pending_payment') {
+              f.pixQrCode = null; f.pixQrCodeBase64 = null;
+              f.previousPaymentIds = [...new Set([...(f.previousPaymentIds || []), appmaxOrderId])].slice(-5);
+              f.paymentId = null; f.paymentAttempt = Math.min(20, (f.paymentAttempt || 1) + 1);
+              f.pixError = 'Esse Pix expirou ou foi cancelado. Gere um novo Pix neste pedido.';
+            }
+          }
+          if (f.status === 'pending_payment' && f.expiresAt <= Date.now()) f.status = 'expired';
+        }
+        f.updatedAt = Date.now();
+        return { ok: true, order: glorysOrderPublic(f) };
+      });
+      if (saved.ok) notifyAccount(order.accountKey, { type: 'glorysBuyOrder', order: saved.order });
+      return { ok: true, credited: false, order: saved.order || null };
+    })().finally(() => { pixSyncInFlight.delete(key); });
+    pixSyncInFlight.set(key, run);
+    return run;
+  }
+  function validAppmaxSignature(req, rawBody) {
+    if (!appmaxWebhookSecret || !rawBody?.length) return false;
+    const given = String(req.headers.signature || req.headers['x-signature'] || '').trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(given)) return false;
+    const expected = crypto.createHmac('sha256', appmaxWebhookSecret).update(rawBody).digest('hex');
+    return crypto.timingSafeEqual(Buffer.from(given, 'hex'), Buffer.from(expected, 'hex'));
+  }
   // Assinatura do webhook: HMAC SHA256 do manifesto
   // id:{data.id};request-id:{x-request-id};ts:{ts}; com o segredo de
   // ambiente. Sem assinatura valida nada muda. Data id alfanumerico
@@ -13107,8 +13476,14 @@ export function createGameServer(options = {}) {
       req.on('data', onData); req.on('end', onEnd);
       req.on('error', onError); req.on('close', onClose); req.on('aborted', onClose);
     });
+    const readRawBody = (maxBytes = 65536) => new Promise((resolve, reject) => {
+      const chunks = []; let size = 0;
+      req.on('data', c => { size += c.length; if (size > maxBytes) { reject(new Error('too-large')); req.destroy(); } else chunks.push(c); });
+      req.on('end', () => resolve(Buffer.concat(chunks)));
+      req.on('error', reject);
+    });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -13127,7 +13502,8 @@ export function createGameServer(options = {}) {
         // nao passa; corpo precisa ser JSON. Sem Origin (teste, curl,
         // mesmo host sem header) continua igual.
         const isMercadoPagoWebhook = req.method === 'POST' && url.pathname === MP_WEBHOOK_PATH;
-        if (['POST', 'PUT', 'DELETE'].includes(req.method) && !isMercadoPagoWebhook) {
+        const isAppmaxWebhook = req.method === 'POST' && url.pathname === APPMAX_WEBHOOK_PATH;
+        if (['POST', 'PUT', 'DELETE'].includes(req.method) && !isMercadoPagoWebhook && !isAppmaxWebhook) {
           const origin = req.headers.origin;
           if (origin) {
             let originHost = null;
@@ -13159,7 +13535,7 @@ export function createGameServer(options = {}) {
               url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password' ||
               url.pathname === '/api/auth/change-password' || url.pathname === '/api/auth/delete-account')) ||
             (req.method === 'GET' && url.pathname === '/api/auth/status') ||
-            isMercadoPagoWebhook ||
+            isMercadoPagoWebhook || isAppmaxWebhook ||
             url.pathname.startsWith('/api/admin/');
           if (!allowed && !storageError && !sessionsLoadError) {
             const gate = completionGateForToken(bearer());
@@ -13706,6 +14082,21 @@ export function createGameServer(options = {}) {
           return json(404, { ok: false, reason: 'Rota administrativa não encontrada.' });
         }
         if (storageError || sessionsLoadError) return json(503, { ok: false, reason: 'Servidor indisponível no momento. Tente de novo em instantes.' });
+        if (isAppmaxWebhook) {
+          const webhookIp = clientIpFromRequest(req);
+          const retry = authRateHit('appmax-webhook:' + webhookIp, 300, 60 * 1000);
+          if (retry) return json(429, { ok: false, code: 'rate_limited' }, { 'retry-after': String(retry) });
+          if (!appmaxPixEnabled) return json(503, { ok: false, code: 'pix_not_configured' });
+          const raw = await readRawBody().catch(() => null);
+          if (!raw || !validAppmaxSignature(req, raw)) return json(401, { ok: false, code: 'invalid_signature' });
+          let body = {}; try { body = JSON.parse(raw.toString('utf8')); } catch { return json(400, { ok: false, code: 'bad_json' }); }
+          const data = isObj(body.data) ? body.data : body;
+          const appmaxOrderId = cleanPaymentId(data.order_id || data.id || data.order?.id);
+          if (!appmaxOrderId) return json(200, { ok: true, ignored: true });
+          const result = await syncAppmaxOrder(appmaxOrderId);
+          if (!result.ok) return json(result.status || 502, { ok: false, code: result.code || 'sync_failed' });
+          return json(200, { ok: true, credited: !!result.credited, existing: !!result.existing, manualReview: !!result.manualReview, ignored: !!result.ignored });
+        }
         if (isMercadoPagoWebhook) {
           // Notificacao publica do Mercado Pago: assinatura valida antes
           // de confiar em qualquer dado, depois busca o pagamento na API
@@ -14332,6 +14723,18 @@ export function createGameServer(options = {}) {
           if (sessionGone()) return sessionGoneJson();
           return json(200, { ok: true, duplicate: !!result.duplicate, requestId: result.requestId, characterSlotsUnlocked: result.characterSlotsUnlocked, characterSlotsMax: result.characterSlotsMax, profile: result.profile, revision: result.revision });
         }
+        if (req.method === 'POST' && url.pathname === '/api/dualblade/use') {
+          if (!rateAllowAccount(accountKey, 'http-dualblade', 30, 60000)) return json(429, { ok: false, reason: 'Muitas operações. Espere um pouco.' });
+          const body = await readBody(16_384);
+          if (sessionGone()) return sessionGoneJson();
+          const result = await commit(() => {
+            if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
+            return useDualbladeUnlockItem(accountKey, { itemId: body.itemId || null, slotIndex: Number.isInteger(body.slotIndex) ? body.slotIndex : null, requestId: body.requestId || null });
+          });
+          if (!result.ok) return result.sessionGone ? sessionGoneJson() : json(result.status || 400, { ok: false, reason: result.reason, dualbladeUnlocked: !!result.dualbladeUnlocked });
+          if (sessionGone()) return sessionGoneJson();
+          return json(200, { ok: true, duplicate: !!result.duplicate, requestId: result.requestId, dualbladeUnlocked: true, profile: result.profile, revision: result.revision });
+        }
         if (url.pathname.startsWith('/api/glorys/buy')) {
           // Compra de Glorys: cotar, gerar pedido e, com o Mercado Pago
           // configurado, criar o Pix dentro do jogo. Sem configuracao o
@@ -14344,12 +14747,13 @@ export function createGameServer(options = {}) {
             // estado na API com freio de 4 segundos por pedido. E o mesmo
             // caminho validado do webhook, sem creditar por palavra do
             // jogador: aprovado so credita conferindo valor e referencia.
-            if (mercadoPagoPixEnabled) {
+            if (pixProviderEnabled) {
               const candidate = glorysOrdersOfAccount(accountKey)
                 .find(o => o.paymentId && ['pending_payment', 'expired'].includes(o.status));
               if (candidate && Date.now() - (pixLastSyncAt.get(candidate.id) || 0) >= 4000) {
                 pixLastSyncAt.set(candidate.id, Date.now());
-                await syncMercadoPagoPayment(candidate.paymentId);
+                if (candidate.paymentProvider === 'appmax' && appmaxPixEnabled) await syncAppmaxOrder(candidate.paymentId);
+                else if (mercadoPagoPixEnabled) await syncMercadoPagoPayment(candidate.paymentId);
               }
             }
             const now = Date.now();
@@ -14363,8 +14767,8 @@ export function createGameServer(options = {}) {
               pendingOrder: pending ? glorysOrderPublic(pending) : null,
               latestOrder: mine[0] ? glorysOrderPublic(mine[0]) : null,
               minUsdCents: GLORYS_BUY_MIN_USD_CENTS, maxUsdCents: GLORYS_BUY_MAX_USD_CENTS,
-              orderTtlMs: glorysOrderTtlMs, pixAvailable: mercadoPagoPixEnabled,
-              pixConfigured: mercadoPagoPixEnabled });
+              orderTtlMs: glorysOrderTtlMs, pixAvailable: pixProviderEnabled,
+              pixConfigured: pixProviderEnabled });
           }
           if (req.method === 'POST' && (url.pathname === '/api/glorys/buy/quote' || url.pathname === '/api/glorys/buy/orders')) {
             const body = await readBody(16_384);
@@ -14394,17 +14798,16 @@ export function createGameServer(options = {}) {
             // mesmo pedido e o mesmo QR; falha da API deixa o pedido
             // pendente sem QR e com erro claro para tentar de novo.
             let order = result.order;
-            if (mercadoPagoPixEnabled && order.status === 'pending_payment') {
+            if (pixProviderEnabled && order.status === 'pending_payment') {
               const stored = (store.glorysOrders || {})[order.id];
-              if (stored?.paymentId && MP_TERMINAL_PAYMENT_STATUSES.has(stored.paymentStatus))
-                await syncMercadoPagoPayment(stored.paymentId);
-              const pix = await ensureMercadoPagoPix(order.id, accountKey,
-                mercadoPagoNotificationUrlFor(req));
+              const pix = appmaxPixEnabled
+                ? await ensureAppmaxPix(order.id, accountKey, clientIpFromRequest(req))
+                : await ensureMercadoPagoPix(order.id, accountKey, mercadoPagoNotificationUrlFor(req));
               if (pix.order) order = pix.order;
             }
             if (sessionGone()) return sessionGoneJson();
             const freshAccount = store.accounts[accountKey] || account;
-            const reason = !mercadoPagoPixEnabled
+            const reason = !pixProviderEnabled
               ? 'Pedido gerado aguardando pagamento. O Pix ainda não está ativo, nenhum Glory foi creditado.'
               : order.status === 'paid'
                 ? 'Pagamento confirmado. Glorys creditados no seu saldo.'
@@ -14415,7 +14818,7 @@ export function createGameServer(options = {}) {
               pendingExists: !!result.pendingExists, order,
               glorys: gloryBalanceOf(freshAccount),
               pixAvailable: !!order.pixAvailable,
-              pixConfigured: mercadoPagoPixEnabled,
+              pixConfigured: pixProviderEnabled,
               reason });
           }
           return json(404, { ok: false, reason: 'Rota não encontrada.' });

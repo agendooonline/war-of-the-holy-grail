@@ -26,6 +26,17 @@ services:
         sync: false
       - key: MERCADO_PAGO_WEBHOOK_SECRET
         sync: false
+      # Appmax loja War of the Holy Grail (compra de Glorys via Pix).
+      # Valores so no painel do Render, copiados pelo Marcelo pelo
+      # caminho seguro. Sem os tres, o Pix Appmax fica desligado.
+      - key: APPMAX_CLIENT_ID
+        sync: false
+      - key: APPMAX_CLIENT_SECRET
+        sync: false
+      - key: APPMAX_WEBHOOK_SECRET
+        sync: false
+      - key: APPMAX_ENVIRONMENT
+        value: "production"
       # URL publica do servidor publicado, para a notificacao do Pix.
       - key: WOHG_PUBLIC_URL
         sync: false

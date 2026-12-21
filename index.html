@@ -3738,7 +3738,7 @@ const CLASSES={
  archer:{name:'Arqueira',icon:'🏹',color:'#65a30d',desc:'Arco e dano físico à distância. Mira manual, flecha pode errar.',range:672,rate:.48,damage:20,projectile:760,main:'destreza'},
  mage:{name:'Mago',icon:'🔮',color:'#7c3aed',desc:'Cajado e dano mágico em área. Full dano, frágil se cercado.',range:520,rate:.72,damage:27,projectile:620,main:'inteligencia'},
  priest:{name:'Sacerdote',icon:'✨',color:'#eab308',desc:'Ranged de luz, raio sagrado de alcance 420 (2,5x o Guerreiro). Na criação escolha a vertente: Healer, atributo principal Fé, cura e dano; ou Buffer, atributo principal Devoção, buffs, XP e dano. Escudo da cura fica só no Sacerdote.',range:420,rate:.66,damage:24,projectile:0,main:'fe'},
- dualblade:{name:'Espadachim',icon:'⚔️',color:'#dc2626',desc:'Classe exclusiva do Marcelo. Duas espadas, melee rápido de Destreza, cortes em área e ritmo de batalha passivo.',range:178,rate:.50,damage:19,projectile:0,main:'destreza',exclusive:true}
+ dualblade:{name:'Espadachim',icon:'⚔️',color:'#dc2626',desc:'Classe liberada pelo Juramento do Espadachim (drop do bioma 3 em diante). Duas espadas, melee rápido de Destreza, cortes em área e ritmo de batalha passivo.',range:178,rate:.50,damage:19,projectile:0,main:'destreza',exclusive:true}
 };
 const PUBLIC_CLASS_IDS=['warrior','archer','mage','priest'];
 // Marcelo 2026-12-18: Sacerdote escolhe vertente na criacao. Healer:
@@ -3764,7 +3764,7 @@ function characterClassId(save){
  if(alias==='dualblade'||alias==='espadachim')return 'dualblade';
  return 'warrior';
 }
-function canUseDualblade(){const user=typeof currentAuthUser==='function'?currentAuthUser():null;let account=null;try{account=typeof loadAccount==='function'?loadAccount():null}catch{}return user?.exclusiveDualblade===true||account?.exclusiveDualblade===true}
+function canUseDualblade(){const user=typeof currentAuthUser==='function'?currentAuthUser():null;let account=null;try{account=typeof loadAccount==='function'?loadAccount():null}catch{}return user?.exclusiveDualblade===true||account?.exclusiveDualblade===true||user?.dualbladeUnlocked===true||account?.dualbladeUnlocked===true}
 function visibleClassIds(){return canUseDualblade()?[...PUBLIC_CLASS_IDS,'dualblade']:[...PUBLIC_CLASS_IDS]}
 const SKILLS={
  warrior:[
@@ -4949,6 +4949,7 @@ function makeSpecialItem(kind,level,rng=Math.random){
  if(kind==='reset')return{...base,name:'🔄 Pergaminho de Reset',desc:'Use no inventário para redistribuir todos os pontos de atributo.',rarity:'epic',stackable:true};
  if(kind==='chest_expansion')return{...base,name:'📦 Expansão de Baú',desc:'Use no inventário para liberar +1 espaço permanente no baú da cidade.',rarity:'legendary',stackable:true};
  if(kind==='pet_inventory_expansion')return{...base,name:'🎒 Mochila do Companheiro',desc:'Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.',rarity:'legendary',stackable:true};
+ if(kind==='dualblade_unlock')return{...base,name:'⚔️ Juramento do Espadachim',desc:'Use no inventário para liberar a classe Espadachim nesta conta, para sempre. O item é consumido. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.',rarity:'mythic',stackable:true};
  if(kind==='character_slot')return{...base,name:'🗝️ Chave do Novo Herói',desc:'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.',rarity:'legendary',stackable:true};
  if(kind==='elixir_damage')return{...base,name:'⚗️ Elixir de Dano',desc:'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.',rarity:'uncommon'};
  if(kind==='food')return{...base,name:'🍖 Banquete de Caçador',desc:'Use no inventário: recupera 55% do HP fora de combate.',rarity:'uncommon'};
@@ -4981,6 +4982,7 @@ function dropRates(diff=0,elite=false,boss=false,biome=null){
    :{potHp:.135*levelMod,potMp:.0651*levelMod,equipment:EQUIPMENT_DROP_RATE_X3*levelMod,material_tear:.0025*mod,material_sun:.0008*mod,gem:.0035*mod,reset:.0005*mod,chest_expansion:.0003*mod,pet_inventory_expansion:.0003*mod,character_slot:.00015*mod,elixir_damage:.002*mod,food:.002*mod,pliers:.0005*mod};
  const biomeFactor=dropRateMultForBiome(biome)/3;
  for(const kind in rates)rates[kind]=capDropRate(rates[kind]*biomeFactor);
+ rates.dualblade_unlock=['swamp','snow','darkforest','bosslands'].includes(biome)?(boss?.001:elite?.0005:.0001*levelMod):0; // igual servidor: comum 0,01% mesmo nivel, elite 0,05%, Kaito 0,1%
  return rates;
 }
 function materializeDrop(kind,monsterLevel,elite=false,boss=false,playerClass=null,rng=Math.random,biome=null){
@@ -5447,6 +5449,7 @@ function itemTooltipHtml(item,extra='',ctx={}){
    :item.kind==='chest_expansion'?'Baú +1 espaço'
    :item.kind==='pet_inventory_expansion'?'Inventário do pet +1 espaço'
    :item.kind==='character_slot'?'Personagens +1 slot'
+   :item.kind==='dualblade_unlock'?'Libera a classe Espadachim'
    :'';
   if(effect)rows.push(`<div class="tipRow"><span>${escapeHtml(effect)}</span></div>`);
   if((item.count||1)>1)rows.push(`<div class="tipRow"><span>Quantidade</span><span class="tipVal">x${item.count}</span></div>`);
@@ -5962,7 +5965,7 @@ function buildClassChoices(){
  renderAuth();
  const selected=CLASSES[selectedClass];
  if(!visibleClassIds().includes(selectedClass))selectedClass='warrior';
- if($('classChoices'))$('classChoices').innerHTML=visibleClassIds().map(id=>[id,CLASSES[id]]).map(([id,c])=>`<button class="classBtn ${id===selectedClass?'selected':''}" data-class="${id}" role="option" aria-selected="${id===selectedClass}" aria-label="Escolher ${c.name}"><span class="classSpriteWrap">${classSpriteHtml(id,'card')}</span><b>${c.name}</b><small class="classRole">${{warrior:'Tanque que aguenta',archer:'Dano total a distância',mage:'Dano total em área',priest:'Ranged: Healer ou Buffer',dualblade:'Exclusivo: duas espadas'}[id]}</small></button>`).join('');
+ if($('classChoices'))$('classChoices').innerHTML=visibleClassIds().map(id=>[id,CLASSES[id]]).map(([id,c])=>`<button class="classBtn ${id===selectedClass?'selected':''}" data-class="${id}" role="option" aria-selected="${id===selectedClass}" aria-label="Escolher ${c.name}"><span class="classSpriteWrap">${classSpriteHtml(id,'card')}</span><b>${c.name}</b><small class="classRole">${{warrior:'Tanque que aguenta',archer:'Dano total a distância',mage:'Dano total em área',priest:'Ranged: Healer ou Buffer',dualblade:'Duas espadas, ritmo de batalha'}[id]}</small></button>`).join('');
  document.querySelectorAll('.classBtn').forEach(b=>b.onclick=()=>{selectedClass=b.dataset.class;buildClassChoices()});
  if($('priestBranchChoices'))$('priestBranchChoices').innerHTML=selectedClass==='priest'?priestBranchCardsHtml(selectedPriestBranch,'setSelectedPriestBranch'):'';
  if($('heroSkillPreview'))$('heroSkillPreview').innerHTML=`<div class="skillCard classDescCard"><div><b>${CLASSES[selectedClass].name}</b><br><span class="small">${CLASSES[selectedClass].desc}</span></div></div>`+SKILLS[selectedClass].map((sk,i)=>`<div class="skillCard">${skillArtHtml(selectedClass,i)}<div><b>${sk.name}</b><br><span class="small">Nível ${skillUnlockLevel(i,false)}. ${sk.desc}</span></div></div>`).join('');
@@ -9149,7 +9152,7 @@ function nearestDrop(p,maxDist=140){
 // conhece a conta); solo todo drop no chao e do jogador.
 function dropMarkerVisible(drop,now=Date.now()){
  if(!drop||drop.claimPending)return false;
- const protectedKey=drop.protectedOwner||drop.item?.kind==='character_slot';
+ const protectedKey=drop.protectedOwner||drop.item?.kind==='character_slot'||drop.item?.kind==='dualblade_unlock';
  if(!protectedKey&&drop.expiresAt&&drop.expiresAt<now)return false;
  try{if(typeof window!=='undefined'&&window.__dropMarkerVisible)return !!window.__dropMarkerVisible(drop)}catch{}
  return true;
@@ -9661,7 +9664,7 @@ function itemIconType(i){
  if(i.kind==='material_tear')return'tear';if(i.kind==='material_sun')return'sun';
  if(i.kind==='potion_hp')return'potionHp';if(i.kind==='potion_mp')return'potionMp';
  if(i.kind==='visual_boss'||i.kind==='visual_guardian')return visualTypeOf(i);
- return{material:'tear',consumable:'potionHp',reset:'scroll',chest_expansion:'chestExpand',pet_inventory_expansion:'bag',character_slot:'characterSlot',elixir_damage:'elixir',food:'food',pliers:'pliers'}[i.kind]||'bag';
+ return{material:'tear',consumable:'potionHp',reset:'scroll',chest_expansion:'chestExpand',pet_inventory_expansion:'bag',character_slot:'characterSlot',dualblade_unlock:'sword',elixir_damage:'elixir',food:'food',pliers:'pliers'}[i.kind]||'bag';
 }
 /* Splash arts pintadas dos itens: atlas 8x5, arte propria por tipo.
    Elmo/Capuz/Tiara, Armadura/Manto/Couraca, Luvas/Manoplas e
@@ -9767,7 +9770,7 @@ function dollSlotHtml(slot,label){
            {label:i.locked?'Destravar':'Travar',onclick:`hideItemTooltip(true);toggleLockById('${onclickArg(i.id)}')`}]});
 }
 function bagTileActions(item,index,context){
- const usable=['reset','chest_expansion','pet_inventory_expansion','character_slot','elixir_damage','food'].includes(item.kind);
+ const usable=['reset','chest_expansion','pet_inventory_expansion','character_slot','dualblade_unlock','elixir_damage','food'].includes(item.kind);
  const acts=[];
  if(context==='chestBag')acts.push({label:'Guardar no baú',onclick:`hideItemTooltip(true);doDeposit(${index})`});
  else if(context==='chest'){acts.push({label:'Retirar do baú',onclick:`hideItemTooltip(true);doWithdraw(${index})`});if(isVisualItem(item))acts.push({label:'Equipar visual',disabled:!!item.locked,onclick:`hideItemTooltip(true);equipVisualFromChest(${index})`})}
@@ -9951,7 +9954,7 @@ function tilePrimary(event,el){
  if(source==='smithGem'){if(item.gemLevel<10&&(item.count||1)>=3)return doSynthesizeSmith(index);return showItemTooltip(el.dataset.tooltipKey,0,0,el,true)}
  if(source==='marketCreate')return selectMarketCreate('item',index);
  if(item.kind==='equipment'||isVisualItem(item))return equipItem(index);
- if(['reset','chest_expansion','pet_inventory_expansion','character_slot','elixir_damage','food','potion_hp','potion_mp'].includes(item.kind))return useInventoryItem(index);
+ if(['reset','chest_expansion','pet_inventory_expansion','character_slot','dualblade_unlock','elixir_damage','food','potion_hp','potion_mp'].includes(item.kind))return useInventoryItem(index);
  if(item.kind==='gem'){
   const sel=findPlayerItemById(uiState.socketItemId);
   if(sel&&sel.item.kind==='equipment'&&(sel.item.sockets||[]).some(g=>!g))return doSocketGem(index);
@@ -10261,6 +10264,7 @@ function tradeValueEstimate(item,quantity=1){
  else if(item.kind==='reset')unit=600;
  else if(item.kind==='chest_expansion'||item.kind==='pet_inventory_expansion')unit=900;
  else if(item.kind==='character_slot')unit=1500;
+ else if(item.kind==='dualblade_unlock')unit=25000;
  else if(item.kind==='elixir_damage')unit=45;
  else if(item.kind==='food')unit=30;
  else if(item.kind==='pliers')unit=140;
@@ -10278,7 +10282,8 @@ function potionListingItem(kind,quantity){
 }
 function isServerMarketListing(listing){return !!(listing&&(listing.serverListing||listing.status==='open'||listing.status==='closed-legacy'))}
 function normalizeMarketListing(listing){
- if(!listing||typeof listing!=='object'||!listing.item)return null;
+ if(!listing||typeof listing!=='object'||(!listing.item&&listing.sourceType!=='character'))return null;
+ if(listing.sourceType==='character'&&!listing.item)listing.item={id:'char-'+listing.id,kind:'character',name:'👤 '+(listing.character?.name||'Personagem')+' · '+(listing.character?.className||'')+' Nv '+(listing.character?.level||1),desc:'Personagem vazio: sem equipamento, sem inventário e sem poções. Pets, guild, baú e Glorys não vão junto.',rarity:'mythic',level:listing.character?.level||1,count:1};
  // Whitelist: id fora do padrao nunca volta para atributo/onclick.
  listing.id=isSafeId(listing.id)?listing.id:('listing-'+Date.now()+'-'+Math.random().toString(16).slice(2));
  listing.serverListing=isServerMarketListing(listing);
@@ -10288,7 +10293,7 @@ function normalizeMarketListing(listing){
  delete listing.sellerName;
  listing.ownerId=listing.ownerId||null;
  listing.simulated=!!listing.simulated;
- listing.sourceType=['potHp','potMp'].includes(listing.sourceType)?listing.sourceType:'item';
+ listing.sourceType=['potHp','potMp','character'].includes(listing.sourceType)?listing.sourceType:'item';
  listing.quantity=clamp(Math.floor(listing.quantity||listing.item.count||1),1,100);
  // Anuncio antigo de troca (want, sem preco valido) nao vira venda:
  // fica marcado legacy p/ o item voltar ao dono na carga, sem credito.
@@ -10697,7 +10702,7 @@ function serviceHeader(npc){
 }
 function listingTileHtml(listing,source,actions){
  const price=listing.priceGlorys,fee=marketFeeGlorys(price||0),net=marketSellerNetGlorys(price||0);
- const sellerClassId=(listing.sellerClassId||listing.ownerClassId);const sellerClass=sellerClassId==='dualblade'?null:(CLASSES[sellerClassId]||null);
+ const sellerClassId=(listing.sellerClassId||listing.ownerClassId);const sellerClass=CLASSES[sellerClassId]||null;
  const sellerLabel=sellerClass?sellerClass.name:''; // Marcelo 2026-12-21: sem nome do player no mercado
  const extra=`${price} Glorys`;
  const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Classe ${escapeHtml(sellerLabel)}" title="${escapeHtml(sellerLabel)}">${classSpriteHtml(sellerClassId,'seller')}</span>`:'';
@@ -11152,8 +11157,8 @@ const MARKET_CATEGORIES = [
   { id: 'pet', label: 'Pet' },
   { id: 'consumables', label: 'Consumíveis' },
 ];
-const MARKET_PUBLIC_CLASS_IDS = ['warrior', 'archer', 'mage', 'priest']; // sem dualblade, de propósito
-const MARKET_CLASS_LABELS = { warrior: 'Guerreiro', archer: 'Arqueira', mage: 'Mago', priest: 'Sacerdote' };
+const MARKET_PUBLIC_CLASS_IDS = ['warrior', 'archer', 'mage', 'priest', 'dualblade']; // Espadachim liberavel por drop do bioma 3+ (2026-12-21)
+const MARKET_CLASS_LABELS = { warrior: 'Guerreiro', archer: 'Arqueira', mage: 'Mago', priest: 'Sacerdote', dualblade: 'Espadachim' };
 const MARKET_RARITY_IDS = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'];
 const MARKET_RARITY_LABELS = { common: 'Comum', uncommon: 'Incomum', rare: 'Raro', epic: 'Épico', legendary: 'Lendário', mythic: 'Mítico' };
 const MARKET_CONSUMABLE_IDS = ['pots', 'buffs', 'materials', 'gems'];
@@ -11190,6 +11195,7 @@ const MARKET_KIND_CLASS = {
   chest_expansion: ['consumables', 'utility'],
   pet_inventory_expansion: ['consumables', 'utility'], // Mochila do Companheiro NÃO é coleira/sino
   character_slot: ['consumables', 'utility'],
+  dualblade_unlock: ['consumables', 'utility'],
   visual_boss: ['cosmetic', null],
   // Formas futuras prováveis do equipamento de pet.
   pet_equipment: ['pet', null],
@@ -11201,13 +11207,14 @@ const MARKET_KIND_CLASS = {
 const MARKET_KIND_RARITY = {
   material_tear: 'epic', material_sun: 'legendary', reset: 'epic',
   chest_expansion: 'legendary', pet_inventory_expansion: 'legendary',
-  character_slot: 'legendary', elixir_damage: 'uncommon', food: 'uncommon',
+  character_slot: 'legendary', dualblade_unlock: 'mythic', elixir_damage: 'uncommon', food: 'uncommon',
   pliers: 'rare', potion_hp: 'common', potion_mp: 'common', visual_boss: 'mythic',
 };
 // Sinônimos de busca: os que já existem no cliente (SEARCH_SYNONYMS)
 // mais os de categoria/classe/raridade montados na classificação.
 const MARKET_SEARCH_SYNONYMS = {
   character_slot: 'chave slot personagem heroi novo desbloquear liberar',
+  dualblade_unlock: 'juramento espadachim classe liberar desbloquear dualblade',
   chest_expansion: 'expansao bau espaco',
   pet_inventory_expansion: 'mochila companheiro pet expansao inventario seguro slot espaco',
   reset: 'pergaminho reset atributo redistribuir',
@@ -11253,14 +11260,15 @@ function classifyMarketListing(listing) {
   const src = listing && typeof listing === 'object' ? listing : {};
   const item = src.item && typeof src.item === 'object' ? src.item
     : (src.kind || src.slot || src.name ? src : null); // item solto
-  const sourceType = src.sourceType === 'potHp' || src.sourceType === 'potMp' ? src.sourceType : 'item';
+  const sourceType = ['potHp','potMp','character'].includes(src.sourceType) ? src.sourceType : 'item';
 
   // kind efetivo: sourceType de poção manda mesmo sem item (anúncio
   // antigo só com sourceType+quantity, que o servidor ainda aceita
   // na carga); depois item.kind; legado sem kind cai no slot e,
   // por último, no nome canônico.
   let kind = null;
-  if (sourceType === 'potHp') kind = 'potion_hp';
+  if (sourceType === 'character') kind = 'character';
+  else if (sourceType === 'potHp') kind = 'potion_hp';
   else if (sourceType === 'potMp') kind = 'potion_mp';
   else if (item && typeof item.kind === 'string' && item.kind) kind = item.kind;
   else if (item && item.slot && MARKET_SLOT_CATEGORY[item.slot]) kind = 'equipment';
@@ -11301,8 +11309,6 @@ function classifyMarketListing(listing) {
   const sellerName = String(src.ownerName || src.sellerName || '');
   const sellerClassId = MARKET_PUBLIC_CLASS_IDS.includes(src.sellerClassId) ? src.sellerClassId
     : MARKET_PUBLIC_CLASS_IDS.includes(src.ownerClassId) ? src.ownerClassId : null;
-  // sellerClassId dualblade (anúncio do Marcelo) vira null aqui de
-  // propósito: a vitrine pública não mostra a classe exclusiva.
 
   const categoryLabel = (MARKET_CATEGORIES.find(c => c.id === category) || {}).label
     || (category === 'cosmetic' ? 'Cosméticos' : 'Outros');
@@ -11562,7 +11568,7 @@ function renderService(id){
   uiState.marketPage=marketView.page;
   const others=marketView.listings;
   html+=`<div class="mk2Top"><div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b></div>${uiState.marketTab==='others'?npcPotionStripHtml(glorys):''}</div>
-  ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}<div class="mk2Body">`;
+  ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'createChar',label:'Vender personagem'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}<div class="mk2Body">`;
   if(uiState.marketTab==='others'){
    const catIcons={all:'bag',weapons:'sword',armor:'armor',helmets:'helmet',gloves:'gloves',boots:'boots',accessories:'amulet',pet:'pets',consumables:'potionHp'};
    const rarityColors={common:'#9ca3af',uncommon:'#22c55e',rare:'#3b82f6',epic:'#a855f7',legendary:'#f59e0b',mythic:'#f43f5e'};
@@ -11612,6 +11618,10 @@ function renderService(id){
      <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potMp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de Mana, você tem ${p.potMp}" onclick="selectMarketCreatePotion('potMp')"><span class="itemArt">${typeArtHtml('potionMp')}</span><span class="tileQty">${p.potMp}</span></article>
      ${bagTiles}${empties}
      </div></section></div>`;
+  }else if(uiState.marketTab==='createChar'){
+   const chars=loadCharacters();
+   html+=`<div class="serviceNote">Para vender, o personagem tem que estar <b>vazio</b>: nada equipado, nada no inventário e nenhuma poção. Anunciado, ele fica travado e não entra no jogo até vender ou você cancelar em Meus anúncios. Taxa de 5% do vendedor. Pets, guild, baú e Glorys ficam na sua conta.</div>
+   <div class="marketGrid">${chars.map((ch,i)=>ch?`<article class="itemTile mythic" aria-label="${escapeHtml(ch.name)}"><span class="itemArt">${classSpriteHtml(ch.classId,'card')}</span><div class="small"><b>${escapeHtml(ch.name)}</b><br>${escapeHtml(CLASSES[ch.classId]?.name||ch.classId)} Nv ${ch.level||1}</div><label>Preço em Glorys<input id="charPrice-${i}" type="number" min="1" step="1" value="1000"></label><button onclick="doSellCharacter(${i})">Anunciar personagem</button></article>`:'').join('')||'<div class="emptyState">Nenhum personagem.</div>'}</div>`;
   }else if(uiState.marketTab==='withdrawGlorys'){
    html+=glorysWithdrawTabHtml(glorys);
   }else{
@@ -11699,6 +11709,16 @@ function doCreateItemListing(index){triggerNpcAnim('vendor','wave',1400);
  if(result.ok)sfx('ui');
  refreshService('vendor');
 }
+function doSellCharacter(slot){
+ const ch=loadCharacters()[slot];if(!ch)return toast('Personagem não encontrado.');
+ const price=Number($('charPrice-'+slot)?.value);
+ if(!validGlorysPrice(price))return toast('Preço em Glorys inválido, use número inteiro maior que zero.');
+ const fee=marketFeeGlorys(price),net=marketSellerNetGlorys(price);
+ return uxConfirm('Anunciar personagem?',`${ch.name} · ${CLASSES[ch.classId]?.name||ch.classId} Nv ${ch.level||1} por ${price} Glorys. Taxa de 5%: ${fee} Glorys. Você recebe ${net} Glorys se vender. O personagem precisa estar vazio e fica travado até vender ou cancelar.`,'Anunciar',()=>{
+  if(window.__WOHG_SELL_CHARACTER__?.(slot,price)){uiState.marketTab='mine';refreshService('vendor')}
+  else toast('Entre online para anunciar personagem.');
+ });
+}
 function doCancelListing(id){
  const result=cancelMarketListing(game.player,game.market,id,game.account.ownerId);
  toast(result.ok?'Anúncio retirado e item devolvido.':'Não deu para retirar: '+result.reason+'.');
@@ -11729,6 +11749,7 @@ function doBuyListing(id){
  if(isServerMarketListing(listing)&&!isOnlineMode())return toast('Anúncio do servidor só compra online, com confirmação do servidor.');
  const price=listing.priceGlorys,fee=marketFeeGlorys(price),net=marketSellerNetGlorys(price);
  const qty=listing.quantity||listing.item.count||1,balance=marketGlorysBalance();
+ if(listing.sourceType==='character')return uxConfirm('Comprar personagem?',`${listing.character?.name||'Personagem'} · ${listing.character?.className||''} Nv ${listing.character?.level||1} por ${price} Glorys. Ele vem vazio, sem equipamento, inventário ou poções, e ocupa um slot liberado livre da sua conta. Pets, guild, baú e Glorys não vão junto. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
  return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} por ${price} Glorys. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
 }
 function doBuyListingConfirmed(id){triggerNpcAnim('vendor','wave',1400);
@@ -11895,13 +11916,13 @@ function toggleHelp(){
     ${npcRow('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
     ${npcRow('vendor','Vendedor','Poção de HP por 3 Glorys e de mana por 4 Glorys.')}
    </div>
-   <div class="helpChips"><span class="helpChip">Mercado: <b>só venda</b>, sem troca item por item</span><span class="helpChip">Taxa <b>5%</b>, mínimo 1</span><span class="helpChip">Poção empilha <b>100</b></span></div></article>
+   <div class="helpChips"><span class="helpChip">Mercado: <b>só venda</b>, sem troca item por item</span><span class="helpChip">Taxa <b>5%</b>, mínimo 1</span><span class="helpChip">Poção empilha <b>100</b></span><span class="helpChip">Personagem vende <b>vazio</b></span></div></article>
    <article class="helpCard"><h3>Fortificação e gemas</h3><div class="helpChips" style="margin-top:0">
     <span class="helpChip">+1 a +9 Lágrima <b>85%</b></span><span class="helpChip">+10 a +15 Sol <b>70%</b></span><span class="helpChip">Alicate <b>40%</b></span><span class="helpChip"><b>3 gemas iguais</b> sintetizam</span></div>
     <p style="margin-top:8px">Falha perde o material. <b>+12+ cai para +9</b>. Item <b>sem nível mínimo</b>, só arma pede classe.</p></article>
   </div>
   <div class="helpCol">
-   <article class="helpCard"><h3>Morte e personagens</h3><p><b>Morreu, não perdeu nada:</b> volta com nível, XP e itens. Conta começa com <b>1 slot</b>, Chave do Novo Herói libera +1 até <b>5 slots</b>. Trocar em combate recente deixa o anterior vulnerável por 10s.</p></article>
+   <article class="helpCard"><h3>Morte e personagens</h3><p><b>Morreu, não perdeu nada:</b> volta com nível, XP e itens. Conta começa com <b>1 slot</b>, Chave do Novo Herói libera +1 até <b>5 slots</b>. <b>Espadachim</b> libera com o Juramento, drop do <b>bioma 3 em diante</b>. Personagem vende no Vendedor só <b>vazio</b>, sem equipamento, inventário ou poção. Trocar em combate recente deixa o anterior vulnerável por 10s.</p></article>
    <article class="helpCard"><h3>Party e drops</h3><p>PT até <b>10</b>, XP igual entre quem está na faixa de <b>5 níveis do líder</b> no mapa inteiro, fora da faixa <b>0 XP</b> mas drop continua. <b>10s sem bater</b> corta o XP, inclusive Sacerdote que só cura. Todos da PT no mapa rolam, até <b>3 itens</b> por mob.</p></article>
    <article class="helpCard"><h3>Parede de nível e XP</h3><p>Mob comum <b>1 nível acima</b> é parede. Elite, mini e boss não têm parede.</p>
     <div class="bigNums">${bigNum('18%','você causa')}${bigNum('55%','você acerta')}${bigNum('190%','você recebe')}</div>
@@ -12114,7 +12135,7 @@ async function createCharacterFromSwitch(){
  if(reservation.status==='reserved'){characterSwitchBusy=false;toast('Esse nome está reservado por 2 horas após a morte.');renderCharacterSwitch();return false}
  const index=nextCharacterSlotIndex(slots);
  if(index<0){characterSwitchBusy=false;toast('Sem índice livre para personagem.');renderCharacterSwitch();return false}
- if(!visibleClassIds().includes(characterSwitchClass)){characterSwitchBusy=false;toast('Espadachim é classe exclusiva da conta do Marcelo.');renderCharacterSwitch();return false}
+ if(!visibleClassIds().includes(characterSwitchClass)){characterSwitchBusy=false;toast('Espadachim precisa do Juramento do Espadachim liberado nesta conta.');renderCharacterSwitch();return false}
  if(characterSwitchClass==='priest'&&!characterSwitchPriestBranch){characterSwitchBusy=false;toast('Escolha a vertente do Sacerdote: Healer (Fé) ou Buffer (Devoção).');renderCharacterSwitch();return false}
  const player=newPlayer(name,characterSwitchClass,false,characterSwitchPriestBranch);player.slotIndex=index;
  characterSwitchBusy=false;characterSwitchCreateOpen=false;characterSwitchName='';characterSwitchPriestBranch=null;
@@ -12174,6 +12195,16 @@ function useInventoryItem(index){
      if(!currentItem||currentItem.kind!=='character_slot'||currentItem.id!==item.id)return toast('A chave mudou de lugar. Abra o inventário e tente de novo.');
      if(typeof globalThis.__MP_USE_CHARACTER_SLOT__==='function'&&globalThis.__MP_USE_CHARACTER_SLOT__(currentItem,index))return;
      return toast('Entre online para usar a Chave do Novo Herói. A chave não foi consumida.',6000); // sem fallback local que cunha slot
+    });
+ }else if(item.kind==='dualblade_unlock'){
+   if(canUseDualblade())return toast('Espadachim já está liberado nesta conta. O item não foi consumido, pode vender no Vendedor.',6000);
+   return uxConfirm('Usar o Juramento do Espadachim?',
+    'O item será consumido e a classe Espadachim fica liberada nesta conta para sempre.',
+    'Usar item',()=>{
+     const currentItem=game.player.inventory[index];
+     if(!currentItem||currentItem.kind!=='dualblade_unlock'||currentItem.id!==item.id)return toast('O item mudou de lugar. Abra o inventário e tente de novo.');
+     if(typeof globalThis.__MP_USE_DUALBLADE__==='function'&&globalThis.__MP_USE_DUALBLADE__(currentItem,index))return;
+     return toast('Entre online para usar o Juramento do Espadachim. O item não foi consumido.',6000);
     });
  }else if(item.kind==='elixir_damage'){
    p.elixirUntil=Date.now()+30*60000;consume();toast('Elixir ativo: dano de todas as fontes +30% por 30 minutos.');sfx('trade');
@@ -12241,9 +12272,10 @@ function normalizeItem(item){
    if(item.visualType==='guardianMantle'){item.name='Manto do Último Guardião';item.desc='Item visual exclusivo do Mestre Kaito. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate. Vendável entre jogadores.'}
    else{item.name='👑 Coroa Carmesim do Primeiro Abate';item.desc='Item visual exclusivo da primeira derrota do Chefe do Mapa. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate. Vendável entre jogadores.'}
  }
- if(['material_tear','material_sun','gem','reset','chest_expansion','pet_inventory_expansion','character_slot','elixir_damage','food','pliers','potion_hp','potion_mp'].includes(item.kind))item.stackable=true; // igual STACKABLE_KINDS do servidor: item antigo sem flag funde
+ if(['material_tear','material_sun','gem','reset','chest_expansion','pet_inventory_expansion','character_slot','dualblade_unlock','elixir_damage','food','pliers','potion_hp','potion_mp'].includes(item.kind))item.stackable=true; // igual STACKABLE_KINDS do servidor: item antigo sem flag funde
  if(item.stackable)item.count=clamp(item.count||1,1,100);
  if(item.kind==='pet_inventory_expansion'){item.name='🎒 Mochila do Companheiro';item.desc='Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
+ if(item.kind==='dualblade_unlock'){item.name='⚔️ Juramento do Espadachim';item.desc='Use no inventário para liberar a classe Espadachim nesta conta, para sempre. O item é consumido. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.';item.rarity='mythic';item.stackable=true}
  if(item.kind==='character_slot'){item.name='🗝️ Chave do Novo Herói';item.desc='Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
  return item;
 }
@@ -12515,7 +12547,7 @@ function itemCategory(item){
  if(['material_tear','material_sun','pliers'].includes(item.kind))return'material';
  if(item.kind==='visual_boss')return'cosmetic';return'consumable';
 }
-const SEARCH_SYNONYMS={character_slot:'chave slot personagem heroi novo desbloquear liberar',chest_expansion:'expansao bau espaco',pet_inventory_expansion:'mochila companheiro pet expansao inventario seguro slot espaco',reset:'pergaminho reset atributo redistribuir',material_tear:'lagrima deusa fortificacao',material_sun:'sol divino fortificacao',pliers:'alicate gema socket',elixir_damage:'elixir dano',food:'banquete cacador comida hp'};
+const SEARCH_SYNONYMS={dualblade_unlock:'juramento espadachim classe liberar desbloquear',character_slot:'chave slot personagem heroi novo desbloquear liberar',chest_expansion:'expansao bau espaco',pet_inventory_expansion:'mochila companheiro pet expansao inventario seguro slot espaco',reset:'pergaminho reset atributo redistribuir',material_tear:'lagrima deusa fortificacao',material_sun:'sol divino fortificacao',pliers:'alicate gema socket',elixir_damage:'elixir dano',food:'banquete cacador comida hp'};
 const normalizeSearchText=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 function itemSearchText(item){return normalizeSearchText((item.name||'')+' '+(item.kind||'')+' '+(SEARCH_SYNONYMS[item.kind]||'')+' '+(item.desc||''))}
 function filterItems(items,search='',filter='all'){

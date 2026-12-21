@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261221-mercado-taxa5-sem-nome';
+  const BUILD_ID = '20261221-espadachim-venda-appmax';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -1292,6 +1292,36 @@
       if (authScopeIsCurrent(scope))
         toastSafe('Servidor sem resposta. A chave não foi consumida aqui. Tente de novo para confirmar a mesma tentativa.');
     });
+    return true;
+  };
+  // Uso do Juramento do Espadachim online: autoritativo idempotente,
+  // nunca consome local antes do servidor confirmar.
+  let dualbladeUseInFlight = false, pendingDualbladeUse = null;
+  globalThis.__MP_USE_DUALBLADE__ = function (item, index) {
+    if (!serverToken) return false;
+    if (dualbladeUseInFlight) { toastSafe('Uso aguardando confirmação do servidor.'); return true; }
+    if (!pendingDualbladeUse || pendingDualbladeUse.itemId !== item.id)
+      pendingDualbladeUse = { itemId: item.id, requestId: requestId('dualblade-use') };
+    dualbladeUseInFlight = true;
+    const attempt = pendingDualbladeUse;
+    const scope = captureAuthScope(), token = serverToken;
+    api('/api/dualblade/use', { method: 'POST',
+      body: JSON.stringify({ itemId: item.id, slotIndex: Number.isInteger(game?.player?.slotIndex) ? game.player.slotIndex : null, requestId: attempt.requestId }),
+    }, token).then(({ status, data }) => {
+      dualbladeUseInFlight = false;
+      const isCurrent = authScopeIsCurrent(scope);
+      if (status === 200 && data.ok) {
+        pendingDualbladeUse = null;
+        if (isCurrent && Number.isInteger(data.revision)) serverRevision = data.revision;
+        if (data.profile) applyAuthoritativeProfile(data.profile, { scope });
+        if (isCurrent) { toastSafe('Espadachim liberado nesta conta para sempre. Crie o personagem na seleção de personagens.'); if (typeof sfx === 'function') sfx('quest'); }
+      } else {
+        if (status !== 0 && status < 500) pendingDualbladeUse = null;
+        if (isCurrent) toastSafe(data.reason || 'Não deu para usar o item agora. Ele continua na sua mochila.');
+      }
+      if (isCurrent) refreshInventoryPanels();
+    }).catch(() => { dualbladeUseInFlight = false;
+      if (authScopeIsCurrent(scope)) toastSafe('Servidor sem resposta. O item não foi consumido aqui. Tente de novo.'); });
     return true;
   };
   // Troca de personagem pelo menu lateral: a sessao continua a mesma e
@@ -2235,7 +2265,7 @@
   const marketFeeGlorysMp = price => Math.max(1, Math.floor(price * 5 / 100));
   const SAFE_LISTING_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
   function normalizeServerListing(raw) {
-    if (!raw || !raw.item) return null;
+    if (!raw || (!raw.item && raw.sourceType !== 'character')) return null;
     const rawId = raw.id || raw.listingId;
     if (typeof rawId !== 'string' || !SAFE_LISTING_ID_RE.test(rawId)) return null; // id fora da whitelist: descarta
     const listing = clone(raw);
@@ -2250,11 +2280,13 @@
     listing.mine = raw.mine === true || raw.isMine === true ||
       (!!myAccountId && listing.ownerId === myAccountId) ||
       (!!game && !!game.account && listing.ownerId === game.account.ownerId);
-    listing.sourceType = ['potHp', 'potMp'].includes(raw.sourceType) ? raw.sourceType : 'item';
-    listing.quantity = clampNum(Math.floor(num(raw.quantity, raw.item.count || 1)), 1, 100);
+    listing.sourceType = ['potHp', 'potMp', 'character'].includes(raw.sourceType) ? raw.sourceType : 'item';
+    listing.quantity = clampNum(Math.floor(num(raw.quantity, raw.item?.count || 1)), 1, 100);
     listing.priceGlorys = Number.isInteger(raw.priceGlorys) && raw.priceGlorys > 0 ? raw.priceGlorys : null;
     delete listing.want; delete listing.offers;
-    listing.item = clone(raw.item); listing.item.count = listing.quantity; listing.item.locked = false;
+    listing.character = raw.character || null;
+    listing.item = raw.item ? clone(raw.item) : { id: 'char-' + rawId, kind: 'character', name: '👤 ' + (raw.character?.name || 'Personagem') + ' · ' + (raw.character?.className || '') + ' Nv ' + (raw.character?.level || 1), desc: 'Personagem vazio: sem equipamento, sem inventário e sem poções. Pets, guild, baú e Glorys não vão junto.', rarity: 'mythic', level: raw.character?.level || 1 };
+    listing.item.count = listing.quantity; listing.item.locked = false;
     if (typeof normalizeItem === 'function') normalizeItem(listing.item);
     listing.createdAt = raw.createdAt || Date.now();
     delete listing.price;
@@ -2364,6 +2396,15 @@
     })();
     return true;
   }
+  window.__WOHG_SELL_CHARACTER__ = function (slotIndex, priceGlorys) {
+    if (!isOnline()) { toastSafe('Entre online para anunciar personagem.'); return false; }
+    const req = requestId('market-char');
+    startPendingOp({ requestId: req, kind: 'marketCreate', timeoutMs: 14000,
+      timeoutMessage: 'Servidor não confirmou o anúncio do personagem.' });
+    if (!sendGuarded({ type: 'marketCreate', requestId: req, sourceType: 'character', slotIndex, quantity: 1, priceGlorys })) { finishPendingOp(req); return false; }
+    toastSafe('Anúncio do personagem enviado. Ele fica travado até vender ou você cancelar.');
+    return true;
+  };
   function cancelServerListing(listing) {
     if (!listing) return;
     if (isOnline() && !serverMarketKnown && !listing.simulated) {
@@ -4597,7 +4638,7 @@
   // o clique tentavam o drop alheio e ignoravam o pegavel do lado.
   function isReservedForOther(drop) {
     if (!drop) return false;
-    const protectedKey = drop.protectedOwner || drop.item?.kind === 'character_slot';
+    const protectedKey = drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock');
     if (!protectedKey && !(drop.reservedUntil > Date.now())) return false;
     if (drop.ownerAccountId && myAccountId) return drop.ownerAccountId !== myAccountId;
     if (drop.ownerId && myId) return drop.ownerId !== myId;
@@ -4610,7 +4651,7 @@
   function isDropExpired(drop) {
     // Folga de 5s para relogio do cliente adiantado nao apagar drop valido;
     // a recusa do servidor remove o ghost de verdade.
-    if (drop && (drop.protectedOwner || drop.item?.kind === 'character_slot')) return false;
+    if (drop && (drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock'))) return false;
     return !!(drop && drop.expiresAt && drop.expiresAt < Date.now() - 5000);
   }
   function dropClaimable(drop) {
@@ -4632,7 +4673,7 @@
         .sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0];
       if (pile) best = pile;
       else {
-        if (isReservedForOther(best)) toastSafe(best.protectedOwner || best.item?.kind === 'character_slot' ? 'Essa Chave do Novo Herói está protegida para o dono dela.' : 'Esse drop está reservado para outro jogador.');
+        if (isReservedForOther(best)) toastSafe(best.protectedOwner || (best.item?.kind === 'character_slot' || best.item?.kind === 'dualblade_unlock') ? 'Esse item está protegido para o dono dele.' : 'Esse drop está reservado para outro jogador.');
         else if (best.claimPending) toastSafe('Coleta aguardando confirmação do servidor.');
         else if (!best.serverDrop || !best.dropId) toastSafe('Drop aguardando confirmação do servidor.');
         return false;
