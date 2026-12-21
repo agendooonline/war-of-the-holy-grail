@@ -6049,8 +6049,8 @@ function showDeathScreen(opts={}){
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
-  ?`<span class="small">Nome reservado para você por 2 horas. Memorial atualizado. Baú, anúncios, guild e pets da conta permanecem.</span>`
-  :`Voltou para a Cidade Central. Personagem, itens e XP intactos.`;
+  ?`<span class="small">Nome reservado para você por 2 horas. Memorial atualizado. Baú, anúncios, guild e pets da conta permanecem.${opts.dualbladeRevoked?' A classe Espadachim saiu da sua conta: criar outro do zero exige novo Juramento.':''}</span>`
+  :`Voltou para a Cidade Central. Personagem, itens e XP intactos.${opts.dualbladeRevoked?' A classe Espadachim saiu da sua conta: criar outro do zero exige novo Juramento.':''}`;
  if($('deathStats'))$('deathStats').innerHTML=`<div class="statTile"><span>Nível</span><b>${level}</b></div><div class="statTile"><span>Abates</span><b>${Number(kills||0).toLocaleString('pt-BR')}</b></div><div class="statTile"><span>Tempo de vida</span><b>${formatPlayTime(seconds||0)}</b></div>`;
  const back=$('deathReturnBtn'),fresh=$('newCharBtn');
  if(back){back.textContent=permadeath?'Voltar para a Cidade Central':'Voltar para a Cidade Central';back.classList.toggle('hidden',false)}
@@ -11640,8 +11640,8 @@ function renderService(id){
      </div></section></div>`;
   }else if(uiState.marketTab==='createChar'){
    const chars=loadCharacters();
-   html+=`<div class="serviceNote">Para vender, o personagem tem que estar <b>vazio</b>: nada equipado, nada no inventário e nenhuma poção. Anunciado, ele fica travado e não entra no jogo até vender ou você cancelar em Meus anúncios. Taxa de 5% do vendedor. Pets, guild, baú e Glorys ficam na sua conta. Vender um Espadachim tira a classe da conta.</div>
-   <div class="charSellGrid">${chars.map((ch,i)=>ch?`<article class="charSellCard" aria-label="${escapeHtml(ch.name)}"><span class="charSellArt">${classSpriteHtml(ch.classId,'card')}</span><div class="charSellName">${escapeHtml(ch.name)}</div><div class="charSellMeta">${escapeHtml(CLASSES[ch.classId]?.name||ch.classId)} Nv ${ch.level||1}</div><label>Preço em Glorys<input id="charPrice-${i}" type="number" min="1" step="1" value="1000"></label><button onclick="doSellCharacter(${i})">Anunciar personagem</button></article>`:'').join('')||'<div class="emptyState">Nenhum personagem.</div>'}</div>`;
+   html+=`<div class="serviceNote">Para vender, o personagem tem que estar <b>vazio</b>: nada equipado, nada no inventário e nenhuma poção. Anunciado, ele fica travado e não entra no jogo até vender ou você cancelar em Meus anúncios. Taxa de 5% do vendedor. Pets, guild, baú e Glorys ficam na sua conta. Espadachim só vende no <b>nível 50</b>, e vender tira a classe da conta.</div>
+   <div class="charSellGrid">${chars.map((ch,i)=>ch?`<article class="charSellCard" aria-label="${escapeHtml(ch.name)}"><span class="charSellArt">${classSpriteHtml(ch.classId,'card')}</span><div class="charSellName">${escapeHtml(ch.name)}</div><div class="charSellMeta">${escapeHtml(CLASSES[ch.classId]?.name||ch.classId)} Nv ${ch.level||1}</div><label>Preço em Glorys<input id="charPrice-${i}" type="number" min="1" step="1" value="1000"></label>${ch.classId==='dualblade'&&(ch.level||1)<50?'<div class="small">Espadachim só vende no nível 50.</div><button disabled>Anunciar personagem</button>':`<button onclick="doSellCharacter(${i})">Anunciar personagem</button>`}</article>`:'').join('')||'<div class="emptyState">Nenhum personagem.</div>'}</div>`;
   }else if(uiState.marketTab==='withdrawGlorys'){
    html+=glorysWithdrawTabHtml(glorys);
   }else{
@@ -11769,7 +11769,7 @@ function doBuyListing(id){
  if(isServerMarketListing(listing)&&!isOnlineMode())return toast('Anúncio do servidor só compra online, com confirmação do servidor.');
  const price=listing.priceGlorys,fee=marketFeeGlorys(price),net=marketSellerNetGlorys(price);
  const qty=listing.quantity||listing.item.count||1,balance=marketGlorysBalance();
- if(listing.sourceType==='character')return uxConfirm('Comprar personagem?',`${listing.character?.name||'Personagem'} · ${listing.character?.className||''} Nv ${listing.character?.level||1} por ${price} Glorys. Ele vem vazio, sem equipamento, inventário ou poções, e ocupa um slot liberado livre da sua conta. Pets, guild, baú e Glorys não vão junto. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
+ if(listing.sourceType==='character')return uxConfirm('Comprar personagem?',`${listing.character?.name||'Personagem'} · ${listing.character?.className||''} Nv ${listing.character?.level||1} por ${price} Glorys. Ele vem vazio, sem equipamento, inventário ou poções, e ocupa um slot liberado livre da sua conta. Pets, guild, baú e Glorys não vão junto.${listing.character?.classId==='dualblade'?' Você joga com ele sem liberar a classe: a classe não entra na sua conta.':''} Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
  return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} por ${price} Glorys. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
 }
 function doBuyListingConfirmed(id){triggerNpcAnim('vendor','wave',1400);
@@ -11942,7 +11942,7 @@ function toggleHelp(){
     <p style="margin-top:8px">Falha perde o material. <b>+12+ cai para +9</b>. Item <b>sem nível mínimo</b>, só arma pede classe.</p></article>
   </div>
   <div class="helpCol">
-   <article class="helpCard"><h3>Morte e personagens</h3><p><b>Morreu, não perdeu nada:</b> volta com nível, XP e itens. Conta começa com <b>1 slot</b>, Chave do Novo Herói libera +1 até <b>5 slots</b>. <b>Espadachim</b> libera com o Juramento, drop do <b>bioma 3 em diante</b>. Vendeu ou morreu o Espadachim, a <b>classe sai da conta</b> e criar outro do zero exige novo Juramento. Comprar um Espadachim no Vendedor não exige liberar a classe: você joga com ele, mas a classe não entra na conta. Personagem vende no Vendedor só <b>vazio</b>, sem equipamento, inventário ou poção. Trocar em combate recente deixa o anterior vulnerável por 10s.</p></article>
+   <article class="helpCard"><h3>Morte e personagens</h3><p><b>Morreu, o personagem volta:</b> nível, XP e itens intactos. Conta começa com <b>1 slot</b>, Chave do Novo Herói libera +1 até <b>5 slots</b>. <b>Espadachim</b> libera com o Juramento, drop do <b>bioma 3 em diante</b>. Vendeu ou morreu o Espadachim, a <b>classe sai da conta</b> e criar outro do zero exige novo Juramento. Espadachim só vende no <b>nível 50</b>. Comprar um Espadachim no Vendedor não exige liberar a classe: você joga com ele, mas a classe não entra na conta. Personagem vende no Vendedor só <b>vazio</b>, sem equipamento, inventário ou poção. Trocar em combate recente deixa o anterior vulnerável por 10s.</p></article>
    <article class="helpCard"><h3>Party e drops</h3><p>PT até <b>10</b>, XP igual entre quem está na faixa de <b>5 níveis do líder</b> no mapa inteiro, fora da faixa <b>0 XP</b> mas drop continua. <b>10s sem bater</b> corta o XP, inclusive Sacerdote que só cura. Todos da PT no mapa rolam, até <b>3 itens</b> por mob.</p></article>
    <article class="helpCard"><h3>Parede de nível e XP</h3><p>Mob comum <b>1 nível acima</b> é parede. Elite, mini e boss não têm parede.</p>
     <div class="bigNums">${bigNum('18%','você causa')}${bigNum('55%','você acerta')}${bigNum('190%','você recebe')}</div>

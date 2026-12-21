@@ -3473,7 +3473,7 @@
     if (typeof saveGame === 'function') saveGame(true);
     queueProfileSync(true);
     scheduleHudUpdate();
-    if (typeof showDeathScreen === 'function' && (msg.cause || msg.message)) showDeathScreen({ cause: msg.cause || 'desconhecida', permadeath: false, name: msg.name || p.name, classId: p.classId, level: p.level, kills: p.kills, seconds: p.playSeconds });
+    if (typeof showDeathScreen === 'function' && (msg.cause || msg.message)) showDeathScreen({ cause: msg.cause || 'desconhecida', permadeath: false, dualbladeRevoked: !!msg.dualbladeRevoked, name: msg.name || p.name, classId: p.classId, level: p.level, kills: p.kills, seconds: p.playSeconds });
     else toastSafe(msg.message || 'Você voltou para a Cidade Central.', 5200);
     logSystem(msg.message || 'Respawn na Cidade Central (permadeath desativado).');
     renderPanel(true);
@@ -3488,6 +3488,7 @@
       applyRespawn({ ...msg, permadeathEnabled: false });
       return;
     }
+    if (msg.dualbladeRevoked) applyDualbladeRevoked(msg);
     applyingServerDeath = true;
     try { die(msg.cause || msg.source || 'servidor'); } finally { applyingServerDeath = false; }
   }

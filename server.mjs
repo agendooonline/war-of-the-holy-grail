@@ -5983,7 +5983,9 @@ export function createGameServer(options = {}) {
           reservedUntil: atMs + 2 * 60 * 60 * 1000, createdAt: old.createdAt,
           slotIndex: slot, snapshot: clone(old),
           deathLog: sanitizeDeathLog(localMemorial?.deathLog) };
-        recordAdminDeathLog(c, char, entry.cause, deathLog, true);
+        if (!Array.isArray(store.deathLogs)) store.deathLogs = [];
+        store.deathLogs.push({ id: newId('deathlog'), accountId: account.id || null, name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, permadeath: true, at: new Date().toISOString(), deathLog: sanitizeDeathLog(entry.deathLog) });
+        if (store.deathLogs.length > 300) store.deathLogs = store.deathLogs.slice(-300);
     store.memorial.push(entry);
         if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
         const { snapshot: _snap, deathLog: _log, ...tombstone } = entry;
@@ -6874,6 +6876,9 @@ export function createGameServer(options = {}) {
       const slot = account.profile.characters.indexOf(sellerChar);
       if (!sellerChar || slot < 0) return { ok: false, reason: 'Personagem não encontrado.' };
       if (sellerChar.reviveExtra) return { ok: false, reason: 'Personagem de revive extra não pode ser vendido.' };
+      // Marcelo 2026-12-21: Espadachim so vende no nivel 50.
+      if (sellerChar.classId === 'dualblade' && (sellerChar.level || 1) < 50)
+        return { ok: false, reason: 'Espadachim só vende no nível 50. Esse está no nível ' + (sellerChar.level || 1) + '.' };
       if (openCharacterListingFor(accountKey, slot)) return { ok: false, reason: 'Este personagem já está anunciado.' };
       const online = [...clients.values()].find(c => c.accountKey === accountKey && c.player && c.slotIndex === slot);
       if (online) return { ok: false, reason: 'Saia do jogo com esse personagem para anunciar.' };
@@ -6958,6 +6963,8 @@ export function createGameServer(options = {}) {
       if (!char || !characterIdentityMatches(char, listing.character)) return { ok: false, reason: 'Personagem do anúncio não está mais disponível; anúncio mantido.' };
       if (Object.values(char.equipment || {}).some(Boolean) || (char.inventory || []).length || (char.potHp || 0) > 0 || (char.potMp || 0) > 0)
         return { ok: false, reason: 'Personagem anunciado não está vazio; compra recusada.' };
+      if (char.classId === 'dualblade' && (char.level || 1) < 50)
+        return { ok: false, reason: 'Espadachim só vende no nível 50; compra recusada.' };
       // Marcelo 2026-12-21: comprador joga sem liberar. Comprar um
       // Espadachim nao exige Juramento e nao concede a classe na
       // conta: ele joga com aquele personagem, criar outro do zero
@@ -11325,7 +11332,9 @@ export function createGameServer(options = {}) {
           accepted.push({ name: existing.name, level: existing.level, at: existing.at, existing: true, hasSnapshot: isObj(existing.snapshot) });
           continue;
         }
-        recordAdminDeathLog(c, char, entry.cause, deathLog, true);
+        if (!Array.isArray(store.deathLogs)) store.deathLogs = [];
+        store.deathLogs.push({ id: newId('deathlog'), accountId: account.id || null, name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, permadeath: true, at: new Date().toISOString(), deathLog: sanitizeDeathLog(entry.deathLog) });
+        if (store.deathLogs.length > 300) store.deathLogs = store.deathLogs.slice(-300);
     store.memorial.push(entry);
         if (store.memorial.length > 1000) store.memorial = store.memorial.slice(-1000);
         changed = true;
