@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v1-20261221-pix15-versoes';
+  const BUILD_ID = 'v2-20261221-alpha2';
   const UPDATE_NUMBER = Number((BUILD_ID.match(/^v(\d+)-/) || [])[1]) || null;
   const GAME_VERSION = UPDATE_NUMBER ? 'Alpha ' + UPDATE_NUMBER : 'Alpha';
   let buildReloading = false;
