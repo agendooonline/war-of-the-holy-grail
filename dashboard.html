@@ -130,6 +130,26 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="error" id="slotsError" role="alert"></p>
 </section>
 
+
+<section class="panel"><h2>Orbes do Alphatest (só 10, uma de cada cor)</h2>
+<p class="small">Item customizado em honra aos alphatest: duas orbes brilhando e girando ao redor do personagem. Busque a <b>conta</b> que vai receber, escolha a cor e confirme em dois cliques. Cai no <b>baú da conta</b> e qualquer personagem equipa na aba Cosméticos. Cor já dada <b>nunca</b> pode ser enviada de novo.</p>
+<label for="orbAccount">Conta, personagem ou email</label><input id="orbAccount" autocomplete="off" placeholder="Ex.: Aventureiro">
+<button id="orbSearchBtn" type="button">Buscar conta</button>
+<div id="orbResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="orbAccountLabel"></b></p>
+<p style="margin:6px 0 0">Orbes já dadas: <b id="orbCurrent" style="font-size:22px">-</b> <span class="small" id="orbDetail"></span></p>
+<label for="orbCharacter">Personagem de referência (opcional)</label>
+<select id="orbCharacter"><option value="">Conta inteira</option></select>
+<label for="orbColor">Cor para enviar</label>
+<select id="orbColor"></select>
+<label for="orbReason">Motivo (opcional, fica na auditoria)</label><input id="orbReason" autocomplete="off" placeholder="Ex.: alphatest">
+<button id="orbGrantBtn" type="button">Enviar orbes</button>
+<p class="small" id="orbHint" role="status"></p>
+<div id="orbAudit"></div>
+</div>
+<p class="error" id="orbError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Liberar pet da conta</h2>
 <p class="small">Busque por conta, personagem ou email e escolha um dos <b>15 pets comuns</b>. O pet é da <b>conta</b> e vale para todos os personagens; o personagem escolhido fica só como referência na auditoria. O <b>primeiro pet liberado já entra ativo</b>. Se já houver pet ativo, ele não é trocado. Toda liberação fica registrada na auditoria da conta.</p>
 <label for="petAccount">Conta, personagem ou email</label><input id="petAccount" autocomplete="off" placeholder="Ex.: Aventureiro">
@@ -825,6 +845,152 @@ $('slotsSetBtn').onclick = async () => {
   }
 };
 
+
+
+// Orbes do Alphatest: busca conta, mostra as 10 cores e quem ja recebeu,
+// envio com confirmacao em dois cliques. Cor dada nunca repete (servidor).
+let orbTarget = null; // { term, login, account, orbs }
+let orbArmed = null; // { login, color, characterKey, expiresAt }
+let orbArmTimer = null;
+function disarmOrbGrant() {
+  orbArmed = null;
+  if (orbArmTimer) { clearTimeout(orbArmTimer); orbArmTimer = null; }
+  const btn = $('orbGrantBtn');
+  if (btn) { btn.classList.remove('danger'); btn.removeAttribute('aria-pressed');
+    btn.textContent = 'Enviar orbes'; }
+  const hint = $('orbHint'); if (hint) hint.textContent = '';
+}
+function selectedOrbCharacter() {
+  const value = $('orbCharacter').value;
+  if (!value || !orbTarget) return null;
+  return (orbTarget.account.characters || []).find(c =>
+    String(c.slotIndex) + ':' + String(c.createdAt || '') === value) || null;
+}
+function renderOrbAccount(account, orbsState) {
+  const orbs = orbsState || { catalog: [], givenCount: 0, total: 10, remaining: 10 };
+  orbTarget = { term: $('orbAccount').value.trim(), login: account.login, account, orbs };
+  $('orbResult').hidden = false;
+  $('orbAccountLabel').textContent = account.login +
+    ((account.characters || []).length
+      ? ' (' + account.characters.map(c => c.name).join(', ') + ')' : ' (sem personagem)');
+  $('orbCurrent').textContent = orbs.givenCount + ' de ' + orbs.total;
+  $('orbDetail').textContent = '(' + orbs.remaining + ' cores ainda livres)';
+  const previousCharacter = $('orbCharacter').value;
+  $('orbCharacter').innerHTML = '<option value="">Conta inteira</option>' +
+    (account.characters || []).map(c =>
+      '<option value="' + esc(String(c.slotIndex) + ':' + String(c.createdAt || '')) + '">' +
+      esc(c.name) + ' - slot ' + esc((c.slotIndex ?? 0) + 1) + ', nível ' + esc(c.level) +
+      '</option>').join('');
+  if ([...$('orbCharacter').options].some(o => o.value === previousCharacter))
+    $('orbCharacter').value = previousCharacter;
+  const previousColor = $('orbColor').value;
+  $('orbColor').innerHTML = (orbs.catalog || []).map(orb =>
+    '<option value="' + esc(orb.key) + '"' + (orb.given ? ' disabled' : '') + '>' +
+    '● ' + esc(orb.name) + (orb.given
+      ? ' - já dada para ' + esc(orb.givenTo || '?') +
+        (orb.givenCharacter ? ' (' + esc(orb.givenCharacter) + ')' : '')
+      : ' - livre') + '</option>').join('');
+  const firstFree = (orbs.catalog || []).find(orb => !orb.given);
+  $('orbColor').value = (orbs.catalog || []).some(orb => orb.key === previousColor && !orb.given)
+    ? previousColor : (firstFree ? firstFree.key : '');
+  $('orbGrantBtn').disabled = !firstFree;
+  $('orbAudit').innerHTML = (orbs.catalog || []).some(orb => orb.given)
+    ? '<h3>Orbes já dadas</h3>' + table(['Cor', 'Conta', 'Personagem', 'Quando'],
+        (orbs.catalog || []).filter(orb => orb.given).map(orb =>
+          ['<span style="color:' + esc(orb.hex) + '">●</span> ' + esc(orb.label),
+           esc(orb.givenTo || '-'), esc(orb.givenCharacter || '-'),
+           esc(orb.givenAt ? when(orb.givenAt) : '-')]))
+    : '<p class="small">Nenhuma orbe dada ainda. As 10 cores estão livres.</p>';
+}
+async function searchOrbAccount(termOverride) {
+  const term = (termOverride || $('orbAccount').value).trim();
+  $('orbError').textContent = '';
+  if (!term) { $('orbError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('orbAccount').value = term;
+  $('orbSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/alpha-orbs?account=' + encodeURIComponent(term));
+    disarmOrbGrant();
+    renderOrbAccount(d.account, d.orbs);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.candidates?.length) {
+      const candidates = err.data.candidates;
+      orbTarget = null; disarmOrbGrant();
+      $('orbError').textContent = err.message;
+      $('orbResult').hidden = false;
+      $('orbAccountLabel').textContent = 'Escolha a conta exata:';
+      $('orbCurrent').textContent = '-';
+      $('orbDetail').textContent = '';
+      $('orbAudit').innerHTML = candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-orb-login="' + esc(c.login) + '">' +
+        esc(c.login) + ' - ' + esc((c.characters || []).map(x => x.name).join(', ') || 'sem personagem') +
+        '</button></p>').join('');
+      document.querySelectorAll('[data-orb-login]').forEach(el =>
+        el.onclick = () => searchOrbAccount(el.dataset.orbLogin));
+    } else $('orbError').textContent = err.message;
+  } finally { $('orbSearchBtn').disabled = false; }
+}
+$('orbSearchBtn').onclick = () => searchOrbAccount();
+$('orbAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchOrbAccount(); }
+});
+$('orbColor').addEventListener('change', () => disarmOrbGrant());
+$('orbCharacter').addEventListener('change', () => disarmOrbGrant());
+$('orbGrantBtn').onclick = async () => {
+  $('orbError').textContent = '';
+  if (!orbTarget) { $('orbError').textContent = 'Busque a conta primeiro.'; return; }
+  if ($('orbAccount').value.trim() !== orbTarget.term) {
+    $('orbError').textContent = 'A busca mudou. Clique em Buscar conta de novo antes de enviar.';
+    return;
+  }
+  const color = $('orbColor').value;
+  const orb = (orbTarget.orbs.catalog || []).find(o => o.key === color);
+  if (!orb || orb.given) { $('orbError').textContent = 'Escolha uma cor livre.'; return; }
+  const character = selectedOrbCharacter();
+  const characterKey = character ? character.slotIndex + ':' + (character.createdAt || '') : '';
+  if (!orbArmed || orbArmed.login !== orbTarget.login || orbArmed.color !== color ||
+      orbArmed.characterKey !== characterKey || orbArmed.expiresAt <= Date.now()) {
+    disarmOrbGrant();
+    orbArmed = { login: orbTarget.login, color, characterKey, expiresAt: Date.now() + 30000 };
+    orbArmTimer = setTimeout(disarmOrbGrant, 30000);
+    const btn = $('orbGrantBtn');
+    btn.classList.add('danger'); btn.setAttribute('aria-pressed', 'true');
+    btn.textContent = 'Confirmar enviar ' + orb.name;
+    $('orbHint').textContent = 'Clique de novo para enviar as ' + orb.name +
+      ' para a conta ' + orbTarget.login +
+      (character ? ' (referência: ' + character.name + ')' : '') +
+      '. Cai no baú da conta. Essa cor nunca poderá ser dada de novo. Expira em 30 segundos.';
+    return;
+  }
+  const login = orbTarget.login;
+  disarmOrbGrant();
+  $('orbGrantBtn').disabled = true;
+  $('orbGrantBtn').textContent = 'Enviando…';
+  try {
+    const d = await api('/api/admin/accounts/alpha-orbs', { method: 'POST',
+      body: JSON.stringify({ account: login, color, confirmation: color,
+        ...(character ? { characterName: character.name, slotIndex: character.slotIndex,
+          createdAt: character.createdAt } : {}),
+        reason: $('orbReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('orbAccount').value = login;
+    renderOrbAccount(d.account, d.orbs);
+    $('orbHint').textContent = d.changed
+      ? 'Pronto: ' + d.orb.name + ' enviadas para a conta ' + login +
+        ', no baú. Equipa na aba Cosméticos.'
+      : d.orb.name + ' já estavam nesta conta. Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('orbError').textContent = err.message;
+      if (err.data?.account) { $('orbAccount').value = login; renderOrbAccount(err.data.account, err.data.orbs); }
+    }
+  } finally {
+    if (!orbArmed) { $('orbGrantBtn').disabled = false; $('orbGrantBtn').textContent = 'Enviar orbes'; }
+  }
+};
 
 // Liberar pet: busca mostra catalogo/estado; liberar pede confirmacao
 // em dois cliques. Primeiro pet entra ativo no servidor.

@@ -774,7 +774,9 @@ const SPECIAL_DAMAGE_MULT = 1.25;
 const BIOME_BOSS_HP_MULT = 6;
 const BIOME_BOSS_DEFENSE_MULT = 1.65;
 // Marcelo 2026-12-18: Kaito nivel 50 com HP exato 750000 e defesa exata 100; XP normal, dano intacto, respawn 1min.
-const KAITO_HP = 750000, KAITO_DEFENSE = 100, KAITO_RESPAWN_MS = 60 * 1000;
+// Marcelo 2026-12-21: HP 20x maior (750000 -> 15000000) e dano 4x mais forte
+// sobre o dano final da formula (nivel 50: ~390 -> ~1559, antes do calor).
+const KAITO_HP = 15000000, KAITO_DEFENSE = 100, KAITO_DAMAGE_MULT = 4, KAITO_RESPAWN_MS = 60 * 1000;
 function monsterCombatModifiers(monsterOrCategory, monsterLevel, playerLevel) {
   const category = typeof monsterOrCategory === 'string' ? monsterOrCategory : monsterOrCategory?.category;
   const diff = monsterLevel - playerLevel;
@@ -799,7 +801,7 @@ function monsterStats(type, level, categoryOrElite = false) {
   // Dano do mob: escala 16% por nivel acompanhando HP e defesa do jogador,
   // com base 20% menor porque a luta agora dura mais hits. O custo total de
   // HP por abate sobe, sem cada mob comum custar metade da vida jogando bem.
-  const damage = base.damage * 0.76 * (1 + (l - 1) * 0.16) * cat.damage * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_DAMAGE_MULT : 1);
+  const damage = base.damage * 0.76 * (1 + (l - 1) * 0.16) * cat.damage * (SPECIAL_CATEGORIES.has(category) ? SPECIAL_DAMAGE_MULT : 1) * (category === 'mapBoss' ? KAITO_DAMAGE_MULT : 1);
   const xp = Math.round(base.xp * (1 + (l - 1) * 0.45) * cat.xp);
   return { hp, damage, xp, defense };
 }
@@ -829,7 +831,35 @@ const VISUAL_SLOT = 'visual';
 const EQUIPMENT_SLOTS = [...SLOTS, VISUAL_SLOT];
 // visualType NUNCA vem do snapshot: campo forjado nao transforma coroa em
 // manto. Deriva so do nome canonico (no reconcile, do nome do core registrado).
-const visualTypeOf = item => /Manto do Último Guardião/.test(String(item?.name || '')) ? 'guardianMantle' : 'crown';
+// Marcelo 2026-12-21: Orbes do Alphatest, item customizado aprovado em
+// preview no tamanho real do jogo. So 10 no total, uma de cada cor, cada
+// cor unica no servidor inteiro. Entrega so pelo dashboard, escolhendo a
+// conta. Id fixo por cor + registro permanente em world.alphaOrbs: cor ja
+// dada nunca nasce de novo, nem se o item sumir/for vendido/apagado.
+const ALPHA_ORBS = [
+  { key: 'roxo', label: 'Roxas', hex: '#a855f7', glow: '#e9d5ff' },
+  { key: 'azul', label: 'Azuis', hex: '#3b82f6', glow: '#bfdbfe' },
+  { key: 'ciano', label: 'Ciano', hex: '#06b6d4', glow: '#cffafe' },
+  { key: 'verde', label: 'Verdes', hex: '#22c55e', glow: '#bbf7d0' },
+  { key: 'dourado', label: 'Douradas', hex: '#eab308', glow: '#fef08a' },
+  { key: 'laranja', label: 'Laranjas', hex: '#f97316', glow: '#fed7aa' },
+  { key: 'vermelho', label: 'Vermelhas', hex: '#ef4444', glow: '#fecaca' },
+  { key: 'rosa', label: 'Rosas', hex: '#ec4899', glow: '#fbcfe8' },
+  { key: 'branco', label: 'Brancas', hex: '#f8fafc', glow: '#ffffff' },
+  { key: 'preto', label: 'Pretas', hex: '#1f2937', glow: '#c4b5fd' },
+];
+const ALPHA_ORB_BY_KEY = new Map(ALPHA_ORBS.map(o => [o.key, o]));
+const alphaOrbItemId = key => 'item-alpha-orbs-' + key;
+const alphaOrbName = orb => 'Orbes do Alphatest ' + orb.label;
+const alphaOrbOf = item => {
+  const m = /^Orbes do Alphatest (\S+)$/.exec(String(item?.name || '').trim());
+  return m ? (ALPHA_ORBS.find(o => o.label === m[1]) || null) : null;
+};
+const visualTypeOf = item => {
+  const orb = alphaOrbOf(item);
+  if (orb) return 'alphaOrbs:' + orb.key;
+  return /Manto do Último Guardião/.test(String(item?.name || '')) ? 'guardianMantle' : 'crown';
+};
 const isVisualItem = item => item?.kind === 'visual_boss';
 const isGuardianMantle = item => isVisualItem(item) && visualTypeOf(item) === 'guardianMantle';
 // Marcelo 2026-12-19: matar o Kaito conquista a fase, mas ela so abre
@@ -855,6 +885,18 @@ const normalizeGuardianMantleRemoval = raw => raw && typeof raw === 'object' ? {
 } : null;
 // Cosmetico desequipado nao ocupa capacidade fisica (mochila nem bau):
 // toda conta de espaco usa linhas fisicas, sem visual.
+const normalizeAlphaOrbs = raw => {
+  const given = {};
+  if (isObj(raw?.given)) for (const orb of ALPHA_ORBS) {
+    const e = raw.given[orb.key];
+    if (isObj(e) && Number.isFinite(e.at)) given[orb.key] = {
+      at: e.at, login: typeof e.login === 'string' ? e.login.slice(0, 80) : null,
+      characterName: typeof e.characterName === 'string' ? e.characterName.slice(0, 40) : null,
+      adminLogin: typeof e.adminLogin === 'string' ? e.adminLogin.slice(0, 80) : null,
+      itemId: alphaOrbItemId(orb.key) };
+  }
+  return { given };
+};
 const physicalCount = list => (list || []).filter(i => i && !isVisualItem(i)).length;
 const SLOT_SOCKETS = { weapon: 3, offhand: 0, helmet: 1, armor: 2, gloves: 1, boots: 1, amulet: 1, earring: 1, ring: 1, bracelet: 1 }; // total 12
 const GEM_DEFS = { Rubi: { stat: 'damage', base: 3 }, Safira: { stat: 'mana', base: 12 }, Esmeralda: { stat: 'hp', base: 28 }, 'Topázio': { stat: 'crit', base: 1.2 }, Ametista: { stat: 'main', base: 2 }, 'Ônix': { stat: 'defense', base: 2.5 }, Diamante: { stat: 'all', base: 1 } };
@@ -1387,7 +1429,7 @@ function reconcileGlorysWithdrawalReserves(s, now = Date.now()) {
 // passado. A divergencia por conta compara o total atual com baseline da
 // conta mais os movimentos dela, entao o alerta aponta conta, dia e trilha.
 const GLORYS_LEDGER_TYPES = new Set(['manual_credit', 'purchase_credit', 'market_purchase',
-  'market_sale', 'market_fee', 'npc_potion_sale', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid', 'account_deleted']);
+  'market_sale', 'market_fee', 'npc_potion_sale', 'system_market_sale', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid', 'account_deleted']);
 const glorysLedgerDay = at => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const emptyGlorysCounters = () => ({ manualCredited: 0, purchasedCredited: 0, feesBurned: 0, systemRevenue: 0, withdrawalsPaid: 0, accountDeletedBurned: 0 });
 // Marcelo 17:03: Vendedor NPC vende pocao do estoque do sistema p/ inicio
@@ -1406,7 +1448,7 @@ function recomputeGlorysCounters(ledger) {
     if (m.type === 'manual_credit') counters.manualCredited += m.amount;
     else if (m.type === 'purchase_credit') counters.purchasedCredited += m.amount;
     else if (m.type === 'market_fee') counters.feesBurned += Math.abs(m.amount);
-    else if (m.type === 'npc_potion_sale') counters.systemRevenue += Math.abs(m.amount);
+    else if (m.type === 'npc_potion_sale' || m.type === 'system_market_sale') counters.systemRevenue += Math.abs(m.amount);
     else if (m.type === 'withdrawal_paid') counters.withdrawalsPaid += Math.abs(m.amount);
     else if (m.type === 'account_deleted') counters.accountDeletedBurned += Math.abs(m.amount);
   }
@@ -1529,7 +1571,7 @@ function recordGlorysMovement(s, { id, type, accountKey, account, amount, availa
   if (type === 'manual_credit') ledger.counters.manualCredited += amount;
   else if (type === 'purchase_credit') ledger.counters.purchasedCredited += amount;
   else if (type === 'market_fee') ledger.counters.feesBurned += Math.abs(amount);
-  else if (type === 'npc_potion_sale') ledger.counters.systemRevenue = (ledger.counters.systemRevenue || 0) + Math.abs(amount);
+  else if (type === 'npc_potion_sale' || type === 'system_market_sale') ledger.counters.systemRevenue = (ledger.counters.systemRevenue || 0) + Math.abs(amount);
   else if (type === 'withdrawal_paid') ledger.counters.withdrawalsPaid += Math.abs(amount);
   else if (type === 'account_deleted') ledger.counters.accountDeletedBurned = (ledger.counters.accountDeletedBurned || 0) + Math.abs(amount);
   return { movement, existing: false };
@@ -1755,7 +1797,9 @@ function normalizeItem(raw) {
       item.classReq = null; item.perfect = false; item.fortify = 0;
       item.damage = 0; item.defense = 0; item.hp = 0; item.mana = 0; item.main = 0; item.crit = 0;
       item.sockets = []; item.extraStats = []; item.stackable = false; item.count = 1;
-      if (item.visualType === 'guardianMantle') { item.name = 'Manto do Último Guardião'; item.desc = 'Item visual exclusivo do Mestre Kaito. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'; }
+      const orb = alphaOrbOf(item);
+      if (orb) { item.name = alphaOrbName(orb); item.desc = 'Criadas em honra aos alphatest que estiveram aqui no começo e ajudaram a construir o jogo. Duas orbes ' + orb.label.toLowerCase() + ' girando ao redor do personagem. Só existem 10 no servidor inteiro, uma de cada cor. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'; }
+      else if (item.visualType === 'guardianMantle') { item.name = 'Manto do Último Guardião'; item.desc = 'Item visual exclusivo do Mestre Kaito. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'; }
       else { item.name = '👑 Coroa Carmesim do Primeiro Abate'; item.desc = 'Item visual exclusivo da primeira derrota do Chefe do Mapa. Equipa no slot visual, sem atributo de combate. Vendável entre jogadores.'; }
     }
   }
@@ -1896,6 +1940,86 @@ function makeSpecialItem(kind, level, rng) {
   }
   return normalizeItem({ ...base, ...(defs[kind] || { name: 'Item misterioso' }) });
 }
+// Marcelo 2026-12-21 (correcao): estoque inicial do Vendedor com 2 itens
+// de CADA slot em CADA tier: 2 armaduras, 2 botas, 2 luvas, 2 capacetes
+// e assim por diante nos 10 slots de combate (visual fora), em Comum,
+// Incomum, Raro e Epico: 80 anuncios. Preco nao-arma dentro da faixa
+// pedida (100-120, 250-300, 500-800, 1200-1500) e arma um pouco acima
+// do teto da faixa. Item fixo e deterministico, stats pela mesma formula
+// do makeItem, escada de nivel 5/10/15/20 para nao entregar poder de
+// bioma alto na mao de quem esta comecando, passando por normalizeItem.
+// Vendedor e o sistema: Glorys da venda queima como receita do sistema,
+// ninguem e creditado (igual pocao do NPC). As 8 chaves da primeira
+// leitura (common-weapon, common-armor etc.) sao subconjunto deste
+// catalogo com mesmo nome e preco, para completar sem duplicar se o
+// seed de 8 ja tiver rodado em algum ambiente.
+const MARKET_SEED_SELLER_KEY = 'system:market-seed';
+const MARKET_SEED_TIERS = [
+  { rarity: 'common', level: 5, lo: 100, hi: 120, weaponPrices: [130, 135], suffix: 'do Aprendiz', extraPct: 0.8 },
+  { rarity: 'uncommon', level: 10, lo: 250, hi: 300, weaponPrices: [330, 335], suffix: 'da Floresta', extraPct: 1.5 },
+  { rarity: 'rare', level: 15, lo: 500, hi: 800, weaponPrices: [880, 890], suffix: 'do Herói', extraPct: 2.5 },
+  { rarity: 'epic', level: 20, lo: 1200, hi: 1500, weaponPrices: [1650, 1675], suffix: 'do Campeão', extraPct: 3.5 },
+];
+// Classes rodando entre tiers: cada classe publica acha arma e
+// secundaria em 2 tiers. Espadachim fora: classe so de drop.
+const MARKET_SEED_WEAPON_CLASSES = [['warrior', 'archer'], ['archer', 'mage'], ['mage', 'priest'], ['priest', 'warrior']];
+const MARKET_SEED_OFFHAND_CLASSES = [['mage', 'priest'], ['priest', 'warrior'], ['warrior', 'archer'], ['archer', 'mage']];
+const MARKET_SEED_NAMES = {
+  weapon: { warrior: 'Espada', archer: 'Arco', mage: 'Cajado', priest: 'Maça Sagrada' },
+  offhand: { warrior: 'Escudo', archer: 'Aljava', mage: 'Orbe', priest: 'Relicário' },
+  helmet: ['Capuz', 'Elmo'], armor: ['Armadura', 'Túnica'], gloves: ['Luvas', 'Manoplas'],
+  boots: ['Botas', 'Sandálias'], amulet: ['Amuleto', 'Colar'], earring: ['Brinco', 'Argola'],
+  ring: ['Anel', 'Aliança'], bracelet: ['Braçadeira', 'Pulseira'],
+};
+// Posicao do preco dentro da faixa por slot (variante A, variante B).
+const MARKET_SEED_PRICE_POS = {
+  offhand: [0.7, 0.85], helmet: [0.5, 0.65], armor: [0.5, 0.65], gloves: [0.25, 0.4],
+  boots: [0.25, 0.4], amulet: [0.6, 0.75], earring: [0.35, 0.5], ring: [0.5, 0.65], bracelet: [0.4, 0.55],
+};
+const MARKET_SEED_CATALOG = MARKET_SEED_TIERS.flatMap((tier, ti) => SLOTS.flatMap(slot => [0, 1].map(variant => {
+  const classReq = slot === 'weapon' ? MARKET_SEED_WEAPON_CLASSES[ti][variant]
+    : slot === 'offhand' ? MARKET_SEED_OFFHAND_CLASSES[ti][variant] : null;
+  const baseName = classReq ? MARKET_SEED_NAMES[slot][classReq] : MARKET_SEED_NAMES[slot][variant];
+  // Couraca epica e a peca antiga do seed de 8, mesmo nome e preco.
+  const name = (tier.rarity === 'epic' && slot === 'armor' && variant === 0 ? 'Couraça' : baseName) + ' ' + tier.suffix;
+  const priceGlorys = slot === 'weapon' ? tier.weaponPrices[variant]
+    : Math.round(tier.lo + MARKET_SEED_PRICE_POS[slot][variant] * (tier.hi - tier.lo));
+  const cap = SLOT_SOCKETS[slot] || 0;
+  const sockets = slot === 'weapon' ? [1, 2, 3, 3][ti]
+    : slot === 'armor' ? Math.min(cap, [1, 1, 1, 2][ti] + (variant && ti >= 2 ? 1 : 0))
+    : Math.min(cap, ti === 0 ? variant : 1);
+  const pool = extraStatPool(slot, tier.rarity);
+  const stat = pool.length > 1 ? pool[variant] : extraStatBestForSlot(slot, tier.rarity);
+  const lines = variant === 0 ? 1 : (EXTRA_STAT_RARITY[tier.rarity]?.lines || 1);
+  let extraStats = stat ? Array.from({ length: lines }, () => ({ stat, pct: tier.extraPct })) : [];
+  // Chaves do seed de 8 com stats identicos aos de la, para ambiente
+  // que ja semeou 8 e ambiente novo terem a mesma peca.
+  if (tier.rarity === 'rare' && slot === 'ring' && variant === 0) extraStats = [{ stat: 'xp', pct: 2.5 }, { stat: 'xp', pct: 2 }];
+  if (tier.rarity === 'epic' && slot === 'armor' && variant === 0) extraStats = [{ stat: 'hp', pct: 3.5 }, { stat: 'defense', pct: 3 }, { stat: 'hp', pct: 2.5 }];
+  return { key: tier.rarity + '-' + slot + (variant ? '-2' : ''), slot, classReq,
+    rarity: tier.rarity, level: tier.level, name, priceGlorys, sockets, extraStats };
+})));
+function marketSeedItem(entry) {
+  const mult = RARITIES[entry.rarity], lv = entry.level;
+  return normalizeItem({
+    id: 'item-seed-v1-' + entry.key, kind: 'equipment', slot: entry.slot,
+    classReq: entry.classReq, rarity: entry.rarity, perfect: false, level: lv,
+    fortify: 0, locked: false, name: entry.name,
+    damage: entry.slot === 'weapon' ? Math.round((5 + lv * 1.7) * mult) : 0,
+    defense: ['offhand', 'helmet', 'armor', 'gloves', 'boots'].includes(entry.slot) ? Math.round((1.5 + lv * 0.75) * mult) : 0,
+    hp: Math.round((6 + lv * 3) * mult),
+    mana: Math.round((3 + lv * 1.5) * mult),
+    main: Math.max(1, Math.round((1 + lv * 0.35) * mult)),
+    crit: Math.round((1 + lv * 0.12) * mult * 10) / 10,
+    sockets: Array.from({ length: entry.sockets }, () => null),
+    extraStats: entry.extraStats || [], stackable: false, count: 1,
+  });
+}
+const normalizeMarketSeed = raw => isObj(raw) && Number.isFinite(raw.at) ? {
+  at: raw.at,
+  listingIds: (Array.isArray(raw.listingIds) ? raw.listingIds : []).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 200),
+  itemIds: (Array.isArray(raw.itemIds) ? raw.itemIds : []).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 200),
+} : null;
 // Marcelo (2026-12-17): drop 200% mais facil, taxas x3 no total
 // sobre a tabela anterior, inclusive pocao, teto de 100% por taxa.
 // Comum no mesmo nivel: pocao 20,01% no total (13,5% HP + 6,51%
@@ -3065,7 +3189,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, TERMS_VERSION, validateTermsAcceptance, normalizeTermsAcceptance, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState };
+export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, TERMS_VERSION, validateTermsAcceptance, normalizeTermsAcceptance, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState, ALPHA_ORBS, alphaOrbOf, alphaOrbName, alphaOrbItemId, visualTypeOf, normalizeAlphaOrbs };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -3113,7 +3237,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v3-20261221-alpha3');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v3-20261221-orbs-alphatest');
   // Versoes numeradas (Marcelo 2026-12-21): contar atualizacoes a partir
   // daqui, sem inventar contagem retroativa. Cada publicacao sobe +1 no
   // UPDATE_NUMBER, troca a versao Alpha N e registra em VERSOES.md.
@@ -3265,7 +3389,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, mapRelease: normalizeMapRelease(null), guardianMantleRemoval: null, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null, onlinePeak: null } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, mapRelease: normalizeMapRelease(null), guardianMantleRemoval: null, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null, onlinePeak: null, marketSeedV1: null, alphaOrbs: normalizeAlphaOrbs(null) } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -3498,6 +3622,8 @@ export function createGameServer(options = {}) {
     // Anuncio e venda normal, sem selo PT na vitrine.
     if (item) { delete item.ptDrop; item.count = int(l.quantity, 1, 100, item.count || 1); }
     const sellerClassId = sellerClassOfListing(l); // sem nome do player na vitrine (Marcelo 2026-12-21)
+    if (l.systemSeed === true && l.sellerAccountKey === MARKET_SEED_SELLER_KEY)
+      return { id: l.id, ownerId: MARKET_SEED_SELLER_KEY, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, systemSeed: true, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: 0, sellerNetGlorys: 0, feePercent: 0, createdAt: l.createdAt, status: l.status };
     return { id: l.id, ownerId: l.sellerAccountId, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
   }
   const marketStateFor = accountKey => ({ listings: marketListingsPublic(), glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT });
@@ -3811,6 +3937,54 @@ export function createGameServer(options = {}) {
     };
     return true;
   }
+  // Estoque inicial do sistema (Marcelo 2026-12-21): semeia por chave,
+  // marcador em world.marketSeedV1 com os ids ja semeados. Catalogo que
+  // cresce completa so o que falta: marcador antigo de 8 vira 80 sem
+  // duplicar e vendido nunca ressuscita em restart/deploy (id no
+  // marcador, anuncio existente em qualquer status ou transacao
+  // gravada nunca e recriado, rollback nao duplica).
+  function seedSystemMarketListings() {
+    if (!isObj(store.world)) store.world = { unlockedMap: 1, marketSeedV1: null };
+    if (!isObj(store.market)) store.market = { listings: {}, transactions: [], glorysCredits: [] };
+    if (!isObj(store.market.listings)) store.market.listings = {};
+    if (!isObj(store.items)) store.items = {};
+    const marker = normalizeMarketSeed(store.world.marketSeedV1);
+    const seededListings = new Set(marker?.listingIds || []);
+    const seededItems = new Set(marker?.itemIds || []);
+    const transacted = new Set((Array.isArray(store.market.transactions) ? store.market.transactions : []).map(t => t?.listingId));
+    const listedItemIds = new Set(Object.values(store.market.listings).map(l => l?.item?.id).filter(Boolean));
+    // Item do seed ja vendido esta na mochila/equipamento/bau de quem
+    // comprou ou no registro com dono diferente do sistema: nunca
+    // recriar, mesmo com marcador assimetrico ou transacao podada.
+    const ownedItemIds = new Set();
+    for (const a of Object.values(store.accounts)) if (a.profile) for (const { item } of collectItems(a.profile)) ownedItemIds.add(item.id);
+    for (const [id, rec] of Object.entries(store.items)) if (isObj(rec) && rec.owner && rec.owner !== MARKET_SEED_SELLER_KEY) ownedItemIds.add(id);
+    const now = Date.now();
+    let changed = false;
+    for (const entry of MARKET_SEED_CATALOG) {
+      const lid = 'listing-seed-v1-' + entry.key;
+      const item = marketSeedItem(entry);
+      if (!item) continue;
+      if (!seededListings.has(lid) || !seededItems.has(item.id)) changed = true;
+      seededListings.add(lid);
+      seededItems.add(item.id);
+      if (marker && (marker.listingIds.includes(lid) || marker.itemIds.includes(item.id))) continue;
+      if (ownedItemIds.has(item.id)) continue;
+      if (store.market.listings[lid] || transacted.has(lid) || listedItemIds.has(item.id)) continue;
+      store.market.listings[lid] = { id: lid, sellerAccountKey: MARKET_SEED_SELLER_KEY,
+        sellerAccountId: MARKET_SEED_SELLER_KEY, sellerName: 'Sistema',
+        sellerClassId: validClassId(entry.classReq), sourceType: 'item', systemSeed: true,
+        item, quantity: 1, priceGlorys: entry.priceGlorys, status: 'open', createdAt: now };
+      store.items[item.id] = { id: item.id, owner: MARKET_SEED_SELLER_KEY, kind: item.kind,
+        stackable: false, stackKey: null, core: itemCore(item), source: 'system-seed', createdAt: now };
+      listedItemIds.add(item.id);
+      changed = true;
+    }
+    if (!changed && marker) return false;
+    store.world.marketSeedV1 = { at: marker?.at || now, listingIds: [...seededListings], itemIds: [...seededItems] };
+    recomputeLedger();
+    return true;
+  }
   function normalizeLoadedStore(parsed) {
     const raw = parsed.raw;
     if (parsed.kind === 'merged' || parsed.kind === 'systems-v2') {
@@ -3883,6 +4057,7 @@ export function createGameServer(options = {}) {
         monsterRespawns: normalizeMonsterRespawns(isObj(raw.world) ? raw.world.monsterRespawns : null),
         dailyXpBonus: normalizeDailyXpBonus(isObj(raw.world) ? raw.world.dailyXpBonus : null),
         onlinePeak: normalizeOnlinePeak(isObj(raw.world) ? raw.world.onlinePeak : null),
+        marketSeedV1: normalizeMarketSeed(isObj(raw.world) ? raw.world.marketSeedV1 : null), alphaOrbs: normalizeAlphaOrbs(isObj(raw.world) ? raw.world.alphaOrbs : null),
         accountDeletionAudit: (isObj(raw.world) && Array.isArray(raw.world.accountDeletionAudit) ? raw.world.accountDeletionAudit : [])
           .filter(e => isObj(e) && isSafeId(e.id) && Number.isFinite(e.at)).slice(-200).map(e => ({
             id: e.id, at: e.at, action: 'account-deleted', source: 'self-service',
@@ -3947,7 +4122,8 @@ export function createGameServer(options = {}) {
       scaleVersion: raw.world.scaleVersion,
       wipeId: validWipeId(raw.world.wipeId) ? raw.world.wipeId : null,
       monsterRespawns: normalizeMonsterRespawns(raw.world.monsterRespawns),
-      dailyXpBonus: normalizeDailyXpBonus(raw.world.dailyXpBonus), onlinePeak: normalizeOnlinePeak(raw.world.onlinePeak) };
+      dailyXpBonus: normalizeDailyXpBonus(raw.world.dailyXpBonus), onlinePeak: normalizeOnlinePeak(raw.world.onlinePeak),
+      marketSeedV1: normalizeMarketSeed(raw.world.marketSeedV1), alphaOrbs: normalizeAlphaOrbs(raw.world.alphaOrbs) };
     store = s;
     const pendingGrandfatherListings = [];
     for (const [key, rawAccount] of Object.entries(raw.accounts)) {
@@ -4013,6 +4189,31 @@ export function createGameServer(options = {}) {
       const listingKey = isSafeId(rl.id) ? 'id:' + rl.id : null;
       if (listingKey && processedGrandfatherListings.has(listingKey)) continue;
       if (listingKey) processedGrandfatherListings.add(listingKey);
+      // Estoque do sistema em copia cacheada antiga: recria como
+      // sistema com id fixo, ou pula se o item ja foi vendido e esta
+      // com algum jogador. Nunca vira anuncio de jogador.
+      if (rl.systemSeed === true || (typeof rl.id === 'string' && rl.id.startsWith('listing-seed-v1-')) ||
+          (typeof rl.item?.id === 'string' && rl.item.id.startsWith('item-seed-v1-'))) {
+        const seedItem = rl.item ? normalizeItem(rl.item) : null;
+        if (seedItem && validGlorysPrice(rl.priceGlorys)) {
+          const lid = typeof rl.id === 'string' && rl.id.startsWith('listing-seed-v1-') ? rl.id : 'listing-seed-v1-' + seedItem.id.slice('item-seed-v1-'.length);
+          const owned = Object.values(s.accounts).some(a => collectItems(a.profile).some(({ item: ownedItem }) => ownedItem.id === seedItem.id));
+          if (!owned && !s.market.listings[lid] && !Object.values(s.market.listings).some(l => l.item?.id === seedItem.id)) {
+            s.market.listings[lid] = { id: lid, sellerAccountKey: MARKET_SEED_SELLER_KEY,
+              sellerAccountId: MARKET_SEED_SELLER_KEY, sellerName: 'Sistema',
+              sellerClassId: validClassId(seedItem.classReq), sourceType: 'item', systemSeed: true,
+              item: seedItem, quantity: 1, priceGlorys: rl.priceGlorys, status: 'open',
+              createdAt: int(rl.createdAt, 0, Date.now(), Date.now()) };
+            s.items[seedItem.id] = { id: seedItem.id, owner: MARKET_SEED_SELLER_KEY, kind: seedItem.kind,
+              stackable: false, stackKey: null, core: itemCore(seedItem), source: 'system-seed', createdAt: Date.now() };
+          }
+          const marker = normalizeMarketSeed(s.world.marketSeedV1) || { at: Date.now(), listingIds: [], itemIds: [] };
+          if (!marker.listingIds.includes(lid)) marker.listingIds.push(lid);
+          if (!marker.itemIds.includes(seedItem.id)) marker.itemIds.push(seedItem.id);
+          s.world.marketSeedV1 = marker;
+        }
+        continue;
+      }
       const ownerEntry = rl.ownerId
         ? Object.entries(s.accounts).find(([, a]) => a.id === rl.ownerId)
         : null;
@@ -4680,6 +4881,57 @@ export function createGameServer(options = {}) {
         store.world.dailyXpBonus = score(localBonus) > score(freshBonus) || (score(localBonus) === score(freshBonus) && localBonus.startsAt < freshBonus.startsAt) ? localBonus : freshBonus;
       } else store.world.dailyXpBonus = freshBonus;
       store.world.onlinePeak = mergeOnlinePeak(store.world.onlinePeak, local.world.onlinePeak);
+      { // Orbes dadas: uniao dos dois lados, registro mais antigo vence.
+        const freshOrbs = normalizeAlphaOrbs(store.world.alphaOrbs);
+        const localOrbs = normalizeAlphaOrbs(local.world?.alphaOrbs);
+        for (const orb of ALPHA_ORBS) {
+          const a = freshOrbs.given[orb.key], b = localOrbs.given[orb.key];
+          if (b && (!a || b.at < a.at)) freshOrbs.given[orb.key] = b;
+        }
+        store.world.alphaOrbs = freshOrbs;
+      }
+      // Marcador do estoque do sistema: uniao dos ids dos dois lados.
+      // Sem isso, instancia velha sem marcador ressemeia por cima de
+      // venda ja salva no conflito de CAS. E anuncio do sistema que so
+      // existe no lado local entra no fresco, senao o marcador unido
+      // impediria a semeadura de recriar o que o merge perdeu. Venda
+      // registrada em qualquer lado tira o anuncio da vitrine.
+      {
+        const freshSeed = normalizeMarketSeed(store.world.marketSeedV1);
+        const localSeed = normalizeMarketSeed(local.world.marketSeedV1);
+        if (freshSeed || localSeed) {
+          store.world.marketSeedV1 = {
+            at: Math.min(freshSeed?.at || Infinity, localSeed?.at || Infinity),
+            listingIds: [...new Set([...(freshSeed?.listingIds || []), ...(localSeed?.listingIds || [])])],
+            itemIds: [...new Set([...(freshSeed?.itemIds || []), ...(localSeed?.itemIds || [])])],
+          };
+        }
+        if (isObj(local.market?.listings)) {
+          if (!isObj(store.market)) store.market = { listings: {}, transactions: [], glorysCredits: [] };
+          if (!isObj(store.market.listings)) store.market.listings = {};
+          const soldSeed = new Set([...(store.market.transactions || []), ...(local.market.transactions || [])]
+            .map(t => t?.listingId).filter(id => typeof id === 'string' && id.startsWith('listing-seed-v1-')));
+          for (const id of soldSeed) delete store.market.listings[id];
+          const ownedItemIds = new Set();
+          for (const a of Object.values(store.accounts)) if (a.profile) for (const { item } of collectItems(a.profile)) ownedItemIds.add(item.id);
+          for (const l of Object.values(local.market.listings)) {
+            if (!isObj(l) || l.systemSeed !== true || typeof l.id !== 'string' || !l.id.startsWith('listing-seed-v1-')) continue;
+            if (store.market.listings[l.id] || soldSeed.has(l.id)) continue;
+            if (l.item?.id && ownedItemIds.has(l.item.id)) continue;
+            store.market.listings[l.id] = clone(l);
+            if (l.item?.id && isObj(local.items?.[l.item.id]) && !store.items?.[l.item.id]) {
+              if (!isObj(store.items)) store.items = {};
+              store.items[l.item.id] = clone(local.items[l.item.id]);
+            }
+          }
+          // Transacao de venda do sistema que so existe no local entra
+          // uma vez, para receita e marcador contarem a mesma historia.
+          const freshTxIds = new Set((store.market.transactions || []).map(t => t?.id));
+          for (const t of local.market.transactions || []) {
+            if (isObj(t) && t.systemSeed === true && t.id && !freshTxIds.has(t.id)) store.market.transactions.push(clone(t));
+          }
+        }
+      }
       if (store.world.onlinePeak) onlinePeak = { ...store.world.onlinePeak };
       applyPersistedMonsterRespawns();
     }
@@ -4734,6 +4986,10 @@ export function createGameServer(options = {}) {
         // o local que perdeu o CAS nao entra, o admin tenta de novo.
       }
     }
+    // Estoque do sistema completa tambem no merge, sem esperar
+    // restart: marcador unido com anuncio faltante nao pode virar
+    // falta permanente. Gravacao e do chamador do merge.
+    try { seedSystemMarketListings(); } catch {}
     recomputeLedger();
   }
   // Fila de mutacao: checar + alterar + gravar + desfazer sem corrida dentro
@@ -5306,6 +5562,7 @@ export function createGameServer(options = {}) {
         fresh.world.wipeId = wipeId;
         ensureGlorysLedger(fresh);
         store = fresh;
+        seedSystemMarketListings();
         const result = await persist({ forceBackup: true });
         // Estado vivo tambem zera: ninguem continua jogando conta apagada.
         for (const client of [...clients.values()]) supersedeClient(client, 'session-ended', { notify: true });
@@ -5319,7 +5576,7 @@ export function createGameServer(options = {}) {
         await persistSessions();
         console.log('Force wipe concluido (' + wipeId + '): contas zeradas, backup forcado gravado.');
         return { ok: true, existing: false, wipeId, before, savedAccounts: 0,
-          guilds: 0, marketListings: 0, memorial: 0, sessions: 0,
+          guilds: 0, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, memorial: 0, sessions: 0,
           storeRevision: result.storeRevision, backupWritten: result.backupWritten, lastBackupAt };
       } catch (err) {
         lastErr = err;
@@ -5351,6 +5608,18 @@ export function createGameServer(options = {}) {
     }
     const persistedPeak = normalizeOnlinePeak(store.world?.onlinePeak);
     if (persistedPeak) onlinePeak = { ...persistedPeak };
+    // Estoque inicial do Vendedor: semeia antes de ficar pronto e grava
+    // na hora, marcador e anuncios juntos, sem janela de ressemeadura.
+    if (!storageError && !sessionsLoadError) {
+      try {
+        if (seedSystemMarketListings()) await persistStore();
+      } catch (err) {
+        if (!err || err.code !== 'STORE_CONFLICT') {
+          storageError = err;
+          console.error('Semeadura do mercado falhou; servidor bloqueado:', err && err.message ? err.message : err);
+        }
+      }
+    }
     readyState = true;
     await claimInstanceEpoch();
     // Publicacao desta regra: sem horario gravado, o primeiro bonus
@@ -7027,11 +7296,14 @@ export function createGameServer(options = {}) {
     if (!listing || listing.status !== 'open') return { ok: false, reason: 'Anúncio não encontrado ou já vendido.' };
     if (listing.sellerAccountKey === accountKey) return { ok: false, reason: 'Seu próprio anúncio.' };
     if (!validGlorysPrice(listing.priceGlorys)) return { ok: false, reason: 'Anúncio antigo encerrado. O item volta para o dono.' };
-    const buyer = store.accounts[accountKey], seller = store.accounts[listing.sellerAccountKey];
-    if (!buyer || !seller) return { ok: false, reason: 'Conta da venda não encontrada; anúncio mantido.' };
+    const systemSeed = listing.systemSeed === true && listing.sellerAccountKey === MARKET_SEED_SELLER_KEY;
+    const buyer = store.accounts[accountKey], seller = systemSeed ? null : store.accounts[listing.sellerAccountKey];
+    if (!buyer || (!systemSeed && !seller)) return { ok: false, reason: 'Conta da venda não encontrada; anúncio mantido.' };
     const priceGlorys = listing.priceGlorys;
-    const feeGlorys = marketFeeGlorys(priceGlorys);
-    const sellerNetGlorys = priceGlorys - feeGlorys;
+    // Estoque do sistema: sem vendedor jogador, sem taxa de 5% separada.
+    // O preco cheio queima como receita do sistema no livro razao.
+    const feeGlorys = systemSeed ? 0 : marketFeeGlorys(priceGlorys);
+    const sellerNetGlorys = systemSeed ? 0 : priceGlorys - feeGlorys;
     if (gloryBalanceOf(buyer) < priceGlorys) return { ok: false, reason: 'Saldo de Glorys insuficiente.', glorys: gloryBalanceOf(buyer), priceGlorys };
     const buyerReceived = bundleOfListing(listing); let buyerGuard = null;
     let boughtCharacterSlot = null;
@@ -7088,13 +7360,13 @@ export function createGameServer(options = {}) {
     }
     ensureGlorysLedger(store); // baseline antes de qualquer saldo mexer
     const buyerBeforeGlorys = gloryBalanceOf(buyer);
-    const sellerBeforeGlorys = gloryBalanceOf(seller);
+    const sellerBeforeGlorys = systemSeed ? 0 : gloryBalanceOf(seller);
     buyer.server.glorys -= priceGlorys;
-    seller.server.glorys = sellerBeforeGlorys + sellerNetGlorys;
+    if (!systemSeed) seller.server.glorys = sellerBeforeGlorys + sellerNetGlorys;
     if (!Array.isArray(store.market.transactions)) store.market.transactions = [];
     const transaction = {
       id: newId('sale'), at: new Date().toISOString(), listingId: listing.id,
-      sellerAccountKey: listing.sellerAccountKey, sellerAccountId: seller.id, sellerName: listing.sellerName,
+      sellerAccountKey: listing.sellerAccountKey, sellerAccountId: systemSeed ? MARKET_SEED_SELLER_KEY : seller.id, sellerName: listing.sellerName,
       buyerAccountKey: accountKey, buyerAccountId: buyer.id,
       buyerName: buyer.profile.characters[slotIndex]?.name || buyer.profile.characters.find(Boolean)?.name || buyer.login,
       item: listing.sourceType === 'character' ? { kind: 'character', name: 'Personagem ' + listing.character.name + ' (' + (CLASSES[listing.character.classId]?.name || listing.character.classId) + ' Nv ' + (listing.character.level || 1) + ')' } : listing.item ? { id: listing.item.id, kind: listing.item.kind, name: listing.item.name, rarity: listing.item.rarity || null, level: listing.item.level || null } : { kind: listing.sourceType, name: itemLabelOf(null, listing.quantity) },
@@ -7106,27 +7378,35 @@ export function createGameServer(options = {}) {
     // preco e a taxa sai como movimento proprio que queima. O liquido do
     // vendedor e preco menos taxa, e a circulacao cai so a taxa.
     const saleItemName = transaction.item?.name || itemLabelOf(listing.item, listing.quantity);
-    recordGlorysMovement(store, { id: transaction.id + ':buyer', type: 'market_purchase',
-      accountKey, account: buyer, amount: -priceGlorys, availableDelta: -priceGlorys,
-      availableAfter: buyerBeforeGlorys - priceGlorys, reason: 'compra no Vendedor',
-      reference: transaction.id, source: 'market', counterpartyLogin: seller.login,
-      itemName: saleItemName, priceGlorys, feeGlorys });
-    recordGlorysMovement(store, { id: transaction.id + ':seller', type: 'market_sale',
-      accountKey: listing.sellerAccountKey, account: seller, amount: priceGlorys,
-      availableDelta: priceGlorys, availableAfter: sellerBeforeGlorys + priceGlorys,
-      reason: 'venda no Vendedor', reference: transaction.id, source: 'market',
-      counterpartyLogin: buyer.login, itemName: saleItemName, priceGlorys, feeGlorys });
-    recordGlorysMovement(store, { id: transaction.id + ':fee', type: 'market_fee',
-      accountKey: listing.sellerAccountKey, account: seller, amount: -feeGlorys,
-      availableDelta: -feeGlorys, availableAfter: sellerBeforeGlorys + sellerNetGlorys,
-      reason: 'taxa de ' + MARKET_FEE_PERCENT + '% do Vendedor queimada', reference: transaction.id, source: 'market',
-      counterpartyLogin: buyer.login, itemName: saleItemName, priceGlorys, feeGlorys });
+    if (systemSeed) {
+      recordGlorysMovement(store, { id: transaction.id + ':system', type: 'system_market_sale',
+        accountKey, account: buyer, amount: -priceGlorys, availableDelta: -priceGlorys,
+        availableAfter: buyerBeforeGlorys - priceGlorys, reason: 'estoque do sistema no Vendedor',
+        reference: transaction.id, source: 'market_seed', counterpartyLogin: 'Sistema',
+        itemName: saleItemName, priceGlorys, feeGlorys: 0 });
+    } else {
+      recordGlorysMovement(store, { id: transaction.id + ':buyer', type: 'market_purchase',
+        accountKey, account: buyer, amount: -priceGlorys, availableDelta: -priceGlorys,
+        availableAfter: buyerBeforeGlorys - priceGlorys, reason: 'compra no Vendedor',
+        reference: transaction.id, source: 'market', counterpartyLogin: seller.login,
+        itemName: saleItemName, priceGlorys, feeGlorys });
+      recordGlorysMovement(store, { id: transaction.id + ':seller', type: 'market_sale',
+        accountKey: listing.sellerAccountKey, account: seller, amount: priceGlorys,
+        availableDelta: priceGlorys, availableAfter: sellerBeforeGlorys + priceGlorys,
+        reason: 'venda no Vendedor', reference: transaction.id, source: 'market',
+        counterpartyLogin: buyer.login, itemName: saleItemName, priceGlorys, feeGlorys });
+      recordGlorysMovement(store, { id: transaction.id + ':fee', type: 'market_fee',
+        accountKey: listing.sellerAccountKey, account: seller, amount: -feeGlorys,
+        availableDelta: -feeGlorys, availableAfter: sellerBeforeGlorys + sellerNetGlorys,
+        reason: 'taxa de ' + MARKET_FEE_PERCENT + '% do Vendedor queimada', reference: transaction.id, source: 'market',
+        counterpartyLogin: buyer.login, itemName: saleItemName, priceGlorys, feeGlorys });
+    }
     const sellerAccountKey = listing.sellerAccountKey;
     delete store.market.listings[listing.id];
-    bumpRevision(sellerAccountKey, 'market');
+    if (!systemSeed) bumpRevision(sellerAccountKey, 'market');
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id, sellerDualbladeRevoked };
+    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: systemSeed ? 0 : MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: systemSeed ? 0 : seller.server.glorys, systemSeed, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id, sellerDualbladeRevoked };
   }
 
   // Compra de pocao no Vendedor NPC (estoque do sistema, infinito):
@@ -12125,6 +12405,145 @@ export function createGameServer(options = {}) {
     account.private.passwordAudit = audit.slice(-20);
   }
 
+  // Orbes do Alphatest pelo dashboard (Marcelo 2026-12-21): ele escolhe
+  // a conta e a cor. So 10, uma de cada cor, nunca repete: registro
+  // permanente em world.alphaOrbs + id fixo + varredura de perfis/mercado.
+  // Entrega no bau da conta (cosmetico nao ocupa espaco fisico), qualquer
+  // personagem equipa na aba Cosmeticos. Personagem e referencia/auditoria.
+  function alphaOrbsAdminState() {
+    const given = normalizeAlphaOrbs(store.world?.alphaOrbs).given;
+    const catalog = ALPHA_ORBS.map(orb => ({ ...orb, itemId: alphaOrbItemId(orb.key),
+      name: alphaOrbName(orb), given: !!given[orb.key],
+      givenTo: given[orb.key]?.login || null, givenAt: given[orb.key]?.at || null,
+      givenCharacter: given[orb.key]?.characterName || null }));
+    return { catalog, total: ALPHA_ORBS.length,
+      givenCount: catalog.filter(o => o.given).length,
+      remaining: catalog.filter(o => !o.given).length };
+  }
+  function alphaOrbOwnerScan(orb) {
+    const id = alphaOrbItemId(orb.key), name = alphaOrbName(orb);
+    for (const [key, account] of Object.entries(store.accounts)) {
+      if (!account.profile) continue;
+      for (const { item } of collectItems(account.profile))
+        if (item.id === id || item.name === name) return { accountKey: key, login: account.login, where: 'conta' };
+      for (const item of account.server?.pets?.inventory?.items || [])
+        if (item.id === id || item.name === name) return { accountKey: key, login: account.login, where: 'pet' };
+    }
+    for (const l of Object.values(store.market?.listings || {})) {
+      if (l.item && (l.item.id === id || l.item.name === name))
+        return { accountKey: l.sellerAccountKey, login: store.accounts[l.sellerAccountKey]?.login || null, where: 'mercado' };
+      for (const offer of Object.values(l.offers || {}))
+        for (const item of offer.paymentItems || [])
+          if (item.id === id || item.name === name)
+            return { accountKey: offer.buyerAccountKey, login: store.accounts[offer.buyerAccountKey]?.login || null, where: 'oferta' };
+    }
+    for (const m of store.memorial || []) {
+      const snap = m.snapshot || m.character || m;
+      const lists = [snap?.inventory || [], Object.values(snap?.equipment || {})];
+      for (const list of lists) for (const item of list)
+        if (item && (item.id === id || item.name === name))
+          return { accountKey: m.accountKey, login: store.accounts[m.accountKey]?.login || null, where: 'memorial' };
+    }
+    for (const d of Object.values(store.pendingDrops || {}))
+      if (d.item && (d.item.id === id || d.item.name === name))
+        return { accountKey: d.ownerAccountKey, login: store.accounts[d.ownerAccountKey]?.login || null, where: 'drop' };
+    const reg = store.items?.[id];
+    if (reg?.owner) return { accountKey: reg.owner, login: store.accounts[reg.owner]?.login || null, where: 'registro' };
+    return null;
+  }
+  async function grantAlphaOrbAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const colorKey = clean(body.color || body.orb || '', 32).trim().toLowerCase();
+    const orb = ALPHA_ORB_BY_KEY.get(colorKey);
+    if (!orb) return { ok: false, status: 400, code: 'invalid_orb',
+      reason: 'Cor inválida. Escolha uma das 10 cores das Orbes do Alphatest.' };
+    const confirmation = clean(body.confirmation || body.confirm || '', 48).trim();
+    if (confirmation !== orb.key)
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: confirme enviando as ' + alphaOrbName(orb) + '.' };
+    const characterName = clean(body.characterName || body.character || '', 24).trim();
+    const wantedSlot = Number.isInteger(body.slotIndex) ? body.slotIndex : null;
+    const wantedCreatedAt = Number.isFinite(body.createdAt) && body.createdAt > 0 ? body.createdAt : null;
+    const reason = clean(body.reason || '', 240) || null;
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      let character = null;
+      if (characterName || wantedSlot !== null || wantedCreatedAt !== null) {
+        const matches = (account.profile?.characters || [])
+          .map((char, slotIndex) => ({ char, slotIndex }))
+          .filter(({ char, slotIndex }) => char &&
+            (!characterName || normalizeLoginName(char.name) === normalizeLoginName(characterName)) &&
+            (wantedSlot === null || slotIndex === wantedSlot) &&
+            (wantedCreatedAt === null || char.createdAt === wantedCreatedAt));
+        if (!matches.length) return { ok: false, status: 404, code: 'character_not_found',
+          reason: 'Personagem de referência não encontrado nesta conta. Nenhuma orbe foi enviada.',
+          account: accountAdminPublic(accountKey, account), orbs: alphaOrbsAdminState() };
+        if (matches.length > 1) return { ok: false, status: 409, code: 'character_ambiguous',
+          reason: 'Mais de um personagem confere com a referência. Confira o slot antes de enviar.',
+          account: accountAdminPublic(accountKey, account), orbs: alphaOrbsAdminState() };
+        character = { name: matches[0].char.name, slotIndex: matches[0].slotIndex,
+          createdAt: matches[0].char.createdAt || null };
+      }
+      if (!isObj(store.world)) store.world = { unlockedMap: 1 };
+      store.world.alphaOrbs = normalizeAlphaOrbs(store.world.alphaOrbs);
+      const already = store.world.alphaOrbs.given[orb.key];
+      const owner = alphaOrbOwnerScan(orb);
+      if (already || owner) {
+        const holderLogin = already?.login || owner?.login || null;
+        if (owner?.accountKey === accountKey || (!owner && already?.login === account.login))
+          return { ok: true, changed: false, existing: true, accountKey,
+            orb: { ...orb, name: alphaOrbName(orb) }, orbs: alphaOrbsAdminState(),
+            account: accountAdminPublic(accountKey, account), __noSave: true };
+        return { ok: false, status: 409, code: 'orb_already_given',
+          reason: 'As ' + alphaOrbName(orb) + ' já foram dadas' +
+            (holderLogin ? ' para a conta ' + holderLogin : '') +
+            '. Só existe uma de cada cor, não dá para enviar de novo.',
+          account: accountAdminPublic(accountKey, account), orbs: alphaOrbsAdminState() };
+      }
+      if (!isObj(account.profile)) account.profile = emptyProfile();
+      if (!isObj(account.profile.chest)) account.profile.chest = { items: [], capacity: CHEST_BASE_CAP };
+      if (!Array.isArray(account.profile.chest.items)) account.profile.chest.items = [];
+      const item = normalizeItem({ id: alphaOrbItemId(orb.key), kind: 'visual_boss',
+        name: alphaOrbName(orb), level: 1, rarity: 'mythic', locked: false });
+      account.profile.chest.items.push(item);
+      registerItem(accountKey, item, 'admin-alpha-orbs');
+      if (item.id !== alphaOrbItemId(orb.key)) {
+        // registerItem renomeia id em conflito de dono: nunca nasce uma
+        // segunda orbe da mesma cor em silencio. Desfaz e recusa.
+        account.profile.chest.items = account.profile.chest.items.filter(i => i !== item);
+        delete store.items[item.id];
+        return { ok: false, status: 409, code: 'orb_already_given',
+          reason: 'As ' + alphaOrbName(orb) + ' já existem no servidor. Só existe uma de cada cor.',
+          account: accountAdminPublic(accountKey, account), orbs: alphaOrbsAdminState() };
+      }
+      // Loot guard: sem ele, grant na instancia que perde o merge CAS
+      // mescla o registro da cor mas perde o item, queimando a cor.
+      recordDeliveryGuard(accountKey, character?.slotIndex ?? null, item);
+      const at = Date.now();
+      store.world.alphaOrbs.given[orb.key] = { at, login: account.login,
+        characterName: character?.name || null, adminLogin: adminLoginUsed,
+        itemId: item.id };
+      if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+      const auditEntry = { id: newId('orbgrant'), at, action: 'admin-grant-alpha-orbs',
+        source: 'admin-dashboard', adminLogin: adminLoginUsed, color: orb.key,
+        orbName: alphaOrbName(orb), itemId: item.id, character, reason };
+      account.server.alphaOrbAdminAudit = [...(Array.isArray(account.server.alphaOrbAdminAudit)
+        ? account.server.alphaOrbAdminAudit : []), auditEntry].slice(-20);
+      account.updatedAt = at;
+      bumpRevision(accountKey, 'alpha-orbs-granted-admin', false);
+      return { ok: true, changed: true, existing: false, accountKey,
+        orb: { ...orb, name: alphaOrbName(orb) }, deliveredTo: 'chest',
+        character, audit: auditEntry, orbs: alphaOrbsAdminState(),
+        account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      notifyProfile(result.accountKey, 'alpha-orbs-granted-admin');
+      saveSoon(true);
+    }
+    return result;
+  }
+
+
   // Liberar pet pelo dashboard: pet e da conta (vale p/ todos os
   // personagens), mas a busca pode ser por conta ou personagem e um
   // personagem de referencia pode ficar na auditoria. O primeiro pet
@@ -12901,7 +13320,7 @@ export function createGameServer(options = {}) {
           at: new Date(m.at).toISOString(), day: m.day, sellerLogin: m.login,
           buyerLogin: m.counterpartyLogin, itemName: m.itemName,
           priceGlorys: m.priceGlorys, feeGlorys: Math.abs(m.amount), reference: m.reference })) },
-      systemRevenue: (() => { const sales = store.glorysLedger.movements.filter(m => m.type === 'npc_potion_sale');
+      systemRevenue: (() => { const sales = store.glorysLedger.movements.filter(m => m.type === 'npc_potion_sale' || m.type === 'system_market_sale');
         const byDay = new Map(); for (const m of sales) { const e = byDay.get(m.day) || { day: m.day, glorys: 0, sales: 0 };
           e.glorys += Math.abs(m.amount); e.sales++; byDay.set(m.day, e); }
         return { total: reconciliation.counters.systemRevenue || 0, count: sales.length,
@@ -13639,7 +14058,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -13925,6 +14344,40 @@ export function createGameServer(options = {}) {
             if (result.changed) { notifyProfile(result.accountKey, 'character-slots-admin'); saveSoon(true); }
             const { accountKey: _hiddenSlotsAccountKey, ...publicSlots } = result;
             return json(200, publicSlots);
+          }
+
+
+          if (url.pathname === '/api/admin/accounts/alpha-orbs' && (req.method === 'GET' || req.method === 'POST')) {
+            // Orbes do Alphatest: busca conta/personagem/email, catalogo
+            // das 10 cores com quem ja recebeu, envio auditado 1x por cor.
+            let target = '', body = {};
+            if (req.method === 'GET') {
+              target = clean(url.searchParams.get('account') || '', 254).trim();
+              if (!target) return json(200, { ok: true, orbs: alphaOrbsAdminState() });
+            } else {
+              body = await readBody(16_384);
+              if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+              target = clean(body.account || body.login || body.email || '', 254).trim();
+            }
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe conta, personagem ou email.' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira conta, personagem ou email.' });
+            if (entries.length > 1) return json(409, { ok: false, code: 'account_ambiguous',
+              reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+              candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+            const [accountKey] = entries[0];
+            if (req.method === 'GET') {
+              const account = store.accounts[accountKey];
+              return json(200, { ok: true, account: accountAdminPublic(accountKey, account),
+                orbs: alphaOrbsAdminState() });
+            }
+            const result = await grantAlphaOrbAdmin(accountKey, body,
+              adminCookieSession(req) ? adminLogin : 'admin-token');
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              account: result.account, orbs: result.orbs });
+            const { accountKey: _hiddenOrbAccountKey, ...publicOrbGrant } = result;
+            return json(200, publicOrbGrant);
           }
 
           if (url.pathname === '/api/admin/accounts/pets' && (req.method === 'GET' || req.method === 'POST')) {
@@ -14215,6 +14668,7 @@ export function createGameServer(options = {}) {
               const previous = { store: clone(store), storeRevision, lastBackupAt, lastPersistedText };
               try {
                 adoptParsed(parsed, previous.lastPersistedText);
+                seedSystemMarketListings();
                 // revisao continua monotonica a partir do estado atual (o
                 // backup do estado anterior nao pode parecer mais novo)
                 storeRevision = previous.storeRevision;

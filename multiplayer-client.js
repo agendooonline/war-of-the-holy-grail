@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v3-20261221-alpha3';
+  const BUILD_ID = 'v3-20261221-orbs-alphatest';
   const UPDATE_NUMBER = Number((BUILD_ID.match(/^v(\d+)-/) || [])[1]) || null;
   const GAME_VERSION = UPDATE_NUMBER ? 'Alpha ' + UPDATE_NUMBER : 'Alpha';
   let buildReloading = false;
@@ -2647,8 +2647,9 @@
       inspectPanel.innerHTML='<div class="mpInspectLoading">Buscando...</div>'+closeBtn;
     }else{
       const visualWorn=d.equipment?.visual||null;
-      const visualWear=visualWorn&&typeof visualTypeOf==='function'?'<span class="dollVisualWear '+(visualTypeOf(visualWorn)==='crown'?'crown':'guardianMantle')+'" style="background-image:url(\''+(visualTypeOf(visualWorn)==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae')+'\')"></span>':'';
-      const sprite=visualWear+(visualWorn&&typeof visualTypeOf==='function'&&visualTypeOf(visualWorn)==='guardianMantle'&&typeof waterRingsHtml==='function'?waterRingsHtml():'')+(typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'doll'):'');
+      const orbWorn=visualWorn&&typeof alphaOrbOf==='function'?alphaOrbOf(visualWorn):null;
+      const visualWear=visualWorn&&!orbWorn&&typeof visualTypeOf==='function'?'<span class="dollVisualWear '+(visualTypeOf(visualWorn)==='crown'?'crown':'guardianMantle')+'" style="background-image:url(\''+(visualTypeOf(visualWorn)==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae')+'\')"></span>':'';
+      const sprite=visualWear+(visualWorn&&typeof visualTypeOf==='function'&&visualTypeOf(visualWorn)==='guardianMantle'&&typeof waterRingsHtml==='function'?waterRingsHtml():'')+(orbWorn&&typeof alphaOrbsHtml==='function'?alphaOrbsHtml(orbWorn):'')+(typeof classSpriteHtml==='function'?classSpriteHtml(d.classId,'doll'):'');
       const equip=INSPECT_SLOTS.map(slot=>inspectTile(d.equipment?.[slot]||null,slot)).join('');
       inspectPanel.innerHTML=
         '<div class="dollStage" aria-label="Equipamentos do personagem">'+
