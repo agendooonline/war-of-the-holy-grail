@@ -939,7 +939,7 @@ function gloryHeldOf(account) {
 // do Marcelo) e Glorys = centavos x 5, sempre inteiro. Preco em BRL =
 // USD x PTAX de venda do Banco Central + spread de 3,5% (Marcelo,
 // 2026-12-21: custo Appmax 1%, margem 2,5%), cotacao travada
-// no pedido por 10 minutos. Neste item NAO ha gateway nem creditacao:
+// no pedido por 15 minutos (Marcelo, 2026-12-21). Neste item NAO ha gateway nem creditacao:
 // pedido nasce pending_payment e nenhum saldo muda. Pix via Mercado
 // Pago Checkout Transparente (so Pix, sem cartao) e creditacao apos
 // pagamento confirmado por webhook validado sao o item seguinte: sem
@@ -950,7 +950,7 @@ const GLORYS_PER_USD = 500;
 const GLORYS_BUY_MIN_USD_CENTS = 100;
 const GLORYS_BUY_MAX_USD_CENTS = 100_000; // US$ 1.000: trava provisoria
 const GLORYS_BUY_SPREAD_PERCENT = 3.5;
-const GLORYS_ORDER_TTL_MS = 10 * 60 * 1000;
+const GLORYS_ORDER_TTL_MS = 15 * 60 * 1000;
 const PTAX_CACHE_MS = 5 * 60 * 1000;
 const PTAX_FALLBACK_MAX_MS = 24 * 60 * 60 * 1000;
 const PTAX_SOURCE = 'Banco Central do Brasil, PTAX (Olinda), cotacao de venda';
@@ -2416,6 +2416,39 @@ function validateAdultDeclaration(value) {
   return { ok: true };
 }
 const ADULT_RULE_VERSION = 1;
+// Termo do cadastro (Marcelo 2026-12-21): aceite obrigatorio na conta
+// nova e na completacao de conta incompleta. Servidor exige a versao
+// vigente exata e grava versao/data/hora/fonte em account.terms (nivel
+// da conta, igual eligibility). Conta antiga completa nao e travada
+// retroativamente nesta entrega.
+const TERMS_VERSION = '2026-12-21.1';
+function validateTermsAcceptance(value, version) {
+  if (value === true && typeof version === 'string' && version !== TERMS_VERSION)
+    return { ok: false, field: 'termsAccepted', code: 'terms_version_outdated', reason: 'Os termos mudaram. Recarregue a página, leia e aceite a versão nova.' };
+  if (value !== true || version !== TERMS_VERSION)
+    return { ok: false, field: 'termsAccepted', code: 'terms_required', reason: 'Leia e aceite os Termos de Uso e Privacidade para continuar.' };
+  return { ok: true };
+}
+const validTermsIp = ip => typeof ip === 'string' && ip.length <= 45 &&
+  (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(ip) || /^[0-9a-fA-F:]+$/.test(ip)) ? ip : null;
+function makeTermsAcceptance(source, ip = null) {
+  return { version: TERMS_VERSION, acceptedAt: new Date().toISOString(), source, ip: validTermsIp(ip) };
+}
+function normalizeTermsAcceptance(raw) {
+  if (!isObj(raw)) return null;
+  if (typeof raw.version !== 'string' || !/^\d{4}-\d{2}-\d{2}\.\d+$/.test(raw.version)) return null;
+  if (raw.source !== 'register' && raw.source !== 'completion') return null;
+  if (typeof raw.acceptedAt !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.test(raw.acceptedAt) ||
+      !Number.isFinite(Date.parse(raw.acceptedAt))) return null;
+  const out = { version: raw.version, acceptedAt: raw.acceptedAt, source: raw.source, ip: validTermsIp(raw.ip) };
+  if (Array.isArray(raw.history)) {
+    const history = raw.history.map(h => normalizeTermsAcceptance({ ...h, history: undefined }))
+      .filter(Boolean).slice(-10);
+    if (history.length) out.history = history;
+  }
+  return out;
+}
 function makeEligibility(source) {
   return { adultDeclaredAt: new Date().toISOString(), adultRuleVersion: ADULT_RULE_VERSION, source };
 }
@@ -2434,6 +2467,9 @@ function accountMissingFields(account) {
   const missing = [];
   if (!storedCpfOf(account)) missing.push('cpf');
   if (!normalizeEligibility(account?.eligibility)) missing.push('birthDate');
+  // Conta antiga sem aceite da versao vigente completa no login, com
+  // sessao restrita e progresso preservado. Subir TERMS_VERSION reabre.
+  if (normalizeTermsAcceptance(account?.terms)?.version !== TERMS_VERSION) missing.push('terms');
   return missing;
 }
 const accountProfileComplete = account => accountMissingFields(account).length === 0;
@@ -2446,6 +2482,9 @@ function accountPrivatePublic(account) {
   const missingFields = accountMissingFields(account);
   return { name: priv.name || null, email: priv.email || null, exclusiveDualblade: accountCanUseDualblade(account), dualbladeUnlocked: account.server?.dualbladeUnlocked === true, hasCpf: !!cpf, cpfMasked: maskCpf(cpf), hasPhone: !!phone, phoneMasked: maskPhone(phone),
     adultDeclared: !!normalizeEligibility(account?.eligibility),
+    termsAccepted: !!normalizeTermsAcceptance(account?.terms),
+    termsVersion: normalizeTermsAcceptance(account?.terms)?.version || null,
+    termsAcceptedAt: normalizeTermsAcceptance(account?.terms)?.acceptedAt || null,
     mustChangePassword: account?.mustChangePassword === true,
     profileComplete: missingFields.length === 0, missingFields };
 }
@@ -2730,7 +2769,8 @@ function legacySanitizedAccounts(rawAccounts) {
       // eligibility valida entra no checksum legado: store antigo sem o
       // campo mantem o checksum de sempre, e rollback nao perde a
       // confirmacao de maioridade gravada no nivel da conta.
-      ...(normalizeEligibility(account.eligibility) ? { eligibility: normalizeEligibility(account.eligibility) } : {}), revision: Number.isInteger(account.revision) && account.revision >= 0 ? account.revision : 0,
+      ...(normalizeEligibility(account.eligibility) ? { eligibility: normalizeEligibility(account.eligibility) } : {}),
+      ...(normalizeTermsAcceptance(account.terms) ? { terms: normalizeTermsAcceptance(account.terms) } : {}), revision: Number.isInteger(account.revision) && account.revision >= 0 ? account.revision : 0,
       updatedAt: Number.isFinite(account.updatedAt) ? account.updatedAt : 0,
     };
   }
@@ -3025,7 +3065,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState };
+export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, TERMS_VERSION, validateTermsAcceptance, normalizeTermsAcceptance, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -3073,7 +3113,12 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-telefone-cadastro');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v1-20261221-pix15-versoes');
+  // Versoes numeradas (Marcelo 2026-12-21): contar atualizacoes a partir
+  // daqui, sem inventar contagem retroativa. Cada publicacao sobe +1 no
+  // UPDATE_NUMBER, troca a versao Alpha N e registra em VERSOES.md.
+  const UPDATE_NUMBER = Number((BUILD_ID.match(/^v(\d+)-/) || [])[1]) || null;
+  const GAME_VERSION = UPDATE_NUMBER ? 'Alpha ' + UPDATE_NUMBER : 'Alpha';
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -3851,6 +3896,8 @@ export function createGameServer(options = {}) {
         account.private = normalizePrivateDetails(account.private);
         const eligibility = normalizeEligibility(account.eligibility);
         if (eligibility) account.eligibility = eligibility; else delete account.eligibility;
+        const terms = normalizeTermsAcceptance(account.terms);
+        if (terms) account.terms = terms; else delete account.terms;
         const passwordReset = normalizePasswordReset(account.passwordReset);
         if (passwordReset && passwordReset.expiresAt > Date.now()) account.passwordReset = passwordReset; else delete account.passwordReset;
         if (account.mustChangePassword !== true) delete account.mustChangePassword;
@@ -3913,6 +3960,7 @@ export function createGameServer(options = {}) {
         updatedAt: Number.isFinite(rawAccount.updatedAt) ? rawAccount.updatedAt : 0,
         private: normalizePrivateDetails(rawAccount.private),
         ...(normalizeEligibility(rawAccount.eligibility) ? { eligibility: normalizeEligibility(rawAccount.eligibility) } : {}),
+        ...(normalizeTermsAcceptance(rawAccount.terms) ? { terms: normalizeTermsAcceptance(rawAccount.terms) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
         server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
@@ -4216,7 +4264,7 @@ export function createGameServer(options = {}) {
     const accounts = {};
     for (const [key, a] of Object.entries(store.accounts))
       accounts[key] = { profile: clone(a.profile), server: clone(a.server), revision: a.revision,
-        eligibility: normalizeEligibility(a.eligibility) };
+        eligibility: normalizeEligibility(a.eligibility), terms: normalizeTermsAcceptance(a.terms) };
     return { accounts, world: clone(store.world), pendingDrops: clone(store.pendingDrops || {}), glorysWithdrawals: clone(store.glorysWithdrawals || {}), glorysLedger: clone(store.glorysLedger || null),
       memorial: clone(store.memorial || []), tombstones: clone(store.tombstones || []) };
   }
@@ -4362,6 +4410,10 @@ export function createGameServer(options = {}) {
       }
       const localEligibility = normalizeEligibility(la.eligibility);
       if (localEligibility && !normalizeEligibility(a.eligibility)) a.eligibility = localEligibility;
+      const localTerms = normalizeTermsAcceptance(la.terms);
+      const freshTerms = normalizeTermsAcceptance(a.terms);
+      if (localTerms && (!freshTerms || Date.parse(localTerms.acceptedAt) > Date.parse(freshTerms.acceptedAt)))
+        a.terms = localTerms;
       if (!isObj(a.server)) a.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
       const freshUnlockedBefore = characterSlotsUnlockedOf(a);
       const localUnlocked = isObj(la.server) && Number.isInteger(la.server.characterSlotsUnlocked)
@@ -10129,7 +10181,7 @@ export function createGameServer(options = {}) {
     refreshGuildMember(accountKey, slot);
     observeOnlinePeak(); // pico nasce no join, nao em leitura de health/dashboard
     send(c, {
-      type: 'welcome', buildId: BUILD_ID, instanceId: INSTANCE_ID, bootAt: BOOT_AT, singleChannel: true, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true,
+      type: 'welcome', buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, instanceId: INSTANCE_ID, bootAt: BOOT_AT, singleChannel: true, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -11980,6 +12032,8 @@ export function createGameServer(options = {}) {
     const chars = account.profile?.characters || [];
     return { login: account.login, characters: charactersOfAccount(account),
       emailMasked: maskEmail(account.private?.email), cpfMasked: maskCpf(storedCpfOf(account)), phoneMasked: maskPhone(storedPhoneOf(account)),
+      termsVersion: normalizeTermsAcceptance(account.terms)?.version || null,
+      termsAcceptedAt: normalizeTermsAcceptance(account.terms)?.acceptedAt || null,
       glorys, glorysHeld, glorysTotal: glorys + glorysHeld,
       characterSlotsUnlocked: characterSlotsUnlockedOf(account),
       characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS,
@@ -12789,6 +12843,7 @@ export function createGameServer(options = {}) {
     const feeMovements = store.glorysLedger.movements.filter(m => m.type === 'market_fee');
     const summary = {
       ok: true,
+      buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER,
       permadeathEnabled: PERMADEATH_ENABLED,
       kaito: bossMonster ? { level: bossMonster.level, hp: bossMonster.maxHp, damage: Math.round(bossMonster.baseDamage || bossMonster.damage), xp: bossMonster.xp, defense: Math.round(bossMonster.defense * 10) / 10, respawnSeconds: bossRespawnMs / 1000, deadUntil: bossMonster.deadUntil || 0 } : null,
       onlineCount: online.length, online,
@@ -13542,7 +13597,7 @@ export function createGameServer(options = {}) {
       // Toda resposta HTTP carrega o build: handshake do login (e de
       // qualquer chamada) nao depende da rota lembrar de incluir.
       if (payload && typeof payload === 'object' && !Array.isArray(payload) && !payload.buildId)
-        payload = { ...payload, buildId: BUILD_ID };
+        payload = { ...payload, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER };
       if (res.destroyed || res.writableEnded) return;
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
       res.end(JSON.stringify(payload));
@@ -13584,7 +13639,7 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -13643,7 +13698,7 @@ export function createGameServer(options = {}) {
             if (gate) return json(403, { ok: false, code: 'account_completion_required', missingFields: gate.missingFields, reason: 'Complete seu cadastro para jogar.' });
           }
         }
-        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, buildId: BUILD_ID, protocol: 2, capabilities: CAPABILITIES, passwordResetConfigured: passwordResetEmailConfigured, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
+        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, protocol: 2, capabilities: CAPABILITIES, passwordResetConfigured: passwordResetEmailConfigured, termsVersion: TERMS_VERSION, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
         if (url.pathname.startsWith('/api/admin/')) {
           if (req.method === 'POST' && url.pathname === '/api/admin/login') {
             if (!adminLoginConfigured) return json(503, { ok: false, code: 'admin_login_not_configured',
@@ -14363,6 +14418,7 @@ export function createGameServer(options = {}) {
             const phoneV = validatePhone(body.phone); if (!phoneV.ok) return badField(phoneV);
             const birthV = validateBirthDate(body.birthDate); if (!birthV.ok) return badField(birthV);
             const declV = validateAdultDeclaration(body.adultDeclaration); if (!declV.ok) return badField(declV);
+            const termsV = validateTermsAcceptance(body.termsAccepted, body.termsVersion); if (!termsV.ok) return badField(termsV);
             const pwV = validateNewPassword(body.password); if (!pwV.ok) return badField(pwV);
             if (typeof body.confirmPassword !== 'string' || body.password !== body.confirmPassword)
               return json(400, { ok: false, field: 'confirmPassword', code: 'password_mismatch', reason: 'As senhas não conferem.' });
@@ -14390,7 +14446,7 @@ export function createGameServer(options = {}) {
             let passwordHash;
             try { passwordHash = await gatedHashPassword(body.password, salt); }
             catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
-            const account = { id: 'srv-' + crypto.randomBytes(8).toString('hex'), login, salt, hash: passwordHash, algo: 'scrypt', createdAt: Date.now(), profile: emptyProfile(), private: { name: nameV.name, email: emailV.email, cpf: cpfV.cpf, phone: phoneV.phone }, eligibility: makeEligibility('register'), revision: 0, updatedAt: Date.now(), server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS, legacyMigrationDone: true, visualSlotMigrated: true } }; // cadastro novo ja nasce no slot visual; trava futura e escolha do dono sem migracao pendente; nascimento nao e gravado
+            const account = { id: 'srv-' + crypto.randomBytes(8).toString('hex'), login, salt, hash: passwordHash, algo: 'scrypt', createdAt: Date.now(), profile: emptyProfile(), private: { name: nameV.name, email: emailV.email, cpf: cpfV.cpf, phone: phoneV.phone }, eligibility: makeEligibility('register'), terms: makeTermsAcceptance('register', clientIp), revision: 0, updatedAt: Date.now(), server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS, legacyMigrationDone: true, visualSlotMigrated: true } }; // cadastro novo ja nasce no slot visual; trava futura e escolha do dono sem migracao pendente; nascimento nao e gravado
             let accountKey = login.toLowerCase();
             const result = await commit(() => {
               // Unicidade sem caixa: email e CPF de outra conta dao 409.
@@ -14528,10 +14584,16 @@ export function createGameServer(options = {}) {
           else if (missingBefore.includes('cpf')) { const v = validateCpf(body.cpf); return fail(400, { field: v.field, code: v.code, reason: v.reason }); }
           if (present(body.phone)) { const v = validatePhone(body.phone); if (!v.ok) return fail(400, { field: v.field, code: v.code, reason: v.reason }); updates.phone = v.phone; }
           let eligibilityCandidate = null;
+          let termsCandidate = null;
           if (present(body.birthDate) || missingBefore.includes('birthDate')) {
             const v = validateBirthDate(body.birthDate); if (!v.ok) return fail(400, { field: v.field, code: v.code, reason: v.reason });
             const d = validateAdultDeclaration(body.adultDeclaration); if (!d.ok) return fail(400, { field: d.field, code: d.code, reason: d.reason });
             eligibilityCandidate = makeEligibility('completion');
+          }
+          if (missingBefore.includes('terms')) {
+            const t = validateTermsAcceptance(body.termsAccepted, body.termsVersion);
+            if (!t.ok) return fail(400, { field: t.field, code: t.code, reason: t.reason });
+            termsCandidate = makeTermsAcceptance('completion', clientIpFromRequest(req));
           }
           const existingCpf = storedCpfOf(account);
           const existingPhone = storedPhoneOf(account);
@@ -14568,6 +14630,8 @@ export function createGameServer(options = {}) {
               return { ok: false, status: 400, field: 'cpf', code: 'cpf_required', reason: 'Informe seu CPF.' };
             if (freshMissing.includes('birthDate') && !eligibilityCandidate)
               return { ok: false, status: 400, field: 'birthDate', code: 'birth_date_required', reason: 'Informe sua data de nascimento.' };
+            if (freshMissing.includes('terms') && !termsCandidate)
+              return { ok: false, status: 400, field: 'termsAccepted', code: 'terms_required', reason: 'Leia e aceite os Termos de Uso e Privacidade para continuar.' };
             if (updates.email && Object.entries(store.accounts).some(([k, a]) => k !== accountKey && emailKeyOf(a) === updates.email))
               return { ok: false, status: 409, field: 'email', code: 'email_taken', reason: 'Esse email já tem conta.' };
             if (updates.cpf && Object.entries(store.accounts).some(([k, a]) => k !== accountKey && storedCpfOf(a) === updates.cpf))
@@ -14595,6 +14659,13 @@ export function createGameServer(options = {}) {
             // existente nunca e sobrescrito em silencio.
             if (eligibilityCandidate && !normalizeEligibility(fresh.eligibility))
               fresh.eligibility = eligibilityCandidate;
+            if (termsCandidate && normalizeTermsAcceptance(fresh.terms)?.version !== termsCandidate.version) {
+              const previous = normalizeTermsAcceptance(fresh.terms);
+              fresh.terms = previous
+                ? { ...termsCandidate, history: [...(previous.history || []),
+                    { version: previous.version, acceptedAt: previous.acceptedAt, source: previous.source, ip: previous.ip }].slice(-10) }
+                : termsCandidate;
+            }
             fresh.updatedAt = Date.now();
             return { ok: true };
           }, { priority: 'high' });

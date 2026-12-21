@@ -375,8 +375,18 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261221-telefone-cadastro';
+  const BUILD_ID = 'v1-20261221-pix15-versoes';
+  const UPDATE_NUMBER = Number((BUILD_ID.match(/^v(\d+)-/) || [])[1]) || null;
+  const GAME_VERSION = UPDATE_NUMBER ? 'Alpha ' + UPDATE_NUMBER : 'Alpha';
   let buildReloading = false;
+  // Versao visivel derivada do BUILD_ID: sem hardcode divergente no HTML.
+  try {
+    const label = UPDATE_NUMBER ? ('Versão ' + GAME_VERSION + ' • Atualização ' + UPDATE_NUMBER) : ('Versão ' + GAME_VERSION);
+    window.__WOHG_VERSION_LABEL = label;
+    document.querySelectorAll('[data-game-version]').forEach(el => { el.textContent = label; });
+    const landing = document.querySelector('[data-game-version-landing]');
+    if (landing) landing.textContent = label + ' • permadeath desligado nos testes.';
+  } catch {}
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
     // Se o primeiro reload cair ainda no deploy e trouxer HTML velho,
@@ -828,8 +838,8 @@
   // data de nascimento.
   function mirrorServerSession(user) {
     const store = loadAuthStore();
-    const missingFields = Array.isArray(user.missingFields) ? user.missingFields.filter(f => f === 'cpf' || f === 'birthDate') : [];
-    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, hasPhone: !!user.hasPhone, phoneMasked: user.phoneMasked || null, adultDeclared: !!user.adultDeclared, mustChangePassword: user.mustChangePassword === true, exclusiveDualblade: user.exclusiveDualblade === true, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
+    const missingFields = Array.isArray(user.missingFields) ? user.missingFields.filter(f => f === 'cpf' || f === 'birthDate' || f === 'terms') : [];
+    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, hasPhone: !!user.hasPhone, phoneMasked: user.phoneMasked || null, adultDeclared: !!user.adultDeclared, termsAccepted: !!user.termsAccepted, termsVersion: user.termsVersion || null, termsAcceptedAt: user.termsAcceptedAt || null, mustChangePassword: user.mustChangePassword === true, exclusiveDualblade: user.exclusiveDualblade === true, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
     store.sessionUserId = user.id;
     saveAuthStore(store);
   }
@@ -837,7 +847,7 @@
     const user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
     if (!user) return false;
     if (typeof accountCompleteClient === 'function') return !accountCompleteClient(user);
-    return user.profileComplete === false || (Array.isArray(user.missingFields) && user.missingFields.length > 0) || !user.hasCpf || !user.adultDeclared;
+    return user.profileComplete === false || (Array.isArray(user.missingFields) && user.missingFields.length > 0) || !user.hasCpf || !user.adultDeclared || !user.termsAccepted;
   }
   // Migracao/perfil capturados no login incompleto ficam so em memoria:
   // nada sincroniza nem migra antes de completar; depois mescla igual.
@@ -1459,6 +1469,7 @@
     const checks = [validatePersonName(details.name), validateEmail(details.email || login),
       validateCpf(details.cpf), (typeof validatePhone === 'function' ? validatePhone(details.phone) : { ok: true }),
       validateBirthDate(details.birthDate), validateAdultDeclaration(details.adultDeclaration),
+      (typeof validateTermsAcceptance === 'function' ? validateTermsAcceptance(details.termsAccepted, details.termsVersion) : { ok: false, field: 'termsAccepted', code: 'terms_required', reason: 'Leia e aceite os Termos de Uso e Privacidade para continuar.' }),
       validateNewPassword(password)];
     for (const v of checks) if (!v.ok) return v;
     if (typeof confirmPassword !== 'string' || password !== confirmPassword)
@@ -1500,7 +1511,7 @@
       // Cadastro NAO manda login (era login=email e o servidor rejeitava
       // o @); login interno nasce derivado do email no servidor.
       const payload = mode === 'create'
-        ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), phone: String(details.phone || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, password, confirmPassword, remember }
+        ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), phone: String(details.phone || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, termsAccepted: details.termsAccepted === true, termsVersion: details.termsVersion, password, confirmPassword, remember }
         : { login, password, remember };
       const authPath = mode === 'create' ? '/api/auth/register' : '/api/auth/login';
       // Cadastro espera fila de commit+CAS: teto maior que o do login
@@ -1597,6 +1608,9 @@
         if (present(details.birthDate) || missing.includes('birthDate')) {
           const v = validateBirthDate(details.birthDate); if (!v.ok) return v;
           const d = validateAdultDeclaration(details.adultDeclaration); if (!d.ok) return d;
+        }
+        if (missing.includes('terms') && typeof validateTermsAcceptance === 'function') {
+          const t = validateTermsAcceptance(details.termsAccepted, details.termsVersion); if (!t.ok) return t;
         }
       }
       if (present(details.phone) && typeof validatePhone === 'function') {

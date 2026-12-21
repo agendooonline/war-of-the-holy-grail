@@ -60,7 +60,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <div class="topbar">
 <div>
 <h1>Dashboard admin: Glorys</h1>
-<p class="small">Sessão de <strong id="sessionUser">admin</strong>. Atualização automática a cada 10 segundos.</p>
+<p class="small">Sessão de <strong id="sessionUser">admin</strong>. Atualização automática a cada 10 segundos. <strong id="gameVersion">Versão -</strong> <span id="gameBuild"></span></p>
 </div>
 <div class="actions">
 <button class="sec" id="refreshBtn" type="button">Atualizar agora</button>
@@ -414,6 +414,8 @@ function render(d) {
   const purchasedToday = purchasedByDay.find(x => x.day === today);
   const feesToday = feeDays.find(x => x.day === today);
   const permadeathEnabled = d.permadeathEnabled ?? overview.permadeathEnabled;
+  $('gameVersion').textContent = d.version ? ('Versão ' + d.version + (d.updateNumber ? ' • Atualização ' + d.updateNumber : '')) : 'Versão -';
+  $('gameBuild').textContent = d.buildId ? ('(' + d.buildId + ')') : '';
   $('statPermadeath').textContent = permadeathEnabled === false ? 'Desativado' : permadeathEnabled === true ? 'Ligado' : '-';
   $('statPermadeathHint').textContent = permadeathEnabled === false ? 'morte respawna sem apagar personagem' : 'alpha teste pessoal';
   const kaito = d.kaito || overview.kaito;
@@ -533,11 +535,11 @@ function render(d) {
           '</span>', dest, esc(w.status), actions || '-'];
     }));
 
-  $('accounts').innerHTML = table(['Conta', 'Personagens', 'Slots', 'Email', 'CPF', 'Disponível', 'Reservado', 'Total', 'Online'],
+  $('accounts').innerHTML = table(['Conta', 'Personagens', 'Slots', 'Email', 'CPF', 'Termo', 'Disponível', 'Reservado', 'Total', 'Online'],
     (d.accounts || []).map(a => ['<span class="clickable" data-account="' + esc(a.login) + '">' + esc(a.login) + '</span>',
       chars(a.characters),
       esc(a.characterSlotsUnlocked ?? '-') + '/' + esc(a.characterSlotsMax ?? 5),
-      esc(a.emailMasked || '-'), esc(a.cpfMasked || '-'),
+      esc(a.emailMasked || '-'), esc(a.cpfMasked || '-'), esc(a.termsVersion || 'pendente'),
       fmt(a.glorys), fmt(a.glorysHeld), fmt(a.glorysTotal), a.online ? 'sim' : 'não']));
 
   const onlineNames = new Set((d.online || []).map(o => o.name));

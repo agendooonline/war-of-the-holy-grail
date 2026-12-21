@@ -459,6 +459,16 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 @media(max-width:380px){.authPair{grid-template-columns:minmax(0,1fr)}}
 .authDeclaration{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 .authDeclaration input{width:22px;height:22px;accent-color:#d9ad55;flex:0 0 auto}
+.termsLink{background:none;border:0;color:#ffe59a;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer;padding:2px 0}
+.termsOverlay{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,3,1,.78)}
+.termsOverlay.hidden{display:none}
+.termsBox{width:min(760px,100%);max-height:min(86dvh,820px);display:flex;flex-direction:column;border:var(--frame);border-radius:18px;background:linear-gradient(165deg,rgba(43,29,16,.99),rgba(16,11,7,.99));box-shadow:0 26px 60px rgba(0,0,0,.66);color:#fff3d6;text-align:left}
+.termsHead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 10px;border-bottom:1px solid rgba(232,194,106,.28)}
+.termsHead h2{margin:0;font-size:20px;color:#ffe59a}
+.termsBody{overflow:auto;padding:12px 18px 18px;line-height:1.5;font-size:14.5px}
+.termsBody h3{color:#ffe59a;margin:16px 0 6px;font-size:16px}
+.termsBody p,.termsBody li{margin:6px 0}
+.termsFoot{padding:12px 18px 16px;border-top:1px solid rgba(232,194,106,.28)}
 .authPanel input{font-size:16px}
 .authGrid label{display:flex;flex-direction:column;gap:6px;color:#f3d9a4;font-weight:700}
 .authGrid input{min-height:48px}
@@ -2739,10 +2749,23 @@ body:has(#startScreen:not(.hidden)) #mpChat,body:has(#startScreen:not(.hidden)) 
 .landingMarketCopy span{display:block;margin-top:3px;color:#fff3d6;font-size:13.5px;font-weight:650;line-height:1.3;text-shadow:0 1px 6px #000}
 .landingMarketBadge{margin-left:auto;flex:0 0 auto;padding:8px 12px;border:1px solid rgba(255,217,120,.55);border-radius:99px;background:rgba(0,0,0,.38);color:#ffe59a;font-size:11px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
 .landingAlpha{margin-top:8px}
+.gameVersion{margin-top:10px;color:rgba(255,243,214,.72);font-size:12px;font-weight:800;letter-spacing:.04em;text-align:center}
 @media(max-height:760px) and (min-width:821px){.landingMarket{min-height:64px;padding-block:7px}.landingMarketIcon{width:46px;height:46px;flex-basis:46px}.landingMarketCopy b{font-size:19px}}
 @media(max-width:700px){.landingMarketBadge{display:none}}
 @media(max-width:430px){.landingMarket{gap:10px;min-height:68px;padding:9px 11px}.landingMarketIcon{width:44px;height:44px;flex-basis:44px;border-radius:11px}.landingMarketCopy b{font-size:18px}.landingMarketCopy span{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.landingSprite{animation:none}}
+/* BETATEST_ABERTO_20261221: Marcelo mandou avisar no comeco do jogo que o
+   betatest foi aberto. Faixa na tela inicial, abaixo do logo e fora da
+   landingHero, para aparecer deslogado e tambem na selecao de personagens.
+   Some sozinha ao entrar no mundo, sem modal e sem poluir o HUD. */
+.betaBanner{position:relative;z-index:3;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;width:fit-content;max-width:min(880px,94vw);margin:6px auto 10px;padding:8px 16px;border:1px solid rgba(255,217,120,.72);border-radius:16px;background:linear-gradient(90deg,rgba(74,45,10,.96),rgba(24,15,6,.97) 58%,rgba(10,7,4,.97));box-shadow:inset 0 1px 0 rgba(255,244,214,.28),0 14px 30px rgba(0,0,0,.42);color:#fff3d6;font-size:13.5px;font-weight:650;line-height:1.35;text-align:center}
+.betaBanner b{color:#ffe59a}
+.betaSeal{display:inline-flex;gap:8px;align-items:center;padding:6px 13px;border:1px solid #ffe2a0;border-radius:99px;background:linear-gradient(180deg,#ffe59a,#f6c453 55%,#b9822e);color:#241605;font-size:12px;font-weight:900;letter-spacing:.14em;text-transform:uppercase;box-shadow:0 8px 22px rgba(246,196,83,.45),inset 0 2px 0 rgba(255,255,255,.8);white-space:nowrap}
+.betaSeal i{width:8px;height:8px;border-radius:50%;background:#1e7a34;box-shadow:0 0 0 0 rgba(46,160,67,.55);animation:betaAbertoPulse 1.8s ease-out infinite}
+@keyframes betaAbertoPulse{0%{box-shadow:0 0 0 0 rgba(46,160,67,.55)}70%{box-shadow:0 0 0 7px rgba(46,160,67,0)}100%{box-shadow:0 0 0 0 rgba(46,160,67,0)}}
+@media(max-height:1000px) and (min-width:821px){.betaBanner{margin:2px auto 6px;padding:6px 14px;font-size:13px}.titleLayout.authLocked .gameLogo{width:clamp(200px,26dvh,262px)!important}}
+@media(max-width:430px){.betaBanner{font-size:12.5px;padding:8px 11px}.betaSeal{font-size:11.5px;padding:5px 11px}}
+@media(prefers-reduced-motion:reduce){.betaSeal i{animation:none}}
 
 
 /* STI_CARDS_LANDING_20261218: 15 frentes. Palco unico, sprites quadrados sem corte,
@@ -3031,6 +3054,7 @@ body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;ma
     <header class="titleHead">
       <h1 class="srOnly">War of the Holy Grail</h1>
       <img class="gameLogo" src="assets/ext-src.webp?v=cba526cfe6263024" alt="War of the Holy Grail">
+      <div class="betaBanner" role="status"><span class="betaSeal"><i aria-hidden="true"></i>Betatest aberto</span><span><b>O betatest abriu!</b> Joga aí e conta pra gente o que achou.</span></div>
     </header>
     <div class="landingGrid">
       <section class="landingHero" aria-label="War of the Holy Grail">
@@ -3050,7 +3074,7 @@ body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;ma
           <span class="landingMarketCopy"><b>Tudo no jogo pode ser vendido</b><span>Anuncie no mercado e venda para outros jogadores por Glorys.</span></span>
           <span class="landingMarketBadge" aria-hidden="true">Mercado aberto</span>
         </div>
-        <div class="landingAlpha">Alpha: permadeath desligado nos testes.</div>
+        <div class="landingAlpha" data-game-version-landing>Versão Alpha 1 • Atualização 1 • permadeath desligado nos testes.</div>
       </section>
       <section id="authPanel" class="authPanel" aria-label="Entrar ou criar conta"></section>
     </div>
@@ -3070,6 +3094,7 @@ body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;ma
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Alpha 1 • Atualização 1</div>
   </div>
 </section>
 
@@ -3388,13 +3413,29 @@ function validateBirthDate(value,now=Date.now()){
  return{ok:true};
 }
 function validateAdultDeclaration(value){if(value!==true)return{ok:false,field:'adultDeclaration',code:'adult_declaration_required',reason:'Confirme a declaração de maioridade para continuar.'};return{ok:true}}
+// Termo do cadastro (Marcelo 2026-12-21): versao exibida, aceita e
+// enviada ao servidor, que exige a mesma versao e grava o aceite.
+const TERMS_VERSION='2026-12-21.1';
+function validateTermsAcceptance(value,version){if(value===true&&typeof version==='string'&&version!==TERMS_VERSION)return{ok:false,field:'termsAccepted',code:'terms_version_outdated',reason:'Os termos mudaram. Recarregue a página, leia e aceite a versão nova.'};if(value!==true||version!==TERMS_VERSION)return{ok:false,field:'termsAccepted',code:'terms_required',reason:'Leia e aceite os Termos de Uso e Privacidade para continuar.'};return{ok:true}}
+const TERMS_HTML=`<p><b>Versão ${TERMS_VERSION}</b></p>
+<h3>1. O jogo e o betatest</h3><ol><li>O War of the Holy Grail é um jogo online em betatest. Pode ter bugs, manutenção, instabilidade, ajustes de balanceamento e mudanças de regras.</li><li>Só pode criar conta quem tem 18 anos ou mais.</li><li>O permadeath pode ser ligado no futuro com aviso no jogo. Enquanto estiver desligado, vale a regra mostrada na tela. Quando estiver ligado, a morte do personagem segue a regra vigente naquele momento.</li></ol>
+<h3>2. Sua conta</h3><ol><li>Os dados do cadastro precisam ser verdadeiros e seus. É uma conta por CPF.</li><li>Você é responsável pela sua senha e pelo que acontece na sua conta. Não compartilhe a senha.</li><li>Não venda, alugue ou transfira a conta. Personagem só muda de conta pela venda de personagem dentro do jogo, nas regras do mercado.</li><li>Conta com dado falso, de outra pessoa ou de menor de idade pode ser bloqueada ou excluída.</li></ol>
+<h3>3. Conduta</h3><p>É proibido usar cheat, bot, automação, exploit, duplicação de item ou de Glorys, fraude em pagamento, comércio fora do jogo, tentativa de invadir conta alheia, assédio, ameaça, discurso de ódio e divulgação de dado pessoal de outra pessoa. Quem fizer isso pode perder itens e Glorys obtidos de forma irregular e ter a conta suspensa ou banida. Quem vende no jogo e retira em reais é responsável pelos próprios impostos e declarações.</p>
+<h3>4. Personagens, itens e Glorys</h3><ol><li>Personagem, item, pet e Glorys são bens virtuais de uso dentro do jogo. Você recebe uma licença de uso enquanto a conta estiver ativa e dentro das regras.</li><li>O jogo pode ajustar dano, XP, drop, preço de NPC, taxa e outras regras para balancear a economia e a jogabilidade.</li><li>Não há promessa de lucro, valorização ou preço futuro de item, personagem ou Glorys.</li></ol>
+<h3>5. Compras, mercado e retirada</h3><ol><li>Glorys podem ser comprados por Pix no jogo. A cotação e a validade aparecem antes do pagamento. O saldo entra depois da confirmação do pagamento.</li><li>Pagamento estornado, contestado ou fraudulento pode gerar reversão dos Glorys, bloqueio de retirada e suspensão da conta até a conferência.</li><li>Venda no mercado do jogo tem taxa de 5% sobre a transação, paga pelo vendedor. Nome do jogador não aparece no anúncio.</li><li>Venda de personagem só vale nas regras da tela de venda, incluindo personagem vazio e, para Espadachim, nível 50. Comprar um Espadachim não libera a classe para criar outro. Se ele morrer com permadeath ligado, a classe só volta com o item de liberação.</li><li>Retirada de Glorys tem valor mínimo mostrado no jogo, passa por conferência manual e o Pix é enviado em até 24 horas do pedido aprovado na conferência. O destino precisa ser do mesmo CPF do cadastro.</li><li>Pedido de retirada ligado a fraude, exploit ou pagamento contestado pode ficar retido para conferência e ser recusado se a irregularidade for confirmada.</li></ol>
+<h3>6. Disponibilidade e correções</h3><p>O jogo pode sair do ar para manutenção ou correção. Em caso de bug grave, duplicação ou erro de economia, o jogo pode corrigir saldo, item, anúncio e progresso afetado, buscando preservar o progresso legítimo. Backup e restauração podem ser usados para recuperar o serviço.</p>
+<h3>7. Dados pessoais</h3><ol><li>Nome, email, CPF, telefone e data de nascimento são pedidos para criar a conta, confirmar maioridade, proteger a conta, processar compra e retirada e evitar fraude. A data de nascimento é conferida e não fica guardada como data completa.</li><li>Dados de pagamento são processados pelo provedor de pagamento. O jogo não pede senha de banco.</li><li>Dados podem ser tratados por serviços de hospedagem, banco de dados e pagamento usados para operar o jogo.</li><li>Você pode pedir acesso, correção ou exclusão dos seus dados pelo canal oficial divulgado no jogo, respeitadas as obrigações legais e a conferência de fraude e pagamento.</li></ol>
+<h3>8. Exclusão da conta</h3><p>Excluir a conta apaga personagens, itens, baú, anúncios, guild e Glorys, incluindo saldo reservado e pedido de retirada pendente. Confira saldo e retirada antes de excluir, porque a exclusão é para sempre.</p><h3>9. Mudanças e aceite</h3><p>Estes termos podem mudar. Mudança relevante pode pedir novo aceite antes de continuar jogando ou usando compra, mercado e retirada. O aceite eletrônico fica registrado com a versão, a data e a hora.</p><p>Ao marcar o aceite no cadastro, você declara que leu, entendeu e aceita estes Termos de Uso e Privacidade.</p>`;
+function openTerms(){captureAuthForm();let o=$('termsOverlay');if(!o){o=document.createElement('div');o.id='termsOverlay';o.className='termsOverlay hidden';o.setAttribute('role','dialog');o.setAttribute('aria-modal','true');o.setAttribute('aria-label','Termos de Uso e Privacidade');o.innerHTML=`<div class="termsBox"><div class="termsHead"><h2>Termos de Uso e Privacidade</h2><button type="button" class="action secondary" onclick="closeTerms()">Fechar</button></div><div class="termsBody">${TERMS_HTML}</div><div class="termsFoot"><button type="button" class="action" onclick="closeTerms()">Entendi</button></div></div>`;o.addEventListener('click',e=>{if(e.target===o)closeTerms()});document.body.appendChild(o)}o.classList.remove('hidden');const b=o.querySelector('.termsFoot button');if(b)b.focus()}
+function closeTerms(){const o=$('termsOverlay');if(o)o.classList.add('hidden')}
+function termsCheckboxHtml(id,checked,invalid){return `<label class="authDeclaration authFull" for="${id}"><input id="${id}" name="termsAccepted" type="checkbox" required${checked?' checked':''}${invalid}> <span>Li e aceito os <button type="button" class="termsLink" onclick="event.preventDefault();openTerms()">Termos de Uso e Privacidade</button> (versão ${TERMS_VERSION}).</span></label>`}
 function accountMissingFieldsClient(user){
- if(!user)return['cpf','birthDate'];
- if(Array.isArray(user.missingFields))return user.missingFields.filter(f=>f==='cpf'||f==='birthDate');
- const missing=[];if(!user.hasCpf)missing.push('cpf');if(!user.adultDeclared)missing.push('birthDate');return missing;
+ if(!user)return['cpf','birthDate','terms'];
+ if(Array.isArray(user.missingFields))return user.missingFields.filter(f=>f==='cpf'||f==='birthDate'||f==='terms');
+ const missing=[];if(!user.hasCpf)missing.push('cpf');if(!user.adultDeclared)missing.push('birthDate');if(!user.termsAccepted||user.termsVersion!==TERMS_VERSION)missing.push('terms');return missing;
 }
 const accountCompleteClient=user=>!!user&&accountMissingFieldsClient(user).length===0;
-function publicLocalUser(user){const missing=accountMissingFieldsClient(user);return{id:user.id,login:user.login,name:user.name||null,email:user.email||null,hasCpf:!!user.hasCpf,cpfMasked:user.cpfMasked||null,hasPhone:!!user.hasPhone,phoneMasked:user.phoneMasked||null,adultDeclared:!!user.adultDeclared,mustChangePassword:user.mustChangePassword===true,profileComplete:missing.length===0,missingFields:missing}}
+function publicLocalUser(user){const missing=accountMissingFieldsClient(user);return{id:user.id,login:user.login,name:user.name||null,email:user.email||null,hasCpf:!!user.hasCpf,cpfMasked:user.cpfMasked||null,hasPhone:!!user.hasPhone,phoneMasked:user.phoneMasked||null,adultDeclared:!!user.adultDeclared,termsAccepted:!!user.termsAccepted,termsVersion:user.termsVersion||null,termsAcceptedAt:user.termsAcceptedAt||null,mustChangePassword:user.mustChangePassword===true,profileComplete:missing.length===0,missingFields:missing}}
 function randomSalt(){try{const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')}catch{return Math.random().toString(16).slice(2)+Date.now().toString(16)}}
 function bytesToHex(bytes){return[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 async function hashPassword(password,salt){
@@ -3424,6 +3465,7 @@ async function createLocalAccount(login,password,confirmPassword,details={}){
  const phoneV=validatePhone(details.phone);if(!phoneV.ok)return phoneV;
  const birthV=validateBirthDate(details.birthDate);if(!birthV.ok)return birthV;
  const declV=validateAdultDeclaration(details.adultDeclaration);if(!declV.ok)return declV;
+ const termsV=validateTermsAcceptance(details.termsAccepted,details.termsVersion);if(!termsV.ok)return termsV;
  const pwV=validateNewPassword(password);if(!pwV.ok)return pwV;
  if(typeof confirmPassword!=='string'||password!==confirmPassword)return{ok:false,field:'confirmPassword',code:'password_mismatch',reason:'As senhas não conferem.'};
  const store=loadAuthStore();
@@ -3435,7 +3477,7 @@ async function createLocalAccount(login,password,confirmPassword,details={}){
  const salt=randomSalt(),hashed=await hashPassword(password,salt);
  // Sem servidor nao confirma CPF nem maioridade: conta local nasce
  // incompleta e nao jogavel ate o servidor confirmar o cadastro.
- const user={id:'user-'+Date.now().toString(36)+'-'+Math.random().toString(16).slice(2,10),login:key,name:nameV.name,email:emailV.email,hasCpf:false,cpfMasked:null,hasPhone:false,phoneMasked:null,adultDeclared:false,profileComplete:false,missingFields:['cpf','birthDate'],salt,hash:hashed.hash,algo:hashed.algo,createdAt:Date.now()};
+ const user={id:'user-'+Date.now().toString(36)+'-'+Math.random().toString(16).slice(2,10),login:key,name:nameV.name,email:emailV.email,hasCpf:false,cpfMasked:null,hasPhone:false,phoneMasked:null,adultDeclared:false,termsAccepted:false,termsVersion:null,termsAcceptedAt:null,profileComplete:false,missingFields:['cpf','birthDate','terms'],salt,hash:hashed.hash,algo:hashed.algo,createdAt:Date.now()};
  store.users[key]=user;store.sessionUserId=user.id;saveAuthStore(store);
  // Conta nova nasce vazia: perfil/personagem antigo do aparelho nunca migra.
  return{ok:true,user:publicLocalUser(user),migrated:false,cpfNotSaved:true};
@@ -3493,6 +3535,7 @@ async function saveAccountDetails(details={}){
    const v=validateBirthDate(details.birthDate);if(!v.ok)return v;
    const d=validateAdultDeclaration(details.adultDeclaration);if(!d.ok)return d;
  }
+ if(missing.includes('terms')){const t=validateTermsAcceptance(details.termsAccepted,details.termsVersion);if(!t.ok)return t;}
  if(present(details.cpf)||present(details.phone)||present(details.birthDate))
    return{ok:false,field:present(details.cpf)?'cpf':present(details.phone)?'phone':'birthDate',reason:'Sem conexão para confirmar o cadastro. Conecte e tente de novo.'};
  if(present(details.name)){const v=validatePersonName(details.name);if(!v.ok)return v;user.name=v.name}
@@ -3509,20 +3552,22 @@ async function saveAccountDetails(details={}){
 // completo nunca volta para o campo depois de erro.
 let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,authSubmitStartedAt=0,detailsSubmitting=false,deleteSubmitting=false,accountDetailsOpen=false;
 function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus();if(accountDetailsOpen){const f=$('accountFooter');if(f&&f.scrollIntoView)setTimeout(()=>f.scrollIntoView({behavior:'smooth',block:'start'}),30)}}
-const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',phone:'',birthDate:'',adultDeclaration:false,remember:true};
-const accountFormValues={name:'',email:'',cpf:'',phone:'',birthDate:'',adultDeclaration:false,currentPassword:'',newPassword:'',confirmPassword:''};
-const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',phone:'authPhone',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration'};
-const ACCOUNT_FIELD_IDS={name:'accountName',email:'accountEmail',cpf:'accountCpf',phone:'accountPhone',birthDate:'accountBirthDate',adultDeclaration:'accountAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
-function clearSensitiveFormValues(){authFormValues.cpf='';authFormValues.birthDate='';authFormValues.adultDeclaration=false;accountFormValues.cpf='';accountFormValues.birthDate='';accountFormValues.adultDeclaration=false}
+const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',phone:'',birthDate:'',adultDeclaration:false,termsAccepted:false,remember:true};
+const accountFormValues={name:'',email:'',cpf:'',phone:'',birthDate:'',adultDeclaration:false,termsAccepted:false,currentPassword:'',newPassword:'',confirmPassword:''};
+const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',phone:'authPhone',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration',termsAccepted:'authTermsAccepted'};
+const ACCOUNT_FIELD_IDS={name:'accountName',email:'accountEmail',cpf:'accountCpf',phone:'accountPhone',birthDate:'accountBirthDate',adultDeclaration:'accountAdultDeclaration',termsAccepted:'accountTermsAccepted',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
+function clearSensitiveFormValues(){authFormValues.cpf='';authFormValues.birthDate='';authFormValues.adultDeclaration=false;authFormValues.termsAccepted=false;accountFormValues.cpf='';accountFormValues.birthDate='';accountFormValues.adultDeclaration=false;accountFormValues.termsAccepted=false}
 function captureAuthForm(){
  const get=id=>{const el=$(id);return el?el.value:undefined};
  const map={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',phone:'authPhone',birthDate:'authBirthDate'};
  for(const[k,id]of Object.entries(map)){const v=get(id);if(v!==undefined)authFormValues[k]=v}
  const decl=$('authAdultDeclaration');if(decl)authFormValues.adultDeclaration=!!decl.checked;
+ const terms=$('authTermsAccepted');if(terms)authFormValues.termsAccepted=!!terms.checked;
  const rem=$('authRemember');if(rem)authFormValues.remember=!!rem.checked;
  const amap={name:'accountName',email:'accountEmail',cpf:'accountCpf',phone:'accountPhone',birthDate:'accountBirthDate',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
  for(const[k,id]of Object.entries(amap)){const v=get(id);if(v!==undefined)accountFormValues[k]=v}
  const adecl=$('accountAdultDeclaration');if(adecl)accountFormValues.adultDeclaration=!!adecl.checked;
+ const aterms=$('accountTermsAccepted');if(aterms)accountFormValues.termsAccepted=!!aterms.checked;
 }
 function bindCpfMask(){
  for(const id of['authCpf','accountCpf']){const el=$(id);if(!el||el.dataset.cpfMask)continue;el.dataset.cpfMask='1';
@@ -3545,7 +3590,7 @@ async function submitAccountDetails(event){
  detailsSubmitting=true;
  const btn=$('accountDetailsSubmit');if(btn){btn.disabled=true;btn.textContent='Salvando...'}
  try{
-  const details={name:accountFormValues.name,email:accountFormValues.email,cpf:String(accountFormValues.cpf||'').replace(/\D/g,''),phone:String(accountFormValues.phone||'').replace(/\D/g,''),birthDate:accountFormValues.birthDate,adultDeclaration:accountFormValues.adultDeclaration,currentPassword:accountFormValues.currentPassword,newPassword:accountFormValues.newPassword,confirmPassword:accountFormValues.confirmPassword};
+  const details={name:accountFormValues.name,email:accountFormValues.email,cpf:String(accountFormValues.cpf||'').replace(/\D/g,''),phone:String(accountFormValues.phone||'').replace(/\D/g,''),birthDate:accountFormValues.birthDate,adultDeclaration:accountFormValues.adultDeclaration,termsAccepted:accountFormValues.termsAccepted,termsVersion:TERMS_VERSION,currentPassword:accountFormValues.currentPassword,newPassword:accountFormValues.newPassword,confirmPassword:accountFormValues.confirmPassword};
   const result=await saveAccountDetails(details);
   clearSensitiveFormValues();accountFormValues.currentPassword='';accountFormValues.newPassword='';accountFormValues.confirmPassword='';
   if(result.ok)accountFormValues.phone='';
@@ -3592,6 +3637,7 @@ function renderAuth(){
      :`<label for="accountPhone">Telefone com DDD<input id="accountPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" enterkeyhint="next" required placeholder="(21) 99999-9999" value="${escapeHtml(accountFormValues.phone)}"${inv('phone')}></label>`}</div>
    ${missing.includes('birthDate')?`<label for="accountBirthDate">Data de nascimento<input id="accountBirthDate" name="birthDate" type="date" autocomplete="bday" max="${maxBirthDateClient()}" enterkeyhint="next" required value=""${inv('birthDate')}></label>
    <label class="authDeclaration authFull" for="accountAdultDeclaration"><input id="accountAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
+   ${missing.includes('terms')?termsCheckboxHtml('accountTermsAccepted',accountFormValues.termsAccepted,inv('termsAccepted')):''}
    ${authErrorField==='currentPassword'?`<label for="accountCurrentPassword">Senha atual<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="done" required placeholder="Sua senha atual" value=""${inv('currentPassword')}></label>`:''}
   </div><div class="authActions"><button id="accountDetailsSubmit" type="submit" class="action">Salvar e jogar</button></div></form>
   ${deleteAccountFormHtml()}
@@ -3606,7 +3652,7 @@ function renderAuth(){
   const detailsOpen=accountDetailsOpen||user.mustChangePassword===true;
   if(accountFooter)accountFooter.innerHTML=`<button type="button" class="action secondary accountDetailsBtn" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${detailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button>
   ${user.mustChangePassword?'<div class="note" role="alert" style="margin:10px 0"><b>Troque sua senha temporária agora.</b> Informe a senha que o suporte passou e crie uma senha nova sua.</div>':''}
-  ${detailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • ${user.hasPhone?'Telefone '+escapeHtml(user.phoneMasked||'cadastrado'):'Telefone pendente'} • Maioridade confirmada</div>
+  ${detailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • ${user.hasPhone?'Telefone '+escapeHtml(user.phoneMasked||'cadastrado'):'Telefone pendente'} • Maioridade confirmada • ${user.termsAccepted?'Termo '+escapeHtml(user.termsVersion||'aceito'):'Termo pendente'} <button type="button" class="termsLink" onclick="openTerms()">Ler termos</button></div>
   <form id="accountDetailsForm" novalidate>`:'<form id="accountDetailsForm" class="hidden" novalidate>'}<div class="authGrid">
    ${user.name?'':`<label for="accountName">Nome<input id="accountName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Seu nome" value="${escapeHtml(accountFormValues.name)}"${inv('name')}></label>`}
    ${user.email?'':`<label for="accountEmail">Email<input id="accountEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" placeholder="voce@email.com" value="${escapeHtml(accountFormValues.email)}"${inv('email')}></label>`}
@@ -3648,7 +3694,8 @@ function renderAuth(){
   :`<label for="authLogin">Nome, personagem ou email<input id="authLogin" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required placeholder="Seu nome, personagem ou email" value="${escapeHtml(authFormValues.login)}"${inv('login')}></label>`}
   <label for="authPassword">Senha<span class="passWrap"><input id="authPassword" name="password" type="password" maxlength="${creating?'128':'1024'}" autocomplete="${creating?'new-password':'current-password'}" autocapitalize="none" enterkeyhint="${creating?'next':'done'}" required placeholder="Sua senha" value="${escapeHtml(authFormValues.password)}"${inv('password')}><button type="button" class="passToggle" aria-label="Mostrar ou esconder senha" onclick="const el=document.getElementById('authPassword');el.type=el.type==='password'?'text':'password';el.focus()">◉</button></span></label>
   ${creating?`<label for="authPasswordConfirm">Confirmar senha<input id="authPasswordConfirm" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" required placeholder="Repita a senha" value="${escapeHtml(authFormValues.confirmPassword)}"${inv('confirmPassword')}></label>
-  <label class="authDeclaration authFull" for="authAdultDeclaration"><input id="authAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
+  <label class="authDeclaration authFull" for="authAdultDeclaration"><input id="authAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>
+  ${termsCheckboxHtml('authTermsAccepted',authFormValues.termsAccepted,inv('termsAccepted'))}`:''}
  </div>
  <label class="authRemember" for="authRemember"><input id="authRemember" name="remember" type="checkbox" ${authFormValues.remember?'checked':''}> Lembrar login neste aparelho por 30 dias</label>
  <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>
@@ -3706,7 +3753,7 @@ async function submitAuth(event){
  try{
   const creating=authMode==='create';
   const login=creating?authFormValues.email:authFormValues.login;
-  const details={name:authFormValues.name,email:authFormValues.email,cpf:String(authFormValues.cpf||'').replace(/\D/g,''),phone:String(authFormValues.phone||'').replace(/\D/g,''),birthDate:authFormValues.birthDate,adultDeclaration:authFormValues.adultDeclaration};
+  const details={name:authFormValues.name,email:authFormValues.email,cpf:String(authFormValues.cpf||'').replace(/\D/g,''),phone:String(authFormValues.phone||'').replace(/\D/g,''),birthDate:authFormValues.birthDate,adultDeclaration:authFormValues.adultDeclaration,termsAccepted:authFormValues.termsAccepted,termsVersion:TERMS_VERSION};
   const result=creating?await createLocalAccount(login,authFormValues.password,authFormValues.confirmPassword,details):await loginLocalAccount(login,authFormValues.password);
   clearSensitiveFormValues();
   if(!result.ok){authMessage=result.reason;authErrorField=result.field||(creating?'email':'password');renderAuth();focusAuthError(authErrorField);return}
@@ -10770,7 +10817,7 @@ function marketFeePreviewText(priceGlorys,quantity=1){
 }
 // Comprar Glorys (Marcelo, 2026-12-16): taxa fixa US$ 1 = 500 Glorys,
 // valor digitado em dolar, preco em reais por PTAX de venda do Banco
-// Central + spread de 3,5%. Pedido trava a cotacao por 10 minutos.
+// Central + spread de 3,5%. Pedido trava a cotacao por 15 minutos.
 // Com o Mercado Pago configurado no servidor, o Pix aparece aqui
 // dentro, sem outra aba e sem cartao; sem configuracao, aviso honesto
 // de Pix ainda nao ativo e nada e creditado. Estado do pedido atualiza
@@ -11952,7 +11999,7 @@ function toggleHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath desativado:</b> morreu, volta para a Cidade Central sem apagar o personagem.</p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath desativado:</b> morreu, volta para a Cidade Central sem apagar o personagem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Alpha 1 • Atualização 1'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -14383,7 +14430,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261221-telefone-cadastro"></script>
+<script src="multiplayer-client.js?v=v1-20261221-pix15-versoes"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
