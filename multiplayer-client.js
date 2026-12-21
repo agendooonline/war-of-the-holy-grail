@@ -11,8 +11,8 @@
 //   guildTransfer/guildDissolve/guildSync -> guildState/guildInvite/guildError.
 // - Vendedor em Glorys: marketSync/marketCreate{priceGlorys}/marketCancel/marketBuy
 //   -> marketState{listings,glorys}/marketCreated/marketCancelled/marketSold.
-//   Sem troca item por item; taxa de 3% do vendedor (minimo de 1 Glory:
-//   max(1, floor(preco*3/100))), saldo comeca 0.
+//   Sem troca item por item; taxa de 5% do vendedor (minimo de 1 Glory:
+//   max(1, floor(preco*5/100))), saldo comeca 0.
 // - Compra de Glorys: HTTP autenticado /api/glorys/buy/quote|orders
 //   (US$ 1 = 500 Glorys, PTAX + 3,5%, pedido pending_payment; Pix ainda
 //   nao ativo, sem creditacao neste item).
@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261221-mercado-telas';
+  const BUILD_ID = '20261221-mercado-taxa5-sem-nome';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -2231,8 +2231,8 @@
       'Servidor não confirmou o convite de guild.');
   }
 
-  // ---------- Vendedor real: vendas em Glorys, taxa 3% do vendedor (minimo 1) ----------
-  const marketFeeGlorysMp = price => Math.max(1, Math.floor(price * 3 / 100));
+  // ---------- Vendedor real: vendas em Glorys, taxa 5% do vendedor (minimo 1) ----------
+  const marketFeeGlorysMp = price => Math.max(1, Math.floor(price * 5 / 100));
   const SAFE_LISTING_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
   function normalizeServerListing(raw) {
     if (!raw || !raw.item) return null;
@@ -2845,15 +2845,14 @@
     } else html += '<div class="mpSmall">Use o botão Duelo ao lado de um jogador online. Os dois precisam aceitar.</div>';
 
     const glorys = serverGlorys ?? (game.market && Number.isInteger(game.market.glorys) ? game.market.glorys : 0);
-    html += '<h4>🏪 Vendedor</h4><div class="mpSmall">Vendas entre jogadores em Glorys. Taxa de 3% do vendedor, mínimo de 1 Glory. Seu saldo: <b>' + glorys + ' Glorys</b>.</div>';
+    html += '<h4>🏪 Vendedor</h4><div class="mpSmall">Vendas entre jogadores em Glorys. Taxa de 5% do vendedor, mínimo de 1 Glory. Seu saldo: <b>' + glorys + ' Glorys</b>.</div>';
     const listings = currentListings();
     if (!serverMarketKnown) html += '<div class="mpSmall">Aguardando anúncios do servidor. Anúncios locais antigos não são tratados como reais.</div><button id="mpSyncMarket">Sincronizar vendedor</button>';
     if (!listings.length) html += '<div class="mpSmall">Nenhum anúncio real agora.</div>';
     for (const listing of listings) {
       const fee = marketFeeGlorysMp(listing.priceGlorys), net = listing.priceGlorys - fee;
       html += '<div class="mpCard"><b>' + esc(itemLabel(listing.item, listing.quantity)) + '</b>' +
-        '<div class="mpSmall">Player: ' + esc(listing.ownerName) + (listing.mine ? ' (você)' : '') +
-        '<br>Quantidade: ' + (listing.quantity || listing.item.count || 1) + ' • Preço: ' + listing.priceGlorys + ' Glorys • taxa do vendedor ' + fee + ' (3%, mínimo de 1) • vendedor recebe ' + net + '</div>' +
+        '<div class="mpSmall">Quantidade: ' + (listing.quantity || listing.item.count || 1) + ' • Preço: ' + listing.priceGlorys + ' Glorys • taxa do vendedor ' + fee + ' (5%, mínimo de 1) • vendedor recebe ' + net + '</div>' +
         (listing.mine
           ? '<button data-market-cancel="' + esc(listing.id) + '">Cancelar anúncio</button>'
           : '<button data-market-buy="' + esc(listing.id) + '"' + (glorys >= listing.priceGlorys ? '' : ' disabled') + '>' +
@@ -2869,7 +2868,7 @@
       '<div class="mpRow"><span>🧪 Poção HP: ' + game.player.potHp + '</span><button id="mpCreatePotHp"' + (game.player.potHp ? '' : ' disabled') + '>Anunciar 1</button></div>' +
       '<div class="mpRow"><span>🔵 Poção Mana: ' + game.player.potMp + '</span><button id="mpCreatePotMp"' + (game.player.potMp ? '' : ' disabled') + '>Anunciar 1</button></div>' +
       '<div class="mpSmall" id="mpMarketPreview" role="status"></div>' +
-      '<div class="mpSmall">Poções usam o preço em Glorys acima. Você escolhe o preço; taxa de 3% (mínimo de 1 Glory) sai do vendedor.</div></div>';
+      '<div class="mpSmall">Poções usam o preço em Glorys acima. Você escolhe o preço; taxa de 5% (mínimo de 1 Glory) sai do vendedor.</div></div>';
 
     panel.innerHTML = html;
     restorePanelFields(fields);
@@ -2912,7 +2911,7 @@
       const fee = marketFeeGlorysMp(listing.priceGlorys);
       const balance = serverGlorys ?? (game.market && Number.isInteger(game.market.glorys) ? game.market.glorys : 0);
       const confirmBuy = () => buyServerListing(listing);
-      if (typeof uxConfirm === 'function') uxConfirm('Comprar item?', itemLabel(listing.item, listing.quantity) + ' (quantidade ' + (listing.quantity || listing.item.count || 1) + ') por ' + listing.priceGlorys + ' Glorys. Taxa de 3% do vendedor (mínimo de 1 Glory): ' + fee + ' Glorys. Vendedor recebe ' + (listing.priceGlorys - fee) + ' Glorys. Seu saldo: ' + balance + ' Glorys, depois da compra: ' + (balance - listing.priceGlorys) + ' Glorys.', 'Comprar', confirmBuy);
+      if (typeof uxConfirm === 'function') uxConfirm('Comprar item?', itemLabel(listing.item, listing.quantity) + ' (quantidade ' + (listing.quantity || listing.item.count || 1) + ') por ' + listing.priceGlorys + ' Glorys. Taxa de 5% do vendedor (mínimo de 1 Glory): ' + fee + ' Glorys. Vendedor recebe ' + (listing.priceGlorys - fee) + ' Glorys. Seu saldo: ' + balance + ' Glorys, depois da compra: ' + (balance - listing.priceGlorys) + ' Glorys.', 'Comprar', confirmBuy);
       else confirmBuy();
     });
     const readPrice = () => Number(document.getElementById('mpMarketPrice').value);

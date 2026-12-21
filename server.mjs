@@ -8,7 +8,7 @@
 //   state (legado, posicao desejada com teto de velocidade), dash, attack, skill,
 //   monsterHit (legado, dano ignorado), usePotion, pickupDrop/bossChestClaim, chat,
 //   party*, guild* (incl. guildPromote/Demote/Sync), marketCreate/marketCancel/
-//   marketBuy (venda em Glorys entre jogadores, taxa de 3% do vendedor),
+//   marketBuy (venda em Glorys entre jogadores, taxa de 5% do vendedor),
 //   duel* (incl. duelCancel/duelAttack), syncRequest, playerDamageIntent (amount
 //   ignorado), playerDead (legado, so confirma morte do servidor).
 // - WS servidor->cliente: welcome{capabilities,accountId}, playerJoined/State/Left,
@@ -17,7 +17,7 @@
 //   Error, marketState/Created/Cancelled/Sold, duelInvite/State/Hp/Ended,
 //   profileSaved, chat, info, error, authError.
 // Regras duras: Glorys so circula entre jogadores pelo Vendedor (saldo da
-// conta comeca 0, sem credito inicial; taxa 3% do vendedor some); monstro
+// conta comeca 0, sem credito inicial; taxa 5% do vendedor some); monstro
 // so da XP/drop raro; permadeath DESATIVADO por enquanto
 // (PERMADEATH_ENABLED=false, ordem do Marcelo 2026-12-17, alpha teste pessoal):
 // morrer para mob respawna na Cidade Central sem apagar personagem/itens/XP.
@@ -905,10 +905,10 @@ const GUILD_EMBLEMS = new Set(['shield', 'sword', 'leaf', 'flame', 'moon', 'crow
 // Vendedor em Glorys (Marcelo, 2026-12-16): NAO ha troca item por item.
 // Quem anuncia escolhe o preco em Glorys (inteiro positivo). Na venda o
 // comprador paga o preco cheio e o vendedor recebe o preco menos a taxa de
-// 3%, que some. Arredondamento: taxa = max(1, floor(preco * 3 / 100)), liquido =
-// preco - taxa. Ex.: 10 -> taxa 1, recebe 9; 100 -> taxa 3, recebe 97;
-// 34 -> taxa 1, recebe 33; 1 -> taxa 1, recebe 0 (minimo de 1 Glory).
-const MARKET_FEE_PERCENT = 3;
+// 5%, que some. Arredondamento: taxa = max(1, floor(preco * 5 / 100)), liquido =
+// preco - taxa. Ex.: 10 -> taxa 1, recebe 9; 100 -> taxa 5, recebe 95;
+// 39 -> taxa 1, recebe 38; 40 -> taxa 2, recebe 38; 1 -> taxa 1, recebe 0 (minimo de 1 Glory).
+const MARKET_FEE_PERCENT = 5; // Marcelo 2026-12-21: 5% por transacao
 const MARKET_MAX_PRICE_GLORYS = 1_000_000_000;
 const validGlorysPrice = v => Number.isInteger(v) && v > 0 && v <= MARKET_MAX_PRICE_GLORYS;
 const marketFeeGlorys = price => Math.max(1, Math.floor(price * MARKET_FEE_PERCENT / 100));
@@ -3020,7 +3020,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-mercado-telas');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-mercado-taxa5-sem-nome');
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -3383,8 +3383,8 @@ export function createGameServer(options = {}) {
     const item = l.item ? (normalizeItem(clone(l.item)) || clone(l.item)) : normalizeItem({ id: 'listing-' + l.id, kind: l.sourceType === 'potMp' ? 'potion_mp' : 'potion_hp', name: l.sourceType === 'potMp' ? '🔵 Poção de Mana' : '🧪 Poção de HP', rarity: 'common', level: 1, count: l.quantity || 1 });
     // Anuncio e venda normal, sem selo PT na vitrine.
     if (item) { delete item.ptDrop; item.count = int(l.quantity, 1, 100, item.count || 1); }
-    const sellerClassId = sellerClassOfListing(l);
-    return { id: l.id, ownerName: l.sellerName, ownerId: l.sellerAccountId, sellerName: l.sellerName, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
+    const sellerClassId = sellerClassOfListing(l); // sem nome do player na vitrine (Marcelo 2026-12-21)
+    return { id: l.id, ownerId: l.sellerAccountId, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
   }
   const marketStateFor = accountKey => ({ listings: marketListingsPublic(), glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT });
   const marketListingsPublic = () => Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic);
@@ -6903,7 +6903,7 @@ export function createGameServer(options = {}) {
     recordGlorysMovement(store, { id: transaction.id + ':fee', type: 'market_fee',
       accountKey: listing.sellerAccountKey, account: seller, amount: -feeGlorys,
       availableDelta: -feeGlorys, availableAfter: sellerBeforeGlorys + sellerNetGlorys,
-      reason: 'taxa de 3% do Vendedor queimada', reference: transaction.id, source: 'market',
+      reason: 'taxa de ' + MARKET_FEE_PERCENT + '% do Vendedor queimada', reference: transaction.id, source: 'market',
       counterpartyLogin: buyer.login, itemName: saleItemName, priceGlorys, feeGlorys });
     const sellerAccountKey = listing.sellerAccountKey;
     delete store.market.listings[listing.id];

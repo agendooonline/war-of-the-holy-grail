@@ -1502,7 +1502,6 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 .listingWrap{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0}
 .listingTileBox{position:relative}
 .listingWrap .itemTile{width:100%}
-.sellerNameUnder{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;font-size:11px;font-weight:800;line-height:1.25;color:#ffe9ad;text-shadow:0 1px 2px #000}
 #minimapWrap{cursor:pointer}
 #coordsLine{padding-top:5px;text-align:center;font-size:11px;font-weight:800;color:#ffe2a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Marcelo 2026-12-17: minimapas pintados por bioma, moldura premium */
@@ -5062,7 +5061,7 @@ function npcLine(npc,now=Date.now()){
  const lines={chest:['Morte não apaga o baú.'],
  smith:['Falhar tentando +12 pra cima volta para +9. No +11 mantém +10.'],
  guild:['Crie e cuide da sua guild.'],
- vendor:['Poção de HP 3 Glorys, Mana 4 Glorys.','Taxa de 3% só de quem vende, mínimo de 1 Glory.']};
+ vendor:['Poção de HP 3 Glorys, Mana 4 Glorys.','Taxa de 5% só de quem vende, mínimo de 1 Glory.']};
  const list=lines[npc.id]||['Boa caçada.'];return list[Math.floor(now/6500)%list.length];
 }
 function aimTarget(){
@@ -10113,7 +10112,7 @@ function usePriestFreeRespec(){const p=game.player;if(!p.priestFreeRespec)return
 // ===== Cidade: somente Baú, Ferreiro, Mestre das Guildas e Vendedor =====
 // Regra central do Marcelo: nenhum NPC vende item e nenhum NPC compra item.
 // Poção, equipamento, material, gema e consumível vêm de drop e circulam
-// entre players por venda em Glorys no Vendedor (taxa de 3% do vendedor).
+// entre players por venda em Glorys no Vendedor (taxa de 5% do vendedor).
 const CHEST_KEY='rpg-fase0-chest-v1',CHEST_BASE_CAPACITY=20;
 const MARKET_KEY='rpg-fase0-market-v1',GUILD_KEY='rpg-fase0-guild-v1';
 const NPCS=[
@@ -10235,12 +10234,12 @@ function transferFromChestResult(player,chest,index){
 function transferFromChest(player,chest,index){return transferFromChestResult(player,chest,index).ok}
 // Vendedor em Glorys (Marcelo, 2026-12-16): NAO ha troca item por item.
 // Quem anuncia escolhe o preco em Glorys (inteiro positivo); comprador paga
-// o preco cheio, vendedor recebe preco menos taxa de 3% (taxa some).
-// Arredondamento igual ao servidor: taxa=max(1,floor(preco*3/100)),
-// liquido=preco-taxa (10 -> taxa 1, recebe 9; 100 -> taxa 3, recebe 97). Saldo da conta comeca 0 para todos,
+// o preco cheio, vendedor recebe preco menos taxa de 5% (taxa some).
+// Arredondamento igual ao servidor: taxa=max(1,floor(preco*5/100)),
+// liquido=preco-taxa (10 -> taxa 1, recebe 9; 100 -> taxa 5, recebe 95). Saldo da conta comeca 0 para todos,
 // sem credito inicial. Online quem manda e o servidor; local segue a mesma
 // regra sem duplicar. Estimativa interna so precifica player simulado local.
-const MARKET_FEE_PERCENT=3,MARKET_MAX_PRICE_GLORYS=1000000000;
+const MARKET_FEE_PERCENT=5,MARKET_MAX_PRICE_GLORYS=1000000000;
 const validGlorysPrice=v=>Number.isInteger(v)&&v>0&&v<=MARKET_MAX_PRICE_GLORYS;
 const marketFeeGlorys=price=>Math.max(1,Math.floor(price*MARKET_FEE_PERCENT/100));
 const marketSellerNetGlorys=price=>price-marketFeeGlorys(price);
@@ -10699,10 +10698,10 @@ function serviceHeader(npc){
 function listingTileHtml(listing,source,actions){
  const price=listing.priceGlorys,fee=marketFeeGlorys(price||0),net=marketSellerNetGlorys(price||0);
  const sellerClassId=(listing.sellerClassId||listing.ownerClassId);const sellerClass=sellerClassId==='dualblade'?null:(CLASSES[sellerClassId]||null);
- const sellerLabel=sellerClass?`${listing.ownerName} • ${sellerClass.name}`:listing.ownerName;
+ const sellerLabel=sellerClass?sellerClass.name:''; // Marcelo 2026-12-21: sem nome do player no mercado
  const extra=`${price} Glorys`;
- const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Vendedor ${escapeHtml(sellerLabel)}" title="Vendedor: ${escapeHtml(sellerLabel)}">${classSpriteHtml(sellerClassId,'seller')}</span>`:'';
- return `<div class="listingWrap"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}<span class="priceSeal" aria-label="Preço ${price} Glorys">${price} G</span></div><span class="sellerNameUnder" title="Vendedor: ${escapeHtml(sellerLabel)}">${escapeHtml(listing.ownerName)}</span></div>`;
+ const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Classe ${escapeHtml(sellerLabel)}" title="${escapeHtml(sellerLabel)}">${classSpriteHtml(sellerClassId,'seller')}</span>`:'';
+ return `<div class="listingWrap"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}<span class="priceSeal" aria-label="Preço ${price} Glorys">${price} G</span></div></div>`;
 }
 function selectSmithItem(id){uiState.smithItemId=id;uiState.smithTab='fortify';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
 function selectSmithGem(index){uiState.smithGemIndex=index;uiState.smithTab='gems';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
@@ -11311,7 +11310,7 @@ function classifyMarketListing(listing) {
     item && item.name, item && item.desc, kind, slot, MARKET_SLOT_LABELS[slot],
     categoryLabel, consumable && MARKET_CONSUMABLE_LABELS[consumable],
     MARKET_RARITY_LABELS[rarity], publicClassId && MARKET_CLASS_LABELS[publicClassId],
-    item && item.gem, MARKET_SEARCH_SYNONYMS[kind], sellerName,
+    item && item.gem, MARKET_SEARCH_SYNONYMS[kind],
     priceGlorys != null ? String(priceGlorys) : '',
   ].filter(Boolean).join(' '));
   // Repare: 'dualblade'/'Espadachim' nunca entram no searchText.
@@ -11568,7 +11567,7 @@ function renderService(id){
    const catIcons={all:'bag',weapons:'sword',armor:'armor',helmets:'helmet',gloves:'gloves',boots:'boots',accessories:'amulet',pet:'pets',consumables:'potionHp'};
    const rarityColors={common:'#9ca3af',uncommon:'#22c55e',rare:'#3b82f6',epic:'#a855f7',legendary:'#f59e0b',mythic:'#f43f5e'};
    const filtersHtml=`<aside class="mk2Filters" aria-label="Filtros do mercado">
-    <input id="marketSearch" class="mk2Search" type="text" placeholder="Buscar item ou jogador" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;uiState.marketPage=1;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
+    <input id="marketSearch" class="mk2Search" type="text" placeholder="Buscar item" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;uiState.marketPage=1;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
     <h3>Categoria</h3><div class="mk2CatGrid">${MARKET_CATEGORIES.map(c=>{const n=marketView.counts?.[c.id]??'';return `<button type="button" class="mk2Cat${uiState.marketCat===c.id?' mk2On':''}${n===0?' mk2Zero':''}" aria-pressed="${uiState.marketCat===c.id}" onclick="setMarketFilter('marketCat','${c.id}')"><span class="itemArt">${typeArtHtml(catIcons[c.id]||'bag')}</span><span class="mk2CatName">${c.id==='pet'?'Pet':c.label}</span><small>${n}</small></button>`}).join('')}</div>
     <h3>Classe da arma</h3><div class="mk2Chips"><button type="button" class="mk2Chip${uiState.marketClass==='all'?' mk2On':''}" onclick="setMarketFilter('marketClass','all')">Todas</button>${MARKET_PUBLIC_CLASS_IDS.map(id=>`<button type="button" class="mk2Chip${uiState.marketClass===id?' mk2On':''}" aria-pressed="${uiState.marketClass===id}" onclick="setMarketFilter('marketClass','${id}')">${classSpriteHtml(id,'seller')}${MARKET_CLASS_LABELS[id]}</button>`).join('')}</div>
     <h3>Raridade</h3><div class="mk2Gems">${MARKET_RARITY_IDS.map(r=>`<button type="button" class="mk2Gem${(uiState.marketRarities||[]).includes(r)?' mk2On':''}" aria-pressed="${(uiState.marketRarities||[]).includes(r)}" onclick="toggleMarketRarity('${r}')"><i style="background:${rarityColors[r]}"></i>${MARKET_RARITY_LABELS[r]}</button>`).join('')}</div>
@@ -11582,7 +11581,7 @@ function renderService(id){
      <option value="recent"${uiState.marketSort==='recent'?' selected':''}>Mais recente</option>
      <option value="rarity"${uiState.marketSort==='rarity'?' selected':''}>Raridade</option></select></label>
     <label><input type="checkbox" ${uiState.marketOnlyAffordable?'checked':''} onchange="uiState.marketOnlyAffordable=this.checked;uiState.marketPage=1;renderService('vendor')"> Só o que meu saldo paga</label>
-    <span class="small">Taxa de 3% do vendedor</span></div>
+    <span class="small">Taxa de 5% do vendedor</span></div>
     <div class="mk2Grid">${others.map(listing=>listingTileHtml(listing,'marketOthers',
       [{label:glorys>=listing.priceGlorys?`Comprar por ${listing.priceGlorys} Glorys`:'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="mk2Empty">Nenhum anúncio neste filtro.</div>'}</div>
     <div class="mk2Pager"><button ${marketView.page<=1?'disabled':''} onclick="setMarketPage(${marketView.page-1})" aria-label="Página anterior">‹</button><span>${marketView.page} / ${marketView.pageCount}</span><button ${marketView.page>=marketView.pageCount?'disabled':''} onclick="setMarketPage(${marketView.page+1})" aria-label="Próxima página">›</button></div>
@@ -11730,7 +11729,7 @@ function doBuyListing(id){
  if(isServerMarketListing(listing)&&!isOnlineMode())return toast('Anúncio do servidor só compra online, com confirmação do servidor.');
  const price=listing.priceGlorys,fee=marketFeeGlorys(price),net=marketSellerNetGlorys(price);
  const qty=listing.quantity||listing.item.count||1,balance=marketGlorysBalance();
- return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} de ${listing.ownerName} por ${price} Glorys. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
+ return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} por ${price} Glorys. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
 }
 function doBuyListingConfirmed(id){triggerNpcAnim('vendor','wave',1400);
  const result=buyMarketListing(game.player,game.market,id,game.account.ownerId);
@@ -11896,7 +11895,7 @@ function toggleHelp(){
     ${npcRow('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
     ${npcRow('vendor','Vendedor','Poção de HP por 3 Glorys e de mana por 4 Glorys.')}
    </div>
-   <div class="helpChips"><span class="helpChip">Mercado: <b>só venda</b>, sem troca item por item</span><span class="helpChip">Taxa <b>3%</b>, mínimo 1</span><span class="helpChip">Poção empilha <b>100</b></span></div></article>
+   <div class="helpChips"><span class="helpChip">Mercado: <b>só venda</b>, sem troca item por item</span><span class="helpChip">Taxa <b>5%</b>, mínimo 1</span><span class="helpChip">Poção empilha <b>100</b></span></div></article>
    <article class="helpCard"><h3>Fortificação e gemas</h3><div class="helpChips" style="margin-top:0">
     <span class="helpChip">+1 a +9 Lágrima <b>85%</b></span><span class="helpChip">+10 a +15 Sol <b>70%</b></span><span class="helpChip">Alicate <b>40%</b></span><span class="helpChip"><b>3 gemas iguais</b> sintetizam</span></div>
     <p style="margin-top:8px">Falha perde o material. <b>+12+ cai para +9</b>. Item <b>sem nível mínimo</b>, só arma pede classe.</p></article>
@@ -12494,7 +12493,7 @@ function formatPlayTime(seconds){const s=Math.max(0,Math.floor(seconds||0)),h=Ma
 // Tutorial guiado curto.
 const TUTORIAL_STEPS=[
  {id:'npc',text:'🏰 Bem-vindo à Cidade Central. Só há quatro NPCs: Baú, Ferreiro, Mestre das Guildas e Vendedor. Aproxime-se de um deles e aperte E.'},
- {id:'market',text:'🏪 Vendedor: poção de HP 3 Glorys, mana 4 Glorys. Também anuncia item para outro player, taxa de 3% de quem vende.'},
+ {id:'market',text:'🏪 Vendedor: poção de HP 3 Glorys, mana 4 Glorys. Também anuncia item para outro player, taxa de 5% de quem vende.'},
  {id:'bridge',text:'🌉 Saia pela ponte da Floresta Verde, ao norte. Cada bioma fica numa ilha e só se chega por ponte.'},
  {id:'kill',text:'⚔️ Farme monstros do seu nível. Segure o clique para atacar, mire com o mouse e use Espaço para dash.'},
  {id:'loot',text:'🎒 Pegue drops com E. Item caído ganha estrela pulsante no mundo, no minimapa e no mapa grande (M), na cor da raridade. Poção tem 10% de chance nos biomas 1 e 2 e 6,67% do bioma 3 em diante, sem garantia. Equipamento cerca de 1 a cada 317 nos biomas 1 e 2 e 1 a cada 475 no resto, no mesmo nível. Q usa poção de HP e R usa mana.'},
@@ -14296,7 +14295,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261221-mercado-telas"></script>
+<script src="multiplayer-client.js?v=20261221-mercado-taxa5-sem-nome"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
