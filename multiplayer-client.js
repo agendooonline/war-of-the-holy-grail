@@ -14,7 +14,7 @@
 //   Sem troca item por item; taxa de 5% do vendedor (minimo de 1 Glory:
 //   max(1, floor(preco*5/100))), saldo comeca 0.
 // - Compra de Glorys: HTTP autenticado /api/glorys/buy/quote|orders
-//   (US$ 1 = 500 Glorys, PTAX + 3,5%, pedido pending_payment; Pix ainda
+//   (US$ 1 = 500 Glorys, PTAX + spread em escada 10/7/5/3,5%, pedido pending_payment; Pix ainda
 //   nao ativo, sem creditacao neste item).
 // - Party: partyInvite/partyRespond/partyLeave/partyTarget -> party/partyInvite.
 // - Duelo opt-in: duelInvite/duelRespond/duelCancel/duelAttack -> duelInvite/duelState/duelHp/duelEnded.
@@ -374,7 +374,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.5-20261221-orbs-doll-animacao';
+  const BUILD_ID = 'v4.6-20261221-spread-escada-glorys';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';

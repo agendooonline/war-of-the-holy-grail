@@ -518,7 +518,7 @@ function render(d) {
       ((d.systemRevenue && d.systemRevenue.transactions) || []).slice(0, 20).map(t => [esc(when(t.at)),
         esc(t.buyerLogin || '-'), esc(t.itemName || '-'), fmt(t.priceGlorys)]));
 
-  $('buyOrders').innerHTML = table(['Quando', 'Conta', 'Personagens', 'Glorys', 'USD', 'BRL', 'Estado', 'Pagamento Pix', 'Revisão manual'],
+  $('buyOrders').innerHTML = table(['Quando', 'Conta', 'Personagens', 'Glorys', 'USD', 'BRL', 'Spread', 'Estado', 'Pagamento Pix', 'Revisão manual'],
     (d.buyOrders || []).map(o => {
       const review = o.manualReview
         ? '<strong>' + esc(o.manualReview.reason) + '</strong><br><span class="small">pagamento ' +
@@ -533,6 +533,7 @@ function render(d) {
         : (o.pixError ? esc(o.pixError) : 'sem Pix gerado');
       return [esc(when(o.createdAt)), esc(o.login || '-'), chars(o.characters), fmt(o.glorys),
         'US$ ' + (o.usdCents / 100).toFixed(2), 'R$ ' + (o.brlCents / 100).toFixed(2),
+        (o.spreadPercent == null ? '-' : String(o.spreadPercent).replace('.', ',') + '%'),
         esc(o.status), payment, review];
     }));
 
