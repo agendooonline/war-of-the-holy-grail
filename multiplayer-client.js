@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v3-20261221-orbs-alphatest';
+  const BUILD_ID = 'v4-20261221-lista-completa';
   const UPDATE_NUMBER = Number((BUILD_ID.match(/^v(\d+)-/) || [])[1]) || null;
   const GAME_VERSION = UPDATE_NUMBER ? 'Alpha ' + UPDATE_NUMBER : 'Alpha';
   let buildReloading = false;

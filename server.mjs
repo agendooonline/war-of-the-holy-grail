@@ -1960,10 +1960,12 @@ const MARKET_SEED_TIERS = [
   { rarity: 'rare', level: 15, lo: 500, hi: 800, weaponPrices: [880, 890], suffix: 'do Herói', extraPct: 2.5 },
   { rarity: 'epic', level: 20, lo: 1200, hi: 1500, weaponPrices: [1650, 1675], suffix: 'do Campeão', extraPct: 3.5 },
 ];
-// Classes rodando entre tiers: cada classe publica acha arma e
-// secundaria em 2 tiers. Espadachim fora: classe so de drop.
+// Marcelo 2026-12-21: 2 armas primarias e 2 secundarias por tier, do
+// MESMO par de classes, para a classe achar o par completo no tier.
+// Classes rodando entre tiers: cada classe publica acha o par em 2
+// tiers. Espadachim fora: classe so de drop.
 const MARKET_SEED_WEAPON_CLASSES = [['warrior', 'archer'], ['archer', 'mage'], ['mage', 'priest'], ['priest', 'warrior']];
-const MARKET_SEED_OFFHAND_CLASSES = [['mage', 'priest'], ['priest', 'warrior'], ['warrior', 'archer'], ['archer', 'mage']];
+const MARKET_SEED_OFFHAND_CLASSES = MARKET_SEED_WEAPON_CLASSES;
 const MARKET_SEED_NAMES = {
   weapon: { warrior: 'Espada', archer: 'Arco', mage: 'Cajado', priest: 'Maça Sagrada' },
   offhand: { warrior: 'Escudo', archer: 'Aljava', mage: 'Orbe', priest: 'Relicário' },
@@ -1976,49 +1978,119 @@ const MARKET_SEED_PRICE_POS = {
   offhand: [0.7, 0.85], helmet: [0.5, 0.65], armor: [0.5, 0.65], gloves: [0.25, 0.4],
   boots: [0.25, 0.4], amulet: [0.6, 0.75], earring: [0.35, 0.5], ring: [0.5, 0.65], bracelet: [0.4, 0.55],
 };
-const MARKET_SEED_CATALOG = MARKET_SEED_TIERS.flatMap((tier, ti) => SLOTS.flatMap(slot => [0, 1].map(variant => {
-  const classReq = slot === 'weapon' ? MARKET_SEED_WEAPON_CLASSES[ti][variant]
-    : slot === 'offhand' ? MARKET_SEED_OFFHAND_CLASSES[ti][variant] : null;
-  const baseName = classReq ? MARKET_SEED_NAMES[slot][classReq] : MARKET_SEED_NAMES[slot][variant];
-  // Couraca epica e a peca antiga do seed de 8, mesmo nome e preco.
-  const name = (tier.rarity === 'epic' && slot === 'armor' && variant === 0 ? 'Couraça' : baseName) + ' ' + tier.suffix;
-  const priceGlorys = slot === 'weapon' ? tier.weaponPrices[variant]
-    : Math.round(tier.lo + MARKET_SEED_PRICE_POS[slot][variant] * (tier.hi - tier.lo));
-  const cap = SLOT_SOCKETS[slot] || 0;
-  const sockets = slot === 'weapon' ? [1, 2, 3, 3][ti]
-    : slot === 'armor' ? Math.min(cap, [1, 1, 1, 2][ti] + (variant && ti >= 2 ? 1 : 0))
-    : Math.min(cap, ti === 0 ? variant : 1);
-  const pool = extraStatPool(slot, tier.rarity);
-  const stat = pool.length > 1 ? pool[variant] : extraStatBestForSlot(slot, tier.rarity);
-  const lines = variant === 0 ? 1 : (EXTRA_STAT_RARITY[tier.rarity]?.lines || 1);
-  let extraStats = stat ? Array.from({ length: lines }, () => ({ stat, pct: tier.extraPct })) : [];
-  // Chaves do seed de 8 com stats identicos aos de la, para ambiente
-  // que ja semeou 8 e ambiente novo terem a mesma peca.
-  if (tier.rarity === 'rare' && slot === 'ring' && variant === 0) extraStats = [{ stat: 'xp', pct: 2.5 }, { stat: 'xp', pct: 2 }];
-  if (tier.rarity === 'epic' && slot === 'armor' && variant === 0) extraStats = [{ stat: 'hp', pct: 3.5 }, { stat: 'defense', pct: 3 }, { stat: 'hp', pct: 2.5 }];
-  return { key: tier.rarity + '-' + slot + (variant ? '-2' : ''), slot, classReq,
-    rarity: tier.rarity, level: tier.level, name, priceGlorys, sockets, extraStats };
+// Marcelo 2026-12-21 (Alpha 4): duas armas primarias E duas secundarias
+// de CADA classe publica em cada tier (antes so 2 classes por tier
+// achavam arma, as outras ficavam sem primaria/secundaria naquele
+// tier). Espadachim fora: classe so de drop. Demais slots seguem
+// 2 variantes por tier. Equipamento: 8 slots x2 + arma 8 + secundaria
+// 8 por tier = 32/tier, 128 no total. Chaves antigas (common-weapon
+// etc.) continuam sendo a variante A daquela classe, para completar
+// o estoque ja semeado sem duplicar nem ressuscitar vendido.
+const MARKET_SEED_WEAPON_NAMES = {
+  warrior: ['Espada', 'Espada Longa'], archer: ['Arco', 'Arco Curto'],
+  mage: ['Cajado', 'Cajado Arcano'], priest: ['Maça Sagrada', 'Cetro Sagrado'],
+};
+const MARKET_SEED_OFFHAND_NAMES = {
+  warrior: ['Escudo', 'Escudo Torre'], archer: ['Aljava', 'Aljava de Couro'],
+  mage: ['Orbe', 'Orbe Arcano'], priest: ['Relicário', 'Relicário Dourado'],
+};
+const MARKET_SEED_EQUIPMENT = MARKET_SEED_TIERS.flatMap((tier, ti) => {
+  const entries = [];
+  for (const slot of SLOTS) {
+    if (slot === 'weapon' || slot === 'offhand') {
+      const oldPair = slot === 'weapon' ? MARKET_SEED_WEAPON_CLASSES[ti] : MARKET_SEED_OFFHAND_CLASSES[ti];
+      PUBLIC_CLASS_IDS.forEach((classReq, ci) => {
+        for (let variant = 0; variant < 2; variant++) {
+          const oldIdx = variant === 0 ? oldPair.indexOf(classReq) : -1;
+          const key = oldIdx >= 0 ? tier.rarity + '-' + slot + (oldIdx ? '-2' : '')
+            : tier.rarity + '-' + slot + '-' + classReq + (variant ? '-2' : '');
+          const name = (slot === 'weapon' ? MARKET_SEED_WEAPON_NAMES : MARKET_SEED_OFFHAND_NAMES)[classReq][variant] + ' ' + tier.suffix;
+          const priceGlorys = slot === 'weapon'
+            ? (oldIdx >= 0 ? tier.weaponPrices[oldIdx] : tier.weaponPrices[0] + ci * Math.round((tier.weaponPrices[1] - tier.weaponPrices[0]) || 5)) + (variant ? Math.max(5, Math.round(tier.hi * 0.02)) : 0)
+            : Math.round(tier.lo + (0.7 + ci * 0.02 + variant * 0.15) * (tier.hi - tier.lo));
+          entries.push({ key, kind: 'equipment', slot, classReq, rarity: tier.rarity, level: tier.level, name, priceGlorys, variant, pairKey: tier.rarity + '-' + slot + '-' + classReq });
+        }
+      });
+    } else {
+      for (let variant = 0; variant < 2; variant++) {
+        const baseName = MARKET_SEED_NAMES[slot][variant];
+        const name = (tier.rarity === 'epic' && slot === 'armor' && variant === 0 ? 'Couraça' : baseName) + ' ' + tier.suffix;
+        const priceGlorys = Math.round(tier.lo + MARKET_SEED_PRICE_POS[slot][variant] * (tier.hi - tier.lo));
+        entries.push({ key: tier.rarity + '-' + slot + (variant ? '-2' : ''), kind: 'equipment', slot, classReq: null,
+          rarity: tier.rarity, level: tier.level, name, priceGlorys, variant, pairKey: tier.rarity + '-' + slot });
+      }
+    }
+  }
+  return entries;
+});
+// Marcelo 2026-12-21 (Alpha 4): consumiveis/utilitarios do sistema na
+// categoria Consumiveis, 2 de cada: reset de pontos, expansao de bau,
+// slot de personagem, mochila do pet, materiais, buffs, alicate e
+// gemas. Juramento do Espadachim fora: so drop do bioma 3 em diante.
+// Estoque finito, sem reposicao; Glorys da venda queima igual ao resto.
+const MARKET_SEED_CONSUMABLES = [
+  ['reset', 3, 750], ['chest_expansion', 2, 1000], ['character_slot', 1, 5000],
+  ['pet_inventory_expansion', 2, 1000], ['material_tear', 10, 120], ['material_sun', 3, 600],
+  ['elixir_damage', 5, 75], ['food', 5, 30], ['pliers', 3, 250],
+].flatMap(([kind, qty, priceGlorys]) => Array.from({ length: qty }, (_, i) => ({
+  key: 'consumable-' + kind + '-' + (i + 1), kind, slot: null, classReq: null,
+  rarity: SPECIAL_ITEM_DEFS[kind].rarity, level: 1, name: SPECIAL_ITEM_DEFS[kind].name, priceGlorys,
+}))).concat(GEM_TYPES.map((gem, i) => ({
+  key: 'consumable-gem-' + (i + 1), kind: 'gem', gem,
+  slot: null, classReq: null, rarity: 'rare', level: 1, name: 'Gema', priceGlorys: 150,
 })));
+const MARKET_SEED_CATALOG = [...MARKET_SEED_EQUIPMENT, ...MARKET_SEED_CONSUMABLES];
+// RNG deterministico por chave: status aleatorios como no drop, mas
+// estaveis entre restarts (restart nao rerola, vendido nao volta com
+// outro status). Marcelo 2026-12-21: status aleatorio pra tudo.
+function marketSeedRng(key) {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  let a = h >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
 function marketSeedItem(entry) {
+  const rng = marketSeedRng('seed-v2-' + entry.key);
+  if (entry.kind !== 'equipment') {
+    const item = entry.kind === 'gem'
+      ? normalizeItem({ id: 'item-seed-v1-' + entry.key, kind: 'gem', gem: entry.gem, gemLevel: 1, level: 1, count: 1, stackable: true, locked: false })
+      : makeSpecialItem(entry.kind, 1, rng);
+    if (!item) return null;
+    item.id = 'item-seed-v1-' + entry.key;
+    return item;
+  }
   const mult = RARITIES[entry.rarity], lv = entry.level;
+  // Fator aleatorio por status (0,85 a 1,00 do teto da formula, o
+  // normalizeItem corta acima do teto) e presenca rolada igual ao
+  // makeItem do drop: nem toda peca nasce com todos os status.
+  // Par A/B: os dois rolls sao gerados e o melhor bloco vai para a
+  // variante B, que e a mais cara (B nunca nasce pior e mais cara).
+  const block = rollIndex => {
+    const r = marketSeedRng('seed-v2-' + entry.pairKey + '-' + rollIndex);
+    const roll = (base, per, chance = 1) => r() < chance ? Math.max(1, Math.round((base + lv * per) * mult * (0.85 + r() * 0.15))) : 0;
+    return {
+      damage: entry.slot === 'weapon' ? roll(5, 1.7) : 0,
+      defense: ['offhand', 'helmet', 'armor', 'gloves', 'boots'].includes(entry.slot) ? roll(1.5, 0.75) : 0,
+      hp: roll(6, 3, 0.8), mana: roll(3, 1.5, 0.6), main: roll(1, 0.35, 0.7),
+      crit: r() < 0.35 ? Math.round((1 + lv * 0.12) * mult * (0.85 + r() * 0.15) * 10) / 10 : 0,
+      sockets: Array.from({ length: socketCountFor(entry.slot, entry.rarity, r) }, () => null),
+      extraStats: rollExtraStats(entry.slot, entry.rarity, false, r),
+    };
+  };
+  const score = b => b.damage * 3 + b.defense * 3 + b.hp / 10 + b.mana / 10 + b.main * 2 + b.crit * 2
+    + b.sockets.length * 5 + b.extraStats.reduce((sum, e) => sum + e.pct, 0) * 3;
+  const blocks = [block(0), block(1)].sort((a, b) => score(a) - score(b));
+  const stats = blocks[entry.variant ? 1 : 0];
   return normalizeItem({
     id: 'item-seed-v1-' + entry.key, kind: 'equipment', slot: entry.slot,
     classReq: entry.classReq, rarity: entry.rarity, perfect: false, level: lv,
-    fortify: 0, locked: false, name: entry.name,
-    damage: entry.slot === 'weapon' ? Math.round((5 + lv * 1.7) * mult) : 0,
-    defense: ['offhand', 'helmet', 'armor', 'gloves', 'boots'].includes(entry.slot) ? Math.round((1.5 + lv * 0.75) * mult) : 0,
-    hp: Math.round((6 + lv * 3) * mult),
-    mana: Math.round((3 + lv * 1.5) * mult),
-    main: Math.max(1, Math.round((1 + lv * 0.35) * mult)),
-    crit: Math.round((1 + lv * 0.12) * mult * 10) / 10,
-    sockets: Array.from({ length: entry.sockets }, () => null),
-    extraStats: entry.extraStats || [], stackable: false, count: 1,
+    fortify: 0, locked: false, name: entry.name, ...stats, stackable: false, count: 1,
   });
 }
 const normalizeMarketSeed = raw => isObj(raw) && Number.isFinite(raw.at) ? {
   at: raw.at,
-  listingIds: (Array.isArray(raw.listingIds) ? raw.listingIds : []).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 200),
-  itemIds: (Array.isArray(raw.itemIds) ? raw.itemIds : []).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 200),
+  listingIds: (Array.isArray(raw.listingIds) ? raw.listingIds : []).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 1000),
+  itemIds: (Array.isArray(raw.itemIds) ? raw.itemIds : []).filter(id => typeof id === 'string' && id.length <= 120).slice(0, 1000),
 } : null;
 // Marcelo (2026-12-17): drop 200% mais facil, taxas x3 no total
 // sobre a tabela anterior, inclusive pocao, teto de 100% por taxa.
@@ -3237,7 +3309,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v3-20261221-orbs-alphatest');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4-20261221-lista-completa');
   // Versoes numeradas (Marcelo 2026-12-21): contar atualizacoes a partir
   // daqui, sem inventar contagem retroativa. Cada publicacao sobe +1 no
   // UPDATE_NUMBER, troca a versao Alpha N e registra em VERSOES.md.
@@ -3968,6 +4040,17 @@ export function createGameServer(options = {}) {
       if (!seededListings.has(lid) || !seededItems.has(item.id)) changed = true;
       seededListings.add(lid);
       seededItems.add(item.id);
+      // Alpha 4: anuncio do sistema ainda aberto e nao vendido recebe
+      // os status aleatorios novos no lugar (mesmo id, sem duplicar).
+      // Vendido/fechado nunca e tocado: item do comprador nao muda.
+      const existing = store.market.listings[lid];
+      if (existing && existing.systemSeed === true && existing.status === 'open' && !ownedItemIds.has(item.id)
+        && (JSON.stringify(existing.item) !== JSON.stringify(item)
+          || (isObj(store.items[item.id]) && JSON.stringify(store.items[item.id].core) !== JSON.stringify(itemCore(item))))) {
+        existing.item = item; existing.priceGlorys = entry.priceGlorys;
+        if (isObj(store.items[item.id])) store.items[item.id].core = itemCore(item);
+        changed = true;
+      }
       if (marker && (marker.listingIds.includes(lid) || marker.itemIds.includes(item.id))) continue;
       if (ownedItemIds.has(item.id)) continue;
       if (store.market.listings[lid] || transacted.has(lid) || listedItemIds.has(item.id)) continue;
@@ -3976,7 +4059,7 @@ export function createGameServer(options = {}) {
         sellerClassId: validClassId(entry.classReq), sourceType: 'item', systemSeed: true,
         item, quantity: 1, priceGlorys: entry.priceGlorys, status: 'open', createdAt: now };
       store.items[item.id] = { id: item.id, owner: MARKET_SEED_SELLER_KEY, kind: item.kind,
-        stackable: false, stackKey: null, core: itemCore(item), source: 'system-seed', createdAt: now };
+        stackable: !!item.stackable, stackKey: item.stackable ? stackKeyOf(item) : null, core: itemCore(item), source: 'system-seed', createdAt: now };
       listedItemIds.add(item.id);
       changed = true;
     }
@@ -4205,7 +4288,7 @@ export function createGameServer(options = {}) {
               item: seedItem, quantity: 1, priceGlorys: rl.priceGlorys, status: 'open',
               createdAt: int(rl.createdAt, 0, Date.now(), Date.now()) };
             s.items[seedItem.id] = { id: seedItem.id, owner: MARKET_SEED_SELLER_KEY, kind: seedItem.kind,
-              stackable: false, stackKey: null, core: itemCore(seedItem), source: 'system-seed', createdAt: Date.now() };
+              stackable: !!seedItem.stackable, stackKey: seedItem.stackable ? stackKeyOf(seedItem) : null, core: itemCore(seedItem), source: 'system-seed', createdAt: Date.now() };
           }
           const marker = normalizeMarketSeed(s.world.marketSeedV1) || { at: Date.now(), listingIds: [], itemIds: [] };
           if (!marker.listingIds.includes(lid)) marker.listingIds.push(lid);
@@ -13745,7 +13828,7 @@ export function createGameServer(options = {}) {
       // Detalhe sanitizado p/ diagnostico: sem email, sem sequencia
       // longa de digitos (telefone/CPF), truncado. Nunca secret.
       const rawDetail = JSON.stringify(data?.errors || data?.error || data?.message || '').slice(0, 300);
-      e.appmaxDetail = rawDetail.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\d{4,}/g, '[digitos]').slice(0, 200);
+      e.appmaxDetail = rawDetail.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\d{4,}/g, '[digitos]').slice(0, 400);
       throw e; }
     return data?.data ?? data;
   }
