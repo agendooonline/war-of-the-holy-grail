@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261219-mercado-filtros';
+  const BUILD_ID = '20261221-xp-drop-biomas';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -915,7 +915,7 @@
       .filter(e => e && (!e.ownerId || e.ownerId === ownerId))
       .map(e => ({ ...e, ownerId }));
     local = stripUnsafeItems(sanitizeLocalProfile(clone(local)));
-    const xpCoeff = c => (c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const MAX_XP_ACCUMULATED = 900000000000000; const xpCurrent = c => { const coeff = xpCoeff(c); const xp = Math.max(0, +c?.xp || 0); if ((c?.level || 1) >= 50) return Math.min(MAX_XP_ACCUMULATED, coeff === 50 ? xp : Math.round(xp * 50 / coeff)); return coeff === 50 ? Math.min(xp, Math.round(50 * Math.pow(c.level || 1, 1.35)) - 1) : Math.round(Math.min(xp, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * 50 / coeff); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < Math.min(c?.level || 1, 50); l++) t += Math.round(50 * Math.pow(l, 1.35)); return Math.min(MAX_XP_ACCUMULATED, t); }; // XP facil (50 em ~1h) + excedente pos-50 acumulado: compara curvas na mesma escala sem zerar o maximo
+    const xpCoeffNew = level => level <= 20 ? 150 : 2500; const xpCoeff = c => (c?.xpCurveVersion >= 23 ? xpCoeffNew(c?.level || 1) : c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const MAX_XP_ACCUMULATED = 900000000000000; const xpCurrent = c => { const coeff = xpCoeff(c); const newCoeff = xpCoeffNew(c?.level || 1); const xp = Math.max(0, +c?.xp || 0); if ((c?.level || 1) >= 50) return Math.min(MAX_XP_ACCUMULATED, coeff === 2500 ? xp : Math.round(xp * 2500 / coeff)); return coeff === newCoeff ? Math.min(xp, Math.round(newCoeff * Math.pow(c.level || 1, 1.35)) - 1) : Math.min(Math.round(newCoeff * Math.pow(c.level || 1, 1.35)) - 1, Math.round(Math.min(xp, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * newCoeff / coeff)); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < Math.min(c?.level || 1, 50); l++) t += Math.round(xpCoeffNew(l) * Math.pow(l, 1.35)); return Math.min(MAX_XP_ACCUMULATED, t); }; // XP facil (50 em ~1h) + excedente pos-50 acumulado: compara curvas na mesma escala sem zerar o maximo
     const out = clone(server);
     // Contagem de pontos: pontos livres recalculados
     // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot
@@ -970,7 +970,7 @@
       if (!lc) return sc;
       if (lc.createdAt !== sc.createdAt) return sc;
       const merged = clone(sc);
-      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = xpCurrent(lc); merged.xpCurveVersion = 22; }
+      if (totalXp(lc) > totalXp(sc)) { merged.level = lc.level; merged.xp = xpCurrent(lc); merged.xpCurveVersion = 23; }
       merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
       merged.playSeconds = Math.max(lc.playSeconds || 0, sc.playSeconds || 0);
       merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
