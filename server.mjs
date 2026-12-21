@@ -976,11 +976,12 @@ function validateGlorysBuyUsdCents(v) {
   return { ok: true, usdCents: v };
 }
 const validGlorysIdempotencyKey = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{7,79}$/.test(v);
-// Telefone com DDD e obrigatorio no cliente Appmax (Marcelo
-// 2026-12-21: campo na compra). Aceita com ou sem +55, mascara ou
-// digitos; devolve so digitos com DDD (10 fixo, 11 celular com 9).
-// Telefone nao e gravado no pedido nem na conta: so vai na criacao
-// do cliente Appmax daquela compra.
+// Telefone com DDD e obrigatorio no cadastro novo (Marcelo
+// 2026-12-21: "poe no cadastro") e no cliente Appmax. Aceita com ou
+// sem +55, mascara ou digitos; devolve so digitos com DDD (10 fixo,
+// 11 celular com 9). Fica salvo em account.private.phone, nunca no
+// pedido nem no perfil sincronizado; conta antiga sem telefone
+// informa uma vez em Dados da conta ou na compra e fica salvo.
 function normalizeBrPhone(v) {
   let d = String(v ?? '').replace(/\D/g, '');
   if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
@@ -990,6 +991,28 @@ function normalizeBrPhone(v) {
   if (/^(\d)\1+$/.test(d)) return null;
   return d;
 }
+// Cadastro: estrito igual ao CPF. So string, so digitos com mascara
+// () - e +55 opcional; letra no meio ou numero JSON nao vira telefone.
+function validatePhone(phone) {
+  if (phone === undefined || phone === null || (typeof phone === 'string' && phone.trim() === ''))
+    return { ok: false, field: 'phone', code: 'phone_required', reason: 'Informe seu telefone com DDD. Exemplo: (21) 99999-9999.' };
+  const invalid = { ok: false, field: 'phone', code: 'invalid_phone', reason: 'Telefone inválido. Confira o DDD e o número. Exemplo: (21) 99999-9999.' };
+  if (typeof phone !== 'string' || !/^\+?[\d\s()-]+$/.test(phone.trim())) return invalid;
+  const clean = phone.trim();
+  if (clean.startsWith('+') && !clean.replace(/\D/g, '').startsWith('55')) return invalid;
+  const digits = normalizeBrPhone(clean);
+  if (!digits) return invalid;
+  return { ok: true, phone: digits };
+}
+const storedPhoneOf = account => {
+  const v = validatePhone(account?.private?.phone);
+  return v.ok ? v.phone : null;
+};
+const maskPhone = phone => {
+  const d = normalizeBrPhone(phone);
+  if (!d) return null;
+  return d.length === 11 ? `(${d.slice(0, 2)}) ${d[2]}****-${d.slice(-4)}` : `(${d.slice(0, 2)}) ****-${d.slice(-4)}`;
+};
 const GLORYS_ORDER_STATUSES = new Set(['pending_payment', 'expired', 'paid', 'manual_review']);
 const MP_PAYMENT_STATUSES = new Set(['pending', 'approved', 'authorized', 'in_process', 'in_mediation',
   'rejected', 'cancelled', 'refunded', 'charged_back']);
@@ -2419,8 +2442,9 @@ const accountProfileComplete = account => accountMissingFields(account).length =
 function accountPrivatePublic(account) {
   const priv = isObj(account?.private) ? account.private : {};
   const cpf = storedCpfOf(account);
+  const phone = storedPhoneOf(account);
   const missingFields = accountMissingFields(account);
-  return { name: priv.name || null, email: priv.email || null, exclusiveDualblade: accountCanUseDualblade(account), dualbladeUnlocked: account.server?.dualbladeUnlocked === true, hasCpf: !!cpf, cpfMasked: maskCpf(cpf),
+  return { name: priv.name || null, email: priv.email || null, exclusiveDualblade: accountCanUseDualblade(account), dualbladeUnlocked: account.server?.dualbladeUnlocked === true, hasCpf: !!cpf, cpfMasked: maskCpf(cpf), hasPhone: !!phone, phoneMasked: maskPhone(phone),
     adultDeclared: !!normalizeEligibility(account?.eligibility),
     mustChangePassword: account?.mustChangePassword === true,
     profileComplete: missingFields.length === 0, missingFields };
@@ -2428,8 +2452,11 @@ function accountPrivatePublic(account) {
 const CPF_MASK_RE = /^\*\*\*\.\*\*\*\.\*\*\*-\d{2}$/;
 function normalizePrivateDetails(raw) {
   if (!isObj(raw)) return null;
-  const name = validatePersonName(raw.name), email = validateEmail(raw.email), cpf = validateCpf(raw.cpf);
+  const name = validatePersonName(raw.name), email = validateEmail(raw.email), cpf = validateCpf(raw.cpf), phone = validatePhone(raw.phone);
   const out = { name: name.ok ? name.name : null, email: email.ok ? email.email : null, cpf: cpf.ok ? cpf.cpf : null };
+  // Telefone so entra quando valido (sem phone:null): store antigo
+  // sem telefone mantem o checksum legado e nao quebra na carga.
+  if (phone.ok) out.phone = phone.phone;
   // Auditoria de troca de CPF sobrevive a reload/migracao (so mascarado,
   // formato exato de mascara: CPF completo adulterado na carga nao fica).
   if (Array.isArray(raw.cpfAudit)) {
@@ -2451,7 +2478,7 @@ function normalizePrivateDetails(raw) {
     })).filter(e => e.at && e.action);
     if (!out.passwordAudit.length) delete out.passwordAudit;
   }
-  return (out.name || out.email || out.cpf) ? out : null;
+  return (out.name || out.email || out.cpf || out.phone) ? out : null;
 }
 const emailKeyOf = account => typeof account?.private?.email === 'string' ? account.private.email.trim().toLowerCase() : null;
 // Login aceita email, login interno, nome de personagem vivo ou morto
@@ -2998,7 +3025,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState };
+export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -3046,7 +3073,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-telefone-espadachim');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-telefone-cadastro');
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -11952,7 +11979,7 @@ export function createGameServer(options = {}) {
     const glorys = gloryBalanceOf(account), glorysHeld = gloryHeldOf(account);
     const chars = account.profile?.characters || [];
     return { login: account.login, characters: charactersOfAccount(account),
-      emailMasked: maskEmail(account.private?.email), cpfMasked: maskCpf(storedCpfOf(account)),
+      emailMasked: maskEmail(account.private?.email), cpfMasked: maskCpf(storedCpfOf(account)), phoneMasked: maskPhone(storedPhoneOf(account)),
       glorys, glorysHeld, glorysTotal: glorys + glorysHeld,
       characterSlotsUnlocked: characterSlotsUnlockedOf(account),
       characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS,
@@ -13276,7 +13303,7 @@ export function createGameServer(options = {}) {
       const account = store.accounts[accountKey];
       const email = emailKeyOf(account), name = account?.private?.name || account?.login || 'Jogador';
       const cpf = storedCpfOf(account);
-      const phone = normalizeBrPhone(phoneRaw);
+      const phone = storedPhoneOf(account) || (validatePhone(phoneRaw).ok ? validatePhone(phoneRaw).phone : null); // salvo no cadastro vence o corpo
       if (!phone && !order.appmaxCustomerId) {
         await commit(() => { const f = (store.glorysOrders || {})[orderId];
           if (f && glorysOrderStatusAt(f) === 'pending_payment') { f.pixError = 'Informe seu telefone com DDD na aba Comprar Glorys para gerar o Pix.'; f.pixErrorAt = Date.now(); f.updatedAt = Date.now(); }
@@ -14322,7 +14349,8 @@ export function createGameServer(options = {}) {
             // completa): erro de digitacao/CPF nao queima o balde de quem
             // esta tentando criar a conta. A reserva entra depois da
             // validacao e antes do scrypt/commit (ver abaixo).
-            // Cadastro: Nome, Email, CPF obrigatorio, nascimento de
+            // Cadastro: Nome, Email, CPF e telefone com DDD
+            // obrigatorios (telefone nao e unico), nascimento de
             // maior de 18, declaracao, Senha e Confirmacao, nesta ordem
             // fixa (a do formulario). Recusa nao cria conta, nao abre
             // sessao, nao derruba outra conta e o email
@@ -14332,6 +14360,7 @@ export function createGameServer(options = {}) {
             const nameV = validatePersonName(body.name); if (!nameV.ok) return badField(nameV);
             const emailV = validateEmail(body.email); if (!emailV.ok) return badField(emailV);
             const cpfV = validateCpf(body.cpf); if (!cpfV.ok) return badField(cpfV);
+            const phoneV = validatePhone(body.phone); if (!phoneV.ok) return badField(phoneV);
             const birthV = validateBirthDate(body.birthDate); if (!birthV.ok) return badField(birthV);
             const declV = validateAdultDeclaration(body.adultDeclaration); if (!declV.ok) return badField(declV);
             const pwV = validateNewPassword(body.password); if (!pwV.ok) return badField(pwV);
@@ -14361,7 +14390,7 @@ export function createGameServer(options = {}) {
             let passwordHash;
             try { passwordHash = await gatedHashPassword(body.password, salt); }
             catch (err) { if (err?.code === 'AUTH_BUSY') return json(503, { ok: false, code: 'auth_busy', reason: 'Servidor ocupado agora. Tente de novo em instantes.' }); throw err; }
-            const account = { id: 'srv-' + crypto.randomBytes(8).toString('hex'), login, salt, hash: passwordHash, algo: 'scrypt', createdAt: Date.now(), profile: emptyProfile(), private: { name: nameV.name, email: emailV.email, cpf: cpfV.cpf }, eligibility: makeEligibility('register'), revision: 0, updatedAt: Date.now(), server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS, legacyMigrationDone: true, visualSlotMigrated: true } }; // cadastro novo ja nasce no slot visual; trava futura e escolha do dono sem migracao pendente; nascimento nao e gravado
+            const account = { id: 'srv-' + crypto.randomBytes(8).toString('hex'), login, salt, hash: passwordHash, algo: 'scrypt', createdAt: Date.now(), profile: emptyProfile(), private: { name: nameV.name, email: emailV.email, cpf: cpfV.cpf, phone: phoneV.phone }, eligibility: makeEligibility('register'), revision: 0, updatedAt: Date.now(), server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS, legacyMigrationDone: true, visualSlotMigrated: true } }; // cadastro novo ja nasce no slot visual; trava futura e escolha do dono sem migracao pendente; nascimento nao e gravado
             let accountKey = login.toLowerCase();
             const result = await commit(() => {
               // Unicidade sem caixa: email e CPF de outra conta dao 409.
@@ -14497,6 +14526,7 @@ export function createGameServer(options = {}) {
           if (present(body.email)) { const v = validateEmail(body.email); if (!v.ok) return fail(400, { field: v.field, code: v.code, reason: v.reason }); updates.email = v.email; }
           if (present(body.cpf)) { const v = validateCpf(body.cpf); if (!v.ok) return fail(400, { field: v.field, code: v.code, reason: v.reason }); updates.cpf = v.cpf; }
           else if (missingBefore.includes('cpf')) { const v = validateCpf(body.cpf); return fail(400, { field: v.field, code: v.code, reason: v.reason }); }
+          if (present(body.phone)) { const v = validatePhone(body.phone); if (!v.ok) return fail(400, { field: v.field, code: v.code, reason: v.reason }); updates.phone = v.phone; }
           let eligibilityCandidate = null;
           if (present(body.birthDate) || missingBefore.includes('birthDate')) {
             const v = validateBirthDate(body.birthDate); if (!v.ok) return fail(400, { field: v.field, code: v.code, reason: v.reason });
@@ -14504,6 +14534,8 @@ export function createGameServer(options = {}) {
             eligibilityCandidate = makeEligibility('completion');
           }
           const existingCpf = storedCpfOf(account);
+          const existingPhone = storedPhoneOf(account);
+          const phoneChange = !!updates.phone && !!existingPhone && updates.phone !== existingPhone;
           const cpfChange = !!updates.cpf && !!existingCpf && updates.cpf !== existingCpf;
           const firstCpf = !!updates.cpf && !existingCpf;
           const emailChange = !!updates.email && emailKeyOf(account) !== updates.email;
@@ -14518,6 +14550,10 @@ export function createGameServer(options = {}) {
           // email: senha atual ou sessao fresca.
           if (cpfChange && !passwordOk)
             return fail(403, { field: 'currentPassword', code: 'current_password_required', reason: 'Para trocar o CPF já salvo, informe sua senha atual.' });
+          // Telefone alimenta o cliente de pagamento: trocar o salvo
+          // pede senha atual; o primeiro (conta antiga) so a sessao.
+          if (phoneChange && !passwordOk)
+            return fail(403, { field: 'currentPassword', code: 'current_password_required', reason: 'Para trocar o telefone já salvo, informe sua senha atual.' });
           if ((firstCpf || emailChange) && !passwordOk && !freshSession)
             return fail(403, { field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual para confirmar.' });
           const authorizedSensitive = passwordOk || freshSession;
@@ -14543,6 +14579,9 @@ export function createGameServer(options = {}) {
               return { ok: false, status: 403, field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual para confirmar.' };
             if (updates.email && emailKeyOf(fresh) !== updates.email && !authorizedSensitive)
               return { ok: false, status: 403, field: 'currentPassword', code: 'current_password_required', reason: 'Informe sua senha atual para confirmar.' };
+            const prevPhone = storedPhoneOf(fresh);
+            if (updates.phone && prevPhone && updates.phone !== prevPhone && !passwordOk)
+              return { ok: false, status: 403, field: 'currentPassword', code: 'current_password_required', reason: 'Para trocar o telefone já salvo, informe sua senha atual.' };
             fresh.private = { name: null, email: null, cpf: null, ...(isObj(fresh.private) ? fresh.private : {}), ...updates };
             if (updates.cpf && prevCpf && updates.cpf !== prevCpf) {
               const audit = Array.isArray(fresh.private.cpfAudit) ? fresh.private.cpfAudit : [];
@@ -14837,7 +14876,8 @@ export function createGameServer(options = {}) {
             const mine = glorysOrdersOfAccount(accountKey);
             const pending = mine.find(o => glorysOrderStatusAt(o) === 'pending_payment') || null;
             const freshAccount = store.accounts[accountKey] || account;
-            return json(200, { ok: true, glorys: gloryBalanceOf(freshAccount),
+            const savedPhone = storedPhoneOf(freshAccount);
+            return json(200, { ok: true, glorys: gloryBalanceOf(freshAccount), hasPhone: !!savedPhone, phoneMasked: maskPhone(savedPhone),
               pendingOrder: pending ? glorysOrderPublic(pending) : null,
               latestOrder: mine[0] ? glorysOrderPublic(mine[0]) : null,
               minUsdCents: GLORYS_BUY_MIN_USD_CENTS, maxUsdCents: GLORYS_BUY_MAX_USD_CENTS,
@@ -14854,11 +14894,12 @@ export function createGameServer(options = {}) {
               return json(403, { ok: false, code: 'account_completion_required', missingFields: accountMissingFields(account), reason: 'Complete seu cadastro para comprar Glorys.' });
             if (url.pathname === '/api/glorys/buy/orders' && !validGlorysIdempotencyKey(body.idempotencyKey))
               return json(400, { ok: false, code: 'invalid_idempotency_key', reason: 'Pedido inválido. Recarregue a aba de compra e tente de novo.', glorys: gloryBalanceOf(account) });
-            // Appmax exige telefone com DDD no cliente: sem telefone
-            // valido nem nasce pedido novo. Pedido pendente antigo
-            // sem Pix tambem pede telefone na retentativa; pendente
-            // ja com Pix nao precisa.
-            if (url.pathname === '/api/glorys/buy/orders' && appmaxPixEnabled && !normalizeBrPhone(body.phone)) {
+            // Appmax exige telefone com DDD no cliente: vale o salvo
+            // no cadastro; conta antiga informa uma vez aqui e fica
+            // salvo. Sem nenhum dos dois nem nasce pedido novo.
+            // Pedido pendente antigo sem Pix tambem pede telefone na
+            // retentativa; pendente ja com Pix nao precisa.
+            if (url.pathname === '/api/glorys/buy/orders' && appmaxPixEnabled && !storedPhoneOf(account) && !validatePhone(body.phone).ok) {
               const pend = glorysOrdersOfAccount(accountKey).find(o => glorysOrderStatusAt(o) === 'pending_payment');
               if (!pend || (!pend.pixQrCode && !pend.appmaxCustomerId))
                 return json(400, { ok: false, code: 'phone_required', reason: 'Informe seu telefone com DDD para gerar o Pix. Exemplo: (21) 99999-9999.', glorys: gloryBalanceOf(account) });
@@ -14872,7 +14913,17 @@ export function createGameServer(options = {}) {
             }
             const result = await commit(() => {
               if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
-              return createGlorysOrder(accountKey, { usdCents: usd.usdCents, idempotencyKey: body.idempotencyKey, quote });
+              const created = createGlorysOrder(accountKey, { usdCents: usd.usdCents, idempotencyKey: body.idempotencyKey, quote });
+              // Conta antiga: telefone valido digitado na compra fica
+              // salvo no cadastro no mesmo commit (mesmo se a Appmax
+              // falhar depois). Salvo existente nunca e trocado aqui.
+              const acc = store.accounts[accountKey];
+              const typedPhone = validatePhone(body.phone);
+              if (created.ok && acc && !storedPhoneOf(acc) && typedPhone.ok) {
+                acc.private = { name: null, email: null, cpf: null, ...(isObj(acc.private) ? acc.private : {}), phone: typedPhone.phone };
+                acc.updatedAt = Date.now();
+              }
+              return created;
             });
             if (!result.ok) return result.sessionGone ? sessionGoneJson()
               : json(result.status || 400, { ok: false, code: result.code, missingFields: result.missingFields, reason: result.reason, glorys: gloryBalanceOf(store.accounts[accountKey] || account) });

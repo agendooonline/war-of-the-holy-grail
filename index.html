@@ -454,6 +454,9 @@ h1,h2,h3,.classTitle,.panelRibbon,.zonePlaque b,.minimapTitle,.titleTag{font-fam
 .authHead h2{margin:0;color:#ffe2a0;font-size:24px;letter-spacing:.04em}
 .authGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
 .authGrid .authFull{grid-column:1/-1}
+.authPair{display:grid;grid-template-columns:1fr 1fr;gap:11px;min-width:0}
+.authPair label{min-width:0}
+@media(max-width:380px){.authPair{grid-template-columns:minmax(0,1fr)}}
 .authDeclaration{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
 .authDeclaration input{width:22px;height:22px;accent-color:#d9ad55;flex:0 0 auto}
 .authPanel input{font-size:16px}
@@ -3325,10 +3328,11 @@ function currentAuthUser(){const store=loadAuthStore();if(!store.sessionUserId)r
 function profileKey(base){const user=currentAuthUser();return user?base+':'+user.id:base}
 function normalizeLogin(login){return String(login||'').trim().toLowerCase()}
 function validateLogin(login){const clean=String(login||'').trim();if(!/^[A-Za-z0-9_.-]{3,24}$/.test(clean))return{ok:false,reason:'Login precisa ter de 3 a 24 letras, números, ponto, hífen ou underline.'};return{ok:true,login:clean,key:normalizeLogin(clean)}}
-// Cadastro: Nome, Email, CPF obrigatorio, data de nascimento de maior
-// de 18, declaracao de maioridade, Senha e Confirmacao. No cliente o
-// CPF completo e a data nunca ficam salvos: espelho local guarda so
-// flags e mascara, e so o servidor confirma CPF e maioridade.
+// Cadastro: Nome, Email, CPF e telefone com DDD obrigatorios
+// (Marcelo 2026-12-21: telefone no cadastro), data de nascimento de
+// maior de 18, declaracao de maioridade, Senha e Confirmacao. No
+// cliente CPF e telefone completos e a data nunca ficam salvos:
+// espelho local guarda so flags e mascaras, e so o servidor confirma.
 function validatePersonName(name){if(typeof name!=='string')return{ok:false,field:'name',code:'invalid_name',reason:'Informe seu nome.'};const clean=name.replace(/[<>\u0000-\u001f]/g,'').trim().replace(/\s+/g,' ').slice(0,80);if(clean.length<2||!/[A-Za-zÀ-ÖØ-öø-ÿ]/.test(clean))return{ok:false,field:'name',code:'invalid_name',reason:'Informe seu nome.'};return{ok:true,name:clean}}
 const EMAIL_RE=/^[a-z0-9.!#$%&*+\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,63}$/;
 function validateEmail(email){if(typeof email!=='string')return{ok:false,field:'email',code:'invalid_email',reason:'Informe um email válido.'};const clean=email.trim().toLowerCase(),local=clean.split('@')[0]||'';if(clean.length<6||clean.length>254||local.length>64||local.startsWith('.')||local.endsWith('.')||clean.includes('..')||!EMAIL_RE.test(clean))return{ok:false,field:'email',code:'invalid_email',reason:'Informe um email válido.'};return{ok:true,email:clean}}
@@ -3344,6 +3348,23 @@ function validateCpf(cpf){
 }
 const maskCpf=cpf=>cpf?'***.***.***-'+String(cpf).slice(-2):null;
 function formatCpfInput(value){const d=String(value||'').replace(/\D/g,'').slice(0,11);if(d.length<=3)return d;if(d.length<=6)return d.slice(0,3)+'.'+d.slice(3);if(d.length<=9)return d.slice(0,3)+'.'+d.slice(3,6)+'.'+d.slice(6);return d.slice(0,3)+'.'+d.slice(3,6)+'.'+d.slice(6,9)+'-'+d.slice(9)}
+// Telefone: mesma regra do servidor (DDD, fixo 10 ou celular 11 com
+// 9, sem repetido, +55 opcional). Nao e unico: familia compartilha.
+function validatePhone(phone){
+ if(phone===undefined||phone===null||(typeof phone==='string'&&phone.trim()===''))return{ok:false,field:'phone',code:'phone_required',reason:'Informe seu telefone com DDD. Exemplo: (21) 99999-9999.'};
+ const invalid={ok:false,field:'phone',code:'invalid_phone',reason:'Telefone inválido. Confira o DDD e o número. Exemplo: (21) 99999-9999.'};
+ if(typeof phone!=='string'||!/^\+?[\d\s()-]+$/.test(phone.trim()))return invalid;
+ let d=phone.trim().replace(/\D/g,'');
+ if(phone.trim().startsWith('+')&&!d.startsWith('55'))return invalid;
+ if((d.length===12||d.length===13)&&d.startsWith('55'))d=d.slice(2);
+ if(d.length!==10&&d.length!==11)return invalid;
+ if(d[0]==='0'||d[1]==='0')return invalid;
+ if(d.length===11&&d[2]!=='9')return invalid;
+ if(/^(\d)\1+$/.test(d))return invalid;
+ return{ok:true,phone:d};
+}
+function formatPhoneInput(value){let d=String(value||'').replace(/\D/g,'');if((d.length===12||d.length===13)&&d.startsWith('55'))d=d.slice(2);d=d.slice(0,11);if(d.length<=2)return d?'('+d:'';if(d.length<=6)return '('+d.slice(0,2)+') '+d.slice(2);const cut=d.length>10?7:6;return '('+d.slice(0,2)+') '+d.slice(2,cut)+'-'+d.slice(cut)}
+const maskPhone=phone=>{const v=validatePhone(String(phone||''));if(!v.ok)return null;const d=v.phone;return d.length===11?'('+d.slice(0,2)+') '+d[2]+'****-'+d.slice(-4):'('+d.slice(0,2)+') ****-'+d.slice(-4)};
 // Idade pela data civil de America/Sao_Paulo, inteiros, igual ao
 // servidor (que repete tudo e decide). 29 de fevereiro completa ano em
 // 1 de marco em ano nao bissexto.
@@ -3373,7 +3394,7 @@ function accountMissingFieldsClient(user){
  const missing=[];if(!user.hasCpf)missing.push('cpf');if(!user.adultDeclared)missing.push('birthDate');return missing;
 }
 const accountCompleteClient=user=>!!user&&accountMissingFieldsClient(user).length===0;
-function publicLocalUser(user){const missing=accountMissingFieldsClient(user);return{id:user.id,login:user.login,name:user.name||null,email:user.email||null,hasCpf:!!user.hasCpf,cpfMasked:user.cpfMasked||null,adultDeclared:!!user.adultDeclared,mustChangePassword:user.mustChangePassword===true,profileComplete:missing.length===0,missingFields:missing}}
+function publicLocalUser(user){const missing=accountMissingFieldsClient(user);return{id:user.id,login:user.login,name:user.name||null,email:user.email||null,hasCpf:!!user.hasCpf,cpfMasked:user.cpfMasked||null,hasPhone:!!user.hasPhone,phoneMasked:user.phoneMasked||null,adultDeclared:!!user.adultDeclared,mustChangePassword:user.mustChangePassword===true,profileComplete:missing.length===0,missingFields:missing}}
 function randomSalt(){try{const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')}catch{return Math.random().toString(16).slice(2)+Date.now().toString(16)}}
 function bytesToHex(bytes){return[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')}
 async function hashPassword(password,salt){
@@ -3400,6 +3421,7 @@ async function createLocalAccount(login,password,confirmPassword,details={}){
  const nameV=validatePersonName(details.name);if(!nameV.ok)return nameV;
  const emailV=validateEmail(details.email||login);if(!emailV.ok)return emailV;
  const cpfV=validateCpf(details.cpf);if(!cpfV.ok)return cpfV;
+ const phoneV=validatePhone(details.phone);if(!phoneV.ok)return phoneV;
  const birthV=validateBirthDate(details.birthDate);if(!birthV.ok)return birthV;
  const declV=validateAdultDeclaration(details.adultDeclaration);if(!declV.ok)return declV;
  const pwV=validateNewPassword(password);if(!pwV.ok)return pwV;
@@ -3413,7 +3435,7 @@ async function createLocalAccount(login,password,confirmPassword,details={}){
  const salt=randomSalt(),hashed=await hashPassword(password,salt);
  // Sem servidor nao confirma CPF nem maioridade: conta local nasce
  // incompleta e nao jogavel ate o servidor confirmar o cadastro.
- const user={id:'user-'+Date.now().toString(36)+'-'+Math.random().toString(16).slice(2,10),login:key,name:nameV.name,email:emailV.email,hasCpf:false,cpfMasked:null,adultDeclared:false,profileComplete:false,missingFields:['cpf','birthDate'],salt,hash:hashed.hash,algo:hashed.algo,createdAt:Date.now()};
+ const user={id:'user-'+Date.now().toString(36)+'-'+Math.random().toString(16).slice(2,10),login:key,name:nameV.name,email:emailV.email,hasCpf:false,cpfMasked:null,hasPhone:false,phoneMasked:null,adultDeclared:false,profileComplete:false,missingFields:['cpf','birthDate'],salt,hash:hashed.hash,algo:hashed.algo,createdAt:Date.now()};
  store.users[key]=user;store.sessionUserId=user.id;saveAuthStore(store);
  // Conta nova nasce vazia: perfil/personagem antigo do aparelho nunca migra.
  return{ok:true,user:publicLocalUser(user),migrated:false,cpfNotSaved:true};
@@ -3461,17 +3483,18 @@ async function saveAccountDetails(details={}){
   if(details.newPassword===details.currentPassword)return{ok:false,field:'newPassword',reason:'A senha nova precisa ser diferente da atual.'};
   const salt=randomSalt(),hashed=await hashPassword(details.newPassword,salt);
   user.salt=salt;user.hash=hashed.hash;user.algo=hashed.algo;user.mustChangePassword=false;saveAuthStore(store);
-  if(!present(details.name)&&!present(details.email)&&!present(details.cpf)&&!present(details.birthDate))return{ok:true,user:publicLocalUser(user),passwordChanged:true};
+  if(!present(details.name)&&!present(details.email)&&!present(details.cpf)&&!present(details.phone)&&!present(details.birthDate))return{ok:true,user:publicLocalUser(user),passwordChanged:true};
  }
  const missing=accountMissingFieldsClient(user);
  if(present(details.cpf)){const v=validateCpf(details.cpf);if(!v.ok)return v;}
  else if(missing.includes('cpf'))return validateCpf(details.cpf);
+ if(present(details.phone)){const v=validatePhone(details.phone);if(!v.ok)return v;}
  if(present(details.birthDate)||missing.includes('birthDate')){
    const v=validateBirthDate(details.birthDate);if(!v.ok)return v;
    const d=validateAdultDeclaration(details.adultDeclaration);if(!d.ok)return d;
  }
- if(present(details.cpf)||present(details.birthDate))
-   return{ok:false,field:present(details.cpf)?'cpf':'birthDate',reason:'Sem conexão para confirmar o cadastro. Conecte e tente de novo.'};
+ if(present(details.cpf)||present(details.phone)||present(details.birthDate))
+   return{ok:false,field:present(details.cpf)?'cpf':present(details.phone)?'phone':'birthDate',reason:'Sem conexão para confirmar o cadastro. Conecte e tente de novo.'};
  if(present(details.name)){const v=validatePersonName(details.name);if(!v.ok)return v;user.name=v.name}
  if(present(details.email)){
    const v=validateEmail(details.email);if(!v.ok)return v;
@@ -3486,24 +3509,28 @@ async function saveAccountDetails(details={}){
 // completo nunca volta para o campo depois de erro.
 let authMode='login',authMessage='',authErrorField=null,authSubmitting=false,authSubmitStartedAt=0,detailsSubmitting=false,deleteSubmitting=false,accountDetailsOpen=false;
 function toggleAccountDetails(){accountDetailsOpen=!accountDetailsOpen;renderAuth();const b=$('accountDetailsBtn');if(b)b.focus();if(accountDetailsOpen){const f=$('accountFooter');if(f&&f.scrollIntoView)setTimeout(()=>f.scrollIntoView({behavior:'smooth',block:'start'}),30)}}
-const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',birthDate:'',adultDeclaration:false,remember:true};
-const accountFormValues={name:'',email:'',cpf:'',birthDate:'',adultDeclaration:false,currentPassword:'',newPassword:'',confirmPassword:''};
-const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration'};
-const ACCOUNT_FIELD_IDS={name:'accountName',email:'accountEmail',cpf:'accountCpf',birthDate:'accountBirthDate',adultDeclaration:'accountAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
+const authFormValues={name:'',email:'',login:'',password:'',confirmPassword:'',cpf:'',phone:'',birthDate:'',adultDeclaration:false,remember:true};
+const accountFormValues={name:'',email:'',cpf:'',phone:'',birthDate:'',adultDeclaration:false,currentPassword:'',newPassword:'',confirmPassword:''};
+const AUTH_FIELD_IDS={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',phone:'authPhone',birthDate:'authBirthDate',adultDeclaration:'authAdultDeclaration'};
+const ACCOUNT_FIELD_IDS={name:'accountName',email:'accountEmail',cpf:'accountCpf',phone:'accountPhone',birthDate:'accountBirthDate',adultDeclaration:'accountAdultDeclaration',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
 function clearSensitiveFormValues(){authFormValues.cpf='';authFormValues.birthDate='';authFormValues.adultDeclaration=false;accountFormValues.cpf='';accountFormValues.birthDate='';accountFormValues.adultDeclaration=false}
 function captureAuthForm(){
  const get=id=>{const el=$(id);return el?el.value:undefined};
- const map={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',birthDate:'authBirthDate'};
+ const map={name:'authName',email:'authEmail',login:'authLogin',password:'authPassword',confirmPassword:'authPasswordConfirm',cpf:'authCpf',phone:'authPhone',birthDate:'authBirthDate'};
  for(const[k,id]of Object.entries(map)){const v=get(id);if(v!==undefined)authFormValues[k]=v}
  const decl=$('authAdultDeclaration');if(decl)authFormValues.adultDeclaration=!!decl.checked;
  const rem=$('authRemember');if(rem)authFormValues.remember=!!rem.checked;
- const amap={name:'accountName',email:'accountEmail',cpf:'accountCpf',birthDate:'accountBirthDate',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
+ const amap={name:'accountName',email:'accountEmail',cpf:'accountCpf',phone:'accountPhone',birthDate:'accountBirthDate',currentPassword:'accountCurrentPassword',newPassword:'accountNewPassword',confirmPassword:'accountConfirmPassword'};
  for(const[k,id]of Object.entries(amap)){const v=get(id);if(v!==undefined)accountFormValues[k]=v}
  const adecl=$('accountAdultDeclaration');if(adecl)accountFormValues.adultDeclaration=!!adecl.checked;
 }
 function bindCpfMask(){
- for(const id of['authCpf','accountCpf']){const el=$(id);if(!el||el.dataset.cpfMask)return;el.dataset.cpfMask='1';
+ for(const id of['authCpf','accountCpf']){const el=$(id);if(!el||el.dataset.cpfMask)continue;el.dataset.cpfMask='1';
   el.addEventListener('input',()=>{el.value=formatCpfInput(el.value)});}
+}
+function bindPhoneMask(){
+ for(const id of['authPhone','accountPhone','glorysBuyPhone']){const el=$(id);if(!el||el.dataset.phoneMask)continue;el.dataset.phoneMask='1';
+  el.addEventListener('input',()=>{el.value=formatPhoneInput(el.value)});}
 }
 function focusAuthError(field){
  const ids=[AUTH_FIELD_IDS[field],ACCOUNT_FIELD_IDS[field],'authEmail','authLogin','authPassword'].filter(Boolean);
@@ -3518,9 +3545,10 @@ async function submitAccountDetails(event){
  detailsSubmitting=true;
  const btn=$('accountDetailsSubmit');if(btn){btn.disabled=true;btn.textContent='Salvando...'}
  try{
-  const details={name:accountFormValues.name,email:accountFormValues.email,cpf:String(accountFormValues.cpf||'').replace(/\D/g,''),birthDate:accountFormValues.birthDate,adultDeclaration:accountFormValues.adultDeclaration,currentPassword:accountFormValues.currentPassword,newPassword:accountFormValues.newPassword,confirmPassword:accountFormValues.confirmPassword};
+  const details={name:accountFormValues.name,email:accountFormValues.email,cpf:String(accountFormValues.cpf||'').replace(/\D/g,''),phone:String(accountFormValues.phone||'').replace(/\D/g,''),birthDate:accountFormValues.birthDate,adultDeclaration:accountFormValues.adultDeclaration,currentPassword:accountFormValues.currentPassword,newPassword:accountFormValues.newPassword,confirmPassword:accountFormValues.confirmPassword};
   const result=await saveAccountDetails(details);
   clearSensitiveFormValues();accountFormValues.currentPassword='';accountFormValues.newPassword='';accountFormValues.confirmPassword='';
+  if(result.ok)accountFormValues.phone='';
   authMessage=result.ok?(result.passwordChanged?'Senha trocada. Use a senha nova nos próximos logins.':wasIncomplete?'Cadastro completo. Bom jogo!':'Dados da conta salvos.'):result.reason;
   authErrorField=result.ok?null:(result.field||null);
   if(result.ok&&wasIncomplete&&typeof buildClassChoices==='function')buildClassChoices();else renderAuth();
@@ -3558,8 +3586,10 @@ function renderAuth(){
   panel.innerHTML=`<div class="authHead"><h2>Completar cadastro</h2></div>
   <div class="accountBar"><div><span class="small">Conta conectada</span><br><b>${escapeHtml(user.name||user.login)}</b><br><span class="small">${user.email?escapeHtml(user.email):''}</span></div><button type="button" class="action secondary" onclick="logoutToTitle()">Sair da conta</button></div>
   <form id="accountDetailsForm" novalidate><div class="authGrid">
-   ${missing.includes('cpf')?`<label for="accountCpf">CPF<input id="accountCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" required placeholder="000.000.000-00" value=""${inv('cpf')}></label>`
+   <div class="authPair">${missing.includes('cpf')?`<label for="accountCpf">CPF<input id="accountCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" required placeholder="000.000.000-00" value=""${inv('cpf')}></label>`
      :`<label for="accountCpfMasked">CPF<input id="accountCpfMasked" name="cpfMasked" type="text" value="${escapeHtml(user.cpfMasked||'***.***.***-**')}" disabled aria-readonly="true"></label>`}
+   ${user.hasPhone?`<label for="accountPhoneMasked">Telefone com DDD<input id="accountPhoneMasked" name="phoneMasked" type="text" value="${escapeHtml(user.phoneMasked||'(**) *****-****')}" disabled aria-readonly="true"></label>`
+     :`<label for="accountPhone">Telefone com DDD<input id="accountPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" enterkeyhint="next" required placeholder="(21) 99999-9999" value="${escapeHtml(accountFormValues.phone)}"${inv('phone')}></label>`}</div>
    ${missing.includes('birthDate')?`<label for="accountBirthDate">Data de nascimento<input id="accountBirthDate" name="birthDate" type="date" autocomplete="bday" max="${maxBirthDateClient()}" enterkeyhint="next" required value=""${inv('birthDate')}></label>
    <label class="authDeclaration authFull" for="accountAdultDeclaration"><input id="accountAdultDeclaration" name="adultDeclaration" type="checkbox" required${inv('adultDeclaration')}> Declaro que tenho 18 anos ou mais e que os dados informados são meus.</label>`:''}
    ${authErrorField==='currentPassword'?`<label for="accountCurrentPassword">Senha atual<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="done" required placeholder="Sua senha atual" value=""${inv('currentPassword')}></label>`:''}
@@ -3568,7 +3598,7 @@ function renderAuth(){
   <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
   const form=$('accountDetailsForm');if(form)form.onsubmit=submitAccountDetails;
   const deleteForm=$('deleteAccountForm');if(deleteForm)deleteForm.onsubmit=submitDeleteAccount;
-  bindCpfMask();
+  bindCpfMask();bindPhoneMask();
   return;
  }
  if(user){
@@ -3576,11 +3606,12 @@ function renderAuth(){
   const detailsOpen=accountDetailsOpen||user.mustChangePassword===true;
   if(accountFooter)accountFooter.innerHTML=`<button type="button" class="action secondary accountDetailsBtn" id="accountDetailsBtn" onclick="toggleAccountDetails()" aria-expanded="${detailsOpen}" aria-controls="accountDetailsForm">Dados da conta</button>
   ${user.mustChangePassword?'<div class="note" role="alert" style="margin:10px 0"><b>Troque sua senha temporária agora.</b> Informe a senha que o suporte passou e crie uma senha nova sua.</div>':''}
-  ${detailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • Maioridade confirmada</div>
+  ${detailsOpen?`<div class="small" style="margin:10px 0">${user.email?escapeHtml(user.email)+' • ':''}${user.hasCpf?'CPF '+escapeHtml(user.cpfMasked||'cadastrado'):'CPF pendente'} • ${user.hasPhone?'Telefone '+escapeHtml(user.phoneMasked||'cadastrado'):'Telefone pendente'} • Maioridade confirmada</div>
   <form id="accountDetailsForm" novalidate>`:'<form id="accountDetailsForm" class="hidden" novalidate>'}<div class="authGrid">
    ${user.name?'':`<label for="accountName">Nome<input id="accountName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" placeholder="Seu nome" value="${escapeHtml(accountFormValues.name)}"${inv('name')}></label>`}
    ${user.email?'':`<label for="accountEmail">Email<input id="accountEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" placeholder="voce@email.com" value="${escapeHtml(accountFormValues.email)}"${inv('email')}></label>`}
    <label for="accountCpf">Trocar CPF<input id="accountCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" placeholder="${escapeHtml(user.cpfMasked||'000.000.000-00')}" value=""${inv('cpf')}></label>
+   <label for="accountPhone">${user.hasPhone?'Trocar telefone':'Telefone com DDD'}<input id="accountPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" enterkeyhint="next" placeholder="${escapeHtml(user.phoneMasked||'(21) 99999-9999')}" value="${escapeHtml(accountFormValues.phone)}"${inv('phone')}></label>
    <label for="accountCurrentPassword">${user.mustChangePassword?'Senha temporária':'Senha atual'}<input id="accountCurrentPassword" name="currentPassword" type="password" maxlength="128" autocomplete="current-password" autocapitalize="none" enterkeyhint="next" placeholder="${user.mustChangePassword?'Senha que o suporte passou':'Sua senha atual'}" value=""${inv('currentPassword')}></label>
    <label for="accountNewPassword">Senha nova<input id="accountNewPassword" name="newPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="next" placeholder="Crie sua senha nova" value=""${inv('newPassword')}></label>
    <label for="accountConfirmPassword">Confirmar senha nova<input id="accountConfirmPassword" name="confirmPassword" type="password" maxlength="128" autocomplete="new-password" autocapitalize="none" enterkeyhint="done" placeholder="Repita a senha nova" value=""${inv('confirmPassword')}></label>
@@ -3588,7 +3619,7 @@ function renderAuth(){
   <div id="authMessage" class="authError" role="alert">${escapeHtml(authMessage)}</div>`;
   const form=$('accountDetailsForm');if(form)form.onsubmit=submitAccountDetails;
   const deleteForm=$('deleteAccountForm');if(deleteForm)deleteForm.onsubmit=submitDeleteAccount;
-  bindCpfMask();
+  bindCpfMask();bindPhoneMask();
   return;
  }
  if(authMode==='forgot'||authMode==='reset'){
@@ -3611,7 +3642,8 @@ function renderAuth(){
  <div class="authGrid">
   ${creating?`<label for="authName">Nome<input id="authName" name="name" type="text" maxlength="80" autocomplete="name" autocapitalize="words" enterkeyhint="next" required placeholder="Seu nome" value="${escapeHtml(authFormValues.name)}"${inv('name')}></label>
   <label for="authEmail">Email<input id="authEmail" name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" enterkeyhint="next" required placeholder="voce@email.com" value="${escapeHtml(authFormValues.email)}"${inv('email')}></label>
-  <label for="authCpf">CPF<input id="authCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" required placeholder="000.000.000-00" value=""${inv('cpf')}></label>
+  <div class="authPair"><label for="authCpf">CPF<input id="authCpf" name="cpf" type="text" inputmode="numeric" maxlength="14" autocomplete="off" autocapitalize="none" enterkeyhint="next" required placeholder="000.000.000-00" value=""${inv('cpf')}></label>
+  <label for="authPhone">Telefone com DDD<input id="authPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" enterkeyhint="next" required placeholder="(21) 99999-9999" value="${escapeHtml(authFormValues.phone)}"${inv('phone')}></label></div>
   <label for="authBirthDate">Data de nascimento<input id="authBirthDate" name="birthDate" type="date" autocomplete="bday" max="${maxBirthDateClient()}" enterkeyhint="next" required value=""${inv('birthDate')}></label>`
   :`<label for="authLogin">Nome, personagem ou email<input id="authLogin" name="username" type="text" maxlength="254" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required placeholder="Seu nome, personagem ou email" value="${escapeHtml(authFormValues.login)}"${inv('login')}></label>`}
   <label for="authPassword">Senha<span class="passWrap"><input id="authPassword" name="password" type="password" maxlength="${creating?'128':'1024'}" autocomplete="${creating?'new-password':'current-password'}" autocapitalize="none" enterkeyhint="${creating?'next':'done'}" required placeholder="Sua senha" value="${escapeHtml(authFormValues.password)}"${inv('password')}><button type="button" class="passToggle" aria-label="Mostrar ou esconder senha" onclick="const el=document.getElementById('authPassword');el.type=el.type==='password'?'text':'password';el.focus()">◉</button></span></label>
@@ -3627,7 +3659,7 @@ function renderAuth(){
  </form>
 `;
  const form=$('authForm');if(form)form.onsubmit=submitAuth;
- bindCpfMask();
+ bindCpfMask();bindPhoneMask();
 }
 function toggleAuthMode(){if(authBusy()||landingPendingFocus())return;captureAuthForm();clearSensitiveFormValues();authMode=authMode==='create'?'login':'create';authMessage='';authErrorField=null;renderAuth();const el=$(authMode==='create'?'authName':'authLogin');if(el)el.focus()}
 function landingFocusAuth(fieldId){const panel=$('authPanel');if(panel&&panel.scrollIntoView&&window.innerWidth<=820)panel.scrollIntoView({behavior:'smooth',block:'start'});const el=$(fieldId);if(el)setTimeout(()=>el.focus({preventScroll:window.innerWidth>820}),window.innerWidth<=820?280:30)}
@@ -3674,7 +3706,7 @@ async function submitAuth(event){
  try{
   const creating=authMode==='create';
   const login=creating?authFormValues.email:authFormValues.login;
-  const details={name:authFormValues.name,email:authFormValues.email,cpf:String(authFormValues.cpf||'').replace(/\D/g,''),birthDate:authFormValues.birthDate,adultDeclaration:authFormValues.adultDeclaration};
+  const details={name:authFormValues.name,email:authFormValues.email,cpf:String(authFormValues.cpf||'').replace(/\D/g,''),phone:String(authFormValues.phone||'').replace(/\D/g,''),birthDate:authFormValues.birthDate,adultDeclaration:authFormValues.adultDeclaration};
   const result=creating?await createLocalAccount(login,authFormValues.password,authFormValues.confirmPassword,details):await loginLocalAccount(login,authFormValues.password);
   clearSensitiveFormValues();
   if(!result.ok){authMessage=result.reason;authErrorField=result.field||(creating?'email':'password');renderAuth();focusAuthError(authErrorField);return}
@@ -10792,7 +10824,9 @@ function glorysBuyPreviewText(){
 }
 function updateGlorysBuyPreview(){const el=$('glorysBuyPreview');if(el)el.innerHTML=glorysBuyPreviewText()}
 function onGlorysBuyPhoneInput(value){uiState.glorysBuyPhone=value;uiState.glorysBuyError='';const err=$('glorysBuyError');if(err)err.textContent=''}
-function validGlorysBuyPhone(value){let d=String(value??'').replace(/\D/g,'');if((d.length===12||d.length===13)&&d.startsWith('55'))d=d.slice(2);return (d.length===10||d.length===11)&&d[0]!=='0'&&d[1]!=='0'&&(d.length===10||d[2]==='9')}
+function validGlorysBuyPhone(value){return validatePhone(String(value??'')).ok}
+function glorysBuyHasSavedPhone(){const u=typeof currentAuthUser==='function'?currentAuthUser():null;return !!(uiState.glorysBuyHasPhone||u?.hasPhone)}
+function glorysBuySavedPhoneMasked(){const u=typeof currentAuthUser==='function'?currentAuthUser():null;return uiState.glorysBuyPhoneMasked||u?.phoneMasked||''}
 function onGlorysBuyUsdInput(value){
  uiState.glorysBuyUsd=value;uiState.glorysBuyError='';
  updateGlorysBuyPreview();scheduleGlorysBuyQuote(450);
@@ -10819,6 +10853,7 @@ async function loadGlorysBuyMine(){
   const before=uiState.glorysBuyOrder;
   uiState.glorysBuyOrder=result.data.pendingOrder||result.data.latestOrder||null;
   uiState.glorysBuyPixConfigured=!!result.data.pixConfigured;
+  uiState.glorysBuyHasPhone=!!result.data.hasPhone;uiState.glorysBuyPhoneMasked=result.data.phoneMasked||'';
   if(uiState.glorysBuyOrder?.status==='paid'&&before?.status!=='paid')
    toast('Pagamento confirmado. Saldo: '+Number(result.data.glorys||0).toLocaleString('pt-BR')+' Glorys.');
   if(uiState.marketTab==='buyGlorys'&&game?.serviceId==='vendor'&&!$('servicePanel')?.classList.contains('hidden'))renderService('vendor');
@@ -10839,7 +10874,7 @@ async function doCreateGlorysBuyOrder(){
  const cents=parseUsdCentsInput(uiState.glorysBuyUsd);
  if(cents===null||cents<GLORYS_BUY_MIN_USD_CENTS||cents>GLORYS_BUY_MAX_USD_CENTS)
   return toast('Informe um valor entre US$ 1,00 e US$ 1.000,00, por exemplo 1,50.');
- if(!validGlorysBuyPhone(uiState.glorysBuyPhone))
+ if(!glorysBuyHasSavedPhone()&&!validGlorysBuyPhone(uiState.glorysBuyPhone))
   return toast('Informe seu telefone com DDD para gerar o Pix. Exemplo: (21) 99999-9999.');
  uiState.glorysBuyBusy=true;uiState.glorysBuyError='';renderService('vendor');
  const result=await bridge.createOrder(cents,glorysBuyIdempotencyKey(cents),uiState.glorysBuyPhone);
@@ -10892,7 +10927,8 @@ function glorysBuyTabHtml(glorys){
  return `  ${glorysBuyOrderHtml(order)}
   <div class="glorysBuyBar">
    <div><label>Valor em dólar (US$)<input id="glorysBuyUsd" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(uiState.glorysBuyUsd)}" placeholder="1,50" oninput="onGlorysBuyUsdInput(this.value)"></label></div>
-   <div><label>Telefone com DDD<input id="glorysBuyPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" value="${escapeHtml(uiState.glorysBuyPhone||'')}" placeholder="(21) 99999-9999" oninput="onGlorysBuyPhoneInput(this.value)"></label></div>
+   ${glorysBuyHasSavedPhone()?`<div class="small">Telefone do cadastro: ${escapeHtml(glorysBuySavedPhoneMasked())}</div>`
+     :`<div><label>Telefone com DDD<input id="glorysBuyPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" value="${escapeHtml(uiState.glorysBuyPhone||'')}" placeholder="(21) 99999-9999" oninput="onGlorysBuyPhoneInput(this.value)"></label></div>`}
    <div class="glorysBuyPreview small" id="glorysBuyPreview" role="status">${glorysBuyPreviewText()}</div>
    <button ${uiState.glorysBuyBusy||pending?'disabled':''} onclick="doCreateGlorysBuyOrder()">${uiState.glorysBuyBusy?'Gerando pedido...':pending?'Pedido aguardando pagamento':'Gerar pedido'}</button>
   </div>
@@ -12580,7 +12616,7 @@ function filterItems(items,search='',filter='all'){
  });
 }
 function toggleItemLock(item){item.locked=!item.locked;return item.locked}
-const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyPhone:'',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
+const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyPhone:'',glorysBuyHasPhone:false,glorysBuyPhoneMasked:'',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
 function findPlayerItemById(id){
  if(!game)return null;
  const inv=game.player.inventory.find(i=>i.id===id);if(inv)return{source:'inventory',item:inv};
@@ -14344,10 +14380,10 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 
 window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,resetPetAttrs,executeResetPetAttrs,petAllocatedPoints,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,petTooltipHtml,showPetTooltip,petMiniPrimary,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,PET_HP_PER_LEVEL,PET_MANA_PER_LEVEL,PET_MANA_GROWTH_PER_LEVEL,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILLS,petSkillFor,petSkillManaCost,petDropBonusActive,petSpeedBonusActive,applyPetVenom,petVenomMoveMult,petVenomAttackCooldownMult,petCritBonus,petReflectAmount,consumePetFreeSkill,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,DROP_RATE_MULT_EARLY,DROP_RATE_MULT_LATE,dropRateMultForBiome,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,XP_COEFF_EARLY,XP_COEFF_LATE,xpCoeffForLevel,dropChanceAtLeastOne,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
- SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
+ SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261221-mercado-taxa5-sem-nome"></script>
+<script src="multiplayer-client.js?v=20261221-telefone-cadastro"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

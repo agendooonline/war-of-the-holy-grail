@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261221-telefone-espadachim';
+  const BUILD_ID = '20261221-telefone-cadastro';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -829,7 +829,7 @@
   function mirrorServerSession(user) {
     const store = loadAuthStore();
     const missingFields = Array.isArray(user.missingFields) ? user.missingFields.filter(f => f === 'cpf' || f === 'birthDate') : [];
-    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, adultDeclared: !!user.adultDeclared, mustChangePassword: user.mustChangePassword === true, exclusiveDualblade: user.exclusiveDualblade === true, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
+    store.users[user.login.toLowerCase()] = { id: user.id, login: user.login, name: user.name || null, email: user.email || null, hasCpf: !!user.hasCpf, cpfMasked: user.cpfMasked || null, hasPhone: !!user.hasPhone, phoneMasked: user.phoneMasked || null, adultDeclared: !!user.adultDeclared, mustChangePassword: user.mustChangePassword === true, exclusiveDualblade: user.exclusiveDualblade === true, profileComplete: user.profileComplete === true && missingFields.length === 0, missingFields, salt: 'server', hash: 'server-account', algo: 'server-scrypt', createdAt: Date.now() };
     store.sessionUserId = user.id;
     saveAuthStore(store);
   }
@@ -1457,7 +1457,8 @@
   function validateCreateClient(login, password, confirmPassword, details) {
     if (typeof validatePersonName !== 'function') return null;
     const checks = [validatePersonName(details.name), validateEmail(details.email || login),
-      validateCpf(details.cpf), validateBirthDate(details.birthDate), validateAdultDeclaration(details.adultDeclaration),
+      validateCpf(details.cpf), (typeof validatePhone === 'function' ? validatePhone(details.phone) : { ok: true }),
+      validateBirthDate(details.birthDate), validateAdultDeclaration(details.adultDeclaration),
       validateNewPassword(password)];
     for (const v of checks) if (!v.ok) return v;
     if (typeof confirmPassword !== 'string' || password !== confirmPassword)
@@ -1499,7 +1500,7 @@
       // Cadastro NAO manda login (era login=email e o servidor rejeitava
       // o @); login interno nasce derivado do email no servidor.
       const payload = mode === 'create'
-        ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, password, confirmPassword, remember }
+        ? { name: details.name, email: details.email, cpf: String(details.cpf || '').replace(/\D/g, ''), phone: String(details.phone || '').replace(/\D/g, ''), birthDate: details.birthDate, adultDeclaration: details.adultDeclaration === true, password, confirmPassword, remember }
         : { login, password, remember };
       const authPath = mode === 'create' ? '/api/auth/register' : '/api/auth/login';
       // Cadastro espera fila de commit+CAS: teto maior que o do login
@@ -1598,10 +1599,13 @@
           const d = validateAdultDeclaration(details.adultDeclaration); if (!d.ok) return d;
         }
       }
+      if (present(details.phone) && typeof validatePhone === 'function') {
+        const v = validatePhone(details.phone); if (!v.ok) return v;
+      }
       if (!serverToken && !(await probeServer(3000))) {
         // Offline nao marca CPF nem maioridade como confirmados.
-        if (present(details.cpf) || present(details.birthDate))
-          return { ok: false, field: present(details.cpf) ? 'cpf' : 'birthDate', reason: 'Sem conexão para confirmar o cadastro. Conecte e tente de novo.' };
+        if (present(details.cpf) || present(details.birthDate) || present(details.phone))
+          return { ok: false, field: present(details.cpf) ? 'cpf' : present(details.phone) ? 'phone' : 'birthDate', reason: 'Sem conexão para confirmar o cadastro. Conecte e tente de novo.' };
         return originalSaveAccountDetails(details);
       }
       if (!serverToken) return originalSaveAccountDetails(details);
@@ -1616,11 +1620,11 @@
           passwordChanged = true;
           if (changed.data.user) mirrorServerSession(changed.data.user);
           const otherDetails = present(details.name) || present(details.email) ||
-            present(details.cpf) || present(details.birthDate);
+            present(details.cpf) || present(details.birthDate) || present(details.phone);
           if (!otherDetails) return { ok: true, user: changed.data.user || currentAuthUser(), passwordChanged };
         }
         const { newPassword: _newPassword, confirmPassword: _confirmPassword, ...restDetails } = details;
-        const payload = { ...restDetails, cpf: present(details.cpf) ? String(details.cpf).replace(/\D/g, '') : details.cpf };
+        const payload = { ...restDetails, cpf: present(details.cpf) ? String(details.cpf).replace(/\D/g, '') : details.cpf, phone: present(details.phone) ? String(details.phone).replace(/\D/g, '') : details.phone };
         const result = await api('/api/auth/account-details', { method: 'POST', timeoutMs: 12000, body: JSON.stringify(payload) }, serverToken);
         if (!result.data.ok) return { ok: false, field: result.data.field || null, code: result.data.code || null, reason: result.data.reason || 'Não deu para salvar.' };
         mirrorServerSession(result.data.user);
