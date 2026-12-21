@@ -241,7 +241,9 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <label for="creditReason">Motivo obrigatório</label><textarea id="creditReason" rows="2"></textarea>
 <button id="creditBtn" type="button">Creditar agora</button>
 <button class="sec" id="transactionsBtn" type="button">Ver transações</button>
-<p class="small">Clique duplo com a mesma intenção credita uma vez só. O jogador online vê na hora, sem relogar.</p>
+<p class="small" id="creditHint" role="status"></p>
+<p class="error" id="creditError" role="alert"></p>
+<p class="small">Confirmação em dois cliques aqui na página: o primeiro arma o botão com conta, valor e motivo, o segundo credita. Editar qualquer campo desarma e a confirmação expira em 30 segundos. A mesma intenção confirmada credita uma vez só. O jogador online vê na hora, sem relogar.</p>
 </section>
 
 <section class="panel"><h2>Comprados por dia</h2><div id="purchased">-</div>
@@ -270,7 +272,6 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const fmt = v => Number(v || 0).toLocaleString('pt-BR');
 const when = v => v ? new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '-';
 const todaySP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-let creditKey = null;
 let timer = null;
 let authenticated = false;
 const newKey = () => 'dash-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2));
@@ -1654,26 +1655,179 @@ $('deleteCharAccount').addEventListener('keydown', ev => {
   if (ev.key === 'Enter') { ev.preventDefault(); searchDeleteCharAccount(); }
 });
 
-$('creditBtn').onclick = async () => {
-  const account = $('creditAccount').value.trim();
-  const amount = Number($('creditAmount').value);
-  const reason = $('creditReason').value.trim();
-  if (!account || !Number.isInteger(amount) || amount <= 0 || !reason) {
-    $('out').textContent = 'Preencha conta, quantidade inteira positiva e motivo.'; return;
+// Credito manual em dois cliques na propria pagina, mesmo padrao do
+// revive/apagar personagem: a caixa nativa do navegador era cancelada
+// pela automacao e o handler voltava sem feedback e sem POST. Primeiro
+// clique arma (conta, valor, motivo e chave de idempotencia amarrados),
+// segundo clique no mesmo botao credita. Todo feedback fica junto do
+// botao, nao so no Resultado da ultima acao la embaixo.
+//
+// A intencao e a chave NAO sao descartadas antes do POST. Erro ambiguo
+// depois do POST (rede/timeout sem status, 5xx, store_conflict ou erro
+// nao reconhecido) pode ter creditado e perdido a resposta: a mesma
+// intencao fica retida, sem expiracao, para reconfirmar com a mesma
+// chave sem duplicar. Orfao (credit_record_orphan) e conflito de chave
+// (idempotency_conflict) bloqueiam: nao reconfirmar e nao gerar
+// intencao nova automaticamente. So recusa definitiva sem credito
+// (validacao, 404, ambiguidade, 401/403) e sucesso descartam a chave.
+// Editar um campo e o descarte deliberado: so entao o proximo
+// armamento gera chave nova.
+let pendingCredit = null; // armado, ou retido p/ reconfirmar (uncertain)
+let blockedCredit = null; // orfao/conflito: nao reconfirmar
+let pendingCreditTimer = null;
+let creditInFlight = false;
+function creditFormValues() {
+  return { account: $('creditAccount').value.trim(),
+    amount: Number($('creditAmount').value),
+    reason: $('creditReason').value.trim() };
+}
+function creditMatches(intent, values) {
+  return !!intent && intent.account === values.account &&
+    intent.amount === values.amount && intent.reason === values.reason;
+}
+function refreshCreditBtn() {
+  if (creditInFlight) return;
+  const btn = $('creditBtn');
+  if (pendingCredit) {
+    btn.setAttribute('aria-pressed', 'true');
+    btn.classList.add('danger');
+    btn.textContent = (pendingCredit.uncertain ? 'Reconfirmar: creditar ' : 'Confirmar: creditar ') +
+      fmt(pendingCredit.amount) + ' Glorys para ' + pendingCredit.account +
+      (pendingCredit.uncertain ? ' (mesma chave, não duplica)' : '');
+  } else if (blockedCredit) {
+    btn.removeAttribute('aria-pressed');
+    btn.classList.remove('danger');
+    btn.textContent = 'Não reconfirmar: confira saldo e transações';
+  } else {
+    btn.removeAttribute('aria-pressed');
+    btn.classList.remove('danger');
+    btn.textContent = 'Creditar agora';
   }
-  if (!confirm('Creditar ' + amount + ' Glorys para ' + account + '?')) return;
-  if (!creditKey) creditKey = newKey();
-  $('creditBtn').disabled = true;
+}
+function clearCreditTimer() {
+  if (pendingCreditTimer) { clearTimeout(pendingCreditTimer); pendingCreditTimer = null; }
+}
+function disarmCredit(message) {
+  pendingCredit = null;
+  blockedCredit = null;
+  clearCreditTimer();
+  refreshCreditBtn();
+  if (message !== undefined) $('creditHint').textContent = message;
+}
+function retainCreditIntent(intent) {
+  blockedCredit = null;
+  clearCreditTimer();
+  pendingCredit = { ...intent, uncertain: true, expiresAt: Infinity };
+  refreshCreditBtn();
+}
+function blockCredit(intent) {
+  pendingCredit = null;
+  clearCreditTimer();
+  blockedCredit = { ...intent };
+  refreshCreditBtn();
+}
+for (const id of ['creditAccount', 'creditAmount', 'creditReason']) {
+  $(id).addEventListener('input', () => {
+    if (creditInFlight) return;
+    if (pendingCredit?.uncertain)
+      disarmCredit('Campos editados: intenção retida e chave descartadas. Se o crédito pode ter entrado, confira o saldo e as transações antes de armar uma intenção nova, porque chave nova pode duplicar.');
+    else if (blockedCredit)
+      disarmCredit('Campos editados: bloqueio desfeito e chave descartada. Só arme uma intenção nova depois de conferir o saldo e as transações, porque chave nova pode duplicar.');
+    else if (pendingCredit)
+      disarmCredit('Campos editados: confirmação desarmada. Clique em "Creditar agora" para armar de novo com os valores novos.');
+  });
+}
+$('creditBtn').onclick = async () => {
+  if (creditInFlight) return;
+  const values = creditFormValues();
+  const { account, amount, reason } = values;
+  if (blockedCredit && creditMatches(blockedCredit, values)) {
+    $('creditError').textContent = 'Não reconfirme este crédito e não gere uma intenção nova automaticamente. Confira o saldo e as transações da conta primeiro. Só depois de conferir, edite um campo para desfazer o bloqueio e armar uma intenção nova.';
+    refreshCreditBtn();
+    return;
+  }
+  $('creditError').textContent = '';
+  if (!account || !Number.isInteger(amount) || amount <= 0 || !reason) {
+    if (!pendingCredit?.uncertain && !blockedCredit) disarmCredit('');
+    $('creditError').textContent = 'Preencha conta, quantidade inteira positiva e motivo. Nada foi creditado nesta tentativa.';
+    refreshCreditBtn();
+    return;
+  }
+  const armed = creditMatches(pendingCredit, values) &&
+    (pendingCredit.uncertain || pendingCredit.expiresAt > Date.now());
+  if (!armed) {
+    disarmCredit('');
+    pendingCredit = { account, amount, reason, idempotencyKey: newKey(),
+      expiresAt: Date.now() + 30000 };
+    pendingCreditTimer = setTimeout(() => {
+      if (pendingCredit && !pendingCredit.uncertain)
+        disarmCredit('Confirmação expirada (30 segundos). Nada foi creditado. Clique em "Creditar agora" para armar de novo.');
+    }, 30000);
+    refreshCreditBtn();
+    $('creditHint').textContent = 'Armado: clique de novo no botão para creditar ' + fmt(amount) +
+      ' Glorys para ' + account + ' (motivo: ' + reason + '). Expira em 30 segundos; editar qualquer campo desarma.';
+    return;
+  }
+  const intent = pendingCredit;
+  clearCreditTimer();
+  creditInFlight = true;
+  const btn = $('creditBtn');
+  btn.disabled = true;
+  for (const id of ['creditAccount', 'creditAmount', 'creditReason']) $(id).disabled = true;
+  btn.textContent = 'Creditando ' + fmt(amount) + ' Glorys para ' + account + '…';
+  $('creditHint').textContent = 'Creditando ' + fmt(amount) + ' Glorys para ' + account + '…';
   try {
     const d = await api('/api/admin/glorys/credit', { method: 'POST',
-      body: JSON.stringify({ account, amount, reason, idempotencyKey: creditKey }) });
+      body: JSON.stringify({ account, amount, reason, idempotencyKey: intent.idempotencyKey }) });
     $('out').textContent = JSON.stringify(d, null, 2);
-    creditKey = null;
+    disarmCredit((d.existing
+      ? 'Já estava creditado (mesma intenção, sem duplicar): '
+      : 'Creditado: ') + fmt(d.amount ?? amount) + ' Glorys para ' + (d.login || account) +
+      '. Saldo agora: ' + fmt(d.glorys) + ' Glorys.');
+    $('creditAccount').value = '';
+    $('creditAmount').value = '';
+    $('creditReason').value = '';
     await load();
   } catch (err) {
-    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
-    else $('out').textContent = err.message;
-  } finally { $('creditBtn').disabled = false; }
+    const code = err.data?.code;
+    const detail = 'Erro ' + (err.status || 'de rede') +
+      (code ? ' (' + code + ')' : '') + ': ' + err.message;
+    $('out').textContent = detail;
+    if (code === 'credit_record_orphan' || code === 'idempotency_conflict') {
+      blockCredit(intent);
+      $('creditError').textContent = detail + ' Não reconfirme este crédito e não gere uma intenção nova automaticamente: confira o saldo e as transações da conta primeiro. Só depois de conferir, edite um campo para desfazer o bloqueio e armar uma intenção nova, porque chave nova pode duplicar.';
+      $('creditHint').textContent = 'Crédito bloqueado para reconfirmação (' + code + '): confira o saldo e as transações de ' + account + ' antes de qualquer intenção nova.';
+    } else if (code === 'account_ambiguous' && Array.isArray(err.data.candidates)) {
+      disarmCredit('');
+      const candidates = err.data.candidates.map(c =>
+        c.login + ((c.characters || []).length ? ' (' + c.characters.map(x => x.name).join(', ') + ')' : '') +
+        (c.emailMasked ? ' - ' + c.emailMasked : '')).join('; ');
+      $('creditError').textContent = detail + (candidates ? ' Candidatas: ' + candidates + '.' : '') +
+        ' Nada foi creditado nesta tentativa. Use o login ou email exato e confirme de novo.';
+    } else if (err.status === 401 || (err.status === 403 && code !== 'csrf_header_required')) {
+      disarmCredit('');
+      $('creditError').textContent = detail + ' Nada foi creditado nesta tentativa.';
+      showLogin('Sessão expirada ou sem autorização (' + detail + '). Entre de novo e confirme o crédito outra vez.');
+    } else if (err.status === 400 || err.status === 403 || err.status === 404 ||
+        code === 'account_ambiguous') {
+      // Validacao, CSRF, conta inexistente e ambiguidade: recusa
+      // definitiva sem credito, a chave pode ser descartada.
+      disarmCredit('');
+      $('creditError').textContent = detail + ' Nada foi creditado nesta tentativa. Confira os campos e confirme de novo.';
+    } else {
+      // Rede/timeout sem status, 5xx, store_conflict e qualquer erro
+      // que nao seja recusa definitiva: pode ter entrado.
+      retainCreditIntent(intent);
+      $('creditError').textContent = detail + ' Não dá para saber pela resposta se entrou: pode ter entrado e a resposta ter se perdido. Confira o saldo e as transações da conta. Para tentar de novo sem editar os campos, clique em "Reconfirmar": é a mesma conta, o mesmo valor, o mesmo motivo e a mesma chave, então reconfirmar não duplica. Editar um campo descarta essa chave e a próxima intenção pode duplicar.';
+      $('creditHint').textContent = 'Intenção retida para reconfirmar ' + fmt(amount) +
+        ' Glorys para ' + account + ' com a mesma chave (não duplica). Confira o saldo e as transações; não edite os campos antes de reconfirmar ou conferir.';
+    }
+  } finally {
+    creditInFlight = false;
+    btn.disabled = false;
+    for (const id of ['creditAccount', 'creditAmount', 'creditReason']) $(id).disabled = false;
+    refreshCreditBtn();
+  }
 };
 $('tempPasswordHide').onclick = () => clearTemporaryPassword();
 $('tempPasswordCopy').onclick = async () => {

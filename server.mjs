@@ -3396,7 +3396,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4.4-20261221-atributos-sem-info');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4.5-20261221-orbs-doll-animacao');
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
   // do BUILD_ID vMAJOR.MINOR-...; registrar cada publicacao em VERSOES.md.
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
@@ -4489,6 +4489,13 @@ export function createGameServer(options = {}) {
     }
     s.glorysWithdrawals = normalizeGlorysWithdrawals(raw.glorysWithdrawals);
     s.glorysLedger = normalizeGlorysLedger(raw.glorysLedger);
+    // Auditoria de credito manual e transacoes sobrevivem tambem na
+    // carga legada, como no envelope v2: sem isso o reparo de registro
+    // orfao nao tinha a auditoria para conferir.
+    if (isObj(raw.market) && Array.isArray(raw.market.glorysCredits))
+      s.market.glorysCredits = raw.market.glorysCredits.filter(isObj).slice(-10000);
+    if (isObj(raw.market) && Array.isArray(raw.market.transactions))
+      s.market.transactions = raw.market.transactions.filter(isObj).slice(-10000);
     reconcileGlorysWithdrawalReserves(s);
     ensureGlorysLedger(s);
     migrateWorldScale(s); migrateCityScale(s);
@@ -12648,6 +12655,27 @@ export function createGameServer(options = {}) {
       (wanted.length >= 2 && normalizeLoginName(account.private?.name) === wanted) ||
       (wanted.length >= 2 && (account.profile?.characters || []).some(c => c && normalizeLoginName(c.name) === wanted)));
   }
+  // Credito manual: mesma busca normalizada dos outros admins, mas com
+  // prioridade para nao quebrar quem digita certo. Login/email/chave/id
+  // exato vence personagem homonimo de outra conta; personagem com nome
+  // exato vence casamento so normalizado (acento/caixa) de outra conta.
+  // Sobrou mais de uma: ambiguidade explicita, nunca a primeira da lista.
+  function resolveCreditAccountEntry(targetRaw) {
+    const raw = clean(targetRaw || '', 254).trim();
+    if (!raw) return { entry: null, entries: [] };
+    const entries = findAccountEntries(raw);
+    if (entries.length <= 1) return { entry: entries[0] || null, entries };
+    const lower = raw.toLowerCase();
+    const identity = entries.filter(([key, account]) =>
+      key === lower || account.login?.toLowerCase() === lower ||
+      account.id === raw || emailKeyOf(account) === lower);
+    if (identity.length === 1) return { entry: identity[0], entries };
+    if (identity.length > 1) return { entry: null, entries: identity };
+    const character = entries.filter(([, account]) =>
+      (account.profile?.characters || []).some(c => c && c.name.toLowerCase() === lower));
+    if (character.length === 1) return { entry: character[0], entries };
+    return { entry: null, entries: character.length > 1 ? character : entries };
+  }
   function temporaryPassword() {
     // 12 simbolos sem caracteres ambiguos, agrupados p/ Marcelo ditar/
     // colar. Entropia ~59 bits; so o hash scrypt fica no banco.
@@ -14407,7 +14435,7 @@ export function createGameServer(options = {}) {
             return json(200, { ok: true },
               { 'set-cookie': 'wohg_admin_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
           }
-          if (!isAdmin(req)) return json(403, { ok: false, reason: 'Administração do banco não autorizada.' });
+          if (!isAdmin(req)) return json(403, { ok: false, code: 'admin_unauthorized', reason: 'Administração do banco não autorizada (sessão admin expirada ou ausente).' });
           if (req.method === 'POST' && adminCookieSession(req) && req.headers['x-wohg-admin'] !== '1')
             return json(403, { ok: false, code: 'csrf_header_required', reason: 'Pedido recusado. Recarregue o dashboard.' });
           if (storageError) return json(503, { ok: false, reason: 'Banco de contas indisponível no momento.' });
@@ -14851,8 +14879,13 @@ export function createGameServer(options = {}) {
             // Idempotencia: clique duplo com a mesma chave credita uma
             // vez so. Sem chave continua aceito por compatibilidade, mas
             // o dashboard sempre manda chave por intencao de credito.
+            // Conflito CAS (outra instancia gravou no meio, ex. deploy
+            // sobreposto): a versao fresca e adotada e o credito local
+            // NAO entra no merge, entao repetir a mesma chave ate 3
+            // vezes credita uma vez so; se a outra instancia ja creditou
+            // a mesma chave, a repeticao cai no existing sem duplicar.
             const body = await readBody(100_000);
-            const result = await commit(() => {
+            const creditOnce = () => commit(() => {
               const amount = body.amount;
               const reason = clean(body.reason, 240);
               const idempotencyKey = body.idempotencyKey === undefined || body.idempotencyKey === null
@@ -14860,33 +14893,94 @@ export function createGameServer(options = {}) {
               if (idempotencyKey !== null && !validGlorysIdempotencyKey(idempotencyKey))
                 return { ok: false, status: 400, code: 'invalid_idempotency_key', reason: 'Pedido invalido. Recarregue o dashboard e tente de novo.' };
               if (!Number.isInteger(amount) || amount <= 0 || amount > 1_000_000_000)
-                return { ok: false, status: 400, reason: 'Quantidade de Glorys invalida. Use inteiro positivo.' };
-              if (!reason) return { ok: false, status: 400, reason: 'Motivo do credito ausente.' };
-              const entry = findAccountEntry(body.account || body.login || body.email || '');
-              if (!entry) return { ok: false, status: 404, reason: 'Conta alvo nao encontrada.' };
+                return { ok: false, status: 400, code: 'invalid_amount', reason: 'Quantidade de Glorys invalida. Use inteiro positivo.' };
+              if (!reason) return { ok: false, status: 400, code: 'reason_required', reason: 'Motivo do credito ausente.' };
+              const { entry, entries } = resolveCreditAccountEntry(body.account || body.login || body.email || '');
+              if (!entry && entries.length > 1)
+                return { ok: false, status: 409, code: 'account_ambiguous',
+                  reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato. Nada foi creditado.',
+                  candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) };
+              if (!entry) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta alvo nao encontrada. Confira login, email ou personagem. Nada foi creditado.' };
               const [accountKey, account] = entry;
               ensureGlorysLedger(store);
+              if (!Array.isArray(store.market.glorysCredits)) store.market.glorysCredits = [];
+              const movementId = idempotencyKey
+                ? 'manual-' + crypto.createHash('sha256').update(idempotencyKey).digest('hex').slice(0, 32)
+                : null;
               if (idempotencyKey) {
                 const prior = store.glorysLedger.creditRequests[idempotencyKey];
-                if (prior) {
-                  if (prior.accountKey !== accountKey || prior.amount !== amount)
+                const movement = store.glorysLedger.movements.find(m =>
+                  m.id === movementId || (prior?.movementId && m.id === prior.movementId)) || null;
+                if (prior && (prior.accountKey !== accountKey || prior.amount !== amount))
+                  return { ok: false, status: 409, code: 'idempotency_conflict', reason: 'Esse credito ja foi gerado com outra conta ou valor.' };
+                if (movement && (movement.type !== 'manual_credit' ||
+                    movement.accountKey !== accountKey || movement.amount !== amount))
+                  return { ok: false, status: 409, code: 'idempotency_conflict', reason: 'Esse credito ja foi gerado com outra conta ou valor.' };
+                if (prior || movement) {
+                  // Ja creditado: conferir movimento e auditoria antes de
+                  // responder existing. Completo: __noSave, sem CAS do
+                  // store inteiro (era o 409 deterministico pos-restart).
+                  // Orfao parcial: repara so o registro que falta, sem
+                  // mexer no saldo. Sem movimento nem auditoria nao da
+                  // para provar se o saldo entrou: recusa explicita em
+                  // vez de creditar de novo ou fingir sucesso.
+                  let audit = movement?.reference
+                    ? store.market.glorysCredits.find(a => a.id === movement.reference) || null
+                    : null;
+                  if (audit && (audit.accountKey !== accountKey || audit.amount !== amount))
                     return { ok: false, status: 409, code: 'idempotency_conflict', reason: 'Esse credito ja foi gerado com outra conta ou valor.' };
-                  return { ok: true, existing: true, accountKey, login: account.login,
+                  if (!movement && !audit && prior) {
+                    // Auditoria orfa so repara se casar unica com a
+                    // intencao gravada (conta, valor, motivo e saldo
+                    // depois); casamento duvidoso cai no orfao abaixo.
+                    const matches = store.market.glorysCredits.filter(a =>
+                      a.accountKey === accountKey && a.amount === amount &&
+                      a.reason === prior.reason && a.balanceAfter === prior.glorysAfter);
+                    if (matches.length === 1) audit = matches[0];
+                  }
+                  if (!movement && !audit)
+                    return { ok: false, status: 409, code: 'credit_record_orphan',
+                      reason: 'Achei o registro dessa intencao de credito, mas sem movimento nem auditoria correspondentes. Nada foi creditado de novo: confira saldo e transacoes da conta antes de gerar uma intencao nova.' };
+                  let repaired = false;
+                  if (!movement) {
+                    recordGlorysMovement(store, { id: prior?.movementId || movementId, type: 'manual_credit',
+                      accountKey, account, amount, reason: prior?.reason || audit.reason || reason,
+                      reference: audit.id, source: 'admin-dashboard',
+                      availableAfter: Number.isInteger(audit.balanceAfter) ? audit.balanceAfter : gloryBalanceOf(account) });
+                    // O contador ja contou esse credito na gravacao
+                    // original (auditoria prova); nao contar de novo.
+                    store.glorysLedger.counters.manualCredited -= amount;
+                    repaired = true;
+                  }
+                  if (!audit) {
+                    audit = { id: movement.reference || newId('credit'), at: new Date(movement.at || Date.now()).toISOString(),
+                      accountKey, accountId: account.id, login: account.login, amount,
+                      reason: movement.reason || prior?.reason || reason,
+                      balanceBefore: Number.isInteger(movement.availableAfter) ? movement.availableAfter - amount : null,
+                      balanceAfter: Number.isInteger(movement.availableAfter) ? movement.availableAfter : gloryBalanceOf(account),
+                      source: 'admin-dashboard' };
+                    store.market.glorysCredits.push(audit);
+                    repaired = true;
+                  }
+                  if (!prior) {
+                    store.glorysLedger.creditRequests[idempotencyKey] = { movementId: movement?.id || movementId, accountKey, amount,
+                      reason: movement?.reason || audit.reason || reason,
+                      glorysAfter: gloryBalanceOf(account), at: Date.now() };
+                    repaired = true;
+                  }
+                  return { ok: true, existing: true, repaired, accountKey, login: account.login,
                     characters: charactersOfAccount(account), amount,
                     glorys: gloryBalanceOf(account), glorysHeld: gloryHeldOf(account),
-                    auditId: prior.movementId, movementId: prior.movementId };
+                    auditId: audit.id, movementId: movement?.id || prior?.movementId || movementId,
+                    ...(repaired ? {} : { __noSave: true }) };
                 }
               }
               const before = gloryBalanceOf(account);
               account.server.glorys = before + amount;
-              if (!Array.isArray(store.market.glorysCredits)) store.market.glorysCredits = [];
               const audit = { id: newId('credit'), at: new Date().toISOString(), accountKey, accountId: account.id, login: account.login, amount, reason, balanceBefore: before, balanceAfter: account.server.glorys, source: 'admin-dashboard' };
               store.market.glorysCredits.push(audit);
               if (store.market.glorysCredits.length > 10000) store.market.glorysCredits.splice(0, store.market.glorysCredits.length - 10000);
-              const movementId = idempotencyKey
-                ? 'manual-' + crypto.createHash('sha256').update(idempotencyKey).digest('hex').slice(0, 32)
-                : audit.id;
-              recordGlorysMovement(store, { id: movementId, type: 'manual_credit', accountKey, account,
+              recordGlorysMovement(store, { id: movementId || audit.id, type: 'manual_credit', accountKey, account,
                 amount, reason, reference: audit.id, source: 'admin-dashboard' });
               if (idempotencyKey) {
                 store.glorysLedger.creditRequests[idempotencyKey] = { movementId, accountKey, amount,
@@ -14896,15 +14990,21 @@ export function createGameServer(options = {}) {
               return { ok: true, existing: false, accountKey, login: account.login,
                 characters: charactersOfAccount(account), amount,
                 glorys: account.server.glorys, glorysHeld: gloryHeldOf(account),
-                auditId: audit.id, movementId };
+                auditId: audit.id, movementId: movementId || audit.id };
             });
+            let result = await creditOnce();
+            for (let attempt = 2; result.conflict && attempt <= 3; attempt++)
+              result = await creditOnce();
+            if (result.conflict)
+              result = { ...result, code: 'store_conflict',
+                reason: 'Banco foi atualizado por outra instancia 3 vezes seguidas e o credito nao entrou. Tente confirmar de novo.' };
             if (result.ok && !result.existing) {
               // Jogador online ve na hora, sem relogar.
               notifyAccount(result.accountKey, { type: 'glorysCredited', amount: result.amount, glorys: result.glorys });
               notifyAccount(result.accountKey, { type: 'marketState', listings: marketListingsPublic(), glorys: result.glorys, glorysHeld: result.glorysHeld, feePercent: MARKET_FEE_PERCENT });
               saveSoon(true);
             }
-            const { accountKey: _hiddenCreditAccountKey, ...publicCredit } = result;
+            const { accountKey: _hiddenCreditAccountKey, conflict: _hiddenCreditConflict, ...publicCredit } = result;
             return json(result.ok ? 200 : (result.status || 400), publicCredit);
           }
           if (req.method === 'GET' && url.pathname === '/api/admin/glorys/transactions') {
