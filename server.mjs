@@ -976,6 +976,20 @@ function validateGlorysBuyUsdCents(v) {
   return { ok: true, usdCents: v };
 }
 const validGlorysIdempotencyKey = v => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{7,79}$/.test(v);
+// Telefone com DDD e obrigatorio no cliente Appmax (Marcelo
+// 2026-12-21: campo na compra). Aceita com ou sem +55, mascara ou
+// digitos; devolve so digitos com DDD (10 fixo, 11 celular com 9).
+// Telefone nao e gravado no pedido nem na conta: so vai na criacao
+// do cliente Appmax daquela compra.
+function normalizeBrPhone(v) {
+  let d = String(v ?? '').replace(/\D/g, '');
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  if (d.length !== 10 && d.length !== 11) return null;
+  if (d[0] === '0' || d[1] === '0') return null; // DDD invalido
+  if (d.length === 11 && d[2] !== '9') return null; // celular comeca com 9
+  if (/^(\d)\1+$/.test(d)) return null;
+  return d;
+}
 const GLORYS_ORDER_STATUSES = new Set(['pending_payment', 'expired', 'paid', 'manual_review']);
 const MP_PAYMENT_STATUSES = new Set(['pending', 'approved', 'authorized', 'in_process', 'in_mediation',
   'rejected', 'cancelled', 'refunded', 'charged_back']);
@@ -1636,7 +1650,7 @@ const SPECIAL_ITEM_DEFS = {
   chest_expansion: { name: '📦 Expansão de Baú', desc: '+1 espaço permanente no baú da cidade.', rarity: 'legendary' },
   pet_inventory_expansion: { name: '🎒 Mochila do Companheiro', desc: 'Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
   character_slot: { name: '🗝️ Chave do Novo Herói', desc: 'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.', rarity: 'legendary' },
-  dualblade_unlock: { name: '⚔️ Juramento do Espadachim', desc: 'Use no inventário para liberar a classe Espadachim nesta conta, para sempre. O item é consumido. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.', rarity: 'mythic' },
+  dualblade_unlock: { name: '⚔️ Juramento do Espadachim', desc: 'Use no inventário para liberar a classe Espadachim nesta conta. O item é consumido. Se vender ou morrer seu personagem Espadachim, a classe sai da conta e precisa de outro Juramento. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.', rarity: 'mythic' },
   elixir_damage: { name: '⚗️ Elixir de Dano', desc: 'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.', rarity: 'uncommon' },
   food: { name: '🍖 Banquete de Caçador', desc: 'Recupera 55% do HP fora de combate.', rarity: 'uncommon' },
   pliers: { name: '🗜️ Alicate Imperfeito', desc: 'Remove gema de socket com 40% de sucesso.', rarity: 'rare' },
@@ -3032,7 +3046,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-espadachim-venda-appmax');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-telefone-espadachim');
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -3874,7 +3888,7 @@ export function createGameServer(options = {}) {
         ...(normalizeEligibility(rawAccount.eligibility) ? { eligibility: normalizeEligibility(rawAccount.eligibility) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
-        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
+        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
@@ -4307,7 +4321,12 @@ export function createGameServer(options = {}) {
       }
       // Espadachim liberado na instancia que perdeu o CAS so vale
       // removendo o Juramento do perfil fresco (sem cunhar classe).
-      if (la.server?.dualbladeUnlocked === true && a.server?.dualbladeUnlocked !== true) {
+      // Vendeu o Espadachim na fresca (Marcelo 2026-12-21): a classe
+      // saiu da conta e snapshot velho nao ressuscita nem consome
+      // outro Juramento guardado. So uso posterior a revogacao vale.
+      if (la.server?.dualbladeUnlocked === true && a.server?.dualbladeUnlocked !== true
+          && !(Number.isFinite(a.server?.dualbladeRevokedAt)
+               && !(Number.isFinite(la.server?.dualbladeUnlockedAt) && la.server.dualbladeUnlockedAt > a.server.dualbladeRevokedAt))) {
         const lists = [p.chest?.items || [], ...(p.characters || []).filter(Boolean).map(c => c.inventory || [])];
         let removedUnlock = false;
         for (const list of lists) { const i = list.findIndex(it => it?.kind === 'dualblade_unlock');
@@ -5971,6 +5990,7 @@ export function createGameServer(options = {}) {
         store.tombstones.push({ ...tombstone, reason: 'death' });
         if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
         account.server.deaths = (account.server.deaths || 0) + 1;
+        if (old.classId === 'dualblade') revokeDualbladeClass(account); // morreu, sem classe
       }
     };
     let normalCharactersKept = stored.characters.filter((c, slot) => {
@@ -6931,14 +6951,17 @@ export function createGameServer(options = {}) {
     if (gloryBalanceOf(buyer) < priceGlorys) return { ok: false, reason: 'Saldo de Glorys insuficiente.', glorys: gloryBalanceOf(buyer), priceGlorys };
     const buyerReceived = bundleOfListing(listing); let buyerGuard = null;
     let boughtCharacterSlot = null;
+    let sellerDualbladeRevoked = false;
     if (listing.sourceType === 'character') {
       const sellerSlot = listing.characterSlotIndex;
       const char = seller.profile.characters[sellerSlot];
       if (!char || !characterIdentityMatches(char, listing.character)) return { ok: false, reason: 'Personagem do anúncio não está mais disponível; anúncio mantido.' };
       if (Object.values(char.equipment || {}).some(Boolean) || (char.inventory || []).length || (char.potHp || 0) > 0 || (char.potMp || 0) > 0)
         return { ok: false, reason: 'Personagem anunciado não está vazio; compra recusada.' };
-      if (char.classId === 'dualblade' && !accountCanUseDualblade(buyer))
-        return { ok: false, reason: 'Para comprar um Espadachim, libere a classe antes com o Juramento do Espadachim.' };
+      // Marcelo 2026-12-21: comprador joga sem liberar. Comprar um
+      // Espadachim nao exige Juramento e nao concede a classe na
+      // conta: ele joga com aquele personagem, criar outro do zero
+      // continua exigindo o Juramento.
       if (normalCharacterCount(buyer.profile.characters) >= characterSlotsUnlockedOf(buyer))
         return { ok: false, reason: 'Você não tem slot de personagem liberado livre. Use uma Chave do Novo Herói antes.', glorys: gloryBalanceOf(buyer), priceGlorys };
       boughtCharacterSlot = buyer.profile.characters.findIndex((c, i) => !c && i < characterSlotsUnlockedOf(buyer));
@@ -6952,6 +6975,11 @@ export function createGameServer(options = {}) {
       moved.inventory = []; moved.potHp = 0; moved.potMp = 0;
       seller.profile.characters[sellerSlot] = null;
       if (isObj(seller.server?.buffsBySlot)) delete seller.server.buffsBySlot[sellerSlot];
+      // Marcelo 2026-12-21: vendeu o Espadachim, nao tem mais a classe
+      // na conta. Revoga na venda concluida (anunciar/cancelar nao
+      // revoga). Outro Espadachim que ja era da conta continua
+      // jogavel; criar outro do zero exige novo Juramento.
+      if (char.classId === 'dualblade') sellerDualbladeRevoked = revokeDualbladeClass(seller);
       store.tombstones.push({ id: newId('tombstone'), accountKey: listing.sellerAccountKey, accountId: seller.id, name: char.name, classId: char.classId, level: char.level, cause: 'vendido no Vendedor', seconds: char.playSeconds || 0, at: new Date().toISOString(), reservedUntil: 0, createdAt: char.createdAt, slotIndex: sellerSlot, reason: 'sold' });
       while (buyer.profile.characters.length <= boughtCharacterSlot) buyer.profile.characters.push(null);
       buyer.profile.characters[boughtCharacterSlot] = moved;
@@ -7012,7 +7040,7 @@ export function createGameServer(options = {}) {
     bumpRevision(sellerAccountKey, 'market');
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id };
+    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: seller.server.glorys, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id, sellerDualbladeRevoked };
   }
 
   // Compra de pocao no Vendedor NPC (estoque do sistema, infinito):
@@ -7103,9 +7131,25 @@ export function createGameServer(options = {}) {
     return { ok: true, duplicate: false, requestId: rid, characterSlotsUnlocked: account.server.characterSlotsUnlocked, characterSlotsMax: MAX_NORMAL_CHARACTER_SLOTS, profile: publicProfile(accountKey), revision: account.revision || 0 };
   }
 
-  // Uso autoritativo do Juramento do Espadachim: consome 1, libera a
-  // classe na conta para sempre (account.server, snapshot nao forja).
-  // Ja liberado (inclui conta do Marcelo): recusa sem consumir.
+  // Marcelo 2026-12-21: vendeu ou morreu o Espadachim, a classe sai
+  // da conta. Revoga a liberacao e carimba a hora (merge CAS nao
+  // ressuscita nem consome Juramento reserva). Personagem Espadachim
+  // que ja e da conta continua jogavel; criar outro do zero exige
+  // novo Juramento. Conta do Marcelo mantem pelo login exclusivo.
+  function revokeDualbladeClass(account) {
+    if (!account) return false;
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+    const hadUnlock = account.server.dualbladeUnlocked === true;
+    account.server.dualbladeUnlocked = false;
+    account.server.dualbladeRevokedAt = Date.now();
+    account.server.dualbladeUseRequests = {};
+    return hadUnlock && !accountCanUseDualblade(account);
+  }
+
+  // Uso autoritativo do Juramento do Espadachim: consome 1 e libera a
+  // classe na conta (account.server, snapshot nao forja). Vender o
+  // personagem Espadachim revoga (Marcelo 2026-12-21); usar outro
+  // Juramento libera de novo. Ja liberado: recusa sem consumir.
   function useDualbladeUnlockItem(accountKey, { itemId = null, slotIndex = null, requestId = null } = {}) {
     const account = store.accounts[accountKey];
     if (!account) return { ok: false, reason: 'Conta não encontrada.' };
@@ -7113,7 +7157,7 @@ export function createGameServer(options = {}) {
     if (!isObj(account.server.dualbladeUseRequests)) account.server.dualbladeUseRequests = {};
     const rid = typeof requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(requestId) ? requestId : null;
     if (rid && account.server.dualbladeUseRequests[rid])
-      return { ok: true, duplicate: true, requestId: rid, dualbladeUnlocked: true, profile: publicProfile(accountKey), revision: account.revision || 0 };
+      return { ok: true, duplicate: true, requestId: rid, dualbladeUnlocked: accountCanUseDualblade(account), profile: publicProfile(accountKey), revision: account.revision || 0 };
     if (accountCanUseDualblade(account))
       return { ok: false, reason: 'Espadachim já está liberado nesta conta. O item não foi consumido, pode vender no Vendedor.', dualbladeUnlocked: true };
     const wantedId = itemId ? sanitizedItemId(itemId) : null;
@@ -7128,6 +7172,7 @@ export function createGameServer(options = {}) {
     if (!found) return { ok: false, reason: 'Juramento do Espadachim não encontrado na mochila ou no baú.' };
     if ((found.item.count || 1) > 1) found.item.count -= 1; else found.list.splice(found.index, 1);
     account.server.dualbladeUnlocked = true;
+    account.server.dualbladeUnlockedAt = Date.now();
     lowerLootGuardsForStack(accountKey, found.item, 1);
     if (rid) { account.server.dualbladeUseRequests[rid] = { at: Date.now() };
       const keys = Object.keys(account.server.dualbladeUseRequests);
@@ -8553,10 +8598,11 @@ export function createGameServer(options = {}) {
     char.x = CITY_RESPAWN.x; char.y = CITY_RESPAWN.y;
     if (c.sessionStartedAt) { const credited = Math.max(0, Math.floor((now - c.sessionStartedAt) / 1000)); char.playSeconds = (char.playSeconds || 0) + credited; c.sessionStartedAt += credited * 1000; }
     const cleanCause = clean(cause, 80) || 'monstro';
+    const dualbladeRevoked = char.classId === 'dualblade' ? revokeDualbladeClass(account) : false;
     recordAdminDeathLog(c, char, cleanCause, deathLog, false);
     bumpRevision(c.accountKey, 'respawn');
     saveSoon(true);
-    send(c, { type: 'respawn', permadeath: false, permadeathEnabled: false, name: char.name, cause: cleanCause, slotIndex: c.slotIndex, x: CITY_RESPAWN.x, y: CITY_RESPAWN.y, hp: d.maxHp, maxHp: d.maxHp, mana: d.maxMana, maxMana: d.maxMana, level: char.level, xp: Math.round((char.xp || 0) * 10) / 10, teleport: true, revision: account.revision, serverTime: now, buffs: buffStateFor(c, now), message: 'Você caiu para ' + cleanCause + ' e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.' });
+    send(c, { type: 'respawn', permadeath: false, permadeathEnabled: false, name: char.name, cause: cleanCause, slotIndex: c.slotIndex, x: CITY_RESPAWN.x, y: CITY_RESPAWN.y, hp: d.maxHp, maxHp: d.maxHp, mana: d.maxMana, maxMana: d.maxMana, level: char.level, xp: Math.round((char.xp || 0) * 10) / 10, teleport: true, revision: account.revision, serverTime: now, buffs: buffStateFor(c, now), dualbladeRevoked, message: 'Você caiu para ' + cleanCause + ' e voltou para a Cidade Central. Permadeath desativado por enquanto: personagem, itens e XP intactos.' + (dualbladeRevoked ? ' A classe Espadachim saiu da sua conta: criar outro Espadachim do zero exige novo Juramento.' : '') });
     pushChat({ type: 'chat', fromId: c.id, name: 'Sistema', text: char.name + ' caiu para ' + cleanCause + ' e voltou para a Cidade Central (permadeath desativado).', at: now });
     broadcastState(c, true);
     if (c.cleanupDone || c.socket?.destroyed) { // ghost morto por mob: sem isso vira clone imortal online
@@ -8625,6 +8671,7 @@ export function createGameServer(options = {}) {
     store.tombstones.push({ ...tombstone, reason: 'death' });
     if (store.tombstones.length > 1000) store.tombstones = store.tombstones.slice(-1000);
     account.server.deaths = (account.server.deaths || 0) + 1;
+    const dualbladeRevoked = char.classId === 'dualblade' ? revokeDualbladeClass(account) : false;
     if (isObj(account.server?.buffsBySlot)) delete account.server.buffsBySlot[c.slotIndex]; // morte permadeath nao deixa buff p/ proximo do slot
     account.profile.characters[c.slotIndex] = null; // permadeath: so o personagem apaga
     const boss = bossMonster;
@@ -8642,7 +8689,7 @@ export function createGameServer(options = {}) {
     bumpRevision(c.accountKey, 'death');
     recomputeLedger();
     saveSoon(true);
-    send(c, { type: 'death', name: deadName, cause: entry.cause, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
+    send(c, { type: 'death', name: deadName, cause: entry.cause, dualbladeRevoked, memorial: { name: entry.name, classId: entry.classId, level: entry.level, cause: entry.cause, seconds: entry.seconds, at: entry.at, reservedUntil: entry.reservedUntil }, revision: account.revision });
     c.recentHits = []; c.deathLogKey = null;
     pushChat({ type: 'chat', fromId: deadId, name: 'Sistema', text: deadName + ' morreu para ' + entry.cause + '. Personagem apagado; baú, anúncios, guild e pets permanecem.', at: now });
     broadcastMap(c.mapId, { type: 'playerLeft', id: deadId, reason: 'death', onlineCount: onlineCount() });
@@ -9964,10 +10011,10 @@ export function createGameServer(options = {}) {
       send(c, { type: 'characterRequired', code: 'character_listed_for_sale', message: 'Este personagem está anunciado para venda. Cancele o anúncio no Vendedor para jogar com ele.', characters: [] });
       return;
     }
-    if (!classAllowedForAccount(account, char.classId)) {
-      send(c, { type: 'characterRequired', code: 'exclusive_class_forbidden', message: 'Espadachim precisa do Juramento do Espadachim liberado nesta conta.', characters: [] });
-      return;
-    }
+    // Personagem Espadachim que ja e da conta entra mesmo sem a
+    // liberacao (ex.: vendeu outro Espadachim e a classe saiu da
+    // conta, Marcelo 2026-12-21). A liberacao barra criar/comprar
+    // outro, nunca tranca personagem existente: progresso nao se perde.
     // sessao duplicada do mesmo personagem: substitui, herdando fantasma em combate
     let inherited = null;
     for (const other of [...clients.values()]) {
@@ -10530,7 +10577,7 @@ export function createGameServer(options = {}) {
         if (msg.type === 'marketBuy' && result.completed) {
           send(c, { type: 'marketSold', requestId: msg.requestId || null, listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.buyerGlorys, received: result.buyerReceived, lootGuardId: result.lootGuardId || null, itemLabel: result.itemLabel });
           if (result.sellerAccountKey && result.sellerAccountKey !== accountKey)
-            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel });
+            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel, dualbladeRevoked: !!result.sellerDualbladeRevoked, ...(result.sellerDualbladeRevoked ? { profile: publicProfile(result.sellerAccountKey) } : {}) });
         }
         broadcast({ type: 'marketChanged' }, c.id);
         broadcast({ type: 'marketState', listings, feePercent: MARKET_FEE_PERCENT }, c.id);
@@ -13184,7 +13231,12 @@ export function createGameServer(options = {}) {
     if (res.status === 401 && !retried) { appmaxTokenCache = { token: null, expiresAt: 0 };
       return appmaxApi(pathname, { method, body, idempotencyKey }, true); }
     let data = null; try { data = await res.json(); } catch { data = null; }
-    if (!res.ok) { const e = new Error('appmax_http_' + res.status); e.status = res.status; throw e; }
+    if (!res.ok) { const e = new Error('appmax_http_' + res.status); e.status = res.status;
+      // Detalhe sanitizado p/ diagnostico: sem email, sem sequencia
+      // longa de digitos (telefone/CPF), truncado. Nunca secret.
+      const rawDetail = JSON.stringify(data?.errors || data?.error || data?.message || '').slice(0, 300);
+      e.appmaxDetail = rawDetail.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email]').replace(/\d{4,}/g, '[digitos]').slice(0, 200);
+      throw e; }
     return data?.data ?? data;
   }
   const appmaxStatusOf = raw => {
@@ -13198,12 +13250,12 @@ export function createGameServer(options = {}) {
     return 'pending';
   };
   const appmaxAmountCentsOf = raw => {
-    for (const v of [raw?.total, raw?.amount, raw?.value, raw?.total_value, raw?.payment?.amount]) {
+    for (const v of [raw?.total_paid, raw?.total, raw?.amount, raw?.value, raw?.total_value, raw?.payment?.amount]) {
       const n = Number(v); if (Number.isFinite(n) && n > 0) return Math.round(n);
     }
     return null;
   };
-  async function ensureAppmaxPix(orderId, accountKey, clientIp = null) {
+  async function ensureAppmaxPix(orderId, accountKey, clientIp = null, phoneRaw = null) {
     if (!appmaxPixEnabled) return { ok: false, code: 'pix_not_configured', order: pixOrderSnapshot(orderId) };
     if (pixInFlight.has(orderId)) return pixInFlight.get(orderId);
     const run = (async () => {
@@ -13215,6 +13267,13 @@ export function createGameServer(options = {}) {
       const account = store.accounts[accountKey];
       const email = emailKeyOf(account), name = account?.private?.name || account?.login || 'Jogador';
       const cpf = storedCpfOf(account);
+      const phone = normalizeBrPhone(phoneRaw);
+      if (!phone && !order.appmaxCustomerId) {
+        await commit(() => { const f = (store.glorysOrders || {})[orderId];
+          if (f && glorysOrderStatusAt(f) === 'pending_payment') { f.pixError = 'Informe seu telefone com DDD na aba Comprar Glorys para gerar o Pix.'; f.pixErrorAt = Date.now(); f.updatedAt = Date.now(); }
+          return { ok: true }; });
+        return { ok: false, code: 'phone_required', order: pixOrderSnapshot(orderId) };
+      }
       if (!email || !cpf) {
         await commit(() => { const f = (store.glorysOrders || {})[orderId];
           if (f && glorysOrderStatusAt(f) === 'pending_payment') { f.pixError = 'Complete email e CPF da conta para gerar o Pix.'; f.pixErrorAt = Date.now(); f.updatedAt = Date.now(); }
@@ -13225,30 +13284,34 @@ export function createGameServer(options = {}) {
         let customerId = order.appmaxCustomerId || null;
         if (!customerId) {
           const nameParts = String(name).trim().split(/\s+/);
+          // Chave v2: a tentativa antiga sem telefone pode ter
+          // resposta de erro em cache de idempotencia por 24h.
           const customer = await appmaxApi('/v1/customers', { method: 'POST',
-            idempotencyKey: 'wohg-' + orderId + '-customer',
+            idempotencyKey: 'wohg-' + orderId + '-customer-v2',
             body: { first_name: nameParts[0] || 'Jogador', last_name: nameParts.slice(1).join(' ') || nameParts[0] || 'Jogador',
-              email, ...(clientIp && clientIp !== 'unknown' ? { ip: clientIp } : {}) } });
-          customerId = cleanPaymentId(customer?.id || customer?.customer_id);
+              email, phone, document_number: cpf,
+              ...(clientIp && clientIp !== 'unknown' ? { ip: clientIp } : {}) } });
+          customerId = cleanPaymentId(customer?.customer?.id || customer?.id || customer?.customer_id);
           if (!customerId) throw new Error('appmax_customer_incomplete');
         }
         let appmaxOrderId = order.paymentProvider === 'appmax' ? order.paymentId : null;
         if (!appmaxOrderId || APPMAX_TERMINAL_STATUSES.has(order.paymentStatus)) {
           const attempt = order.paymentAttempt || 1;
           const created = await appmaxApi('/v1/orders', { method: 'POST',
-            idempotencyKey: 'wohg-' + orderId + '-a' + attempt,
+            idempotencyKey: 'wohg-' + orderId + '-a' + attempt + '-v2',
             body: { customer_id: isNaN(Number(customerId)) ? customerId : Number(customerId),
               products: [{ sku: 'glorys-' + order.glorys, name: 'Glorys War of the Holy Grail ' + order.glorys,
                 quantity: 1, unit_value: order.brlCents, type: 'digital' }],
+              products_value: order.brlCents,
               external_id: orderId } });
-          appmaxOrderId = cleanPaymentId(created?.id || created?.order_id);
+          appmaxOrderId = cleanPaymentId(created?.order?.id || created?.id || created?.order_id);
           if (!appmaxOrderId) throw new Error('appmax_order_incomplete');
         }
         const exp = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(order.expiresAt);
         const gp = t => exp.find(x => x.type === t)?.value;
         const expiration = `${gp('year')}-${gp('month')}-${gp('day')} ${gp('hour')}:${gp('minute')}:${gp('second')}`;
         const payment = await appmaxApi('/v1/payments/pix', { method: 'POST',
-          idempotencyKey: 'wohg-' + orderId + '-pix-a' + (order.paymentAttempt || 1),
+          idempotencyKey: 'wohg-' + orderId + '-pix-a' + (order.paymentAttempt || 1) + '-v2',
           body: { order_id: isNaN(Number(appmaxOrderId)) ? appmaxOrderId : Number(appmaxOrderId),
             payment_data: { pix: { document_number: cpf, expiration_date: expiration } } } });
         const pay = payment?.payment || payment || {};
@@ -13273,7 +13336,8 @@ export function createGameServer(options = {}) {
         });
         pixLastSyncAt.set(orderId, Date.now());
         return { ok: !!saved.order?.pixAvailable, existing: false, order: saved.order || pixOrderSnapshot(orderId) };
-      } catch {
+      } catch (err) {
+        console.error('[appmax] pix falhou', { orderId, code: err?.message || 'erro', status: err?.status || null, detail: err?.appmaxDetail || null });
         await commit(() => { const f = (store.glorysOrders || {})[orderId];
           if (f && glorysOrderStatusAt(f) === 'pending_payment' && !f.pixQrCode) {
             f.pixError = 'Não foi possível gerar o Pix agora. Seu pedido continua aguardando pagamento, tente de novo.';
@@ -13297,21 +13361,22 @@ export function createGameServer(options = {}) {
         if (err.status === 404) return { ok: true, ignored: true, code: 'payment_not_found' };
         return { ok: false, status: 502, code: 'appmax_unavailable' };
       }
-      const fetchedId = cleanPaymentId(remote?.id || remote?.order_id);
+      const remoteOrder = remote?.order && typeof remote.order === 'object' ? remote.order : remote;
+      const fetchedId = cleanPaymentId(remoteOrder?.id || remoteOrder?.order_id);
       if (!fetchedId || fetchedId !== appmaxOrderId) return { ok: false, status: 502, code: 'appmax_mismatch' };
       const orders = Object.values(store.glorysOrders || {});
-      const reference = String(remote?.external_id || remote?.external_reference || '');
+      const reference = String(remoteOrder?.external_id || remoteOrder?.external_reference || '');
       const order = orders.find(o => o.id === reference) ||
         orders.find(o => o.paymentProvider === 'appmax' && (o.paymentId === appmaxOrderId || (o.previousPaymentIds || []).includes(appmaxOrderId))) || null;
       if (!order) return { ok: true, ignored: true, code: 'order_not_found' };
       pixLastSyncAt.set(order.id, Date.now());
-      const status = appmaxStatusOf(remote);
-      const amountBrlCents = appmaxAmountCentsOf(remote);
+      const status = appmaxStatusOf(remoteOrder);
+      const amountBrlCents = appmaxAmountCentsOf(remoteOrder);
       const reviewBase = { paymentId: appmaxOrderId, paymentStatus: status, amountBrlCents, approvedAt: null };
       if (status === 'paid') {
         if (reference && reference !== order.id)
           return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'external_reference_mismatch' })) };
-        if (remote?.payment_type && !String(remote.payment_type).toLowerCase().includes('pix'))
+        if (remoteOrder?.payment_type && !String(remoteOrder.payment_type).toLowerCase().includes('pix'))
           return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'payment_method_mismatch' })) };
         if (amountBrlCents === null || amountBrlCents !== order.brlCents)
           return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'amount_mismatch' })) };
@@ -13321,8 +13386,8 @@ export function createGameServer(options = {}) {
           return { ok: true, existing: true, order: glorysOrderPublic(order) };
         }
         if (order.status === 'manual_review') return { ok: true, manualReview: true, existing: true, order: glorysOrderPublic(order) };
-        const paidAtMs = remote?.paid_at
-          ? Date.parse(String(remote.paid_at).replace(' ', 'T') + (String(remote.paid_at).includes('T') ? '' : '-03:00'))
+        const paidAtMs = remoteOrder?.paid_at
+          ? Date.parse(String(remoteOrder.paid_at).replace(' ', 'T') + (String(remoteOrder.paid_at).includes('T') ? '' : '-03:00'))
           : Date.now();
         if (!Number.isFinite(paidAtMs) || paidAtMs > order.expiresAt)
           return { ok: true, manualReview: true, ...(await markGlorysOrderManualReview(order.id, { ...reviewBase, reason: 'approved_after_expiry' })) };
@@ -14780,6 +14845,15 @@ export function createGameServer(options = {}) {
               return json(403, { ok: false, code: 'account_completion_required', missingFields: accountMissingFields(account), reason: 'Complete seu cadastro para comprar Glorys.' });
             if (url.pathname === '/api/glorys/buy/orders' && !validGlorysIdempotencyKey(body.idempotencyKey))
               return json(400, { ok: false, code: 'invalid_idempotency_key', reason: 'Pedido inválido. Recarregue a aba de compra e tente de novo.', glorys: gloryBalanceOf(account) });
+            // Appmax exige telefone com DDD no cliente: sem telefone
+            // valido nem nasce pedido novo. Pedido pendente antigo
+            // sem Pix tambem pede telefone na retentativa; pendente
+            // ja com Pix nao precisa.
+            if (url.pathname === '/api/glorys/buy/orders' && appmaxPixEnabled && !normalizeBrPhone(body.phone)) {
+              const pend = glorysOrdersOfAccount(accountKey).find(o => glorysOrderStatusAt(o) === 'pending_payment');
+              if (!pend || (!pend.pixQrCode && !pend.appmaxCustomerId))
+                return json(400, { ok: false, code: 'phone_required', reason: 'Informe seu telefone com DDD para gerar o Pix. Exemplo: (21) 99999-9999.', glorys: gloryBalanceOf(account) });
+            }
             let quote = null, quoteError = null;
             try { quote = await getPtaxQuote(); } catch (err) { quoteError = err; }
             if (sessionGone()) return sessionGoneJson();
@@ -14801,7 +14875,7 @@ export function createGameServer(options = {}) {
             if (pixProviderEnabled && order.status === 'pending_payment') {
               const stored = (store.glorysOrders || {})[order.id];
               const pix = appmaxPixEnabled
-                ? await ensureAppmaxPix(order.id, accountKey, clientIpFromRequest(req))
+                ? await ensureAppmaxPix(order.id, accountKey, clientIpFromRequest(req), body.phone)
                 : await ensureMercadoPagoPix(order.id, accountKey, mercadoPagoNotificationUrlFor(req));
               if (pix.order) order = pix.order;
             }
@@ -14935,7 +15009,7 @@ export function createGameServer(options = {}) {
           if (!result.ok) return result.sessionGone ? sessionGoneJson() : json(result.status || 400, { ok: false, reason: result.reason, glorys: gloryBalanceOf(store.accounts[accountKey] || account) });
           if (sessionGone()) return sessionGoneJson();
           if (result.completed && result.sellerAccountKey && result.sellerAccountKey !== accountKey)
-            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel });
+            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel, dualbladeRevoked: !!result.sellerDualbladeRevoked, ...(result.sellerDualbladeRevoked ? { profile: publicProfile(result.sellerAccountKey) } : {}) });
           broadcast({ type: 'marketChanged' });
           return json(200, { ok: true, result, listings: Object.values(store.market.listings).filter(l => l.status === 'open').map(listingPublic), glorys: gloryBalanceOf(account), feePercent: MARKET_FEE_PERCENT, profile: publicProfile(accountKey), revision: account.revision || 0 });
         }

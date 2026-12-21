@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261221-espadachim-venda-appmax';
+  const BUILD_ID = '20261221-telefone-espadachim';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
@@ -1314,7 +1314,7 @@
         pendingDualbladeUse = null;
         if (isCurrent && Number.isInteger(data.revision)) serverRevision = data.revision;
         if (data.profile) applyAuthoritativeProfile(data.profile, { scope });
-        if (isCurrent) { toastSafe('Espadachim liberado nesta conta para sempre. Crie o personagem na seleção de personagens.'); if (typeof sfx === 'function') sfx('quest'); }
+        if (isCurrent) { toastSafe('Espadachim liberado nesta conta. Crie o personagem na seleção de personagens. Se vender ou morrer ele, a classe sai da conta.'); if (typeof sfx === 'function') sfx('quest'); }
       } else {
         if (status !== 0 && status < 500) pendingDualbladeUse = null;
         if (isCurrent) toastSafe(data.reason || 'Não deu para usar o item agora. Ele continua na sua mochila.');
@@ -2336,7 +2336,7 @@
   }
   window.__WOHG_GLORYS_BUY__ = {
     quote: usdCents => glorysBuyCall('/api/glorys/buy/quote', { method: 'POST', body: JSON.stringify({ usdCents }) }),
-    createOrder: (usdCents, idempotencyKey) => glorysBuyCall('/api/glorys/buy/orders', { method: 'POST', body: JSON.stringify({ usdCents, idempotencyKey }) }),
+    createOrder: (usdCents, idempotencyKey, phone) => glorysBuyCall('/api/glorys/buy/orders', { method: 'POST', body: JSON.stringify({ usdCents, idempotencyKey, phone }) }),
     mine: () => glorysBuyCall('/api/glorys/buy/orders', { method: 'GET' }),
   };
   // Retirada de Glorys: mesma ponte autenticada. O pedido reserva saldo no
@@ -2462,6 +2462,15 @@
     toastSafe('Compra enviada. Glorys só saem com confirmação do servidor.');
     renderPanel();
   }
+  // Vendeu ou morreu o Espadachim: classe saiu da conta (Marcelo
+  // 2026-12-21). Espelho de sessao e perfil local perdem a liberacao;
+  // personagem existente continua jogavel.
+  function applyDualbladeRevoked(msg) {
+    if (msg.profile) applyAuthoritativeProfile(msg.profile, { authoritative: true });
+    try { const store = loadAuthStore(); const me = currentAuthUser();
+      if (me && store.users[me.login.toLowerCase()]) { store.users[me.login.toLowerCase()].exclusiveDualblade = false; saveAuthStore(store); } } catch {}
+    try { if (game && game.account) { game.account.dualbladeUnlocked = false; game.account.exclusiveDualblade = false; } } catch {}
+  }
   function applyMarketSold(msg) {
     const rewardId = msg.listingId ? 'market-sold:' + msg.listingId + ':' + (msg.requestId || 'seller') : null;
     if (rewardId && rewardAlreadyApplied(rewardId)) return;
@@ -2469,8 +2478,8 @@
       (msg.listingId && o.listingId === msg.listingId && o.kind === 'marketBuy'));
     if (op) finishPendingOp(op.requestId);
     if (msg.lootGuardId) recordLootAck(msg.lootGuardId);
-    if (rewardId) markRewardApplied(rewardId);
     applyGlorysBalance(msg.glorys);
+    if (msg.dualbladeRevoked) applyDualbladeRevoked(msg);
     if (msg.listingId) {
       marketListings = marketListings.filter(l => l.id !== msg.listingId);
       if (game && game.market) {
@@ -2482,7 +2491,7 @@
     // Item e saldo autoritativos chegam no profileSaved/marketState do
     // servidor; nao entregar bundle local por cima para nao duplicar.
     if (msg.received) toastSafe('Compra confirmada: ' + msg.priceGlorys + ' Glorys. Saldo: ' + msg.glorys + ' Glorys.', 5200);
-    else toastSafe('Seu item vendeu por ' + msg.priceGlorys + ' Glorys. Taxa ' + msg.feeGlorys + ', você recebeu ' + msg.sellerNetGlorys + ' Glorys.', 6000);
+    else toastSafe('Seu item vendeu por ' + msg.priceGlorys + ' Glorys. Taxa ' + msg.feeGlorys + ', você recebeu ' + msg.sellerNetGlorys + ' Glorys.' + (msg.dualbladeRevoked ? ' A classe Espadachim saiu da sua conta: criar outro Espadachim do zero exige novo Juramento.' : ''), 7000);
     if (typeof sfx === 'function') sfx('trade');
     send({ type: 'marketSync' });
     if (game && typeof renderService === 'function' && game.serviceId === 'vendor' &&
@@ -3440,6 +3449,7 @@
   }
   function applyRespawn(msg) {
     if (!game) return;
+    if (msg.dualbladeRevoked) applyDualbladeRevoked(msg);
     if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
     if (pendingDeath) { clearTimeout(pendingDeath.timer); pendingDeath = null; }
     activeDuel = null; pendingDuelOut = null;

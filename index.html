@@ -2945,6 +2945,20 @@ body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;ma
 .mkCreateBag h3{margin:0 0 10px;color:#ffe9ad}
 .mkCreateGrid{grid-template-columns:repeat(8,minmax(0,1fr))!important;overflow:auto;align-content:start}
 @media(max-width:900px){.mkCreateLayout{grid-template-columns:1fr;height:auto}.mkCreateGrid{grid-template-columns:repeat(6,minmax(0,1fr))!important}}
+/* CARDS_VENDER_PERSONAGEM_20261221: card proprio, sprite contido.
+   Antes reusava .itemTile (quadrado, arte absoluta inset 0) e o sprite
+   cobria nome, classe, preco e botao. Nada absoluto aqui. */
+.charSellGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,235px));gap:14px;justify-content:start;margin-top:14px}
+.charSellCard{display:flex;flex-direction:column;gap:10px;padding:14px;border:3px solid #f43f5e;border-radius:18px;background:radial-gradient(circle at 50% 18%,rgba(244,63,94,.32),transparent 55%),linear-gradient(165deg,#4d1220,#26060f 78%);box-shadow:inset 0 2px 0 rgba(255,244,200,.34),inset 0 -12px 20px rgba(0,0,0,.42),0 14px 28px rgba(0,0,0,.5);text-align:center;overflow:hidden}
+.charSellArt{height:152px;flex:0 0 152px;display:flex;align-items:center;justify-content:center;border:1px solid rgba(244,63,94,.45);border-radius:14px;background:radial-gradient(circle at 50% 38%,rgba(242,201,109,.2),transparent 46%),linear-gradient(180deg,rgba(45,68,40,.75),rgba(20,28,18,.9));overflow:hidden}
+.charSellArt .spritePreview.cardSprite{width:140px;height:140px;flex:0 0 auto;margin:0}
+.charSellName{font-size:19px;font-weight:900;color:#ffe9ad;line-height:1.2;overflow-wrap:anywhere}
+.charSellMeta{font-size:14px;color:#e8d9b0;line-height:1.3}
+.charSellCard label{display:block;text-align:left;font-size:12px;color:var(--muted)}
+.charSellCard input{width:100%;box-sizing:border-box;margin-top:4px;min-height:44px;font-size:16px}
+.charSellCard button{width:100%;min-height:48px;font-weight:900;margin-top:auto}
+.itemTile .itemArt .spritePreview.cardSprite{width:88%;height:88%;margin:6% auto}
+@media(max-width:560px){.charSellGrid{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.charSellArt{height:132px;flex-basis:132px}.charSellArt .spritePreview.cardSprite{width:120px;height:120px}}
 </style>
 </head>
 <body>
@@ -4949,7 +4963,7 @@ function makeSpecialItem(kind,level,rng=Math.random){
  if(kind==='reset')return{...base,name:'🔄 Pergaminho de Reset',desc:'Use no inventário para redistribuir todos os pontos de atributo.',rarity:'epic',stackable:true};
  if(kind==='chest_expansion')return{...base,name:'📦 Expansão de Baú',desc:'Use no inventário para liberar +1 espaço permanente no baú da cidade.',rarity:'legendary',stackable:true};
  if(kind==='pet_inventory_expansion')return{...base,name:'🎒 Mochila do Companheiro',desc:'Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.',rarity:'legendary',stackable:true};
- if(kind==='dualblade_unlock')return{...base,name:'⚔️ Juramento do Espadachim',desc:'Use no inventário para liberar a classe Espadachim nesta conta, para sempre. O item é consumido. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.',rarity:'mythic',stackable:true};
+ if(kind==='dualblade_unlock')return{...base,name:'⚔️ Juramento do Espadachim',desc:'Use no inventário para liberar a classe Espadachim nesta conta. O item é consumido. Se vender ou morrer seu personagem Espadachim, a classe sai da conta e precisa de outro Juramento. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.',rarity:'mythic',stackable:true};
  if(kind==='character_slot')return{...base,name:'🗝️ Chave do Novo Herói',desc:'Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.',rarity:'legendary',stackable:true};
  if(kind==='elixir_damage')return{...base,name:'⚗️ Elixir de Dano',desc:'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.',rarity:'uncommon'};
  if(kind==='food')return{...base,name:'🍖 Banquete de Caçador',desc:'Use no inventário: recupera 55% do HP fora de combate.',rarity:'uncommon'};
@@ -9711,6 +9725,7 @@ function gemArtSvg(item){
 function itemArtHtml(item){
  if(!item)return'';
  if(item.kind==='character_slot')return characterSlotSplashHtml();
+ if(item.kind==='character')return classSpriteHtml(item.classId,'card');
  if(item.kind==='gem')return gemArtSvg(item);
  const type=itemIconType(item);
  if(ITEM_SPLASH_CELLS[type])return splashArtHtml(type);
@@ -10283,7 +10298,7 @@ function potionListingItem(kind,quantity){
 function isServerMarketListing(listing){return !!(listing&&(listing.serverListing||listing.status==='open'||listing.status==='closed-legacy'))}
 function normalizeMarketListing(listing){
  if(!listing||typeof listing!=='object'||(!listing.item&&listing.sourceType!=='character'))return null;
- if(listing.sourceType==='character'&&!listing.item)listing.item={id:'char-'+listing.id,kind:'character',name:'👤 '+(listing.character?.name||'Personagem')+' · '+(listing.character?.className||'')+' Nv '+(listing.character?.level||1),desc:'Personagem vazio: sem equipamento, sem inventário e sem poções. Pets, guild, baú e Glorys não vão junto.',rarity:'mythic',level:listing.character?.level||1,count:1};
+ if(listing.sourceType==='character'&&!listing.item)listing.item={id:'char-'+listing.id,kind:'character',name:'👤 '+(listing.character?.name||'Personagem')+' · '+(listing.character?.className||'')+' Nv '+(listing.character?.level||1),desc:'Personagem vazio: sem equipamento, sem inventário e sem poções. Pets, guild, baú e Glorys não vão junto.',rarity:'mythic',level:listing.character?.level||1,count:1,classId:listing.character?.classId};
  // Whitelist: id fora do padrao nunca volta para atributo/onclick.
  listing.id=isSafeId(listing.id)?listing.id:('listing-'+Date.now()+'-'+Math.random().toString(16).slice(2));
  listing.serverListing=isServerMarketListing(listing);
@@ -10776,6 +10791,8 @@ function glorysBuyPreviewText(){
  return `${usd} = ${glorys.toLocaleString('pt-BR')} Glorys por ${formatBrlCents(quote.brlCents)}`;
 }
 function updateGlorysBuyPreview(){const el=$('glorysBuyPreview');if(el)el.innerHTML=glorysBuyPreviewText()}
+function onGlorysBuyPhoneInput(value){uiState.glorysBuyPhone=value;uiState.glorysBuyError='';const err=$('glorysBuyError');if(err)err.textContent=''}
+function validGlorysBuyPhone(value){let d=String(value??'').replace(/\D/g,'');if((d.length===12||d.length===13)&&d.startsWith('55'))d=d.slice(2);return (d.length===10||d.length===11)&&d[0]!=='0'&&d[1]!=='0'&&(d.length===10||d[2]==='9')}
 function onGlorysBuyUsdInput(value){
  uiState.glorysBuyUsd=value;uiState.glorysBuyError='';
  updateGlorysBuyPreview();scheduleGlorysBuyQuote(450);
@@ -10822,8 +10839,10 @@ async function doCreateGlorysBuyOrder(){
  const cents=parseUsdCentsInput(uiState.glorysBuyUsd);
  if(cents===null||cents<GLORYS_BUY_MIN_USD_CENTS||cents>GLORYS_BUY_MAX_USD_CENTS)
   return toast('Informe um valor entre US$ 1,00 e US$ 1.000,00, por exemplo 1,50.');
+ if(!validGlorysBuyPhone(uiState.glorysBuyPhone))
+  return toast('Informe seu telefone com DDD para gerar o Pix. Exemplo: (21) 99999-9999.');
  uiState.glorysBuyBusy=true;uiState.glorysBuyError='';renderService('vendor');
- const result=await bridge.createOrder(cents,glorysBuyIdempotencyKey(cents));
+ const result=await bridge.createOrder(cents,glorysBuyIdempotencyKey(cents),uiState.glorysBuyPhone);
  uiState.glorysBuyBusy=false;
  if(result.data?.ok&&result.data.order){
   uiState.glorysBuyOrder=result.data.order;
@@ -10873,6 +10892,7 @@ function glorysBuyTabHtml(glorys){
  return `  ${glorysBuyOrderHtml(order)}
   <div class="glorysBuyBar">
    <div><label>Valor em dólar (US$)<input id="glorysBuyUsd" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(uiState.glorysBuyUsd)}" placeholder="1,50" oninput="onGlorysBuyUsdInput(this.value)"></label></div>
+   <div><label>Telefone com DDD<input id="glorysBuyPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" value="${escapeHtml(uiState.glorysBuyPhone||'')}" placeholder="(21) 99999-9999" oninput="onGlorysBuyPhoneInput(this.value)"></label></div>
    <div class="glorysBuyPreview small" id="glorysBuyPreview" role="status">${glorysBuyPreviewText()}</div>
    <button ${uiState.glorysBuyBusy||pending?'disabled':''} onclick="doCreateGlorysBuyOrder()">${uiState.glorysBuyBusy?'Gerando pedido...':pending?'Pedido aguardando pagamento':'Gerar pedido'}</button>
   </div>
@@ -11620,8 +11640,8 @@ function renderService(id){
      </div></section></div>`;
   }else if(uiState.marketTab==='createChar'){
    const chars=loadCharacters();
-   html+=`<div class="serviceNote">Para vender, o personagem tem que estar <b>vazio</b>: nada equipado, nada no inventário e nenhuma poção. Anunciado, ele fica travado e não entra no jogo até vender ou você cancelar em Meus anúncios. Taxa de 5% do vendedor. Pets, guild, baú e Glorys ficam na sua conta.</div>
-   <div class="marketGrid">${chars.map((ch,i)=>ch?`<article class="itemTile mythic" aria-label="${escapeHtml(ch.name)}"><span class="itemArt">${classSpriteHtml(ch.classId,'card')}</span><div class="small"><b>${escapeHtml(ch.name)}</b><br>${escapeHtml(CLASSES[ch.classId]?.name||ch.classId)} Nv ${ch.level||1}</div><label>Preço em Glorys<input id="charPrice-${i}" type="number" min="1" step="1" value="1000"></label><button onclick="doSellCharacter(${i})">Anunciar personagem</button></article>`:'').join('')||'<div class="emptyState">Nenhum personagem.</div>'}</div>`;
+   html+=`<div class="serviceNote">Para vender, o personagem tem que estar <b>vazio</b>: nada equipado, nada no inventário e nenhuma poção. Anunciado, ele fica travado e não entra no jogo até vender ou você cancelar em Meus anúncios. Taxa de 5% do vendedor. Pets, guild, baú e Glorys ficam na sua conta. Vender um Espadachim tira a classe da conta.</div>
+   <div class="charSellGrid">${chars.map((ch,i)=>ch?`<article class="charSellCard" aria-label="${escapeHtml(ch.name)}"><span class="charSellArt">${classSpriteHtml(ch.classId,'card')}</span><div class="charSellName">${escapeHtml(ch.name)}</div><div class="charSellMeta">${escapeHtml(CLASSES[ch.classId]?.name||ch.classId)} Nv ${ch.level||1}</div><label>Preço em Glorys<input id="charPrice-${i}" type="number" min="1" step="1" value="1000"></label><button onclick="doSellCharacter(${i})">Anunciar personagem</button></article>`:'').join('')||'<div class="emptyState">Nenhum personagem.</div>'}</div>`;
   }else if(uiState.marketTab==='withdrawGlorys'){
    html+=glorysWithdrawTabHtml(glorys);
   }else{
@@ -11714,7 +11734,7 @@ function doSellCharacter(slot){
  const price=Number($('charPrice-'+slot)?.value);
  if(!validGlorysPrice(price))return toast('Preço em Glorys inválido, use número inteiro maior que zero.');
  const fee=marketFeeGlorys(price),net=marketSellerNetGlorys(price);
- return uxConfirm('Anunciar personagem?',`${ch.name} · ${CLASSES[ch.classId]?.name||ch.classId} Nv ${ch.level||1} por ${price} Glorys. Taxa de 5%: ${fee} Glorys. Você recebe ${net} Glorys se vender. O personagem precisa estar vazio e fica travado até vender ou cancelar.`,'Anunciar',()=>{
+ return uxConfirm('Anunciar personagem?',`${ch.name} · ${CLASSES[ch.classId]?.name||ch.classId} Nv ${ch.level||1} por ${price} Glorys. Taxa de 5%: ${fee} Glorys. Você recebe ${net} Glorys se vender. O personagem precisa estar vazio e fica travado até vender ou cancelar.${ch.classId==='dualblade'?' Vender ele tira a classe Espadachim da sua conta: criar outro do zero exige novo Juramento.':''}`,'Anunciar',()=>{
   if(window.__WOHG_SELL_CHARACTER__?.(slot,price)){uiState.marketTab='mine';refreshService('vendor')}
   else toast('Entre online para anunciar personagem.');
  });
@@ -11922,7 +11942,7 @@ function toggleHelp(){
     <p style="margin-top:8px">Falha perde o material. <b>+12+ cai para +9</b>. Item <b>sem nível mínimo</b>, só arma pede classe.</p></article>
   </div>
   <div class="helpCol">
-   <article class="helpCard"><h3>Morte e personagens</h3><p><b>Morreu, não perdeu nada:</b> volta com nível, XP e itens. Conta começa com <b>1 slot</b>, Chave do Novo Herói libera +1 até <b>5 slots</b>. <b>Espadachim</b> libera com o Juramento, drop do <b>bioma 3 em diante</b>. Personagem vende no Vendedor só <b>vazio</b>, sem equipamento, inventário ou poção. Trocar em combate recente deixa o anterior vulnerável por 10s.</p></article>
+   <article class="helpCard"><h3>Morte e personagens</h3><p><b>Morreu, não perdeu nada:</b> volta com nível, XP e itens. Conta começa com <b>1 slot</b>, Chave do Novo Herói libera +1 até <b>5 slots</b>. <b>Espadachim</b> libera com o Juramento, drop do <b>bioma 3 em diante</b>. Vendeu ou morreu o Espadachim, a <b>classe sai da conta</b> e criar outro do zero exige novo Juramento. Comprar um Espadachim no Vendedor não exige liberar a classe: você joga com ele, mas a classe não entra na conta. Personagem vende no Vendedor só <b>vazio</b>, sem equipamento, inventário ou poção. Trocar em combate recente deixa o anterior vulnerável por 10s.</p></article>
    <article class="helpCard"><h3>Party e drops</h3><p>PT até <b>10</b>, XP igual entre quem está na faixa de <b>5 níveis do líder</b> no mapa inteiro, fora da faixa <b>0 XP</b> mas drop continua. <b>10s sem bater</b> corta o XP, inclusive Sacerdote que só cura. Todos da PT no mapa rolam, até <b>3 itens</b> por mob.</p></article>
    <article class="helpCard"><h3>Parede de nível e XP</h3><p>Mob comum <b>1 nível acima</b> é parede. Elite, mini e boss não têm parede.</p>
     <div class="bigNums">${bigNum('18%','você causa')}${bigNum('55%','você acerta')}${bigNum('190%','você recebe')}</div>
@@ -12199,7 +12219,7 @@ function useInventoryItem(index){
  }else if(item.kind==='dualblade_unlock'){
    if(canUseDualblade())return toast('Espadachim já está liberado nesta conta. O item não foi consumido, pode vender no Vendedor.',6000);
    return uxConfirm('Usar o Juramento do Espadachim?',
-    'O item será consumido e a classe Espadachim fica liberada nesta conta para sempre.',
+    'O item será consumido e a classe Espadachim fica liberada nesta conta. Se vender ou morrer seu personagem Espadachim, a classe sai da conta e precisa de outro Juramento.',
     'Usar item',()=>{
      const currentItem=game.player.inventory[index];
      if(!currentItem||currentItem.kind!=='dualblade_unlock'||currentItem.id!==item.id)return toast('O item mudou de lugar. Abra o inventário e tente de novo.');
@@ -12275,7 +12295,7 @@ function normalizeItem(item){
  if(['material_tear','material_sun','gem','reset','chest_expansion','pet_inventory_expansion','character_slot','dualblade_unlock','elixir_damage','food','pliers','potion_hp','potion_mp'].includes(item.kind))item.stackable=true; // igual STACKABLE_KINDS do servidor: item antigo sem flag funde
  if(item.stackable)item.count=clamp(item.count||1,1,100);
  if(item.kind==='pet_inventory_expansion'){item.name='🎒 Mochila do Companheiro';item.desc='Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
- if(item.kind==='dualblade_unlock'){item.name='⚔️ Juramento do Espadachim';item.desc='Use no inventário para liberar a classe Espadachim nesta conta, para sempre. O item é consumido. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.';item.rarity='mythic';item.stackable=true}
+ if(item.kind==='dualblade_unlock'){item.name='⚔️ Juramento do Espadachim';item.desc='Use no inventário para liberar a classe Espadachim nesta conta. O item é consumido. Se vender ou morrer seu personagem Espadachim, a classe sai da conta e precisa de outro Juramento. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.';item.rarity='mythic';item.stackable=true}
  if(item.kind==='character_slot'){item.name='🗝️ Chave do Novo Herói';item.desc='Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
  return item;
 }
@@ -12560,7 +12580,7 @@ function filterItems(items,search='',filter='all'){
  });
 }
 function toggleItemLock(item){item.locked=!item.locked;return item.locked}
-const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
+const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyPhone:'',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
 function findPlayerItemById(id){
  if(!game)return null;
  const inv=game.player.inventory.find(i=>i.id===id);if(inv)return{source:'inventory',item:inv};
