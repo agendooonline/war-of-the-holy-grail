@@ -3149,6 +3149,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
 <div id="itemTooltip" class="hidden" role="tooltip"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="dailyXpBonusBanner" role="status" aria-live="polite"></div>
+<div id="kaitoCounter" role="status" aria-live="polite" style="position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:71;display:none;max-width:calc(100vw - 28px);padding:8px 16px;border:1px solid rgba(248,113,113,.8);border-radius:999px;background:linear-gradient(180deg,rgba(60,20,20,.94),rgba(30,10,10,.94));color:#fecaca;font-size:13.5px;font-weight:900;text-align:center;white-space:nowrap;box-shadow:0 12px 30px rgba(0,0,0,.5);pointer-events:none"></div>
 <div id="domeCountdown" class="hidden" role="alert"></div>
 <div id="tutorialBox" class="hidden"></div>
 
@@ -3225,7 +3226,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.6</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.7</div>
   </div>
 </section>
 
@@ -3303,6 +3304,10 @@ function runFrameMs(p){return PLAYER_RUN_FRAME_MS*PLAYER_MOVE_SPEED/moveSpeedFor
 // com 400, mapa 3 teto 9x com 600 e para ai. Nao e participacao pessoal: abriu
 // no servidor, libera p/ todos na hora com a Destreza ja acumulada.
 let unlockedMap=1;
+let kaitoDeadUntil=0,seraphinaDeadUntil=0;
+function formatRespawnLeft(ms){const s=Math.max(0,Math.ceil(ms/1000)),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),ss=s%60;return d>0?d+'d '+h+'h '+m+'min':h>0?h+'h '+m+'min '+ss+'s':m+'min '+ss+'s'}
+function renderKaitoCounter(){const el=document.getElementById('kaitoCounter');if(!el)return;const now=Date.now();const parts=[];if(kaitoDeadUntil>now)parts.push('⚔️ Mestre Kaito volta em '+formatRespawnLeft(kaitoDeadUntil-now));if(playerPhase===2&&seraphinaDeadUntil>now)parts.push('👑 Guardiã Seraphina volta em '+formatRespawnLeft(seraphinaDeadUntil-now));const text=parts.join('  •  ');if(el._lastText!==text){el._lastText=text;el.textContent=text}el.style.display=text?'block':'none'}
+if(typeof setInterval==='function')setInterval(()=>{try{renderKaitoCounter()}catch{}},1000);
 // Marcelo 2026-12-21: matar o Kaito libera o nivel 100 na hora para o
 // servidor inteiro. Cliente so exibe o teto que o servidor manda
 // (welcome/broadcast). Solo nunca libera: sem servidor, teto fica 50.
@@ -3345,12 +3350,12 @@ const BRIDGES=BIOMES.map(b=>({biomeId:b.id,angle:b.angle,ux:b.ux,uy:b.uy,vx:b.vx
 // ponte/portal. Corredor radial centro->inicio da ponte (+overlap no
 // deck); decor solido/visual nao nasce no corredor (arvore no caminho).
 const BIOMES2=[
- {id:'forest2',baseId:'forest',phase:2,name:'Floresta Ancestral',icon:'🌳',minLevel:51,maxLevel:60,ground:'#2f5c2a',ground2:'#234a20',accent:'#bbf7d0',decor:'tree',types:['goblin','wolf','spider'],names:{goblin:'Goblin Ancestral',wolf:'Lobo Ancestral',spider:'Aranha Ancestral',cultist:'Cultista Ancestral',brute:'Brutamontes Ancestral',shaman:'Xamã Ancestral'},monsterColor:'#365314'},
- {id:'desert2',baseId:'desert',phase:2,name:'Deserto de Vidro',icon:'🏜️',minLevel:61,maxLevel:70,ground:'#c9a45c',ground2:'#a87f3e',accent:'#fef3c7',decor:'cactus',types:['goblin','cultist','brute'],names:{goblin:'Saqueador de Vidro',wolf:'Lobo de Vidro',spider:'Escorpião de Vidro',cultist:'Cultista de Vidro',brute:'Brutamontes de Vidro',shaman:'Xamã de Vidro'},monsterColor:'#92400e'},
- {id:'swamp2',baseId:'swamp',phase:2,name:'Pântano Negro',icon:'🐸',minLevel:71,maxLevel:80,ground:'#33482e',ground2:'#24351f',accent:'#a3e635',decor:'swamp',types:['cultist','spider','shaman'],names:{goblin:'Goblin do Breu',wolf:'Lobo do Breu',spider:'Aranha do Breu',cultist:'Cultista do Breu',brute:'Brutamontes do Breu',shaman:'Xamã do Breu'},monsterColor:'#1a2e05'},
- {id:'snow2',baseId:'snow',phase:2,name:'Picos Eternos',icon:'❄️',minLevel:81,maxLevel:90,ground:'#c3d9ea',ground2:'#9db9d4',accent:'#ffffff',decor:'pine',types:['wolf','brute','shaman'],names:{goblin:'Goblin dos Picos',wolf:'Lobo dos Picos',spider:'Aranha dos Picos',cultist:'Cultista dos Picos',brute:'Ogroides dos Picos',shaman:'Xamã dos Picos'},monsterColor:'#475569'},
- {id:'darkforest2',baseId:'darkforest',phase:2,name:'Floresta do Vazio',icon:'🌲',minLevel:91,maxLevel:100,ground:'#1c3524',ground2:'#12241a',accent:'#c4b5fd',decor:'darktree',types:['cultist','spider','brute'],names:{goblin:'Goblin do Vazio',wolf:'Lobo do Vazio',spider:'Aranha do Vazio',cultist:'Cultista do Vazio',brute:'Brutamontes do Vazio',shaman:'Xamã do Vazio'},monsterColor:'#14532d'},
- {id:'bosslands2',baseId:'bosslands',phase:2,name:'Terras do Cálice Restaurado',icon:'👑',minLevel:100,maxLevel:100,ground:'#4a2a26',ground2:'#331d1a',accent:'#fca5a5',decor:'bossrock',types:['cultist','brute','shaman'],names:{goblin:'Saqueador do Cálice Restaurado',wolf:'Lobo do Cálice Restaurado',spider:'Aranha Guardiã Restaurada',cultist:'Cultista do Cálice Restaurado',brute:'Brutamontes Guardião Restaurado',shaman:'Xamã do Cálice Restaurado'},monsterColor:'#7f1d1d',bossBiome:true,r:2550}
+ {id:'forest2',baseId:'forest',phase:2,name:'Jardim de Cristal',icon:'💎',minLevel:51,maxLevel:60,ground:'#3b2d5c',ground2:'#2c2147',accent:'#e9d5ff',decor:'crystal',types:['spider','wolf','cultist'],names:{goblin:'Saqueador de Cristal',wolf:'Lobo de Ametista',spider:'Viúva de Cristal',cultist:'Oráculo do Jardim',brute:'Colosso de Quartzo',shaman:'Guardiã das Pedras'},monsterColor:'#7e22ce'},
+ {id:'desert2',baseId:'desert',phase:2,name:'Terras de Lava',icon:'🌋',minLevel:61,maxLevel:70,ground:'#4a2118',ground2:'#351610',accent:'#fdba74',decor:'lava',types:['brute','goblin','shaman'],names:{goblin:'Pilhador de Cinzas',wolf:'Cão de Magma',spider:'Escorpião de Fogo',cultist:'Fanático da Forja',brute:'Titã de Obsidiana',shaman:'Bruxa das Brasas'},monsterColor:'#ea580c'},
+ {id:'swamp2',baseId:'swamp',phase:2,name:'Cavernas Alagadas',icon:'🦇',minLevel:71,maxLevel:80,ground:'#1e2a33',ground2:'#141e26',accent:'#67e8f9',decor:'cave',types:['spider','shaman','wolf'],names:{goblin:'Saqueador das Grutas',wolf:'Lobo Cego',spider:'Aranha das Profundezas',cultist:'Eco do Abismo',brute:'Troll das Cavernas',shaman:'Xamã das Águas Negras'},monsterColor:'#0e7490'},
+ {id:'snow2',baseId:'snow',phase:2,name:'Ilhas do Vento',icon:'🌀',minLevel:81,maxLevel:90,ground:'#7d94a8',ground2:'#647d92',accent:'#e0f2fe',decor:'wind',types:['wolf','cultist','brute'],names:{goblin:'Pirata do Céu',wolf:'Lobo Alado',spider:'Viúva das Nuvens',cultist:'Monge do Vento',brute:'Gigante das Correntes',shaman:'Oráculo da Tempestade'},monsterColor:'#0369a1'},
+ {id:'darkforest2',baseId:'darkforest',phase:2,name:'Ruínas do Saber',icon:'📚',minLevel:91,maxLevel:100,ground:'#3d3428',ground2:'#2b241b',accent:'#fde68a',decor:'ruins',types:['cultist','brute','spider'],names:{goblin:'Ladrão de Pergaminhos',wolf:'Cão de Guarda Antigo',spider:'Aranha Bibliotecária',cultist:'Arquimago Caído',brute:'Golem de Pedra Rúnica',shaman:'Guardiã dos Tomos'},monsterColor:'#b45309'},
+ {id:'bosslands2',baseId:'bosslands',phase:2,name:'Trono do Cálice Inteiro',icon:'👑',minLevel:100,maxLevel:100,ground:'#2e1a3d',ground2:'#1f1229',accent:'#f0abfc',decor:'throne',types:['cultist','brute','shaman'],names:{goblin:'Saqueador do Trono',wolf:'Lobo do Trono',spider:'Aranha do Trono',cultist:'Sacerdote do Cálice Inteiro',brute:'Guardião do Trono',shaman:'Oráculo do Trono'},monsterColor:'#a21caf',bossBiome:true,r:2550}
 ];
 BIOMES2.forEach(b=>{const base=BIOMES.find(v=>v.id===b.baseId);Object.assign(b,{angle:base.angle,x:base.x,y:base.y,r:b.r||base.r,ux:base.ux,uy:base.uy,vx:base.vx,vy:base.vy,portalProj:base.portalProj,landing:base.landing})});
 const ALL_BIOMES=[...BIOMES,...BIOMES2];
@@ -3376,11 +3381,13 @@ function isWalkable(x,y,margin=0){
  return false;
 }
 const BIOME_CITY_INFO={id:'city',name:'Cidade Central',icon:'🏰',ground:'#8a7350',ground2:'#7a6547',accent:'#ffd978',decor:'city'};
+const BIOME_CITY2_INFO={id:'city2',name:'Vila Alta de Aurum',icon:'🌆',ground:'#5c4a6e',ground2:'#4a3a59',accent:'#f0abfc',decor:'city2'};
+const cityName=()=>playerPhase===2?'Vila Alta de Aurum':'Cidade Central';
 const BIOME_CENTRAL_INFO={id:'central',name:'Ilha Central',icon:'🏝️',ground:'#5f7f35',ground2:'#52702e',accent:'#fde047',decor:'tree'};
 const BIOME_WATER_INFO={id:'water',name:'Água',icon:'🌊',ground:'#1d5f7a',ground2:'#174f68',accent:'#7dd3fc',decor:'water'};
 function biomeAt(x,y){
  const dx=x-CITY_CENTER.x,dy=y-CITY_CENTER.y;
- if(Math.abs(dx)<=WORLD.city.w/2&&Math.abs(dy)<=WORLD.city.h/2)return BIOME_CITY_INFO;
+ if(Math.abs(dx)<=WORLD.city.w/2&&Math.abs(dy)<=WORLD.city.h/2)return playerPhase===2?BIOME_CITY2_INFO:BIOME_CITY_INFO;
  const br=bridgeAt(x,y);
  if(br){if(!br._biomeInfo){const b=BIOMES.find(v=>v.id===br.biomeId);br._biomeInfo={id:'bridge',name:'Ponte para '+b.name,icon:'🌉',ground:'#8a6a42',ground2:'#77572f',accent:'#ffd978',decor:'bridge',biome:b}}return br._biomeInfo;}
  const isl=islandAt(x,y);if(isl)return playerPhase===2?biomeById(isl.id+'2')||isl:isl;
@@ -3393,7 +3400,7 @@ function biomeAt(x,y){
 // e decor do mapa ativo; sair descarrega o anterior.
 function mapIdAt(x,y){
  const isl=islandAt(x,y);if(isl)return playerPhase===2?isl.id+'2':isl.id;
- if(Math.hypot(x-CITY_CENTER.x,y-CITY_CENTER.y)<=CENTRAL_ISLAND.r)return 'city';
+ if(Math.hypot(x-CITY_CENTER.x,y-CITY_CENTER.y)<=CENTRAL_ISLAND.r)return playerPhase===2?'city2':'city';
  const br=bridgeAt(x,y);return br?'bridge:'+br.biomeId+(playerPhase===2?'2':''):'water';
 }
 function currentMapId(){return game?.player?mapIdAt(game.player.x,game.player.y):'city'}
@@ -3417,17 +3424,17 @@ function activateMap(next,force=false){
  const biome=biomeById(next);
  if(biome&&!game.monsters.length&&!(typeof isOnlineMode==='function'&&isOnlineMode())){
   for(const plan of spawnPlanForBiome(biome))game.monsters.push(spawnMonster(plan.type,plan.x,plan.y,plan.level,{category:plan.category,biomeId:biome.id}));
-  if(biome.bossBiome&&biome.phase!==2)game.monsters.push(spawnMonster('ogre',BOSS_HOME.x,BOSS_HOME.y,50,{category:'mapBoss'}));
+  if(biome.bossBiome)game.monsters.push(spawnMonster(biome.phase===2?'seraphina':'ogre',BOSS_HOME.x,BOSS_HOME.y,biome.phase===2?100:50,{category:'mapBoss',biomeId:biome.id}));
  }
  game.drops=(game.drops||[]).filter(d=>mapIdAt(d.x,d.y)===next);
  game.projectiles=[];game.enemyProjectiles=[];game.telegraphs=[];game.hazardZones=[];game.skillRectFx=[];game.particles=[];game.texts=[];game.rings=[];game.mobCorpses=[];
  const w=makeWorld();
  w.decor=w.decor.filter(d=>mapIdAt(d.x,d.y)===next);
- if(next!=='city')w.houses=[];
+ if(next!=='city'&&next!=='city2')w.houses=[];
  w.decorGrid=new Map();for(const d of w.decor){const k=Math.floor(d.x/1000)+':'+Math.floor(d.y/1000);if(!w.decorGrid.has(k))w.decorGrid.set(k,[]);w.decorGrid.get(k).push(d)}
  w.decorGridCount=w.decor.length;w.trees=w.decor.filter(d=>['tree','darktree','pine','swamp'].includes(d.kind));w.rocks=w.decor.filter(d=>d.kind==='rock');
  game.world=w;
- try{if(next!=='city')cityLayerCache=null}catch{}
+ try{if(next!=='city'&&next!=='city2')cityLayerCache=null}catch{}
  try{groundDetailCache.clear()}catch{}
  if(typeof window!=='undefined'&&window.__onMapActivated)window.__onMapActivated(next,prev);
  return true;
@@ -3974,7 +3981,7 @@ const alphaOrbOf=item=>{const m=/^Orbes do Alphatest (\S+)$/.exec(String(item?.n
 const alphaOrbByVisualType=t=>typeof t==='string'&&t.startsWith('alphaOrbs:')?(ALPHA_ORBS.find(o=>o.key===t.slice(11))||null):null;
 const visualTypeOf=item=>{const orb=alphaOrbOf(item);if(orb)return 'alphaOrbs:'+orb.key;return /Manto do Último Guardião/.test(String(item?.name||''))?'guardianMantle':'crown'}; // nunca do visualType forjado do snapshot
 const physicalCount=list=>(list||[]).filter(i=>i&&!isVisualItem(i)).length; // cosmetico nao ocupa capacidade fisica
-const isVisualItem=item=>item?.kind==='visual_boss';
+const isVisualItem=item=>item?.kind==='visual_boss'||item?.kind==='visual_boss2';
 const SLOT_SOCKET_CAPACITY={weapon:3,offhand:0,helmet:1,armor:2,gloves:1,boots:1,amulet:1,earring:1,ring:1,bracelet:1};
 const GEM_DEFS={
  Rubi:{stat:'damage',base:3,icon:'🔴',label:'Dano'},Safira:{stat:'mana',base:12,icon:'🔵',label:'Mana'},
@@ -4051,7 +4058,8 @@ const MONSTER_TYPES={
  spider:{name:'Aranha Venenosa',icon:'🕷️',color:'#3f3f46',hp:260,damage:32,speed:248,range:56,xp:36,radius:20,attackCd:2,windup:.75,defense:2,agility:17,agilityGrowth:0.5},
  brute:{name:'Brutamontes',icon:'🦍',color:'#78716c',hp:470,damage:40,speed:126,range:72,xp:52,radius:30,attackCd:2,windup:1.15,defense:7,agility:5,agilityGrowth:0.15},
  shaman:{name:'Xamã Sombrio',icon:'🪬',color:'#0f766e',hp:285,damage:41,speed:144,range:430,xp:50,radius:22,attackCd:2,windup:1.1,ranged:true,defense:3,agility:8,agilityGrowth:0.25},
- ogre:{name:'Mestre Kaito ***',icon:'⚔️',color:'#1d3557',hp:2600,damage:58,speed:340,range:150,xp:900,radius:58,attackCd:2,windup:1,boss:true,defense:18,agility:30,agilityGrowth:0}
+ ogre:{name:'Mestre Kaito ***',icon:'⚔️',color:'#1d3557',hp:2600,damage:58,speed:340,range:150,xp:900,radius:58,attackCd:2,windup:1,boss:true,defense:18,agility:30,agilityGrowth:0},
+ seraphina:{name:'Guardiã Seraphina ***',icon:'👑',color:'#86198f',hp:2600,damage:58,speed:340,range:150,xp:900,radius:58,attackCd:2,windup:1,boss:true,defense:18,agility:30,agilityGrowth:0}
 };
 
 // Marcelo 2026-12-18: mob usa Agilidade (nao Destreza), igual ao servidor.
@@ -4091,11 +4099,26 @@ const PET_SKILLS={
   darkforest_cultist: { kind: 'freeSkill', name: 'Rito do Vazio', value: 1, cooldownMs: 20000, desc: 'A próxima skill do dono não gasta mana.' },
   darkforest_spider: { kind: 'cleanse', name: 'Passo Sombrio', value: 1, durationMs: 5000, cooldownMs: 18000, desc: 'Remove lentidão do dono e dá imunidade a lentidão por 5 segundos.' },
   darkforest_brute: { kind: 'reflect', name: 'Espinhos Sombrios', value: .25, durationMs: 5000, cooldownMs: 18000, desc: 'Reflete 25% do dano recebido pelo dono por 5 segundos.' },
+  forest2_spider: { kind: 'root', name: 'Teia de Cristal', value: 1.2, durationMs: 1200, cooldownMs: 16000, desc: 'Prende o mob por 1,2 segundo. Boss de bioma fica preso por 0,6 segundo; Chefe do Mapa é imune.' },
+  forest2_wolf: { kind: 'speed', name: 'Passo de Ametista', value: .5, permanent: true, durationMs: 0, cooldownMs: 0, desc: '+0,5 de velocidade de ataque ao dono, permanente enquanto o Lobo de Ametista estiver ativo, acima do teto.' },
+  forest2_cultist: { kind: 'dodge', name: 'Visão do Jardim', value: .20, durationMs: 5000, cooldownMs: 16000, desc: 'Dono ganha 20% de esquiva por 5 segundos.' },
+  desert2_brute: { kind: 'shield', name: 'Pele de Obsidiana', value: .10, durationMs: 6000, cooldownMs: 18000, desc: 'Escudo de 10% do HP máximo do dono por 6 segundos.' },
+  desert2_goblin: { kind: 'drop', name: 'Olho das Cinzas', value: .01, durationMs: 10000, cooldownMs: 18000, desc: '+1% de chance de drop total por 10s.' },
+  desert2_shaman: { kind: 'hp', name: 'Bênção das Brasas', value: .10, cooldownMs: 20000, desc: 'Cura 10% do HP máximo do dono a cada 20 segundos.' },
+  swamp2_spider: { kind: 'venom', name: 'Veneno das Profundezas', value: .30, durationMs: 4000, cooldownMs: 16000, desc: 'Movimento e velocidade de ataque do mob 30% mais lentos por 4 segundos. Boss de bioma resiste metade do tempo; Chefe do Mapa é imune.' },
+  swamp2_shaman: { kind: 'mana', name: 'Fonte Subterrânea', value: .10, cooldownMs: 15000, desc: 'Recupera 10% da mana máxima do dono a cada 15 segundos.' },
+  swamp2_wolf: { kind: 'crit', name: 'Faro Cego', value: .10, durationMs: 6000, cooldownMs: 18000, desc: '+10% de chance de crítico para o dono por 6 segundos.' },
+  snow2_wolf: { kind: 'crit', name: 'Faro do Vento', value: .10, durationMs: 6000, cooldownMs: 18000, desc: '+10% de chance de crítico para o dono por 6 segundos.' },
+  snow2_cultist: { kind: 'dodge', name: 'Miragem do Vento', value: .20, durationMs: 5000, cooldownMs: 16000, desc: 'Dono ganha 20% de esquiva por 5 segundos.' },
+  snow2_brute: { kind: 'taunt', name: 'Rugido das Correntes', value: 3, durationMs: 3000, cooldownMs: 18000, desc: 'Puxa o aggro dos mobs próximos para o pet por 3 segundos. Boss de bioma resiste metade do tempo; Chefe do Mapa é imune.' },
+  darkforest2_cultist: { kind: 'freeSkill', name: 'Rito do Saber', value: 1, cooldownMs: 20000, desc: 'A próxima skill do dono não gasta mana.' },
+  darkforest2_brute: { kind: 'reflect', name: 'Espinhos Rúnicos', value: .25, durationMs: 5000, cooldownMs: 18000, desc: 'Reflete 25% do dano recebido pelo dono por 5 segundos.' },
+  darkforest2_spider: { kind: 'cleanse', name: 'Passo da Biblioteca', value: 1, durationMs: 5000, cooldownMs: 18000, desc: 'Remove lentidão do dono e dá imunidade a lentidão por 5 segundos.' },
 };
 const petSkillFor=key=> PET_SKILLS[key] || PET_SKILLS.forest_goblin;
 const petSkillManaCost=skill=>Number.isFinite(skill?.manaCost)?skill.manaCost:PET_SKILL_MANA;
-const petDropBonusActive=(player,pet,now=Date.now())=>pet?.type==='desert_goblin'&&normalizePetMode(pet.mode)!=='passive'&&!pet.down&&(player?.petDropUntil||0)>now?PET_SKILLS.desert_goblin.value:0;
-const petSpeedBonusActive=pet=>pet?.type==='forest_wolf'&&!pet.down?PET_SKILLS.forest_wolf.value:0;
+const petDropBonusActive=(player,pet,now=Date.now())=>(pet?.type==='desert_goblin'||pet?.type==='desert2_goblin')&&normalizePetMode(pet.mode)!=='passive'&&!pet.down&&(player?.petDropUntil||0)>now?PET_SKILLS.desert_goblin.value:0;
+const petSpeedBonusActive=pet=>(pet?.type==='forest_wolf'||pet?.type==='forest2_wolf')&&!pet.down?.5:0;
 // Skills aprovadas 2026-12-19: marca e estado unico no mob. Dois Cultistas
 // do Pantano renovam prazo, dano continua +15% uma vez, sem multiplicar.
 const petMarkDamageMult=(monster,now=Date.now())=>now<(monster?.petMarkUntil||0)?1+PET_SKILLS.swamp_cultist.value:1;
@@ -4226,7 +4249,7 @@ const PET_BASE_DEFS={
 };
 const PET_DEFS={};
 // Terras do Cálice Partido só tem o Mestre Kaito, sem mob comum: sem pets.
-for(const biome of BIOMES.filter(b=>!b.bossBiome)){
+for(const biome of ALL_BIOMES.filter(b=>!b.bossBiome)){
  for(const mobType of biome.types){
   const base=PET_BASE_DEFS[mobType],key=biome.id+'_'+mobType;
   const mobName=biome.names?.[mobType]||MONSTER_TYPES[mobType].name;
@@ -4917,7 +4940,7 @@ const categoryLevelFor=(biome,baseLevel,category)=>category==='boss'?biome.maxLe
 const SPECIAL_CATEGORIES=new Set(['elite','mini','boss']);
 const SPECIAL_HP_MULT=1.35,SPECIAL_EXTRA_HP_MULT=2,SPECIAL_DAMAGE_MULT=1.25; // +100% sobre o HP atual
 const BIOME_BOSS_HP_MULT=6,BIOME_BOSS_DEFENSE_MULT=1.65;
-const KAITO_HP=15000000,KAITO_DEFENSE=100,KAITO_DAMAGE_MULT=4,KAITO_RESPAWN_SECONDS=60; // Marcelo 2026-12-21: HP 20x (750000 -> 15000000) e dano 4x sobre a formula (Nv50 ~390 -> ~1559, antes do calor); defesa 100, respawn 1min // Marcelo 2026-12-17: boss de bioma HP +500% sobre o atual ja dobrado (6x), defesa +50% e depois +10% sobre o total (1,65x); elite/mini/Kaito nao
+const KAITO_HP=15000000,KAITO_DEFENSE=100,KAITO_DAMAGE_MULT=4,KAITO_RESPAWN_SECONDS=1296000; // Marcelo 2026-12-21: HP 20x (750000 -> 15000000) e dano 4x sobre a formula (Nv50 ~390 -> ~1559, antes do calor); defesa 100, respawn 15 dias // Marcelo 2026-12-17: boss de bioma HP +500% sobre o atual ja dobrado (6x), defesa +50% e depois +10% sobre o total (1,65x); elite/mini/Kaito nao
 function monsterCombatModifiers(monsterOrCategory,monsterLevel,playerLevel){
  const category=typeof monsterOrCategory==='string'?monsterOrCategory:monsterOrCategory?.category;
  const diff=monsterLevel-playerLevel;
@@ -5206,6 +5229,7 @@ function makeSpecialItem(kind,level,rng=Math.random){
  if(kind==='food')return{...base,name:'🍖 Banquete de Caçador',desc:'Use no inventário: recupera 55% do HP fora de combate.',rarity:'uncommon'};
  if(kind==='pliers')return{...base,name:'🗜️ Alicate Imperfeito',desc:'Remove gema de socket com 40% de sucesso. Se falhar, perde a gema e o alicate.',rarity:'rare'};
  if(kind==='visual_guardian')return{...base,kind:'visual_boss',slot:VISUAL_SLOT,visualType:'guardianMantle',name:'Manto do Último Guardião',desc:'Item visual exclusivo do Mestre Kaito. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate.',rarity:'mythic',stackable:false,locked:false};
+ if(kind==='visual_boss2')return{...base,slot:VISUAL_SLOT,visualType:'crown',name:'👑 Coroa do Cálice Inteiro',desc:'Item visual exclusivo da primeira derrota da Guardiã Seraphina. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate.',rarity:'mythic',stackable:false,locked:false};
  if(kind==='visual_boss')return{...base,slot:VISUAL_SLOT,visualType:'crown',name:'👑 Coroa Carmesim do Primeiro Abate',desc:'Item visual exclusivo da primeira derrota do Chefe do Mapa. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate.',rarity:'mythic',stackable:false,locked:false};
  return{...base,name:'Item misterioso',desc:''};
 }
@@ -5595,8 +5619,8 @@ function rewardChip(type,label,qty=''){return `<span class="rewardTile" title="$
 function biomeCardsHtml(){
  const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'};tex.forest2=tex.forest;tex.desert2=tex.desert;tex.swamp2=tex.swamp;tex.snow2=tex.snow;tex.darkforest2=tex.darkforest;tex.bosslands2=tex.bosslands;
  const cards=ALL_BIOMES.map(b=>{
-  const monsters=b.bossBiome&&b.phase!==2?'Mestre Kaito':b.bossBiome?'Sem chefe definido ainda':b.types.map(t=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><span class="mobSpritePreview mobSprite-${mobSpriteKey(t,b.id)}" style="width:42px;height:42px" role="img" aria-label="${b.names[t]||MONSTER_TYPES[t].name}"></span>${b.names[t]||MONSTER_TYPES[t].name}</span>`).join('');
-  const meta=b.phase===2?'<b>Mapa 2 travado</b> • níveis '+b.minLevel+' a '+b.maxLevel+' • até Mítico':b.bossBiome?'<b>Boss Nv 50</b> • raro até Mítico':'<b>Níveis '+b.minLevel+' a '+b.maxLevel+'</b> • até '+RARITIES[biomeRarityCap(b.id)].name;
+  const monsters=b.bossBiome?(b.phase===2?'Guardiã Seraphina, chefe do mapa 2, nível 100':'Mestre Kaito'):b.types.map(t=>`<span style="display:inline-flex;align-items:center;gap:6px;margin-right:12px"><span class="mobSpritePreview mobSprite-${mobSpriteKey(t,b.id)}" style="width:42px;height:42px" role="img" aria-label="${b.names[t]||MONSTER_TYPES[t].name}"></span>${b.names[t]||MONSTER_TYPES[t].name}</span>`).join('');
+  const meta=b.phase===2?'<b>Mapa 2</b> • níveis '+b.minLevel+' a '+b.maxLevel+' • até Mítico':b.bossBiome?'<b>Boss Nv 50</b> • raro até Mítico':'<b>Níveis '+b.minLevel+' a '+b.maxLevel+'</b> • até '+RARITIES[biomeRarityCap(b.id)].name;
   return `<article class="biomeCard"><div class="biomeArt" role="img" aria-label="Arte de ${b.name}" style="background-image:url(${tex[b.id]||tex.forest})"></div><div><h3>${b.name}</h3><p>${meta}</p><p>${monsters}</p></div></article>`;
  }).join('');
  return cards+'<p class="small">Drops no mesmo nível: biomas 1 e 2 poção 10%, equipamento ~1/317; bioma 3 em diante poção 6,67%, equipamento ~1/475, gema e material raros. Na PT cada um rola o seu, até 3 itens por mob. Kaito: poção HP 25% / mana 15%, equipamento 15,79%.</p>';
@@ -5693,7 +5717,7 @@ function itemTooltipHtml(item,extra='',ctx={}){
    :item.kind==='potion_mp'?'Mana +40% • R • recarga 10s'
    :item.kind==='material_tear'?'+1 a +9 • 85% • falha perde a Lágrima'
    :item.kind==='material_sun'?'+10 a +15 • 70% • falha perde o Sol; +11 mantém +10, +12+ cai para +9'
-   :item.kind==='visual_boss'?'Cosmético, sem atributo'
+   :(item.kind==='visual_boss'||item.kind==='visual_boss2')?'Cosmético, sem atributo'
    :item.kind==='gem'?gemBonusText(item)
    :item.kind==='elixir_damage'?'Dano +30% por 30 minutos'
    :item.kind==='food'?'HP +55% fora de combate'
@@ -5943,7 +5967,7 @@ const BOSS_SAMURAI_IMAGE=new Image();let bossSamuraiAtlasRetried=false;
 BOSS_SAMURAI_IMAGE.onerror=()=>{if(!bossSamuraiAtlasRetried){bossSamuraiAtlasRetried=true;console.warn('[Kaito] atlas externo falhou, tentando de novo:',BOSS_SAMURAI_ATLAS);setTimeout(()=>{BOSS_SAMURAI_IMAGE.src=BOSS_SAMURAI_ATLAS+'&retry=1'},800)}else{console.warn('[Kaito] atlas externo indisponivel, usando reserva desenhada em codigo.')}};
 /* Lazy: atlas Kaito (4MB) so carrega perto do Boss, nao no boot. */
 function ensureBossSamuraiAtlas(){if(!BOSS_SAMURAI_IMAGE.src)BOSS_SAMURAI_IMAGE.src=BOSS_SAMURAI_ATLAS}
-const MOB_BIOME_FILTER={forest:'',desert:'saturate(1.05)',swamp:'saturate(1.05)',snow:'saturate(1.02)',darkforest:'saturate(1.08)',bosslands:'saturate(1.1)'};
+const MOB_BIOME_FILTER={forest:'',desert:'saturate(1.05)',swamp:'saturate(1.05)',snow:'saturate(1.02)',darkforest:'saturate(1.08)',bosslands:'saturate(1.1)',forest2:'hue-rotate(55deg) saturate(1.35)',desert2:'hue-rotate(-18deg) saturate(1.45) brightness(1.05)',swamp2:'hue-rotate(35deg) saturate(1.2) brightness(.92)',snow2:'hue-rotate(18deg) saturate(1.25) brightness(1.08)',darkforest2:'hue-rotate(-32deg) saturate(1.3)',bosslands2:'hue-rotate(70deg) saturate(1.4)'};
 let spritePreviewStylesReady=false;
 function spritePreviewCss(){
  return Object.entries(SPRITE_SHEETS).map(([id,src])=>`.sprite-${id}{background-image:url("${src}")}`).concat(Object.entries(MOB_SPRITE_SHEETS||{}).map(([id,src])=>`.mobSprite-${id}{background-image:url("${src}")}`)).join('\n');
@@ -6098,10 +6122,10 @@ async function checkPortalTransition(p){
  if(Math.hypot(p.x-PHASE_PORTAL.x,p.y-PHASE_PORTAL.y)<=PHASE_PORTAL.r){
   if(typeof isOnlineMode==='function'&&isOnlineMode())return false; // online quem troca e o servidor
   game.portalCooldownUntil=Date.now()+1600;
-  if(playerPhase!==2&&unlockedMap<2){if(Date.now()-(game.phaseLockedNoticeAt||0)>30000){game.phaseLockedNoticeAt=Date.now();toast('Mapa 2 travado. Ele abre quando for liberado para todo o servidor.',4200)}return false} // portal no centro: aviso no maximo 1x/30s atravessando a praca
+  if(playerPhase!==2&&unlockedMap<2){if(Date.now()-(game.phaseLockedNoticeAt||0)>30000){game.phaseLockedNoticeAt=Date.now();toast('Mapa 2 travado. Ele abre para todos quando o Mestre Kaito cair.',4200)}return false} // portal no centro: aviso no maximo 1x/30s atravessando a praca
   setPlayerPhase(playerPhase===2?1:2);
   p.x=CITY_CENTER.x;p.y=CITY_CENTER.y+360;game.moveVx=0;game.moveVy=0;resetHeldInput();
-  activateMap('city',true);toast(playerPhase===2?'Mapa 2: biomas de nível 51 a 100.':'Mapa 1: biomas de nível 1 a 50.',4200);
+  activateMap(playerPhase===2?'city2':'city',true);toast(playerPhase===2?'Vila Alta de Aurum, mapa 2: biomas de nível 51 a 100.':'Cidade Central, mapa 1: biomas de nível 1 a 50.',4200);
   return true;
  }
  const dx=p.x-CITY_CENTER.x,dy=p.y-CITY_CENTER.y;
@@ -6309,7 +6333,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath':'Beta 4.6';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath' :'Beta 4.7';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -6506,7 +6530,7 @@ function updateHud(){
   if(d2<313600&&d2<dangerD2){danger=m;dangerD2=d2}
  }
  const biome=biomeAt(p.x,p.y);
- hudSetText(hudEl('zoneName'),inCity(p)?'Cidade Central':danger?`⚠️ ${danger.name} Nv ${danger.level}`:biome.name);
+ hudSetText(hudEl('zoneName'),inCity(p)?cityName():danger?`⚠️ ${danger.name} Nv ${danger.level}`:biome.name); renderKaitoCounter();
  const domeBox=hudEl('domeCountdown');
  if(domeBox){const show=game.dome.inside&&!game.dome.active;hudSetHidden(domeBox,!show);
   if(show){const domeHtml=`🔴 DOMO DO CHEFE<br>Saia agora ou lute em ${Math.ceil(game.dome.countdown)}s`;if(domeBox._lastHtml!==domeHtml){domeBox._lastHtml=domeHtml;domeBox.innerHTML=domeHtml}}}
@@ -6696,7 +6720,7 @@ function killMonster(m){
   if(rare){addText(m.x,m.y-78,'DROP RARO!','#fde047',22,1.6);sfx('dropRare');game.shake=Math.max(game.shake,.1)}else sfx('drop')});
  if(m.boss){p.stats.bossKills=(p.stats.bossKills||0)+1;unlockAchievement('boss_kill');game.dome.active=false;game.dome.inside=false;
    const first=registerBossFirstKill(p,game.account);
-   if(first.first){if(!addToInventory(p,first.visual)){game.chest.push(first.visual);saveChest()}toast('🏆 Primeira morte registrada. O mapa 2 continua travado. Manto do Último Guardião guardado.',7000)}
+   if(first.first){if(!addToInventory(p,first.visual)){game.chest.push(first.visual);saveChest()}toast('🏆 Primeira morte registrada. Nível 100 e mapa 2 abertos para todos. Manto do Último Guardião guardado.',7000)}
    else toast(m.name+' derrotado! Pegue o drop com E.',6000);burst(m.x,m.y,'#facc15',120);ringFx(m.x,m.y,'#ef4444',220);ringFx(m.x,m.y,'#facc15',160);sfx('bossDown')}
  else if(m.elite)toast(m.name+' derrotado!',3500);
  saveGame();
@@ -9043,8 +9067,8 @@ function drawGround(cam){
    if(globalThis.LeapWorld?.drawShoreFoam)LeapWorld.drawShoreFoam(ctx,cx,cy,r,phase,now,game?.settings?.quality||'medium');
  };
  const activeMap=game?.activeMapId||'city';
- if(activeMap==='city')drawIsland(CENTRAL_ISLAND.x,CENTRAL_ISLAND.y,CENTRAL_ISLAND.r,'central',1.7);
- BIOMES.forEach((b,i)=>{if(activeMap===b.id)drawIsland(b.x,b.y,b.r,b.id,2.3+i*1.37)});
+ if(activeMap==='city'||activeMap==='city2')drawIsland(CENTRAL_ISLAND.x,CENTRAL_ISLAND.y,CENTRAL_ISLAND.r,'central',playerPhase===2?4.1:1.7);
+ ALL_BIOMES.forEach((b,i)=>{if(activeMap===b.id)drawIsland(b.x,b.y,b.r,b.baseId||b.id,2.3+i*1.37)});
  if(globalThis.LeapWorld?.drawWaterSparkle)LeapWorld.drawWaterSparkle(ctx,cam,VIEW_W(),VIEW_H(),now,game?.settings?.quality||'medium',(x,y)=>!isLand(x,y));
  // Cidade com pedra de praça por cima da grama central.
  if(WORLD.city.x-40<cam.x+VIEW_W()&&WORLD.city.x+WORLD.city.w+40>cam.x&&WORLD.city.y-40<cam.y+VIEW_H()&&WORLD.city.y+WORLD.city.h+40>cam.y){
@@ -9064,7 +9088,7 @@ function drawGround(cam){
  const TS=190,tx0=Math.floor(cam.x/TS)*TS,ty0=Math.floor(cam.y/TS)*TS;
  for(let x=tx0;x<cam.x+VIEW_W()+TS;x+=TS)for(let y=ty0;y<cam.y+VIEW_H()+TS;y+=TS){
    const b=biomeAt(x+TS/2,y+TS/2),v=hash2(x,y),v2=hash2(y*3,x*7);
-   if(b.id==='water'||b.id==='bridge'||b.id==='city')continue;
+   if(b.id==='water'||b.id==='bridge'||b.id==='city'||b.id==='city2')continue;
    const px=x+18+v*(TS-36),py=y+18+v2*(TS-36);
    if(b.id==='forest'&&v>.35){ctx.strokeStyle=v>.75?'rgba(190,242,100,.6)':'rgba(22,70,32,.55)';ctx.lineWidth=2;for(let i=0;i<6;i++){const gx=px+i*7-18,gy=py+18-hash2(x+i*13,y)*22;ctx.beginPath();ctx.moveTo(gx,gy);ctx.quadraticCurveTo(gx+3,gy-10,gx+8,gy-16);ctx.stroke()}if(v>.82){ctx.fillStyle='#fda4af';ctx.fillRect(px+22,py-14,5,5);ctx.fillStyle='#fff7d6';ctx.fillRect(px+24,py-12,2,2)}}
    else if(b.id==='desert'&&v>.4){ctx.strokeStyle='rgba(146,96,32,.46)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(px,py+24,28+v*24,Math.PI*1.08,Math.PI*1.78);ctx.stroke()}
@@ -9094,12 +9118,12 @@ function drawGround(cam){
      ctx.fillStyle=h>.5?'rgba(90,65,35,.4)':'rgba(255,240,200,.36)';ctx.beginPath();ctx.ellipse(px,py,7+h*11,3+h*4,h*3,0,Math.PI*2);ctx.fill();
      if(h>.72){ctx.strokeStyle='rgba(70,110,45,.65)';ctx.lineWidth=2;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(px+vx*(w/2+4)+i*5,py+vy*(w/2+4));ctx.lineTo(px+vx*(w/2+10)+i*5-3,py+vy*(w/2+10)-9);ctx.stroke()}}}
  };
- BIOMES.forEach(b=>{
+ ALL_BIOMES.forEach(b=>{
    // Marcelo 17:29 urgente: rua de pedra proporcional dentro da
    // cidade (praca->muralha) e terra SO fora da praca/muralha ate a
    // ponte/portal. Nada de faixa de terra cruzando a cidade.
    const wallT=(WORLD.city.w/2)/Math.max(Math.abs(b.ux),Math.abs(b.uy));
-   if(activeMap==='city'){
+   if(activeMap==='city'||activeMap==='city2'){
      drawPath(CITY_CENTER.x+b.ux*560,CITY_CENTER.y+b.uy*560,CITY_CENTER.x+b.ux*wallT,CITY_CENTER.y+b.uy*wallT,84,'city');
      drawPath(CITY_CENTER.x+b.ux*(wallT-24),CITY_CENTER.y+b.uy*(wallT-24),CITY_CENTER.x+b.ux*CITY_PATH_END,CITY_CENTER.y+b.uy*CITY_PATH_END,CITY_PATH_WIDTH);
    }
@@ -9810,7 +9834,7 @@ function minimapView(){
  let cx=CITY_CENTER.x,cy=CITY_CENTER.y,half=CENTRAL_ISLAND.r*1.08,label='CIDADE';
  const b=biomeById(map);
  if(b){cx=b.x;cy=b.y;half=b.r*1.14;label=b.bossBiome?(b.phase===2?'100':'BOSS 50'):b.minLevel+'-'+b.maxLevel}
- else if(map.startsWith('bridge:')){const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map);if(br){cx=CITY_CENTER.x+br.ux*(br.from+br.to)/2;cy=CITY_CENTER.y+br.uy*(br.from+br.to)/2;half=(br.to-br.from)/2+420;label='PONTE'}}
+ else if(map.startsWith('bridge:')){const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map||'bridge:'+v.biomeId+'2'===map);if(br){cx=CITY_CENTER.x+br.ux*(br.from+br.to)/2;cy=CITY_CENTER.y+br.uy*(br.from+br.to)/2;half=(br.to-br.from)/2+420;label='PONTE'}}
  const scale=size/(half*2);
  return{map,size,scale,label,px:x=>(x-(cx-half))*scale,py:y=>(y-(cy-half))*scale};
 }
@@ -9826,7 +9850,7 @@ function drawMinimapStatic(g,view){
  if(minimapArtReady&&minimapArtImage?.naturalWidth){
   const cell=minimapArtImage.naturalWidth/3;
   if(map.startsWith('bridge:')){
-   const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map);
+   const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map||'bridge:'+v.biomeId+'2'===map);
    g.save();g.translate(size/2,size/2);g.rotate(br?br.angle:0);
    const diag=size*1.45;g.drawImage(minimapArtImage,panel[0]*cell,panel[1]*cell,cell,cell,-diag/2,-diag/2,diag,diag);g.restore();
   }else g.drawImage(minimapArtImage,panel[0]*cell,panel[1]*cell,cell,cell,0,0,size,size);
@@ -9838,14 +9862,14 @@ function drawMinimapStatic(g,view){
  vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(0,0,0,.34)');g.fillStyle=vignette;g.fillRect(0,0,size,size);
  const b=biomeById(map);
  if(b){
-  const br=BRIDGES.find(v=>v.biomeId===b.id);
+  const br=BRIDGES.find(v=>v.biomeId===(b.baseId||b.id));
   const portalX=CITY_CENTER.x+br.ux*br.to,portalY=CITY_CENTER.y+br.uy*br.to;
   g.strokeStyle='rgba(92,58,28,.92)';g.lineWidth=7;g.lineCap='round';g.beginPath();g.moveTo(px(portalX-br.ux*520),py(portalY-br.uy*520));g.lineTo(px(portalX),py(portalY));g.stroke();
   g.strokeStyle='rgba(255,226,160,.5)';g.lineWidth=1.5;g.beginPath();g.moveTo(px(portalX-br.ux*520),py(portalY-br.uy*520));g.lineTo(px(portalX),py(portalY));g.stroke();
   drawMinimapPortal(g,px(portalX),py(portalY),6);
   if(b.bossBiome){g.strokeStyle='rgba(239,68,68,.9)';g.lineWidth=2.5;g.beginPath();g.arc(px(BOSS_HOME.x),py(BOSS_HOME.y),BOSS_DOME.r*scale,0,Math.PI*2);g.stroke()}
  }else if(map.startsWith('bridge:')){
-  const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map);
+  const br=BRIDGES.find(v=>'bridge:'+v.biomeId===map||'bridge:'+v.biomeId+'2'===map);
   if(br){
    // deck real 2125->portal, largura 200, nas coordenadas do mundo
    g.lineCap='round';
@@ -9857,7 +9881,7 @@ function drawMinimapStatic(g,view){
    for(const s of[-1,1]){g.beginPath();g.moveTo(px(br.x1+br.vx*s*96),py(br.y1+br.vy*s*96));g.lineTo(px(br.x2+br.vx*s*96),py(br.y2+br.vy*s*96));g.stroke()}
    drawMinimapPortal(g,px(br.x2),py(br.y2),6.5);
   }
- }else if(map==='city'){
+ }else if(map==='city'||map==='city2'){
   BRIDGES.forEach(br=>drawMinimapPortal(g,px(CITY_CENTER.x+br.ux*CENTRAL_ISLAND.r),py(CITY_CENTER.y+br.uy*CENTRAL_ISLAND.r),4.8));
   // Beta 4.3: portal do mapa 2 no centro da praca (fonte saiu da arte);
   // disco de pedra cobre a fonte azul de asset antigo em cache.
@@ -9963,7 +9987,7 @@ function itemIconType(i){
  }
  if(i.kind==='material_tear')return'tear';if(i.kind==='material_sun')return'sun';
  if(i.kind==='potion_hp')return'potionHp';if(i.kind==='potion_mp')return'potionMp';
- if(i.kind==='visual_boss'||i.kind==='visual_guardian')return visualTypeOf(i);
+ if(i.kind==='visual_boss'||i.kind==='visual_boss2'||i.kind==='visual_guardian')return visualTypeOf(i);
  return{material:'tear',consumable:'potionHp',reset:'scroll',chest_expansion:'chestExpand',pet_inventory_expansion:'bag',character_slot:'characterSlot',dualblade_unlock:'sword',elixir_damage:'elixir',food:'food',pliers:'pliers'}[i.kind]||'bag';
 }
 /* Splash arts pintadas dos itens: atlas 8x5, arte propria por tipo.
@@ -10423,11 +10447,13 @@ function usePriestFreeRespec(){const p=game.player;if(!p.priestFreeRespec)return
 const CHEST_KEY='rpg-fase0-chest-v1',CHEST_BASE_CAPACITY=20;
 const MARKET_KEY='rpg-fase0-market-v1',GUILD_KEY='rpg-fase0-guild-v1';
 const NPCS=[
- {id:'chest',name:'Baú da Cidade',icon:'key',role:'Baú compartilhado',dx:-520,dy:-240,color:'#d6b36a'},
- {id:'smith',name:'Ferreiro Bruno',icon:'hammer',role:'Somente fortalecimento com materiais de drop',dx:520,dy:-240,color:'#f59e0b'},
- {id:'guild',name:'Mestre das Guildas',icon:'shield',role:'Criar e cuidar da guild',dx:-520,dy:300,color:'#38bdf8'},
- {id:'vendor',name:'Vendedor do Mercado',icon:'trade',role:'Poções do sistema e vendas entre jogadores em Glorys',dx:520,dy:300,color:'#4ade80'}
+ {id:'chest',name:'Baú da Cidade',name2:'Baú de Aurum',icon:'key',role:'Baú compartilhado',dx:-520,dy:-240,color:'#d6b36a',color2:'#f0abfc'},
+ {id:'smith',name:'Ferreiro Bruno',name2:'Ferreira Yuna',icon:'hammer',role:'Somente fortalecimento com materiais de drop',dx:520,dy:-240,color:'#f59e0b',color2:'#e879f9'},
+ {id:'guild',name:'Mestre das Guildas',name2:'Guardiã das Guildas',icon:'shield',role:'Criar e cuidar da guild',dx:-520,dy:300,color:'#38bdf8',color2:'#a78bfa'},
+ {id:'vendor',name:'Vendedor do Mercado',name2:'Mercadora de Aurum',icon:'trade',role:'Poções do sistema e vendas entre jogadores em Glorys',dx:520,dy:300,color:'#4ade80',color2:'#fbbf24'}
 ];
+const npcName=n=>playerPhase===2?(n.name2||n.name):n.name;
+const npcColor=n=>playerPhase===2?(n.color2||n.color):n.color;
 NPCS.forEach(n=>{n.x=CITY_CENTER.x+n.dx;n.y=CITY_CENTER.y+n.dy});
 function nearestNpc(p,maxDist=150){
  let best=null,bd=maxDist;
@@ -10572,7 +10598,7 @@ function tradeValueEstimate(item,quantity=1){
  else if(item.kind==='elixir_damage')unit=45;
  else if(item.kind==='food')unit=30;
  else if(item.kind==='pliers')unit=140;
- else if(item.kind==='visual_boss')unit=5000;
+ else if(item.kind==='visual_boss'||item.kind==='visual_boss2')unit=5000;
  else{
    const mult=(RARITIES[item.rarity]||RARITIES.common).mult;
    unit=Math.max(3,Math.round((8+(item.level||1)*4)*mult*(item.perfect?1.6:1)*(1+(item.fortify||0)*.22)+((item.sockets||[]).filter(Boolean).reduce((a,g)=>a+90*Math.pow(2,(g.gemLevel||1)-1),0))));
@@ -10946,7 +10972,7 @@ const sfxLastAt={};function sfx(name,pan=0,gainScale=1){
 }
 // Musica ambiente procedural: acordes lentos gerados no navegador, sem arquivo externo.
 let musicTimer=null,musicStep=0,musicGain=null;
-const MUSIC_SCALES={city:[261.63,329.63,392,523.25],forest:[220,261.63,329.63,440],desert:[196,246.94,293.66,392],swamp:[174.61,220,261.63,349.23],snow:[293.66,349.23,440,587.33],darkforest:[146.83,174.61,220,293.66],bosslands:[110,130.81,164.81,220],bridge:[246.94,293.66,369.99,493.88],water:[220,277.18,329.63,440]};
+const MUSIC_SCALES={city:[261.63,329.63,392,523.25],city2:[293.66,369.99,440,587.33],forest2:[246.94,311.13,369.99,493.88],desert2:[174.61,220,261.63,349.23],swamp2:[164.81,196,246.94,329.63],snow2:[329.63,415.3,493.88,659.25],darkforest2:[196,246.94,293.66,392],bosslands2:[130.81,164.81,196,261.63],forest:[220,261.63,329.63,440],desert:[196,246.94,293.66,392],swamp:[174.61,220,261.63,349.23],snow:[293.66,349.23,440,587.33],darkforest:[146.83,174.61,220,293.66],bosslands:[110,130.81,164.81,220],bridge:[246.94,293.66,369.99,493.88],water:[220,277.18,329.63,440]};
 function musicZone(){if(!game)return'city';const boss=game.monsters.find(m=>m.boss&&!m.dead);if(boss&&dist(boss,game.player)<900)return'bosslands';return biomeAt(game.player.x,game.player.y).id||'city'}
 function playMusicNote(freq,dur,vol,type='sine'){
  if(!audioCtx||!musicGain)return;const t=audioCtx.currentTime;
@@ -11000,7 +11026,7 @@ function setChestTab(id){uiState.chestTab=id;renderService('chest')}
 function setSmithTab(id){uiState.smithTab=id;uiState.smithArmedId=null;renderService('smith')}
 function serviceHeader(npc){
  const iconType={chest:'chest',smith:'smith',guild:'guild',vendor:'market'}[npc.id]||'bag';
- return `<div class="heroHead">${npcPortraitSvg(iconType)}<div><h2 style="text-transform:none;letter-spacing:0">${npc.name}</h2></div><span class="heroHeadSpacer"></span>
+ return `<div class="heroHead">${npcPortraitSvg(iconType)}<div><h2 style="text-transform:none;letter-spacing:0">${npcName(npc)}</h2></div><span class="heroHeadSpacer"></span>
  <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${game.player.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${game.player.potMp}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>`;
 }
@@ -11528,6 +11554,7 @@ const MARKET_KIND_CLASS = {
   character_slot: ['consumables', 'utility'],
   dualblade_unlock: ['consumables', 'utility'],
   visual_boss: ['cosmetic', null],
+  visual_boss2: ['cosmetic', null],
   // Formas futuras prováveis do equipamento de pet.
   pet_equipment: ['pet', null],
   pet_collar: ['pet', null],
@@ -11539,7 +11566,7 @@ const MARKET_KIND_RARITY = {
   material_tear: 'epic', material_sun: 'legendary', reset: 'epic',
   chest_expansion: 'legendary', pet_inventory_expansion: 'legendary',
   character_slot: 'legendary', dualblade_unlock: 'mythic', elixir_damage: 'uncommon', food: 'uncommon',
-  pliers: 'rare', potion_hp: 'common', potion_mp: 'common', visual_boss: 'mythic',
+  pliers: 'rare', potion_hp: 'common', potion_mp: 'common', visual_boss: 'mythic', visual_boss2: 'mythic',
 };
 // Sinônimos de busca: os que já existem no cliente (SEARCH_SYNONYMS)
 // mais os de categoria/classe/raridade montados na classificação.
@@ -11558,6 +11585,7 @@ const MARKET_SEARCH_SYNONYMS = {
   potion_mp: 'pocao mana mp pot',
   gem: 'gema socket',
   visual_boss: 'cosmetico visual skin manto coroa',
+  visual_boss2: 'cosmetico visual skin coroa calice inteiro seraphina',
   pet_collar: 'coleira pet companheiro',
   pet_bell: 'sino pet companheiro',
   pet_equipment: 'coleira sino pet companheiro',
@@ -12108,12 +12136,12 @@ function renderBigMap(){
  const project=(x,y)=>{const k=640/WORLD.w;return{x:clamp(320+(x-CITY_CENTER.x)*k,8,632),y:clamp(320+(y-CITY_CENTER.y)*k,8,632)}};
  const plaque=(x,y,title,sub,w,accent='#c9a45c',fontSize=17)=>`<g filter="url(#bmShadow)"><rect x="${x-w/2}" y="${y-25}" width="${w}" height="50" rx="13" fill="rgba(25,16,9,.90)" stroke="${accent}" stroke-width="2"/><rect x="${x-w/2+4}" y="${y-21}" width="${w-8}" height="42" rx="10" fill="none" stroke="rgba(255,233,173,.28)"/><text x="${x}" y="${y-3}" text-anchor="middle" fill="#fff7d6" font-size="${fontSize}" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="rgba(0,0,0,.7)" stroke-width="3">${title}</text><text x="${x}" y="${y+17}" text-anchor="middle" fill="#ffd978" font-size="14" font-weight="bold" font-family="Georgia" style="paint-order:stroke" stroke="rgba(0,0,0,.7)" stroke-width="3">${sub}</text></g>`;
  const labels=playerPhase===2?{
-  forest2:plaque(320,58,'Floresta Ancestral','Nv 51 a 60',196),
-  desert2:plaque(522,148,'Deserto de Vidro','Nv 61 a 70',196),
-  swamp2:plaque(522,492,'Pântano Negro','Nv 71 a 80',190),
-  snow2:plaque(320,574,'Picos Eternos','Nv 81 a 90',190),
-  darkforest2:plaque(118,492,'Floresta do Vazio','Nv 91 a 100',202),
-  bosslands2:plaque(136,148,'Cálice Restaurado','Nv 100',220,'#ef6a5e',15.5)
+  forest2:plaque(320,58,'Jardim de Cristal','Nv 51 a 60',196),
+  desert2:plaque(522,148,'Terras de Lava','Nv 61 a 70',196),
+  swamp2:plaque(522,492,'Cavernas Alagadas','Nv 71 a 80',190),
+  snow2:plaque(320,574,'Ilhas do Vento','Nv 81 a 90',190),
+  darkforest2:plaque(118,492,'Ruínas do Saber','Nv 91 a 100',202),
+  bosslands2:plaque(136,148,'Trono do Cálice Inteiro','Nv 100',220,'#ef6a5e',15.5)
  }:{
   forest:plaque(320,58,'Floresta Verde','Nv 1 a 10',176),
   desert:plaque(522,148,'Deserto do Leste','Nv 11 a 20',196),
@@ -12235,7 +12263,7 @@ function toggleHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.6'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.7'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -12272,12 +12300,12 @@ function toggleHelp(){
     <p style="margin-top:8px">Todo dia <b>+25% de XP por 1 hora</b> em horário aleatório, aviso só enquanto vale.</p></article>
    <article class="helpCard"><h3>Atributos</h3><div class="helpChips" style="margin-top:0">
     <span class="helpChip"><b>5 pontos</b> por nível</span><span class="helpChip">200 Destreza, mapa 1: <b>3x</b></span><span class="helpChip">400, mapa 2: <b>6x</b></span><span class="helpChip">600, mapa 3: <b>9x teto</b></span><span class="helpChip">Movimento até <b>+20%</b></span><span class="helpChip">Defesa <b>10 = 1%</b>, teto 50% em 500, Guerreiro 70% em 700</span></div></article>
-   <article class="helpCard"><h3>Pets</h3><p><b>50.000</b> abates comuns do mesmo tipo desbloqueiam: <b>+1% de XP</b> cada, até +15%. Ganha <b>metade do XP do mob</b>, skill própria automática, detalhe na aba <b>P</b>.</p>
+   <article class="helpCard"><h3>Pets</h3><p><b>50.000</b> abates comuns do mesmo tipo desbloqueiam: <b>+1% de XP</b> cada, até +15% (30 pets no total, 15 por mapa). Ganha <b>metade do XP do mob</b>, skill própria automática, detalhe na aba <b>P</b>.</p>
     <div class="helpChips"><span class="helpChip"><b>Ataque</b> bate no alcance</span><span class="helpChip"><b>Proteção</b> intercepta</span><span class="helpChip"><b>Pacífico</b> só anda perto</span></div></article>
   </div>
   <div class="helpCol">
    <div class="biomeTiles">${helpBiomeTilesHtml()}</div>
-   <div class="kaitoStrip"><span class="kaitoArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b)"></span><div><h3>Mestre Kaito, Nv 50</h3><p>HP <b>15.000.000</b>, defesa <b>100</b>, dano <b>4x</b>, volta em <b>1 minuto</b>. No online ele bate só no <b>autoataque</b>. Onde a skill dele existe, abaixo da metade do HP ela fica <b>20% mais rápida</b>; abaixo de 10%, <b>50% mais rápida</b>. Matar libera na hora o <b>nível 100</b> para todo o servidor, mas o <b>mapa 2 continua travado</b> até ser liberado. O portal da praça da Cidade Central troca de mapa quando ele abrir: biomas de <b>51 a 100</b>. Encostar nele machuca: use o dash para atravessar.</p>
+   <div class="kaitoStrip"><span class="kaitoArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b)"></span><div><h3>Mestre Kaito, Nv 50</h3><p>HP <b>15.000.000</b>, defesa <b>100</b>, dano <b>4x</b>, volta em <b>15 dias</b>, com contador na tela para todos saberem quando ele retorna. No online ele bate só no <b>autoataque</b>. Onde a skill dele existe, abaixo da metade do HP ela fica <b>20% mais rápida</b>; abaixo de 10%, <b>50% mais rápida</b>. Matar libera na hora o <b>nível 100</b> e abre o <b>mapa 2</b> para todo o servidor. O portal da praça da Cidade Central leva para a <b>Vila Alta de Aurum</b>: cidade própria com os mesmos 4 serviços, biomas de <b>51 a 100</b> com monstros e pets novos, e a <b>Guardiã Seraphina</b>, chefe do mapa 2, que também volta em 15 dias. Encostar nele machuca: use o dash para atravessar.</p>
    <div class="helpChips"><span class="helpChip">Drop: poção HP <b>25%</b></span><span class="helpChip">mana <b>15%</b></span><span class="helpChip">equip. <b>15,79%</b></span></div></div></div>
    <p class="helpFoot">Saia pela ponte e <b>encoste no portal</b> no fim dela para entrar no bioma. Drops no mesmo nível: biomas 1 e 2 poção <b>10%</b>, equipamento <b>~1/317</b>; bioma 3 em diante poção <b>6,67%</b>, equipamento <b>~1/475</b>.</p>
   </div>
@@ -13447,14 +13475,15 @@ const BESTIARY_NOTES={
  spider:'Teia deixa lento. Saia da zona e controle a ajuda.',
  brute:'Investida e varredura em cone. Dash para o lado salva.',
  shaman:'Cura aliado e chama ajuda. Foque ele primeiro.',
- ogre:'Samurai idoso guardião do Cálice. Grande e rápido desde o começo, acelera no calor da batalha e a skill fica 20% mais rápida abaixo da metade do HP, 50% abaixo de 10%. Tank full tank, segundo tank e cura dedicada.'
+ ogre:'Samurai idoso guardião do Cálice. Grande e rápido desde o começo, acelera no calor da batalha e a skill fica 20% mais rápida abaixo da metade do HP, 50% abaixo de 10%. Tank full tank, segundo tank e cura dedicada.',
+ seraphina:'Guardiã do Trono do Cálice Inteiro, chefe do mapa 2. Volta 15 dias depois de cair.'
 };
 function bestiaryHtml(){
  // Marcelo 2026-12-18: card simples, sem codigo. So sprite, nome,
  // bioma, nivel, abates comuns e progresso do pet em linguagem clara.
  const p=game.player,b=p.bestiary||{},pets=normalizePetProgress(game.account);
- const bossBiome=BIOMES.find(biome=>biome.bossBiome);
- const entries=BIOMES.filter(biome=>!biome.bossBiome).flatMap(biome=>biome.types.map(type=>({type,def:MONSTER_TYPES[type],biome,name:biome.names[type]||MONSTER_TYPES[type].name,spriteKey:mobSpriteKey(type,biome.id)}))).concat([{type:'ogre',def:MONSTER_TYPES.ogre,biome:bossBiome,name:'Mestre Kaito',spriteKey:'ogre'}]);
+ const bossBiome=BIOMES.find(biome=>biome.bossBiome),boss2Biome=BIOMES2.find(biome=>biome.bossBiome);
+ const entries=ALL_BIOMES.filter(biome=>!biome.bossBiome).flatMap(biome=>biome.types.map(type=>({type,def:MONSTER_TYPES[type],biome,name:biome.names[type]||MONSTER_TYPES[type].name,spriteKey:mobSpriteKey(type,biome.id)}))).concat([{type:'ogre',def:MONSTER_TYPES.ogre,biome:bossBiome,name:'Mestre Kaito',spriteKey:'ogre'},{type:'seraphina',def:MONSTER_TYPES.seraphina,biome:boss2Biome,name:'Guardiã Seraphina',spriteKey:'cultist'}]);
  const discovered=entries.filter(en=>(b[en.type]?.seen||0)>0).length;
  const rows=entries.map(({type,def,biome,name,spriteKey})=>{const e=b[type]||{seen:0,kills:0};
   const known=(e.seen||0)>0;
@@ -14677,7 +14706,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.6-20261221-spread-escada-glorys"></script>
+<script src="multiplayer-client.js?v=v4.7-20261221-lucro-kaito15-mapa2"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

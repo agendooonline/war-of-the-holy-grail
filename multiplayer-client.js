@@ -374,7 +374,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.6-20261221-spread-escada-glorys';
+  const BUILD_ID = 'v4.7-20261221-lucro-kaito15-mapa2';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -3648,6 +3648,7 @@
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
       if (msg.phase && typeof setPlayerPhase === 'function') setPlayerPhase(msg.phase);
+      try { kaitoDeadUntil = Number(msg.kaitoDeadUntil) || 0; seraphinaDeadUntil = Number(msg.seraphinaDeadUntil) || 0; if (typeof renderKaitoCounter === 'function') renderKaitoCounter(); } catch {}
       if (msg.dailyXpBonus && typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(msg.dailyXpBonus, msg.serverTime);
       applyOnlineCount(msg);
       remotes.clear(); closeInspect();
@@ -3736,23 +3737,41 @@
     }
     else if (msg.type === 'phaseChanged') {
       if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
+      if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       if (typeof setPlayerPhase === 'function') setPlayerPhase(msg.phase);
       remotes.clear();
-      if (game && typeof activateMap === 'function') activateMap('city', true);
+      if (game && typeof activateMap === 'function') activateMap(msg.mapId || (msg.phase === 2 ? 'city2' : 'city'), true);
       if (game) { game.monsters = []; game.drops = (game.drops || []).filter(d => !d.serverDrop && !d.dropId); }
-      toastSafe(msg.phase === 2 ? 'Mapa 2: biomas de nível 51 a 100.' : 'Mapa 1: biomas de nível 1 a 50.', 5000);
+      toastSafe(msg.phase === 2 ? 'Vila Alta de Aurum, mapa 2: biomas de nível 51 a 100.' : 'Cidade Central, mapa 1: biomas de nível 1 a 50.', 5000);
       renderPanel(true);
+    }
+    else if (msg.type === 'kaitoDead' || msg.type === 'kaitoRespawned' || msg.type === 'seraphinaDead' || msg.type === 'seraphinaRespawned' || msg.type === 'boss2FirstKill') {
+      try {
+        if (msg.type === 'kaitoDead') kaitoDeadUntil = Number(msg.kaitoDeadUntil) || (Date.now() + 15 * 24 * 3600 * 1000);
+        if (msg.type === 'kaitoRespawned') kaitoDeadUntil = 0;
+        if (msg.type === 'seraphinaDead') seraphinaDeadUntil = Number(msg.seraphinaDeadUntil) || (Date.now() + 15 * 24 * 3600 * 1000);
+        if (msg.type === 'seraphinaRespawned') seraphinaDeadUntil = 0;
+        if (typeof renderKaitoCounter === 'function') renderKaitoCounter();
+      } catch {}
+      if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
+      if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
+      if (msg.type === 'kaitoDead') toastSafe('⚔️ O Mestre Kaito caiu. Nível 100 e mapa 2 abertos para todos. Ele volta em 15 dias, contador na tela.', 9000);
+      else if (msg.type === 'kaitoRespawned') toastSafe('⚔️ O Mestre Kaito voltou.', 7000);
+      else if (msg.type === 'seraphinaDead') toastSafe('👑 A Guardiã Seraphina caiu. Ela volta em 15 dias, contador na tela.', 9000);
+      else if (msg.type === 'seraphinaRespawned') toastSafe('👑 A Guardiã Seraphina voltou.', 7000);
+      else if (msg.type === 'boss2FirstKill') toastSafe('👑 Primeira morte da Guardiã Seraphina registrada. Coroa do Cálice Inteiro guardada.', 8000);
+      if (typeof updateHud === 'function' && game) updateHud();
     }
     else if (msg.type === 'levelCapUnlocked') {
       if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
-      toastSafe('Kaito caiu. Nível 100 liberado para todo o servidor. O mapa 2 continua travado.', 8000);
+      toastSafe('Kaito caiu. Nível 100 e mapa 2 liberados para todo o servidor. Ele volta em 15 dias.', 8000);
       if (typeof updateHud === 'function' && game) updateHud();
     }
     else if (msg.type === 'mapUnlocked' || msg.type === 'bossFirstKill') {
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
       if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
-      if (msg.type === 'bossFirstKill') toastSafe(msg.map2Locked ? 'Kaito caiu. Nível 100 liberado. O mapa 2 continua travado.' : 'Kaito caiu. Nível 100 e mapa 2 liberados para todo o servidor.', 7000);
+      if (msg.type === 'bossFirstKill') toastSafe('Kaito caiu. Nível 100 e mapa 2 liberados para todo o servidor. Ele volta em 15 dias.', 7000);
       else if (msg.map2Locked) toastSafe('Mapa 2 travado. Teto de ataque: ' + String(msg.attackSpeedCap || 3).replace('.', ',') + 'x.', 6000);
       else toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + String(msg.attackSpeedCap || 3 * Math.min(3, msg.unlockedMap || 1)).replace('.', ',') + 'x.', 6000);
     }

@@ -72,7 +72,10 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 
 <div class="stats">
 <div class="stat"><div class="label">Permadeath</div><div class="value" id="statPermadeath">-</div><div class="small" id="statPermadeathHint">morte apaga o personagem</div></div>
-<div class="stat"><div class="label">Mestre Kaito</div><div class="value" id="statKaito">-</div><div class="small" id="statKaitoHint">respawn 1min</div></div>
+<div class="stat"><div class="label">Mestre Kaito</div><div class="value" id="statKaito">-</div><div class="small" id="statKaitoHint">respawn 15 dias</div></div>
+<div class="stat"><div class="label">Lucro estimado hoje</div><div class="value" id="statProfitToday">-</div><div class="small" id="statProfitTodayHint">tempo real</div></div>
+<div class="stat"><div class="label">Caixa líquido est. hoje</div><div class="value" id="statCashToday">-</div><div class="small">compras menos retiradas, estornos e taxa de gateway estimada</div></div>
+<div class="stat"><div class="label">Passivo Glorys</div><div class="value" id="statLiability">-</div><div class="small" id="statLiabilityHint">Glorys em circulação resgatáveis</div></div>
 <div class="stat"><div class="label">Online agora</div><div class="value" id="statOnline">-</div></div>
 <div class="stat"><div class="label">Contas</div><div class="value" id="statAccounts">-</div></div>
 <div class="stat"><div class="label">Personagens</div><div class="value" id="statCharacters">-</div></div>
@@ -82,9 +85,10 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <div class="stat"><div class="label">Receita do sistema (poções NPC)</div><div class="value" id="statSystemRevenue">-</div></div>
 </div>
 
+<section class="panel"><h2>Lucro em tempo real e log diário</h2><div id="profit">Carregando…</div></section>
 <section class="panel" id="overviewPanel" hidden><h2>Visão geral</h2><div id="overview"></div></section>
 <section class="panel"><h2>Fase do servidor</h2>
-<p class="small">Matar o Kaito libera o nível 100 na hora para todo o servidor e conquista a fase, mas o mapa 2 (biomas de nível 51 a 100, portal na praça da Cidade Central) só abre quando você liberar aqui. Travar volta o teto de ataque para o mapa 1 e tira quem estiver no mapa 2 de volta para a cidade, na hora.</p>
+<p class="small">Matar o Kaito libera o nível 100 e abre o mapa 2 para todo o servidor na hora. Ele volta em 15 dias, com contador na tela de todos. Sua conta sempre entra no mapa 2, mesmo antes disso. Travar aqui fecha o mapa 2 para os outros e tira quem estiver lá de volta para a cidade, mas nunca expulsa a sua conta. Mapa 2: Vila Alta de Aurum, biomas de nível 51 a 100, monstros e pets novos e a Guardiã Seraphina, que também volta em 15 dias.</p>
 <p style="margin:12px 0 0">Mapa efetivo: <b id="mapEffective" style="font-size:22px">-</b> <span class="small" id="mapDetail"></span></p>
 <button id="mapReleaseBtn" type="button">Liberar mapa 2</button>
 <p class="small" id="mapHint" role="status"></p>
@@ -412,8 +416,8 @@ function renderOverview(overview) {
 function feesByDay(d) {
   const fromOverview = d.overview && (d.overview.feesByDay || d.overview.feeProfitByDay || d.overview.feesProfitByDay);
   if (Array.isArray(fromOverview) && fromOverview.length) {
-    return fromOverview.map(x => ({ day: x.day, glorys: x.glorys ?? x.feeGlorys ?? x.total ?? x.amount ?? 0,
-      count: x.count ?? x.transactions ?? 0 }));
+    return fromOverview.map(x => ({ day: x.day, glorys: x.glorys ?? x.fees ?? x.feeGlorys ?? x.total ?? x.amount ?? 0,
+      count: x.count ?? x.sales ?? x.transactions ?? 0 }));
   }
   const byDay = new Map();
   for (const t of (d.fees && d.fees.transactions) || []) {
@@ -423,6 +427,38 @@ function feesByDay(d) {
     byDay.set(day, entry);
   }
   return [...byDay.values()].sort((a, b) => String(b.day).localeCompare(String(a.day)));
+}
+const brl = cents => (Number(cents) < 0 ? '-' : '') + 'R$ ' + (Math.abs(Number(cents) || 0) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const brlSigned = cents => '<span style="color:' + (Number(cents) < 0 ? '#f87171' : '#4ade80') + ';font-weight:800">' + (Number(cents) > 0 ? '+' : '') + brl(cents) + '</span>';
+function profitRow(x) {
+  return [esc(x.day) + (x.closedAt ? ' (fechado)' : ' (hoje, ao vivo)'),
+    brl(x.grossBrlCents) + '<br><span class="small">' + fmt(x.ordersPaid) + ' pedido(s), ' + fmt(x.glorysSold) + ' Glorys</span>',
+    brlSigned(x.spreadBrlCents),
+    '-' + brl(x.gatewayFeeEstBrlCents).replace('R$ ', 'R$ ') + (x.gatewayUnknownOrders ? '<br><span class="small">' + fmt(x.gatewayUnknownOrders) + ' pedido(s) sem taxa conhecida</span>' : ''),
+    fmt(x.marketFeesGlorys) + ' G<br><span class="small">sistema ' + fmt(x.systemRevenueGlorys) + ' G</span>',
+    '-' + brl(x.withdrawalsBrlCents) + '<br><span class="small">' + fmt(x.withdrawalsPaid) + ' retirada(s)</span>',
+    x.chargebackBrlCents ? '<span style="color:#f87171;font-weight:800">-' + brl(x.chargebackBrlCents) + '</span>' : brl(0),
+    brlSigned(x.cashNetEstBrlCents),
+    brlSigned(x.economicEstBrlCents)];
+}
+function renderProfit(profit) {
+  const box = $('profit');
+  if (!profit || !profit.today) { box.textContent = 'Sem dados de lucro ainda.'; return; }
+  const t = profit.today, tot = profit.totals || {};
+  $('statProfitToday').innerHTML = brlSigned(t.economicEstBrlCents);
+  $('statProfitTodayHint').textContent = Number(t.economicEstBrlCents) < 0 ? 'prejuízo estimado hoje' : 'lucro estimado hoje, ao vivo';
+  $('statCashToday').innerHTML = brlSigned(t.cashNetEstBrlCents);
+  $('statLiability').textContent = brl(profit.liabilityEstBrlCents);
+  $('statLiabilityHint').textContent = fmt(profit.circulationGlorys) + ' Glorys em circulação, PTAX ref. ' + (profit.ptaxRef ? Number(profit.ptaxRef).toLocaleString('pt-BR', { minimumFractionDigits: 4 }) : '-');
+  const head = ['Dia', 'Compras pagas (bruto)', 'Spread', 'Taxa gateway est.', 'Taxas mercado', 'Retiradas pagas', 'Estorno/chargeback', 'Caixa líq. est.', 'Lucro est.'];
+  box.innerHTML =
+    '<p>Hoje (' + esc(t.day) + '): lucro estimado <strong>' + brlSigned(t.economicEstBrlCents) + '</strong>' +
+    ' · caixa líquido estimado <strong>' + brlSigned(t.cashNetEstBrlCents) + '</strong>' +
+    ' · bruto de compras <strong>' + brl(t.grossBrlCents) + '</strong></p>' +
+    '<p class="small">' + esc(profit.gatewayFeeNote || '') + ' Compra de Glorys não é lucro sozinha: Glorys em circulação são passivo resgatável sem taxa (500 Glorys = US$ 1). Retirada paga baixa caixa e passivo juntos. Crédito manual entra como custo estimado. Dia fechado vira log gravado e não muda mais.</p>' +
+    '<h3>Por dia</h3>' + table(head, (profit.byDay || []).map(profitRow)) +
+    '<p>Total do período mostrado: lucro estimado <strong>' + brlSigned(tot.economicEstBrlCents) + '</strong> · caixa líquido estimado <strong>' + brlSigned(tot.cashNetEstBrlCents) + '</strong> · compras brutas <strong>' + brl(tot.grossBrlCents) + '</strong></p>' +
+    '<h3>Log de fim de dia (fechado)</h3>' + ((profit.log || []).length ? table(head, [...profit.log].sort((a, b) => String(b.day).localeCompare(String(a.day))).map(profitRow)) : '<p class="small">Nenhum dia fechado ainda. O log grava sozinho na virada do dia, horário de São Paulo.</p>');
 }
 function render(d) {
   const overview = d.overview || {};
@@ -441,7 +477,7 @@ function render(d) {
   $('statPermadeathHint').textContent = permadeathEnabled === false ? 'morte respawna sem apagar personagem' : 'morte apaga o personagem';
   const kaito = d.kaito || overview.kaito;
   $('statKaito').textContent = kaito ? ('XP ' + fmt(kaito.xp) + ' · Def ' + fmt(kaito.defense)) : '-';
-  $('statKaitoHint').textContent = kaito ? ('respawn ' + fmt(kaito.respawnSeconds) + 's · HP ' + fmt(kaito.hp) + ' · dano ' + fmt(kaito.damage)) : 'respawn 1min';
+  $('statKaitoHint').textContent = kaito ? ('respawn 15 dias · HP ' + fmt(kaito.hp) + ' · dano ' + fmt(kaito.damage) + (kaito.deadUntil && kaito.deadUntil > Date.now() ? ' · volta em ' + when(kaito.deadUntil) : ' · vivo')) : 'respawn 15 dias';
   $('statOnline').textContent = fmt(onlineCount);
   $('statAccounts').textContent = fmt(accountsCount);
   $('statCharacters').textContent = fmt(charactersCount);
@@ -461,6 +497,7 @@ function render(d) {
     btn.textContent = cap >= 2 ? 'Travar mapa 2' : 'Liberar mapa 2';
     btn.dataset.armed = '';
   }
+  renderProfit(d.profit);
   renderOverview(d.overview);
 
   $('onlineNow').textContent = fmt(onlineCount);
