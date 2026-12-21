@@ -374,7 +374,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.0-20261221-beta-wipe-total';
+  const BUILD_ID = 'v4.1-20261221-kaito-lv100-mapa2';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -923,12 +923,12 @@
       .filter(e => e && (!e.ownerId || e.ownerId === ownerId))
       .map(e => ({ ...e, ownerId }));
     local = stripUnsafeItems(sanitizeLocalProfile(clone(local)));
-    const xpCoeffNew = level => level <= 20 ? 150 : 2500; const xpCoeff = c => (c?.xpCurveVersion >= 23 ? xpCoeffNew(c?.level || 1) : c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const MAX_XP_ACCUMULATED = 900000000000000; const xpCurrent = c => { const coeff = xpCoeff(c); const newCoeff = xpCoeffNew(c?.level || 1); const xp = Math.max(0, +c?.xp || 0); if ((c?.level || 1) >= 50) return Math.min(MAX_XP_ACCUMULATED, coeff === 2500 ? xp : Math.round(xp * 2500 / coeff)); return coeff === newCoeff ? Math.min(xp, Math.round(newCoeff * Math.pow(c.level || 1, 1.35)) - 1) : Math.min(Math.round(newCoeff * Math.pow(c.level || 1, 1.35)) - 1, Math.round(Math.min(xp, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * newCoeff / coeff)); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < Math.min(c?.level || 1, 50); l++) t += Math.round(xpCoeffNew(l) * Math.pow(l, 1.35)); return Math.min(MAX_XP_ACCUMULATED, t); }; // XP facil (50 em ~1h) + excedente pos-50 acumulado: compara curvas na mesma escala sem zerar o maximo
+    const xpCoeffNew = level => level <= 20 ? 150 : 2500; const xpCoeff = c => (c?.xpCurveVersion >= 23 ? xpCoeffNew(c?.level || 1) : c?.xpCurveVersion >= 22 ? 50 : c?.xpCurveVersion >= 21 ? 500 : c?.xpCurveVersion >= 20 ? 2000 : 1200); const MAX_XP_ACCUMULATED = 900000000000000; const xpCurrent = c => { const coeff = xpCoeff(c); const newCoeff = xpCoeffNew(c?.level || 1); const xp = Math.max(0, +c?.xp || 0); if ((c?.level || 1) >= (typeof levelCap !== 'undefined' ? levelCap : 50)) return Math.min(MAX_XP_ACCUMULATED, coeff === 2500 ? xp : Math.round(xp * 2500 / coeff)); return coeff === newCoeff ? Math.min(xp, Math.round(newCoeff * Math.pow(c.level || 1, 1.35)) - 1) : Math.min(Math.round(newCoeff * Math.pow(c.level || 1, 1.35)) - 1, Math.round(Math.min(xp, Math.round(coeff * Math.pow(c.level || 1, 1.35)) - 1) * newCoeff / coeff)); }; const totalXp = c => { let t = xpCurrent(c); for (let l = 1; l < Math.min(c?.level || 1, 100); l++) t += Math.round(xpCoeffNew(l) * Math.pow(l, 1.35)); return Math.min(MAX_XP_ACCUMULATED, t); }; // XP facil (50 em ~1h) + excedente pos-50 acumulado: compara curvas na mesma escala sem zerar o maximo
     const out = clone(server);
     // Contagem de pontos: pontos livres recalculados
     // do nivel e do ja distribuido, sem perder ponto nem nivel. Snapshot
     // velho com points errado nao desfaz nem duplica ponto no merge.
-    const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(50, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 6; return out2; };
+    const recalcPoints = c => { if (!c) return c; const out2 = clone(c); const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade']; out2.attrs = out2.attrs || {}; keys.forEach(k => out2.attrs[k] = Math.max(5, Math.floor(out2.attrs[k] || 5))); const level = Math.min(100, Math.max(1, Math.floor(out2.level || 1))); out2.level = level; out2.points = Math.max(0, (5 + (level - 1) * 5) - keys.reduce((sum, k) => sum + (out2.attrs[k] - 5), 0)); out2.attackSpeedVersion = 6; return out2; };
     const normalCount = chars => (chars || []).filter(c => c && !c.reviveExtra).length;
     const serverUnlocked = Number.isInteger(server.account?.characterSlotsUnlocked) ? server.account.characterSlotsUnlocked : 1;
     const localUnlocked = Number.isInteger(local.account?.characterSlotsUnlocked) ? local.account.characterSlotsUnlocked : 1;
@@ -1209,7 +1209,7 @@
           (saved.createdAt ?? null) !== unsavedAttrSpend.createdAt) return false; // nome pode ter sido renomeado no servidor
       if (saved.attrResetId && saved.attrResetId !== unsavedAttrSpend.attrResetId) return false; // reset admin nao reaplica gasto velho
       const keys = ['forca','destreza','inteligencia','fe','devocao','defesa','vitalidade'];
-      const level = Math.min(50, Math.max(1, Math.floor(saved.level || 1)));
+      const level = Math.min(100, Math.max(1, Math.floor(saved.level || 1)));
       const budget = 5 * keys.length + 5 + 5 * (level - 1);
       const clean = attrs => Object.fromEntries(keys.map(k =>
         [k, Math.max(5, Math.floor(+attrs?.[k] || 5))]));
@@ -3646,6 +3646,8 @@
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
+      if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
+      if (msg.phase && typeof setPlayerPhase === 'function') setPlayerPhase(msg.phase);
       if (msg.dailyXpBonus && typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(msg.dailyXpBonus, msg.serverTime);
       applyOnlineCount(msg);
       remotes.clear(); closeInspect();
@@ -3732,9 +3734,25 @@
       if (activeDuel && msg.id === activeDuel.opponentId) { activeDuel = null; pendingDuelOut = null; }
       renderPanel();
     }
+    else if (msg.type === 'phaseChanged') {
+      if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
+      if (typeof setPlayerPhase === 'function') setPlayerPhase(msg.phase);
+      remotes.clear();
+      if (game && typeof activateMap === 'function') activateMap('city', true);
+      if (game) { game.monsters = []; game.drops = (game.drops || []).filter(d => !d.serverDrop && !d.dropId); }
+      toastSafe(msg.phase === 2 ? 'Mapa 2: biomas de nível 51 a 100.' : 'Mapa 1: biomas de nível 1 a 50.', 5000);
+      renderPanel(true);
+    }
+    else if (msg.type === 'levelCapUnlocked') {
+      if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
+      if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
+      toastSafe('Kaito caiu. Nível 100 liberado para todo o servidor. O mapa 2 continua travado.', 8000);
+      if (typeof updateHud === 'function' && game) updateHud();
+    }
     else if (msg.type === 'mapUnlocked' || msg.type === 'bossFirstKill') {
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
-      if (msg.type === 'bossFirstKill') toastSafe(msg.map2Locked ? 'Kaito caiu. O mapa 2 continua travado.' : 'Kaito caiu. Mapa 2 liberado para todo o servidor.', 6000);
+      if (msg.levelCap && typeof setLevelCap === 'function') setLevelCap(msg.levelCap);
+      if (msg.type === 'bossFirstKill') toastSafe(msg.map2Locked ? 'Kaito caiu. Nível 100 liberado. O mapa 2 continua travado.' : 'Kaito caiu. Nível 100 e mapa 2 liberados para todo o servidor.', 7000);
       else if (msg.map2Locked) toastSafe('Mapa 2 travado. Teto de ataque: ' + String(msg.attackSpeedCap || 3).replace('.', ',') + 'x.', 6000);
       else toastSafe('Mapa ' + msg.unlockedMap + ' liberado para todo o servidor. Teto de ataque: ' + String(msg.attackSpeedCap || 3 * Math.min(3, msg.unlockedMap || 1)).replace('.', ',') + 'x.', 6000);
     }

@@ -84,7 +84,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 
 <section class="panel" id="overviewPanel" hidden><h2>Visão geral</h2><div id="overview"></div></section>
 <section class="panel"><h2>Fase do servidor</h2>
-<p class="small">Matar o Kaito conquista a fase, mas ela só abre quando você liberar aqui. Travar volta o teto de ataque para o mapa 1 na hora, para todo mundo online.</p>
+<p class="small">Matar o Kaito libera o nível 100 na hora para todo o servidor e conquista a fase, mas o mapa 2 (biomas de nível 51 a 100, portal na praça da Cidade Central) só abre quando você liberar aqui. Travar volta o teto de ataque para o mapa 1 e tira quem estiver no mapa 2 de volta para a cidade, na hora.</p>
 <p style="margin:12px 0 0">Mapa efetivo: <b id="mapEffective" style="font-size:22px">-</b> <span class="small" id="mapDetail"></span></p>
 <button id="mapReleaseBtn" type="button">Liberar mapa 2</button>
 <p class="small" id="mapHint" role="status"></p>
@@ -453,6 +453,7 @@ function render(d) {
     window.__mapReleasedCap = cap;
     $('mapEffective').textContent = 'Mapa ' + eff + (eff < 2 ? ' (mapa 2 travado)' : '');
     $('mapDetail').textContent = 'conquistado: mapa ' + earned + ' · liberado por você: mapa ' + cap +
+      ' · teto de nível ' + (o.levelCap || 50) + (o.levelCapUnlocked ? ' (liberado pelo Kaito)' : ' (Kaito ainda não caiu)') +
       ' · teto de ataque ' + (eff >= 2 ? '6x' : '3x') +
       (o.bossFirstKillAt ? ' · primeira morte do Kaito em ' + when(o.bossFirstKillAt) : ' · Kaito ainda não caiu');
     const btn = $('mapReleaseBtn');
