@@ -23,11 +23,10 @@
 (function () {
   'use strict';
   if (!/^https?:$/.test(location.protocol)) return;
-  // Permadeath DESATIVADO por enquanto (Marcelo, 2026-12-17, alpha teste
-  // pessoal), igual ao servidor e ao index.html: morte normal vira respawn
-  // na Cidade Central, nunca apaga personagem. O servidor confirma a flag
-  // no welcome/vitals/respawn; religar depois e voltar p/ true nos tres.
-  const PERMADEATH_ENABLED = false;
+  // Permadeath LIGADO (Marcelo, 2026-12-21, Beta 4.0), igual ao servidor
+  // e ao index.html: morte normal apaga o personagem. O servidor confirma
+  // a flag no welcome/vitals/respawn.
+  const PERMADEATH_ENABLED = true;
   let serverPermadeathEnabled = PERMADEATH_ENABLED;
 
   const remotes = new Map();
@@ -375,17 +374,16 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4-20261221-lista-completa';
-  const UPDATE_NUMBER = Number((BUILD_ID.match(/^v(\d+)-/) || [])[1]) || null;
-  const GAME_VERSION = UPDATE_NUMBER ? 'Alpha ' + UPDATE_NUMBER : 'Alpha';
+  const BUILD_ID = 'v4.0-20261221-beta-wipe-total';
+  const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
+  const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
+  const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
   let buildReloading = false;
   // Versao visivel derivada do BUILD_ID: sem hardcode divergente no HTML.
   try {
-    const label = UPDATE_NUMBER ? ('Versão ' + GAME_VERSION + ' • Atualização ' + UPDATE_NUMBER) : ('Versão ' + GAME_VERSION);
+    const label = 'Versão ' + GAME_VERSION;
     window.__WOHG_VERSION_LABEL = label;
     document.querySelectorAll('[data-game-version]').forEach(el => { el.textContent = label; });
-    const landing = document.querySelector('[data-game-version-landing]');
-    if (landing) landing.textContent = label + ' • permadeath desligado nos testes.';
   } catch {}
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.

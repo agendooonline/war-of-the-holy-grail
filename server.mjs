@@ -18,9 +18,8 @@
 //   profileSaved, chat, info, error, authError.
 // Regras duras: Glorys so circula entre jogadores pelo Vendedor (saldo da
 // conta comeca 0, sem credito inicial; taxa 5% do vendedor some); monstro
-// so da XP/drop raro; permadeath DESATIVADO por enquanto
-// (PERMADEATH_ENABLED=false, ordem do Marcelo 2026-12-17, alpha teste pessoal):
-// morrer para mob respawna na Cidade Central sem apagar personagem/itens/XP.
+// so da XP/drop raro; permadeath LIGADO (PERMADEATH_ENABLED=true,
+// ordem do Marcelo 2026-12-21, Beta 4.0): morrer apaga o personagem.
 // Duelo nunca teve permadeath. 6 biomas (sexto
 // e o do Boss); velocidade base 340 (Destreza ate 408); dash cd 15s; parede de nivel; pets so de mob
 // comum (50.000 abates, +1% XP cada); 12 sockets; mochila 40; bau 20+.
@@ -76,13 +75,11 @@ const WORLD_SCALE = 1.7;
 const CITY_SCALE = 2;
 const WORLD = { w: 25500, h: 25500, city: { x: 11550, y: 11550, w: 2400, h: 2400 } };
 const CITY_CENTER = { x: 12750, y: 12750 };
-// Permadeath DESATIVADO por enquanto (Marcelo, 2026-12-17, alpha teste
-// pessoal). Morte normal (mob/boss) respawna na Cidade Central com HP/mana
-// cheios, sem apagar personagem/itens/XP e sem registrar memorial/tombstone.
-// Clientes index.html e multiplayer-client.js usam a mesma flag false.
-// O caminho de finalizeDeath/memorial fica preservado para religar depois.
+// Permadeath LIGADO (Marcelo, 2026-12-21, Beta 4.0). Morte normal
+// (mob/boss) apaga o personagem e registra memorial/tombstone.
+// index.html e multiplayer-client.js usam a mesma flag true.
 // Duelo e revive admin nao dependem desta flag.
-const PERMADEATH_ENABLED = false;
+const PERMADEATH_ENABLED = true;
 const CITY_RESPAWN = { x: CITY_CENTER.x, y: CITY_CENTER.y + 360 };
 const CENTRAL_ISLAND = { x: 12750, y: 12750, r: 2635 };
 const BIOME_ISLAND_RADIUS = 3655, BIOME_CENTER_DISTANCE = 7990;
@@ -2029,7 +2026,7 @@ const MARKET_SEED_EQUIPMENT = MARKET_SEED_TIERS.flatMap((tier, ti) => {
 // gemas. Juramento do Espadachim fora: so drop do bioma 3 em diante.
 // Estoque finito, sem reposicao; Glorys da venda queima igual ao resto.
 const MARKET_SEED_CONSUMABLES = [
-  ['reset', 3, 750], ['chest_expansion', 2, 1000], ['character_slot', 1, 5000],
+  ['reset', 3, 5000], ['chest_expansion', 2, 1000], ['character_slot', 1, 20000],
   ['pet_inventory_expansion', 2, 1000], ['material_tear', 10, 120], ['material_sun', 3, 600],
   ['elixir_damage', 5, 75], ['food', 5, 30], ['pliers', 3, 250],
 ].flatMap(([kind, qty, priceGlorys]) => Array.from({ length: qty }, (_, i) => ({
@@ -2086,6 +2083,16 @@ function marketSeedItem(entry) {
     classReq: entry.classReq, rarity: entry.rarity, perfect: false, level: lv,
     fortify: 0, locked: false, name: entry.name, ...stats, stackable: false, count: 1,
   });
+}
+// Marcelo 2026-12-21 (Beta 4.0): item do sistema com 3 linhas do
+// mesmo status extra (ex.: 3x XP ou 3x Defesa) custa o triplo do
+// preco base da faixa. Vale para anuncio aberto ja semeado tambem:
+// a migracao abaixo atualiza o preco no lugar, sem duplicar.
+function marketSeedPriceGlorys(entry, item) {
+  const counts = {};
+  for (const e of (item?.extraStats || [])) counts[e.stat] = (counts[e.stat] || 0) + 1;
+  const triple = Object.values(counts).some(n => n >= 3);
+  return entry.priceGlorys * (triple ? 3 : 1);
 }
 const normalizeMarketSeed = raw => isObj(raw) && Number.isFinite(raw.at) ? {
   at: raw.at,
@@ -2753,6 +2760,12 @@ const tombstoneMatchesCharacter = (t, accountKey, char, slot = null) => !!t && !
     : slot === null || !Number.isInteger(t.slotIndex) || t.slotIndex === slot);
 const deletionEntryAt = entry => Number.isFinite(entry?.at) ? entry.at
   : (Number.isFinite(Date.parse(entry?.at)) ? Date.parse(entry.at) : null);
+// Beta 4.0: marca de morte anterior a religacao do permadeath
+// (ordem Marcelo 2026-12-21 10:57 BRT) nao apaga personagem vivo:
+// navegador parado desde o alpha nao pode matar no primeiro sync.
+const PERMADEATH_SINCE_MS = Date.parse('2026-12-21T10:57:00-03:00');
+const deathMarkValid = entry => PERMADEATH_ENABLED && entry?.reason === 'death'
+  && Number.isFinite(deletionEntryAt(entry)) && deletionEntryAt(entry) >= PERMADEATH_SINCE_MS;
 // Marca antiga nao apaga personagem recriado depois dela, mesmo nome/
 // classe/slot e mesmo sem createdAt na marca: `at` anterior ao
 // nascimento do vivo prova que a marca e de outra identidade.
@@ -3261,7 +3274,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, TERMS_VERSION, validateTermsAcceptance, normalizeTermsAcceptance, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState, ALPHA_ORBS, alphaOrbOf, alphaOrbName, alphaOrbItemId, visualTypeOf, normalizeAlphaOrbs };
+export { PERMADEATH_ENABLED, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, TERMS_VERSION, validateTermsAcceptance, normalizeTermsAcceptance, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState, ALPHA_ORBS, alphaOrbOf, alphaOrbName, alphaOrbItemId, visualTypeOf, normalizeAlphaOrbs, marketSeedPriceGlorys, MARKET_SEED_CATALOG, marketSeedItem };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -3271,7 +3284,17 @@ export function createGameServer(options = {}) {
   // estiver definido e diferente do marcador gravado em world.wipeId.
   // Depois do wipe o marcador fica no store vazio, entao reboot/deploy com
   // a mesma variavel NAO apaga contas novas. Trocar o id = novo wipe.
-  const forceWipeId = String(options.forceWipeId || process.env.WOHG_FORCE_WIPE_ID || '').trim();
+  const explicitForceWipeId = String(options.forceWipeId || '').trim();
+  const envForceWipeId = String(process.env.WOHG_FORCE_WIPE_ID || '').trim();
+  const forceWipeId = explicitForceWipeId || envForceWipeId;
+  // Wipe total Beta 4.0 (Marcelo 2026-12-21): contas, personagens e
+  // tudo mais zerados, so o estoque do sistema a venda resemeado.
+  // Migracao unica a partir do marcador do lancamento Alpha: roda na
+  // primeira subida Beta mesmo se WOHG_FORCE_WIPE_ID antigo ainda
+  // estiver no Render, e nunca repete (marcador novo no store vazio;
+  // env antigo superado e ignorado depois, conta nova nao apaga).
+  const BETA_TOTAL_WIPE_ID = 'wipe-2026-12-21-beta4-total';
+  const PRE_BETA_WIPE_ID = 'wipe-2026-12-16-launch';
   const validWipeId = v => /^[A-Za-z0-9][A-Za-z0-9._:-]{2,79}$/.test(String(v || ''));
   // Dashboard admin com login/senha (Marcelo 2026-12-16): credencial so
   // de variavel do servidor/cofre, nunca no cliente. Senha pode vir como
@@ -3309,12 +3332,12 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4-20261221-lista-completa');
-  // Versoes numeradas (Marcelo 2026-12-21): contar atualizacoes a partir
-  // daqui, sem inventar contagem retroativa. Cada publicacao sobe +1 no
-  // UPDATE_NUMBER, troca a versao Alpha N e registra em VERSOES.md.
-  const UPDATE_NUMBER = Number((BUILD_ID.match(/^v(\d+)-/) || [])[1]) || null;
-  const GAME_VERSION = UPDATE_NUMBER ? 'Alpha ' + UPDATE_NUMBER : 'Alpha';
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4.0-20261221-beta-wipe-total');
+  // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
+  // do BUILD_ID vMAJOR.MINOR-...; registrar cada publicacao em VERSOES.md.
+  const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
+  const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
+  const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -4037,6 +4060,7 @@ export function createGameServer(options = {}) {
       const lid = 'listing-seed-v1-' + entry.key;
       const item = marketSeedItem(entry);
       if (!item) continue;
+      const seedPriceGlorys = marketSeedPriceGlorys(entry, item);
       if (!seededListings.has(lid) || !seededItems.has(item.id)) changed = true;
       seededListings.add(lid);
       seededItems.add(item.id);
@@ -4046,8 +4070,9 @@ export function createGameServer(options = {}) {
       const existing = store.market.listings[lid];
       if (existing && existing.systemSeed === true && existing.status === 'open' && !ownedItemIds.has(item.id)
         && (JSON.stringify(existing.item) !== JSON.stringify(item)
+          || existing.priceGlorys !== seedPriceGlorys
           || (isObj(store.items[item.id]) && JSON.stringify(store.items[item.id].core) !== JSON.stringify(itemCore(item))))) {
-        existing.item = item; existing.priceGlorys = entry.priceGlorys;
+        existing.item = item; existing.priceGlorys = seedPriceGlorys;
         if (isObj(store.items[item.id])) store.items[item.id].core = itemCore(item);
         changed = true;
       }
@@ -4057,7 +4082,7 @@ export function createGameServer(options = {}) {
       store.market.listings[lid] = { id: lid, sellerAccountKey: MARKET_SEED_SELLER_KEY,
         sellerAccountId: MARKET_SEED_SELLER_KEY, sellerName: 'Sistema',
         sellerClassId: validClassId(entry.classReq), sourceType: 'item', systemSeed: true,
-        item, quantity: 1, priceGlorys: entry.priceGlorys, status: 'open', createdAt: now };
+        item, quantity: 1, priceGlorys: seedPriceGlorys, status: 'open', createdAt: now };
       store.items[item.id] = { id: item.id, owner: MARKET_SEED_SELLER_KEY, kind: item.kind,
         stackable: !!item.stackable, stackKey: item.stackable ? stackKeyOf(item) : null, core: itemCore(item), source: 'system-seed', createdAt: now };
       listedItemIds.add(item.id);
@@ -5682,8 +5707,11 @@ export function createGameServer(options = {}) {
       sessionsLoadError = err;
       console.error('Falha ao carregar sessoes; login bloqueado ate corrigir:', err && err.message ? err.message : err);
     }
-    if (!sessionsLoadError && forceWipeId) {
-      try { await performForceWipe(forceWipeId); }
+    const bootWipeId = explicitForceWipeId
+      || (store.world?.wipeId === PRE_BETA_WIPE_ID ? BETA_TOTAL_WIPE_ID
+        : store.world?.wipeId === BETA_TOTAL_WIPE_ID ? '' : envForceWipeId);
+    if (!sessionsLoadError && bootWipeId) {
+      try { await performForceWipe(bootWipeId); }
       catch (err) {
         storageError = err;
         console.error('Force wipe falhou; servidor bloqueado sem apagar pela metade:', err && err.message ? err.message : err);
@@ -6378,7 +6406,7 @@ export function createGameServer(options = {}) {
       const old = stored.characters[slot]; if (!old) return false;
       const explicitList = Array.isArray(incomingRaw.__deletedCharacters) ? incomingRaw.__deletedCharacters : null;
       return explicitList ? explicitList.some(d => explicitDeletionMatches(d, old, slot) &&
-          (d.reason !== 'death' || PERMADEATH_ENABLED))
+          (d.reason !== 'death' || deathMarkValid(d)))
         : (Array.isArray(incomingRaw.__deletedSlots) && incomingRaw.__deletedSlots.includes(slot));
     };
     // Marca que casa com o personagem guardado, com o motivo separado:
@@ -6469,7 +6497,7 @@ export function createGameServer(options = {}) {
       if (old && !inc) {
         const mark = deletionMarkFor(slot, old);
         const deathMark = mark?.reason === 'death';
-        if (!mark || (deathMark && !PERMADEATH_ENABLED)) {
+        if (!mark || (deathMark && !deathMarkValid(mark))) {
           // Snapshot velho/incompleto NUNCA apaga personagem: so exclusao
           // explicita confirmada pelo jogador apaga, e marca de morte
           // com permadeath desligado preserva o vivo. Progresso nao se perde.
@@ -6537,7 +6565,7 @@ export function createGameServer(options = {}) {
         const identityDiffers = inc.name !== old.name || inc.classId !== old.classId || inc.createdAt !== old.createdAt;
         if (mark && identityDiffers && Number.isFinite(inc.createdAt) && inc.createdAt > 0 &&
             Number.isFinite(proofAt) && inc.createdAt > proofAt &&
-            (mark.reason !== 'death' || PERMADEATH_ENABLED)) {
+            (mark.reason !== 'death' || deathMarkValid(mark))) {
           const recordOld = () => mark.reason === 'death'
             ? recordDeathDeletion(old, slot, mark) : recordManualDeletion(old, slot);
           const rejectNew = why => { recordOld(); incoming.characters[slot] = null; corr(why); };
