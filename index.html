@@ -608,7 +608,7 @@ button:not(.classBtn):not(.priestBranchBtn){border-radius:8px;box-shadow:inset 0
 
 /* ===== HUD principal no canto superior esquerdo, estilo referência do Marcelo ===== */
 #hud{position:fixed;left:12px;top:12px;right:auto;bottom:auto;transform:none;z-index:7;
- width:min(540px,56vw);min-height:96px;padding:10px 34px 10px 12px;display:flex;align-items:center;gap:0;
+ width:min(540px,56vw);min-height:90px;padding:10px 34px 10px 12px;display:flex;align-items:center;gap:0;
  border:0;border-radius:0;background:none;box-shadow:none;pointer-events:none;overflow:visible}
 #hud:before{content:"";position:absolute;inset:6px 0 8px 34px;z-index:-2;
  background:linear-gradient(180deg,#a855f7 0,#7c3aed 28%,#4c1d95 72%,#2e1065 100%);
@@ -2863,6 +2863,89 @@ body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;ma
 .mk2Cat .mk2CatName{display:block;max-width:100%;font-size:11px;line-height:1.15;white-space:nowrap}
 #servicePanel .mk2Chip{min-height:34px;padding:3px 10px}
 #servicePanel .mk2Gem{min-height:36px;padding:3px 2px;border-radius:12px!important}
+
+/* AJUDA_BONITA_20261221: Marcelo achou a Ajuda muito feia.
+   STI2: verificador 2 refutou abas (Ajuda e consulta rapida, nada
+   escondido atras de clique). Tela unica, 3 colunas, sem rolagem
+   em 1301x989, arte do jogo. Seletores so #helpPanel, classes novas,
+   sem reusar .listCard/.biomeCard das camadas antigas. */
+#helpPanel{width:min(1240px,calc(100vw - 24px))!important;max-height:calc(100dvh - 14px)!important;overflow:hidden!important;scrollbar-gutter:auto!important;padding:14px 16px!important;border-radius:28px!important;font-family:'Trebuchet MS','Segoe UI Rounded','Segoe UI',Verdana,sans-serif;background:radial-gradient(900px 420px at 50% -12%,rgba(242,201,109,.20),transparent 62%),linear-gradient(165deg,#2b2013,#15100a 74%)!important}
+#helpPanel .closeBtn{position:absolute;top:20px;right:22px;border-radius:999px;padding:9px 16px;z-index:3}
+#helpPanel .helpHead{display:flex;align-items:center;gap:13px;padding:0 150px 8px 2px}
+#helpPanel .helpHeadIcon{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:17px;background:radial-gradient(circle at 50% 30%,rgba(255,226,160,.30),rgba(0,0,0,.36));border:1px solid rgba(242,201,109,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 18px rgba(0,0,0,.4)}
+#helpPanel .helpHeadIcon .sideMenuIcon{width:46px!important;height:46px!important}
+#helpPanel .helpHead h2{margin:0;font-size:32px;line-height:1;color:#fff3cf;text-shadow:0 2px 0 #3b2410,0 6px 16px rgba(0,0,0,.6)}
+#helpPanel .helpHead p{margin:5px 0 0;font-size:13px;color:#e6d3a3;white-space:nowrap}
+#helpPanel .helpHead p b{color:#8df0ae}
+#helpPanel .helpCols{display:grid;grid-template-columns:352px minmax(0,1fr) 404px;gap:10px;align-items:start}
+#helpPanel .helpCol{display:grid;gap:8px;min-width:0}
+#helpPanel .helpCard{border:1px solid rgba(217,173,85,.34);border-radius:19px;background:radial-gradient(420px 220px at 12% 0%,rgba(242,201,109,.13),transparent 60%),linear-gradient(180deg,rgba(255,236,190,.07),transparent 42%),linear-gradient(180deg,#2c2012,#1a1209);box-shadow:inset 0 1px 0 rgba(255,244,214,.12),0 10px 22px rgba(0,0,0,.32);padding:9px 12px;min-width:0}
+#helpPanel .helpCard h3{margin:0 0 6px;font-size:15px;letter-spacing:.09em;text-transform:uppercase;color:#ffd978}
+#helpPanel .helpCard p{margin:0;font-size:12px;line-height:1.42;color:#e8dab4}
+#helpPanel .helpCard p b{color:#fff3c4}
+#helpPanel kbd{display:inline-grid;place-items:center;min-width:28px;height:27px;padding:0 7px;border-radius:8px!important;background:linear-gradient(180deg,#4a3a20,#241a0e);border:1px solid #a98243;color:#fff3c4;font-family:inherit;font-size:12.5px;font-weight:900;box-shadow:inset 0 -3px 0 rgba(0,0,0,.55),inset 0 1px 0 rgba(255,244,214,.35),0 3px 7px rgba(0,0,0,.45)!important;white-space:nowrap;overflow-wrap:normal}
+#helpPanel .keyRows{display:grid;gap:6px}
+#helpPanel .keyRow{display:grid;grid-template-columns:118px 1fr;align-items:center;gap:9px;font-size:12px;color:#e8dab4;min-height:26px}
+#helpPanel .keyRow .keys{display:flex;gap:4px;flex-wrap:nowrap}
+#helpPanel .keyRow span{white-space:nowrap;overflow-wrap:normal}
+#helpPanel .menuKeys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:9px}
+#helpPanel .menuKey{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 1px 5px;border-radius:12px;background:rgba(0,0,0,.30);border:1px solid rgba(217,173,85,.25);font-size:10.5px;font-weight:800;color:#dccdaa;white-space:nowrap}
+#helpPanel .npcRows{display:grid;gap:7px}
+#helpPanel .npcRow{display:flex;align-items:center;gap:11px;padding:4px 9px;border-radius:14px;background:rgba(0,0,0,.26);border:1px solid rgba(217,173,85,.22)}
+#helpPanel .npcRow .npcPortrait{width:44px;height:44px;flex:0 0 44px;border-radius:14px!important;border:2px solid #a98243;overflow:hidden;display:block;box-shadow:0 6px 14px rgba(0,0,0,.5)}
+#helpPanel .npcRow b{display:block;font-size:14px;color:#fff3c4}
+#helpPanel .npcRow span{font-size:11.5px;line-height:1.35;color:#dccdaa}
+#helpPanel .helpChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#helpPanel .helpChip{padding:3px 10px;border-radius:999px;background:rgba(0,0,0,.38);border:1px solid rgba(201,162,78,.5);color:#ffe2a0;font-size:11.5px;font-weight:800;white-space:nowrap}
+#helpPanel .helpChip b{color:#fff6d8}
+#helpPanel .bigNums{display:flex;gap:7px;margin:2px 0 8px}
+#helpPanel .bigNum{flex:1;text-align:center;padding:7px 2px 6px;border-radius:13px;background:rgba(0,0,0,.34);border:1px solid rgba(242,201,109,.4)}
+#helpPanel .bigNum b{display:block;font-size:21px;line-height:1;color:#ffd978}
+#helpPanel .bigNum span{font-size:10.5px;font-weight:800;color:#dccdaa;text-transform:uppercase;letter-spacing:.05em}
+#helpPanel .ruleTable{display:grid;gap:5px}
+#helpPanel .ruleRow{display:flex;justify-content:space-between;gap:10px;padding:5px 10px;border-radius:10px;background:rgba(0,0,0,.30);border:1px solid rgba(217,173,85,.22);font-size:12.5px;color:#e8dab4}
+#helpPanel .ruleRow b{color:#ffd978;white-space:nowrap}
+#helpPanel .biomeTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#helpPanel .biomeTile{position:relative;height:96px;border-radius:16px;overflow:hidden;border:1px solid rgba(217,173,85,.45);background-size:cover;background-position:center;box-shadow:0 8px 18px rgba(0,0,0,.4)}
+#helpPanel .biomeTile:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,6,2,.18),transparent 38%,rgba(12,8,3,.92) 88%)}
+#helpPanel .biomeTile .lvl{position:absolute;top:8px;left:8px;z-index:1;padding:3px 9px;border-radius:999px;background:rgba(20,12,4,.82);border:1px solid rgba(242,201,109,.65);color:#fff3c4;font-size:11.5px;font-weight:900;white-space:nowrap}
+#helpPanel .biomeTile .biomeName{position:absolute;left:10px;bottom:23px;z-index:1;font-size:13.5px;letter-spacing:-.02em;font-weight:950;color:#fff6d8;text-shadow:0 2px 8px #000;white-space:nowrap}
+#helpPanel .biomeTile .rare{position:absolute;left:11px;bottom:7px;z-index:1;font-size:11.5px;font-weight:800;color:#ffe2a0;text-shadow:0 1px 5px #000}
+#helpPanel .biomeTile .mobs{position:absolute;right:7px;bottom:5px;z-index:1;display:flex;gap:1px}
+#helpPanel .biomeTile .mobSpritePreview{width:26px;height:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.8))}
+#helpPanel .kaitoStrip{display:flex;align-items:center;gap:14px;padding:10px 14px 10px 11px;border:1px solid rgba(239,106,94,.5);border-radius:19px;background:radial-gradient(500px 200px at 8% 0%,rgba(239,106,94,.18),transparent 60%),linear-gradient(180deg,#2c1a12,#180f09);box-shadow:0 10px 22px rgba(0,0,0,.35)}
+#helpPanel .kaitoArt{flex:0 0 82px;width:82px;height:82px;border:2px solid #b3543f;border-radius:16px;background-size:contain;background-position:center;background-repeat:no-repeat;background-color:#171008;box-shadow:0 8px 18px rgba(0,0,0,.5)}
+#helpPanel .kaitoStrip h3{margin:0 0 5px;font-size:19px;color:#ffb4a2}
+#helpPanel .kaitoStrip p{margin:0;font-size:12.5px;line-height:1.45;color:#ecd9c4}
+#helpPanel .kaitoStrip p b{color:#fff3c4}
+#helpPanel .helpFoot{font-size:11.5px;line-height:1.45;color:#c9b78a;padding:2px 4px 0}
+#helpPanel .helpFoot b{color:#ffe2a0}
+@media(max-height:860px){#helpPanel .biomeTile{height:104px}#helpPanel .kaitoArt{flex-basis:86px;width:86px;height:86px}#helpPanel .npcRow .npcPortrait{width:42px;height:42px;flex-basis:42px}#helpPanel .helpHead h2{font-size:27px}#helpPanel .helpHeadIcon{width:46px;height:46px;flex-basis:46px}}
+@media(max-width:1100px){#helpPanel{overflow:auto!important}#helpPanel .helpCols{grid-template-columns:1fr 1fr}#helpPanel .helpHead p{white-space:normal}}
+@media(max-width:720px){#helpPanel .helpCols{grid-template-columns:1fr}#helpPanel .helpHead{padding-right:2px}}
+
+/* MERCADO_TELAS_20261221: Marcelo mandou todas as telas do Vendedor
+   do mesmo tamanho da tela A venda. Painel altura fixa, corpo flexivel
+   com rolagem interna; anunciar estilo bau, opcoes esquerda e
+   inventario direita. Sem setas nas abas. */
+#servicePanel.mk2Wide{height:min(920px,calc(100dvh - 24px))!important;max-height:calc(100dvh - 24px)!important;overflow:hidden!important;display:flex;flex-direction:column}
+#servicePanel.mk2Wide .heroHead,#servicePanel.mk2Wide .mk2Top,#servicePanel.mk2Wide .tabs{flex:0 0 auto}
+#servicePanel.mk2Wide .tabs{justify-content:flex-start}
+.mk2Body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:2px}
+#servicePanel.mk2Wide .marketGrid{grid-template-columns:repeat(6,minmax(0,1fr));max-width:none;margin:0;align-content:start}
+#servicePanel.mk2Wide .marketGrid .itemTile{width:100%;aspect-ratio:1;height:auto}
+.mkCreateLayout{display:grid;grid-template-columns:360px minmax(0,1fr);gap:16px;align-items:stretch;height:100%;min-height:0}
+.mkCreateSide{border:2px solid rgba(201,162,78,.55);border-radius:18px;padding:16px;background:linear-gradient(165deg,rgba(43,33,20,.92),rgba(16,12,8,.96));display:flex;flex-direction:column;gap:12px;overflow:auto}
+.mkCreateSide .itemTile{width:96px;height:96px;margin:0 auto}
+.mkCreateSide h3{margin:0;text-align:center;color:#ffe9ad}
+.mkCreateSide label{font-size:12px;color:var(--muted);display:block}
+.mkCreateSide input{width:100%;box-sizing:border-box;margin-top:4px;min-height:42px;font-size:16px}
+.mkCreateSide button{min-height:48px;font-weight:900}
+.mkCreateInfo{border-top:1px solid rgba(201,162,78,.35);padding-top:10px;line-height:1.5}
+.mkCreateBag{min-width:0;min-height:0;display:flex;flex-direction:column;border:2px solid rgba(201,162,78,.4);border-radius:18px;padding:12px;background:rgba(0,0,0,.18)}
+.mkCreateBag h3{margin:0 0 10px;color:#ffe9ad}
+.mkCreateGrid{grid-template-columns:repeat(8,minmax(0,1fr))!important;overflow:auto;align-content:start}
+@media(max-width:900px){.mkCreateLayout{grid-template-columns:1fr;height:auto}.mkCreateGrid{grid-template-columns:repeat(6,minmax(0,1fr))!important}}
 </style>
 </head>
 <body>
@@ -2979,7 +3062,7 @@ body:has(.panel:not(.hidden)) #toast{top:78px!important;bottom:auto!important;ma
     <div class="deathEmbers" aria-hidden="true"><i style="left:4.0%;animation-duration:3.20s;animation-delay:0.00s"></i><i style="left:9.3%;animation-duration:3.75s;animation-delay:-0.42s"></i><i style="left:14.6%;animation-duration:4.30s;animation-delay:-0.84s"></i><i style="left:19.9%;animation-duration:4.85s;animation-delay:-1.26s"></i><i style="left:25.2%;animation-duration:5.40s;animation-delay:-1.68s"></i><i style="left:30.5%;animation-duration:5.95s;animation-delay:-2.10s"></i><i style="left:35.8%;animation-duration:3.20s;animation-delay:-2.52s"></i><i style="left:41.1%;animation-duration:3.75s;animation-delay:-2.94s"></i><i style="left:46.4%;animation-duration:4.30s;animation-delay:-3.36s"></i><i style="left:51.7%;animation-duration:4.85s;animation-delay:0.00s"></i><i style="left:57.0%;animation-duration:5.40s;animation-delay:-0.42s"></i><i style="left:62.3%;animation-duration:5.95s;animation-delay:-0.84s"></i><i style="left:67.6%;animation-duration:3.20s;animation-delay:-1.26s"></i><i style="left:72.9%;animation-duration:3.75s;animation-delay:-1.68s"></i><i style="left:78.2%;animation-duration:4.30s;animation-delay:-2.10s"></i><i style="left:83.5%;animation-duration:4.85s;animation-delay:-2.52s"></i><i style="left:88.8%;animation-duration:5.40s;animation-delay:-2.94s"></i><i style="left:94.1%;animation-duration:5.95s;animation-delay:-3.36s"></i></div>
     <div class="deathEyebrow" id="deathMode">Memorial</div>
     <div class="deathStage" aria-hidden="true"><span class="sideMenuIcon deathCandle" data-side-icon="achievements"></span><span id="deathSprite" class="deathSprite"></span></div>
-    <h1 id="deathTitle" class="deathTitle"><span class="deathLine1">Você morreu</span><span class="deathLine2">Volte para a Cidade Central e tente de novo</span></h1>
+    <h1 id="deathTitle" class="deathTitle"><span class="deathLine1">Morreu animal ?</span><span class="deathLine2">Melhore filho duma puta</span></h1>
     <div class="deathCause"><small>Causa da morte</small><b id="deathCause">desconhecida</b></div>
     <p id="deathText"></p>
     <div id="deathStats" class="deathStats"></div>
@@ -5577,7 +5660,7 @@ function panelHeader(iconType,title,subtitle,extra=''){
 }
 function tabsHtml(tabs,active,fnName,countText=''){
  const idx=Math.max(0,tabs.findIndex(t=>t.id===active));
- return `<div class="tabs" role="tablist"><button class="arrowBtn" onclick="${fnName}('${tabs[(idx-1+tabs.length)%tabs.length].id}')" aria-label="Aba anterior">◀</button>${tabs.map(t=>`<button class="tabBtn" role="tab" aria-selected="${t.id===active}" onclick="${fnName}('${t.id}')">${t.label}</button>`).join('')}<button class="arrowBtn" onclick="${fnName}('${tabs[(idx+1)%tabs.length].id}')" aria-label="Próxima aba">▶</button>${countText?`<span class="tabCount">${countText}</span>`:''}</div>`;
+ return `<div class="tabs" role="tablist">${tabs.map(t=>`<button class="tabBtn" role="tab" aria-selected="${t.id===active}" onclick="${fnName}('${t.id}')">${t.label}</button>`).join('')}${countText?`<span class="tabCount">${countText}</span>`:''}</div>`; // sem setas (Marcelo 2026-12-21)
 }
 
 const ASSET_VERSIONS={'assets/sprite-warrior-leap-tween.webp':'e8aa81a93f6c1535','assets/sprite-archer-leap-tween.webp':'f9b1ef5ecf6e446c','assets/sprite-mage-leap-tween.webp':'581d308e786fb062','assets/sprite-priest-leap-tween.webp':'b7a50b80465f99a4','assets/sprite-dualblade-leap-tween.webp':'a4e3a1b814e938a2','assets/mob-goblin-leap-tween.webp':'4ad1350e69e83c82','assets/mob-wolf-leap-tween.webp':'d75c947fa85b412e','assets/mob-cultist-leap-tween.webp':'83bc39f53e7ce13d','assets/mob-spider-leap-tween.webp':'f53c46960c1690cb','assets/mob-brute-leap-tween.webp':'43433fe6c5eefbba','assets/mob-shaman-leap-tween.webp':'fd4a97deaf448d94','assets/mob-ogre-leap-tween.webp':'a50f09d3daf9f29d'};
@@ -10636,7 +10719,7 @@ function marketFeePreviewText(priceGlorys,quantity=1){
 }
 // Comprar Glorys (Marcelo, 2026-12-16): taxa fixa US$ 1 = 500 Glorys,
 // valor digitado em dolar, preco em reais por PTAX de venda do Banco
-// Central + spread de 2,5%. Pedido trava a cotacao por 10 minutos.
+// Central + spread de 3,5%. Pedido trava a cotacao por 10 minutos.
 // Com o Mercado Pago configurado no servidor, o Pix aparece aqui
 // dentro, sem outra aba e sem cartao; sem configuracao, aviso honesto
 // de Pix ainda nao ativo e nada e creditado. Estado do pedido atualiza
@@ -10795,7 +10878,7 @@ function glorysBuyTabHtml(glorys){
 // pedido com reserva no servidor e pagamento Pix manual posterior.
 // Conversao: 500 Glorys = US$ 1, a mesma da compra. O valor em reais
 // usa a cotacao do momento do pedido e fica fixado no pedido.
-// Minimo de 10.000 Glorys = US$ 20,00 x cotacao do pedido. Sem prazo.
+// Minimo de 10.000 Glorys = US$ 20,00 x cotacao do pedido. Pix em ate 24h do pedido, apos conferencia manual (Marcelo 2026-12-21; ele paga pelo CNPJ, sem sacar da Appmax toda hora).
 const GLORYS_WITHDRAW_MIN=10000,GLORYS_WITHDRAW_PER_USD=500;
 const glorysWithdrawUsdCents=g=>Math.floor(g*100/GLORYS_WITHDRAW_PER_USD);
 const glorysWithdrawUsdText=g=>'US$ '+(glorysWithdrawUsdCents(g)/100).toFixed(2).replace('.',',');
@@ -10854,7 +10937,7 @@ async function doCreateGlorysWithdrawOrder(){
   if(!['pending','approved'].includes(result.data.order.status)){uiState.glorysWithdrawKey='';uiState.glorysWithdrawKeyFor=''}
   sfx('ui');
   const fixedBrl=Number.isInteger(result.data.order.conversion?.brlCents)?formatBrlCents(result.data.order.conversion.brlCents):null;
-  toast('Pedido de retirada registrado sem taxa: '+glorys.toLocaleString('pt-BR')+' Glorys = '+glorysWithdrawUsdText(glorys)+(fixedBrl?', valor fixado de '+fixedBrl:'')+'. Pagamento Pix manual.');
+  toast('Pedido de retirada registrado sem taxa: '+glorys.toLocaleString('pt-BR')+' Glorys = '+glorysWithdrawUsdText(glorys)+(fixedBrl?', valor fixado de '+fixedBrl:'')+'. Pix enviado em até 24h do pedido, após a conferência manual.');
  }else{
   uiState.glorysWithdrawError=result.data?.reason||'Não deu para gerar o pedido agora.';
   toast(uiState.glorysWithdrawError);
@@ -10887,7 +10970,7 @@ function glorysWithdrawOrderHtml(order){
  const active=order.status==='pending'||order.status==='approved';
  return `<div class="serviceNote" role="status"><b>${label}</b>: ${order.glorys.toLocaleString('pt-BR')} Glorys reservados. `+
   `${glorysWithdrawDestinationText(order.destination)}. `+
-  `${active?'O pagamento Pix é manual, feito depois da conferência do pedido. Sem taxa: 500 Glorys = US$ 1 = <b>'+glorysWithdrawUsdText(order.glorys)+'</b>'+(Number.isInteger(order.conversion?.brlCents)?', valor fixado de <b>'+formatBrlCents(order.conversion.brlCents)+'</b> pela cotação do pedido. Esse valor não muda.':'.')+' Enquanto o pedido estiver ativo, esses Glorys ficam reservados e não compram no Vendedor.':'Os Glorys reservados voltaram ao saldo disponível, quando o pedido não foi pago.'}`+
+  `${active?'Pix enviado em até 24h do pedido, após a conferência manual. Pagamento manual, não automático. Sem taxa: 500 Glorys = US$ 1 = <b>'+glorysWithdrawUsdText(order.glorys)+'</b>'+(Number.isInteger(order.conversion?.brlCents)?', valor fixado de <b>'+formatBrlCents(order.conversion.brlCents)+'</b> pela cotação do pedido. Esse valor não muda.':'.')+' Enquanto o pedido estiver ativo, esses Glorys ficam reservados e não compram no Vendedor.':'Os Glorys reservados voltaram ao saldo disponível, quando o pedido não foi pago.'}`+
   `${order.status==='pending'?` <button ${uiState.glorysWithdrawBusy?'disabled':''} onclick="doCancelGlorysWithdrawOrder('${onclickArg(order.id)}')">Cancelar pedido</button>`:''}</div>`;
 }
 function glorysWithdrawTabHtml(glorys){
@@ -10896,7 +10979,7 @@ function glorysWithdrawTabHtml(glorys){
  const held=Number.isInteger(uiState.glorysWithdrawHeld)?uiState.glorysWithdrawHeld:0;
  const cpfMasked=uiState.glorysWithdrawCpfMasked||'***.***.***-**';
  const bank=uiState.glorysWithdrawDest==='bank';
- return `<div class="serviceNote">Retirada mínima: <b>10.000 Glorys</b>. Seu saldo disponível: <b>${glorys.toLocaleString('pt-BR')} Glorys</b>${held?`. Reservado em pedido ativo: <b>${held.toLocaleString('pt-BR')} Glorys</b>`:''}. Retirada <b>sem taxa</b>: <b>500 Glorys = US$ 1</b> (mínimo de 10.000 = <b>US$ 20,00</b>). O valor em reais usa a cotação na hora do pedido e fica fixado para o Pix. O pedido reserva os Glorys e o pagamento é manual, depois da conferência.</div>
+ return `<div class="serviceNote">Retirada mínima: <b>10.000 Glorys</b>. Seu saldo disponível: <b>${glorys.toLocaleString('pt-BR')} Glorys</b>${held?`. Reservado em pedido ativo: <b>${held.toLocaleString('pt-BR')} Glorys</b>`:''}. Retirada <b>sem taxa</b>: <b>500 Glorys = US$ 1</b> (mínimo de 10.000 = <b>US$ 20,00</b>). O valor em reais usa a cotação na hora do pedido e fica fixado para o Pix. O pedido reserva os Glorys. <b>Pix enviado em até 24h do pedido, após a conferência manual.</b></div>
   ${glorysWithdrawOrderHtml(order)}
   <div class="glorysBuyBar glorysWithdrawBar">
    <div><label>Quantidade de Glorys<input id="glorysWithdrawAmount" type="text" inputmode="numeric" autocomplete="off" value="${escapeHtml(uiState.glorysWithdrawAmount)}" placeholder="10000" oninput="uiState.glorysWithdrawAmount=this.value.replace(/[^0-9]/g,'');uiState.glorysWithdrawError='';updateGlorysWithdrawEstimate()"></label><div class="small" id="glorysWithdrawEstimate">${Number(uiState.glorysWithdrawAmount)>0?Number(uiState.glorysWithdrawAmount).toLocaleString('pt-BR')+' Glorys = '+glorysWithdrawUsdText(Number(uiState.glorysWithdrawAmount))+' sem taxa (500 Glorys = US$ 1). Valor em reais fixado pela cotação na hora do pedido.':'500 Glorys = US$ 1, sem taxa'}</div></div>
@@ -10914,7 +10997,7 @@ function glorysWithdrawTabHtml(glorys){
    <button ${uiState.glorysWithdrawBusy||active?'disabled':''} onclick="doCreateGlorysWithdrawOrder()">${uiState.glorysWithdrawBusy?'Gerando pedido...':active?'Pedido ativo':'Pedir retirada'}</button>
   </div>
   <div class="small" id="glorysWithdrawError" role="alert">${escapeHtml(uiState.glorysWithdrawError||'')}</div>
-  <p class="small">Pedir retirada só registra o pedido e reserva os Glorys. Nenhum pagamento automático é feito e nenhum prazo é prometido aqui.</p>`;
+  <p class="small">Pedir retirada só registra o pedido e reserva os Glorys. Depois da conferência manual, o <b>Pix é enviado em até 24h do pedido</b>. Não é automático.</p>`;
 }
 function updateMarketPricePreview(){
  const el=$('marketPricePreview');if(!el)return;
@@ -11480,7 +11563,7 @@ function renderService(id){
   uiState.marketPage=marketView.page;
   const others=marketView.listings;
   html+=`<div class="mk2Top"><div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b></div>${uiState.marketTab==='others'?npcPotionStripHtml(glorys):''}</div>
-  ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}`;
+  ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}<div class="mk2Body">`;
   if(uiState.marketTab==='others'){
    const catIcons={all:'bag',weapons:'sword',armor:'armor',helmets:'helmet',gloves:'gloves',boots:'boots',accessories:'amulet',pet:'pets',consumables:'potionHp'};
    const rarityColors={common:'#9ca3af',uncommon:'#22c55e',rare:'#3b82f6',epic:'#a855f7',legendary:'#f59e0b',mythic:'#f43f5e'};
@@ -11512,23 +11595,30 @@ function renderService(id){
    const selItem=sel.kind==='potion'?potionListingItem(sel.potion,1):p.inventory[sel.index];
    const maxQty=sel.kind==='potion'?(sel.potion==='potHp'?p.potHp:p.potMp):(selItem?.stackable||selItem?.kind==='potion_hp'||selItem?.kind==='potion_mp'?(selItem.count||1):1);
    const suggestedUnit=selItem?Math.max(1,tradeValueEstimate(selItem,1)):1;const suggestedQty=Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty));const suggested=suggestedUnit*suggestedQty;
-   html+=`<div class="createGrid">
-    <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potHp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de HP, você tem ${p.potHp}" onclick="selectMarketCreatePotion('potHp')"><span class="itemArt">${typeArtHtml('potionHp')}</span><span class="tileQty">${p.potHp}</span></article>
-    <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potMp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de Mana, você tem ${p.potMp}" onclick="selectMarketCreatePotion('potMp')"><span class="itemArt">${typeArtHtml('potionMp')}</span><span class="tileQty">${p.potMp}</span></article>
-    ${[...visibleBagRows(p),...cosmeticRows(p)].map(({item,index})=>itemTileHtml(item,{source:'marketCreate',index,selected:sel.kind==='item'&&sel.index===index,actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('')}
-   </div>
-   ${selItem?`<div class="marketCreateBar">${itemTileHtml(selItem,{staticTile:true})}
-    <div><b>${escapeHtml(cleanItemName(selItem))}</b>${selItem.locked?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
-    <div class="small" id="marketPricePreview" role="status">${escapeHtml(marketFeePreviewText(Number(uiState.marketPrice??suggested),Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty))))}</div></div>
-    <div><label>Quantidade<input id="marketQtySel" type="number" min="1" max="${Math.max(1,maxQty)}" value="${suggestedQty}" data-suggested-unit="${suggestedUnit}" oninput="uiState.marketQty=Number(this.value)||1;if(uiState.marketPrice===null||uiState.marketPrice===undefined){const priceInput=document.getElementById('marketPriceSel');if(priceInput)priceInput.value=Number(this.dataset.suggestedUnit||1)*Math.max(1,Number(this.value)||1)}updateMarketPricePreview()"></label></div>
-    <div><label>Preço em Glorys<input id="marketPriceSel" type="number" min="1" step="1" value="${escapeHtml(uiState.marketPrice??suggested)}" oninput="uiState.marketPrice=this.value;updateMarketPricePreview()"></label></div>
-    <button ${(selItem.locked)||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar venda</button></div>`
-   :'<div class="emptyState">Mochila vazia.</div>'}`;
+   const bagRows=[...visibleBagRows(p),...cosmeticRows(p)];
+   const bagTiles=bagRows.map(({item,index})=>itemTileHtml(item,{source:'marketCreate',noDrag:true,index,selected:sel.kind==='item'&&sel.index===index,actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index})`}]})).join('');
+   const empties=Array.from({length:Math.max(0,40-2-bagRows.length)},()=>emptyTileHtml({})).join('');
+   const sideHtml=selItem?`${itemTileHtml(selItem,{staticTile:true})}
+     <h3>${escapeHtml(cleanItemName(selItem))}</h3>${selItem.locked?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
+     <div><label>Quantidade<input id="marketQtySel" type="number" min="1" max="${Math.max(1,maxQty)}" value="${suggestedQty}" data-suggested-unit="${suggestedUnit}" oninput="uiState.marketQty=Number(this.value)||1;if(uiState.marketPrice===null||uiState.marketPrice===undefined){const priceInput=document.getElementById('marketPriceSel');if(priceInput)priceInput.value=Number(this.dataset.suggestedUnit||1)*Math.max(1,Number(this.value)||1)}updateMarketPricePreview()"></label></div>
+     <div><label>Preço em Glorys<input id="marketPriceSel" type="number" min="1" step="1" value="${escapeHtml(uiState.marketPrice??suggested)}" oninput="uiState.marketPrice=this.value;updateMarketPricePreview()"></label></div>
+     <div class="small mkCreateInfo" id="marketPricePreview" role="status">${escapeHtml(marketFeePreviewText(Number(uiState.marketPrice??suggested),Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty))))}</div>
+     <div class="small">Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory. Você só recebe quando outro jogador comprar.</div>
+     <button ${(selItem.locked)||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar venda</button>`
+    :'<h3>Anunciar item</h3><div class="emptyState">Mochila vazia. Escolha uma poção ou item ao lado quando tiver.</div>';
+   html+=`<div class="mkCreateLayout"><aside class="mkCreateSide" aria-label="Preço e informações do anúncio">${sideHtml}</aside>
+    <section class="mkCreateBag" aria-label="Inventário para anunciar"><h3>Mochila ${bagRows.length}/40</h3>
+     <div class="stashGrid mkCreateGrid">
+     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potHp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de HP, você tem ${p.potHp}" onclick="selectMarketCreatePotion('potHp')"><span class="itemArt">${typeArtHtml('potionHp')}</span><span class="tileQty">${p.potHp}</span></article>
+     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potMp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de Mana, você tem ${p.potMp}" onclick="selectMarketCreatePotion('potMp')"><span class="itemArt">${typeArtHtml('potionMp')}</span><span class="tileQty">${p.potMp}</span></article>
+     ${bagTiles}${empties}
+     </div></section></div>`;
   }else if(uiState.marketTab==='withdrawGlorys'){
    html+=glorysWithdrawTabHtml(glorys);
   }else{
    html+=glorysBuyTabHtml(glorys);
   }
+  html+='</div>';
  }
  $('servicePanel').innerHTML=html;
 }
@@ -11767,43 +11857,72 @@ function toggleSkillsPanel(){
  if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;renderSkillsPanel();
 }
+function helpBiomeTilesHtml(){
+ const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'};
+ return BIOMES.map(b=>{
+  const mobs=b.bossBiome?'':`<span class="mobs">${b.types.map(t=>`<span class="mobSpritePreview mobSprite-${mobSpriteKey(t,b.id)}" role="img" aria-label="${b.names[t]||MONSTER_TYPES[t].name}" title="${b.names[t]||MONSTER_TYPES[t].name}"></span>`).join('')}</span>`;
+  const lvl=b.bossBiome?'Boss Nv 50':'Nv '+b.minLevel+' a '+b.maxLevel;
+  const rare=b.bossBiome?'Item Raro pra cima':'Até '+RARITIES[biomeRarityCap(b.id)].name;
+  return `<article class="biomeTile" role="img" aria-label="Arte de ${b.name}" style="background-image:url(${tex[b.id]||tex.forest})"><span class="lvl">${lvl}</span><span class="biomeName">${b.name}</span><span class="rare">${rare}</span>${mobs}</article>`;
+ }).join('');
+}
 function toggleHelp(){
  const panel=$('helpPanel');
  if(priestBranchChoicePending()){game.paused=true;return}
  if(!panel.classList.contains('hidden'))return closePanels();
  closePanels();if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;
- const npcCard=(id,name,desc)=>`<div class="listCard"><div class="listMain">${npcPortraitSvg(id)}<div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`; // retrato do atlas publicado ext-NPC_SPRITE_DATA
- const splashCard=(type,name,desc)=>`<div class="listCard"><div class="listMain"><span class="helpArt splash">${splashArtHtml(type)}</span><div class="listText"><b>${name}</b><br><span class="small">${desc}</span></div></div></div>`;
- panel.innerHTML=`${panelHeader('map','Ajuda','Permadeath desativado: morreu, volta para a Cidade Central sem apagar o personagem.')}
- <div class="helpGrid"><div class="helpCol">
- <h3>Controles</h3>
- <div class="listCard"><div class="listText"><kbd>WASD</kbd> mover • Mouse mirar • Segurar clique: ataque básico<br><kbd>Espaço</kbd> dash (15s)<br><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> habilidades, liberam nos níveis <b>1, 10, 20 e 40</b><br><kbd>Q</kbd> poção de HP • <kbd>R</kbd> poção de mana • <kbd>E</kbd> NPC ou drop<br><kbd>Enter</kbd> chat • <kbd>I</kbd> mochila • <kbd>C</kbd> atributos • <kbd>K</kbd> habilidades<br><kbd>J</kbd> conquistas • <kbd>P</kbd> pets • <kbd>M</kbd> mapa • <kbd>O</kbd> configurações • <kbd>H</kbd> ajuda • <kbd>Esc</kbd> fechar</div></div>
- <h3>Habilidades e vertente</h3>
- <div class="listCard"><div class="listText">Detalhes na aba <kbd>K</kbd>. Sacerdote escolhe a vertente na criação, uma vez: <b>Healer</b> (Fé) ou <b>Buffer</b> (Devoção).</div></div>
- <h3>Cidade e NPCs</h3>
- ${npcCard('chest','Baú da Cidade','Guardar e retirar. Compartilhado da conta, morte não apaga.')}
- ${npcCard('smith','Ferreiro Bruno','Fortificação, sockets, gemas e síntese com materiais de drop.')}
- ${npcCard('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
- ${npcCard('vendor','Vendedor do Mercado','Poção de HP por 3 Glorys e de mana por 4 Glorys. Anúncios entre jogadores em Glorys, taxa de 3% de quem vende (mínimo 1).')}
- <h3>Morte e personagens</h3>
- <div class="listCard"><div class="listText"><b>Permadeath desativado.</b> Morreu, volta para a Cidade Central com personagem, nível, XP e itens intactos.<br>Conta começa com <b>1 slot</b>; Chave do Novo Herói libera +1, até <b>5 slots</b>.<br>Trocar de personagem em combate recente deixa o anterior vulnerável por 10s.</div></div>
- <h3>Party e drops</h3>
- <div class="listCard"><div class="listText">PT até <b>10</b>. XP dividido igualmente entre ativos na faixa de <b>5 níveis do líder</b>, no mapa inteiro; 10s sem bater para de receber.<br>Drop: <b>todos da PT no mapa rolam</b>, até 3 itens por mob. Item pode ser vendido ou transferido para aliado da PT.</div></div>
- </div><div class="helpCol">
- <h3>Mapa e portais</h3>
- <p class="small">Saia pela ponte e encoste no portal no fim dela para entrar no bioma.</p>
- <div class="biomeGrid" style="grid-template-columns:1fr">${biomeCardsHtml()}</div>
- <h3>Regra de nível</h3>
- <div class="listCard"><div class="listText">Mob comum 1 nível acima é parede: você causa <b>18%</b>, acerta <b>55%</b>, recebe <b>190%</b>. Elite e boss não têm parede, mas têm HP e dano maiores.<br>Mob 3-4 níveis abaixo: <b>20% do XP</b>. 5+ abaixo: <b>5% do XP</b>, drop igual.<br>Agilidade do mob sobe movimento e autoataque dele.</div></div>
- <h3>Atributos</h3>
- <div class="listCard"><div class="listText">5 pontos por nível. <b>200 de Destreza</b> bate <b>3x no mapa 1</b>; quando o mapa 2 for liberado, <b>400 bate 6x</b>; mapa 3 <b>600 bate 9x</b>, teto máximo. Por enquanto o mapa 2 está travado. Destreza também dá até +20% de movimento.</div></div>
- <h3>Pets</h3>
- <div class="listCard"><div class="listText"><b>50.000</b> abates comuns do mesmo tipo desbloqueiam o pet: <b>+1% XP</b> cada, até +15%.<br>Ataque: ataca mob no alcance. Proteção: fica perto, intercepta quem te atacar. Pacífico: não ataca nem defende, só anda perto de você.<br>Skill 70% do dano dele. Ganha metade do XP do mob, curva dobrada. <b>+5 HP máximo</b>, <b>+1 mana máxima</b> e <b>+3 pontos</b> por nível. Inventário seguro 3 espaços, até 20.</div></div>
- <h3>Fortificação e gemas</h3>
- <div class="listCard"><div class="listText"><b>+1 a +9:</b> Lágrima, <b>85%</b>; falha perde a Lágrima, mantém o nível.<br><b>+10 a +15:</b> Sol, <b>70%</b>; falha perde o Sol, +11 mantém +10, <b>+12+ cai para +9</b>.<br>Gema encaixa em socket vazio; 3 iguais sintetizam a próxima. Alicate remove com <b>40%</b>, falha perde a gema.</div></div>
- <h3>Chefe do Mapa</h3>
- <div class="listCard"><div class="listMain"><span class="helpArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b);background-size:contain;background-position:center;background-repeat:no-repeat"></span><div class="listText"><b>Mestre Kaito, Nv 50</b>: HP 750.000, defesa 100, volta em 1 minuto. Matar registra a conquista, mas o mapa 2 continua travado até ser liberado. Área marcada no chão: saia ou use dash.</div></div></div>
- </div></div>`;
+ const npcRow=(id,name,desc)=>`<div class="npcRow">${npcPortraitSvg(id)}<div><b>${name}</b><span>${desc}</span></div></div>`;
+ const keyRow=(keys,label)=>`<div class="keyRow"><span class="keys">${keys.map(k=>`<kbd>${k}</kbd>`).join('')}</span><span>${label}</span></div>`;
+ const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
+ const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
+ panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath desativado:</b> morreu, volta para a Cidade Central sem apagar o personagem.</p></div></div>
+ <div class="helpCols">
+  <div class="helpCol">
+   <article class="helpCard"><h3>Controles</h3><div class="keyRows">
+    ${keyRow(['W','A','S','D'],'Mover, mouse mira')}
+    ${keyRow(['Clique'],'Segurar: ataque básico')}
+    ${keyRow(['Espaço'],'Dash, espera de 15s')}
+    ${keyRow(['1','2','3','4'],'Habilidades: níveis <b>1, 10, 20 e 40</b>')}
+    ${keyRow(['Q','R','E'],'Poção HP, poção mana, NPC/drop')}
+   </div><div class="menuKeys">
+    ${menuKey('Enter','Chat')}${menuKey('I','Mochila')}${menuKey('C','Atributos')}${menuKey('K','Habilidades')}${menuKey('J','Conquistas')}
+    ${menuKey('P','Pets')}${menuKey('M','Mapa')}${menuKey('O','Opções')}${menuKey('H','Ajuda')}${menuKey('Esc','Fechar')}
+   </div>
+   <p style="margin-top:9px">Projétil para no <b>primeiro corpo</b>. Mob até o Nv 20 só ataca se você bater primeiro. Sacerdote: <b>Healer</b> (Fé) ou <b>Buffer</b> (Devoção) na criação, detalhe na aba <b>K</b>. Amigo pelo código de <b>7 dígitos</b>.</p></article>
+   <article class="helpCard"><h3>Cidade e NPCs</h3><div class="npcRows">
+    ${npcRow('chest','Baú da Cidade','Guardar e retirar, da conta inteira.')}
+    ${npcRow('smith','Ferreiro Bruno','Fortificação, sockets, gemas e síntese.')}
+    ${npcRow('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
+    ${npcRow('vendor','Vendedor','Poção de HP por 3 Glorys e de mana por 4 Glorys.')}
+   </div>
+   <div class="helpChips"><span class="helpChip">Mercado: <b>só venda</b>, sem troca item por item</span><span class="helpChip">Taxa <b>3%</b>, mínimo 1</span><span class="helpChip">Poção empilha <b>100</b></span></div></article>
+   <article class="helpCard"><h3>Fortificação e gemas</h3><div class="helpChips" style="margin-top:0">
+    <span class="helpChip">+1 a +9 Lágrima <b>85%</b></span><span class="helpChip">+10 a +15 Sol <b>70%</b></span><span class="helpChip">Alicate <b>40%</b></span><span class="helpChip"><b>3 gemas iguais</b> sintetizam</span></div>
+    <p style="margin-top:8px">Falha perde o material. <b>+12+ cai para +9</b>. Item <b>sem nível mínimo</b>, só arma pede classe.</p></article>
+  </div>
+  <div class="helpCol">
+   <article class="helpCard"><h3>Morte e personagens</h3><p><b>Morreu, não perdeu nada:</b> volta com nível, XP e itens. Conta começa com <b>1 slot</b>, Chave do Novo Herói libera +1 até <b>5 slots</b>. Trocar em combate recente deixa o anterior vulnerável por 10s.</p></article>
+   <article class="helpCard"><h3>Party e drops</h3><p>PT até <b>10</b>, XP igual entre quem está na faixa de <b>5 níveis do líder</b> no mapa inteiro, fora da faixa <b>0 XP</b> mas drop continua. <b>10s sem bater</b> corta o XP, inclusive Sacerdote que só cura. Todos da PT no mapa rolam, até <b>3 itens</b> por mob.</p></article>
+   <article class="helpCard"><h3>Parede de nível e XP</h3><p>Mob comum <b>1 nível acima</b> é parede. Elite, mini e boss não têm parede.</p>
+    <div class="bigNums">${bigNum('18%','você causa')}${bigNum('55%','você acerta')}${bigNum('190%','você recebe')}</div>
+    <div class="ruleTable">
+     <div class="ruleRow"><span>Mob 1 / 2 abaixo</span><b>65% / 35% XP</b></div>
+     <div class="ruleRow"><span>Mob 3-4 / 5+ abaixo</span><b>20% / 5% XP</b></div>
+    </div>
+    <p style="margin-top:8px">Todo dia <b>+25% de XP por 1 hora</b> em horário aleatório, aviso só enquanto vale.</p></article>
+   <article class="helpCard"><h3>Atributos</h3><div class="helpChips" style="margin-top:0">
+    <span class="helpChip"><b>5 pontos</b> por nível</span><span class="helpChip">200 Destreza, mapa 1: <b>3x</b></span><span class="helpChip">400, mapa 2: <b>6x</b></span><span class="helpChip">600, mapa 3: <b>9x teto</b></span><span class="helpChip">Movimento até <b>+20%</b></span><span class="helpChip">Defesa <b>10 = 1%</b>, teto 50% em 500, Guerreiro 70% em 700</span></div></article>
+   <article class="helpCard"><h3>Pets</h3><p><b>50.000</b> abates comuns do mesmo tipo desbloqueiam: <b>+1% de XP</b> cada, até +15%. Ganha <b>metade do XP do mob</b>, skill própria automática, detalhe na aba <b>P</b>.</p>
+    <div class="helpChips"><span class="helpChip"><b>Ataque</b> bate no alcance</span><span class="helpChip"><b>Proteção</b> intercepta</span><span class="helpChip"><b>Pacífico</b> só anda perto</span></div></article>
+  </div>
+  <div class="helpCol">
+   <div class="biomeTiles">${helpBiomeTilesHtml()}</div>
+   <div class="kaitoStrip"><span class="kaitoArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b)"></span><div><h3>Mestre Kaito, Nv 50</h3><p>HP <b>750.000</b>, defesa <b>100</b>, volta em <b>1 minuto</b>. Matar registra a conquista, mas o <b>mapa 2 continua travado</b>. Área marcada no chão: saia ou use o dash.</p>
+   <div class="helpChips"><span class="helpChip">Drop: poção HP <b>25%</b></span><span class="helpChip">mana <b>15%</b></span><span class="helpChip">equip. <b>15,79%</b></span></div></div></div>
+   <p class="helpFoot">Saia pela ponte e <b>encoste no portal</b> no fim dela para entrar no bioma. Drops no mesmo nível: biomas 1 e 2 poção <b>10%</b>, equipamento <b>~1/317</b>; bioma 3 em diante poção <b>6,67%</b>, equipamento <b>~1/475</b>.</p>
+  </div>
+ </div>`;
  panel.scrollTop=0;
 }
 
@@ -14177,7 +14296,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=20261221-tela-morte-normal"></script>
+<script src="multiplayer-client.js?v=20261221-mercado-telas"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

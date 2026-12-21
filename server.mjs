@@ -937,7 +937,8 @@ function gloryHeldOf(account) {
 // dolar; o servidor valida em centavos inteiros (minimo US$ 1,00, teto
 // provisorio antiabuso de US$ 1.000 por pedido, pendente de confirmacao
 // do Marcelo) e Glorys = centavos x 5, sempre inteiro. Preco em BRL =
-// USD x PTAX de venda do Banco Central + spread de 2,5%, cotacao travada
+// USD x PTAX de venda do Banco Central + spread de 3,5% (Marcelo,
+// 2026-12-21: custo Appmax 1%, margem 2,5%), cotacao travada
 // no pedido por 10 minutos. Neste item NAO ha gateway nem creditacao:
 // pedido nasce pending_payment e nenhum saldo muda. Pix via Mercado
 // Pago Checkout Transparente (so Pix, sem cartao) e creditacao apos
@@ -948,21 +949,23 @@ function gloryHeldOf(account) {
 const GLORYS_PER_USD = 500;
 const GLORYS_BUY_MIN_USD_CENTS = 100;
 const GLORYS_BUY_MAX_USD_CENTS = 100_000; // US$ 1.000: trava provisoria
-const GLORYS_BUY_SPREAD_PERCENT = 2.5;
+const GLORYS_BUY_SPREAD_PERCENT = 3.5;
 const GLORYS_ORDER_TTL_MS = 10 * 60 * 1000;
 const PTAX_CACHE_MS = 5 * 60 * 1000;
 const PTAX_FALLBACK_MAX_MS = 24 * 60 * 60 * 1000;
 const PTAX_SOURCE = 'Banco Central do Brasil, PTAX (Olinda), cotacao de venda';
 const glorysForUsdCents = usdCents => usdCents * (GLORYS_PER_USD / 100); // centavos x 5
 // BRL em centavos com aritmetica inteira (BigInt): usdCents x PTAX x
-// 1,025, arredondado meio para cima. PTAX entra em micro (6 casas).
-function brlCentsForGlorysOrder(usdCents, ptaxSellRate) {
+// (1 + spread), arredondado meio para cima. PTAX entra em micro (6
+// casas). O fator deriva do spread (3,5% = 1035/1000); pedido antigo
+// recalcula pelo spread gravado nele, nunca pelo atual.
+function brlCentsForGlorysOrder(usdCents, ptaxSellRate, spreadPercent = GLORYS_BUY_SPREAD_PERCENT) {
   const ptaxMicro = BigInt(Math.round(ptaxSellRate * 1_000_000));
-  const num = BigInt(usdCents) * ptaxMicro * 1025n;
+  const num = BigInt(usdCents) * ptaxMicro * BigInt(1000 + Math.round(spreadPercent * 10));
   const den = 1_000_000_000n;
   return Number((num + den / 2n) / den);
 }
-const glorysFinalRate = ptaxSellRate => Math.round(ptaxSellRate * (1 + GLORYS_BUY_SPREAD_PERCENT / 100) * 1_000_000) / 1_000_000;
+const glorysFinalRate = (ptaxSellRate, spreadPercent = GLORYS_BUY_SPREAD_PERCENT) => Math.round(ptaxSellRate * (1 + spreadPercent / 100) * 1_000_000) / 1_000_000;
 function validateGlorysBuyUsdCents(v) {
   if (!Number.isInteger(v))
     return { ok: false, status: 400, code: 'invalid_usd_amount', reason: 'Informe o valor em dólar com até duas casas, por exemplo US$ 1,50.' };
@@ -1011,16 +1014,20 @@ function normalizeGlorysOrder(raw, key) {
   const createdAt = Number.isFinite(raw.createdAt) ? raw.createdAt : null;
   const expiresAt = Number.isFinite(raw.expiresAt) ? raw.expiresAt : null;
   if (!createdAt || !expiresAt || expiresAt <= createdAt) return null;
+  // Spread gravado no pedido manda: troca de spread nao reescreve
+  // pedido antigo (preco travado na cotacao dele).
+  const spreadPercent = Number.isFinite(raw.spreadPercent) && raw.spreadPercent >= 0 && raw.spreadPercent <= 50
+    ? raw.spreadPercent : GLORYS_BUY_SPREAD_PERCENT;
   const brlCents = Number.isInteger(raw.brlCents) && raw.brlCents > 0
-    ? raw.brlCents : brlCentsForGlorysOrder(usd.usdCents, ptaxSellRate);
+    ? raw.brlCents : brlCentsForGlorysOrder(usd.usdCents, ptaxSellRate, spreadPercent);
   return {
     id, accountKey: raw.accountKey,
     accountId: typeof raw.accountId === 'string' ? raw.accountId : null,
     idempotencyKey: validGlorysIdempotencyKey(raw.idempotencyKey) ? raw.idempotencyKey : null,
     status: GLORYS_ORDER_STATUSES.has(raw.status) ? raw.status : 'pending_payment',
     usdCents: usd.usdCents, glorys: glorysForUsdCents(usd.usdCents), brlCents,
-    ptaxSellRate, spreadPercent: GLORYS_BUY_SPREAD_PERCENT,
-    finalRate: Number.isFinite(raw.finalRate) && raw.finalRate > 0 ? raw.finalRate : glorysFinalRate(ptaxSellRate),
+    ptaxSellRate, spreadPercent,
+    finalRate: Number.isFinite(raw.finalRate) && raw.finalRate > 0 ? raw.finalRate : glorysFinalRate(ptaxSellRate, spreadPercent),
     quoteSource: typeof raw.quoteSource === 'string' && raw.quoteSource ? clean(raw.quoteSource, 120) : PTAX_SOURCE,
     quoteAt: typeof raw.quoteAt === 'string' ? clean(raw.quoteAt, 40) : null,
     quoteFetchedAt: typeof raw.quoteFetchedAt === 'string' ? clean(raw.quoteFetchedAt, 40) : null,
@@ -3013,7 +3020,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-tela-morte-normal');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || '20261221-mercado-telas');
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;

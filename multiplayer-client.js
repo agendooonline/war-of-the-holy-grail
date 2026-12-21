@@ -14,7 +14,7 @@
 //   Sem troca item por item; taxa de 3% do vendedor (minimo de 1 Glory:
 //   max(1, floor(preco*3/100))), saldo comeca 0.
 // - Compra de Glorys: HTTP autenticado /api/glorys/buy/quote|orders
-//   (US$ 1 = 500 Glorys, PTAX + 2,5%, pedido pending_payment; Pix ainda
+//   (US$ 1 = 500 Glorys, PTAX + 3,5%, pedido pending_payment; Pix ainda
 //   nao ativo, sem creditacao neste item).
 // - Party: partyInvite/partyRespond/partyLeave/partyTarget -> party/partyInvite.
 // - Duelo opt-in: duelInvite/duelRespond/duelCancel/duelAttack -> duelInvite/duelState/duelHp/duelEnded.
@@ -375,7 +375,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = '20261221-tela-morte-normal';
+  const BUILD_ID = '20261221-mercado-telas';
   let buildReloading = false;
   function checkBuildHandshake(data) {
     // Aba/cliente velho com servidor novo: recarrega com URL versionada.
