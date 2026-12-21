@@ -413,8 +413,10 @@ for (const b of BIOMES2) {
 const ALL_BIOMES = [...BIOMES, ...BIOMES2];
 const biomeById = id => ALL_BIOMES.find(b => b.id === id) || null;
 const phaseOfBiomeId = id => biomeById(id)?.phase || 1;
-// Portal da fase na praca da Cidade Central, ao norte do centro.
-const PHASE_PORTAL = { x: CITY_CENTER.x, y: CITY_CENTER.y - 700, r: 95 };
+// Portal da fase no meio da praca da Cidade Central (Marcelo 2026-12-21:
+// fonte removida, portal no lugar dela). Spawn/respawn em centro+360 fica
+// fora do raio 95, sem disparo ao nascer nem ao voltar da troca de fase.
+const PHASE_PORTAL = { x: CITY_CENTER.x, y: CITY_CENTER.y, r: 95 };
 const phaseMapIdOf = (baseMapId, phase) => {
   if (phase !== 2 || !baseMapId || baseMapId === 'city' || baseMapId === 'water') return baseMapId;
   if (baseMapId.startsWith('bridge:')) return 'bridge:' + baseMapId.slice(7) + '2';
@@ -3394,7 +3396,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4.1-20261221-kaito-lv100-mapa2');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4.2-20261221-portal-centro-sem-fonte');
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
   // do BUILD_ID vMAJOR.MINOR-...; registrar cada publicacao em VERSOES.md.
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
@@ -8781,7 +8783,12 @@ export function createGameServer(options = {}) {
     if (Math.hypot(c.player.x - PHASE_PORTAL.x, c.player.y - PHASE_PORTAL.y) <= PHASE_PORTAL.r) {
       c.portalCooldownUntil = Date.now() + 1600;
       if (c.phase !== 2 && effectiveUnlockedMap() < 2) {
-        send(c, { type: 'error', message: 'Mapa 2 travado. Ele abre quando for liberado para todo o servidor.' });
+        // Portal no centro vira caminho obrigatorio: aviso no maximo
+        // 1x a cada 30s por jogador, atravessar a praca nao spamma.
+        if (Date.now() - (c.phaseLockedNoticeAt || 0) > 30000) {
+          c.phaseLockedNoticeAt = Date.now();
+          send(c, { type: 'error', message: 'Mapa 2 travado. Ele abre quando for liberado para todo o servidor.' });
+        }
         return false;
       }
       c.phase = c.phase === 2 ? 1 : 2;
@@ -10670,6 +10677,7 @@ export function createGameServer(options = {}) {
     c.dead = false;
     c.ghostUntil = 0;
     c.sessionStartedAt = Date.now();
+    c.portalCooldownUntil = Date.now() + 1600; // Beta 4.2: portal no centro, quem entra/reconecta sobre ele nao troca de fase no primeiro movimento
     c.lastMoveAt = Date.now(); c.lastDx = 0; c.lastDy = 0; c.moveVx = 0; c.moveVy = 0;
     c.lastCombatAt = inherited?.lastCombatAt || 0;
     if (inherited) {
