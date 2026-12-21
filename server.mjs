@@ -3113,7 +3113,7 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
   // Handshake de build: cliente velho em cache detecta servidor novo no
   // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v1-20261221-pix15-versoes');
+  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v3-20261221-alpha3');
   // Versoes numeradas (Marcelo 2026-12-21): contar atualizacoes a partir
   // daqui, sem inventar contagem retroativa. Cada publicacao sobe +1 no
   // UPDATE_NUMBER, troca a versao Alpha N e registra em VERSOES.md.
