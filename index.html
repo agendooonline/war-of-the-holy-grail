@@ -1512,6 +1512,7 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 .glorysWithdrawBar .withdrawBank{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media(max-width:560px){.glorysWithdrawBar .withdrawBank{grid-template-columns:1fr}}
 .priceSeal{position:absolute;left:50%;transform:translateX(-50%);bottom:23px;z-index:3;max-width:calc(100% - 6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 6px;border-radius:999px;background:rgba(24,17,10,.88);border:1px solid rgba(242,201,109,.8);color:#ffe9ad;font-size:12px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
+.stackBadge{position:absolute;right:3px;top:3px;z-index:4;padding:1px 6px;border-radius:999px;background:rgba(24,17,10,.88);border:1px solid rgba(242,201,109,.8);color:#ffe9ad;font-size:12px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
 .listingWrap{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0}
 .listingTileBox{position:relative}
 .listingWrap .itemTile{width:100%}
@@ -3226,7 +3227,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.7</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.8</div>
   </div>
 </section>
 
@@ -6333,7 +6334,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath' :'Beta 4.7';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath' :'Beta 4.8';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -11034,9 +11035,10 @@ function listingTileHtml(listing,source,actions){
  const price=listing.priceGlorys,fee=marketFeeGlorys(price||0),net=marketSellerNetGlorys(price||0);
  const sellerClassId=(listing.sellerClassId||listing.ownerClassId);const sellerClass=CLASSES[sellerClassId]||null;
  const sellerLabel=sellerClass?sellerClass.name:''; // Marcelo 2026-12-21: sem nome do player no mercado
- const extra=`${price} Glorys`;
+ const stack=Math.max(1,Math.floor(Number(listing.stackCount)||1));
+ const extra=stack>1?`Estoque x${stack} · compra 1 por ${price} Glorys`:`${price} Glorys`;
  const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Classe ${escapeHtml(sellerLabel)}" title="${escapeHtml(sellerLabel)}">${classSpriteHtml(sellerClassId,'seller')}</span>`:'';
- return `<div class="listingWrap"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}<span class="priceSeal" aria-label="Preço ${price} Glorys">${price} G</span></div></div>`;
+ return `<div class="listingWrap" data-stack-count="${stack}"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}${stack>1?`<span class="stackBadge" aria-label="Estoque ${stack}, compra 1 por ${price} Glorys">x${stack}</span>`:''}<span class="priceSeal" aria-label="Preço ${price} Glorys${stack>1?' cada, estoque '+stack:''}">${price} G</span></div></div>`;
 }
 function selectSmithItem(id){uiState.smithItemId=id;uiState.smithTab='fortify';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
 function selectSmithGem(index){uiState.smithGemIndex=index;uiState.smithTab='gems';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
@@ -11704,12 +11706,94 @@ function classifyMarketListing(listing) {
   };
 }
 
+// Pilhagem visual do mercado (Marcelo 2026-12-21, Beta 4.8): so
+// apresentacao no cliente, nenhum anuncio e fundido no servidor.
+// Itens realmente iguais, mesma origem (sistema nunca mistura com
+// jogador), mesma classe de vendedor, mesmo preco e anuncio de
+// 1 unidade viram um tile so com badge xN no canto superior direito.
+// priceGlorys e o total do anuncio e quantity e o pacote comprado:
+// o total da pilha nunca entra em item.count/quantity (prometeria
+// N pelo preco de 1 e o normalize cortaria em 100), vive em campo
+// proprio de exibicao (stackCount). Compra leva 1 anuncio real, o
+// representante mais antigo da pilha (fila justa), taxa de 5% do
+// vendedor por anuncio igual, sistema queima sem taxa nem credito.
+// Se o representante vender entre a vitrine e a confirmacao, a
+// compra recusa sem debitar e a vitrine rerenderiza o proximo:
+// nunca troca de vendedor em silencio (decisao STI2 2026-12-21).
+// Anuncio com quantidade maior que 1 ja e pacote com preco total
+// proprio: tile proprio, nunca entra em grupo. Personagem nunca
+// agrupa e Meus anuncios nao agrupam (retirar e por id).
+const MARKET_STACK_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset',
+  'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock',
+  'elixir_damage', 'food', 'pliers', 'visual_boss', 'visual_boss2', 'potion_hp', 'potion_mp']);
+function marketStackKey(listing, cls) {
+  if (!listing || cls.quantity !== 1 || listing.sourceType === 'character' || cls.kind === 'character'
+    || !MARKET_STACK_KINDS.has(cls.kind))
+    return 'unique:' + (listing && listing.id);
+  const item = listing.item && typeof listing.item === 'object' ? listing.item : {};
+  const num = v => Number.isFinite(Number(v)) && v !== null && v !== undefined && v !== '' ? Number(v) : null;
+  const round1 = v => num(v) === null ? null : Math.round(num(v) * 10) / 10;
+  // Chave fixa em array JSON: sem id de anuncio/item, sem createdAt,
+  // sem dono/nome. Equipamento so agrupa com todos os campos iguais
+  // (status, sockets completos, linhas extras como multiset ordenado
+  // em copia, fortify, perfect); gema por tipo e nivel; poção do
+  // contador (potHp) separada da poção item (potion_hp) pelo sourceType.
+  return JSON.stringify([
+    listing.systemSeed === true ? 'system' : listing.simulated ? 'simulated' : 'player',
+    listing.feePercent != null ? listing.feePercent : (listing.systemSeed === true ? 0 : 5),
+    listing.sellerClassId || listing.ownerClassId || null,
+    listing.sourceType || 'item', cls.priceGlorys, cls.quantity,
+    cls.kind, item.slot || null, item.classReq || null, cls.rarity,
+    !!item.perfect, num(item.level), num(item.fortify) || 0,
+    item.name || null, item.desc || null,
+    num(item.damage), num(item.defense), num(item.hp), num(item.mana), num(item.main),
+    round1(item.crit),
+    Array.isArray(item.sockets) ? item.sockets.map(g => g ? [g.gem || null, num(g.gemLevel)] : null) : null,
+    Array.isArray(item.extraStats)
+      ? item.extraStats.map(e => [e && e.stat || null, round1(e && e.pct)]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+      : null,
+    item.gem || null, num(item.gemLevel),
+    (cls.kind === 'visual_boss' || cls.kind === 'visual_boss2') ? (item.visualType || null) : null,
+    item.stackable === undefined ? null : !!item.stackable, !!item.locked,
+  ]);
+}
+function groupMarketRows(rows) {
+  const groups = [], byKey = new Map();
+  for (const row of rows) {
+    const key = marketStackKey(row.listing, row.cls);
+    let g = byKey.get(key);
+    if (!g) { g = { key, cls: row.cls, members: [] }; byKey.set(key, g); groups.push(g); }
+    g.members.push(row);
+  }
+  for (const g of groups) {
+    // Representante comprado: anuncio mais antigo, desempate por id.
+    // Objeto novo de exibicao, membros nunca mutados.
+    const ordered = [...g.members].sort((a, b) =>
+      (a.listing.createdAt || 0) - (b.listing.createdAt || 0)
+      || String(a.listing.id || '').localeCompare(String(b.listing.id || '')));
+    const rep = ordered[0];
+    g.representativeId = rep.listing.id;
+    g.listingsCount = g.members.length;
+    g.bundleQty = rep.cls.quantity;
+    g.totalQty = g.members.reduce((n, r) => n + r.cls.quantity, 0);
+    g.units = g.totalQty;
+    g.stackCount = g.listingsCount;
+    g.newestAt = Math.max(...g.members.map(r => r.listing.createdAt || 0));
+    g.listing = { ...rep.listing, stackCount: g.listingsCount, listingsCount: g.listingsCount,
+      stackTotalQty: g.totalQty, stackBundleQty: g.bundleQty, representativeId: g.representativeId,
+      stackListingIds: ordered.map(r => r.listing.id) };
+  }
+  return groups;
+}
+
 // Filtro completo da vitrine. filters:
 // { category='all', classId='all', rarities=[] (vazio = todas),
 //   consumable=null, search='', onlyAffordable=false, balance=0,
 //   sort='priceAsc'|'recent'|null, page=1, pageSize=18 }
-// Devolve { total, page, pageCount, pageSize, listings, counts }
-// com listings já paginados (18) e counts por categoria calculado
+// Devolve { total (grupos), totalUnits, totalListings, page,
+// pageCount, pageSize, listings, counts, countsUnits } com listings
+// já agrupados e paginados (18 tiles) e counts por categoria (grupos)
+// calculado
 // SEM o filtro de categoria (para o contador nos tiles), mas com
 // todos os outros filtros aplicados.
 function filterMarketListings(listings, filters) {
@@ -11731,32 +11815,37 @@ function filterMarketListings(listings, filters) {
     .filter(({ cls }) => !f.onlyAffordable || cls.priceGlorys <= balance)
     .filter(({ cls }) => tokens.every(t => cls.searchText.includes(t)));
 
-  const counts = { all: rows.length };
-  for (const c of MARKET_CATEGORIES) if (c.id !== 'all') counts[c.id] = 0;
-  counts.cosmetic = 0; counts.unknown = 0;
-  for (const { cls } of rows) counts[cls.category] = (counts[cls.category] || 0) + 1;
+  // Contadores por categoria contam GRUPOS (tiles), nao anuncios:
+  // o estoque inteiro continua no totalUnits e na pilha de cada tile.
+  const allGroups = groupMarketRows(rows);
+  const counts = { all: allGroups.length };
+  const countsUnits = { all: rows.reduce((n, r) => n + r.cls.quantity, 0) };
+  for (const c of MARKET_CATEGORIES) if (c.id !== 'all') { counts[c.id] = 0; countsUnits[c.id] = 0; }
+  counts.cosmetic = 0; counts.unknown = 0; countsUnits.cosmetic = 0; countsUnits.unknown = 0;
+  for (const g of allGroups) {
+    counts[g.cls.category] = (counts[g.cls.category] || 0) + 1;
+    countsUnits[g.cls.category] = (countsUnits[g.cls.category] || 0) + g.units;
+  }
 
   const visible = category === 'all' ? rows : rows.filter(({ cls }) => cls.category === category);
-  if (f.sort === 'priceAsc') {
-    visible.sort((a, b) => a.cls.priceGlorys - b.cls.priceGlorys
-      || b.cls.rarityRank - a.cls.rarityRank
-      || (b.listing.createdAt || 0) - (a.listing.createdAt || 0)
-      || String(a.listing.id || '').localeCompare(String(b.listing.id || '')));
-  } else if (f.sort === 'priceDesc') {
-    visible.sort((a,b)=>b.cls.priceGlorys-a.cls.priceGlorys||(b.listing.createdAt||0)-(a.listing.createdAt||0));
-  } else if (f.sort === 'rarity') {
-    visible.sort((a,b)=>b.cls.rarityRank-a.cls.rarityRank||a.cls.priceGlorys-b.cls.priceGlorys);
-  } else if (f.sort === 'recent') {
-    visible.sort((a, b) => (b.listing.createdAt || 0) - (a.listing.createdAt || 0));
-  }
-  // Sem sort: mantém a ordem recebida (servidor já manda createdAt desc).
-
-  const total = visible.length;
+  // Filtrar, agrupar, ordenar os grupos, paginar: grupo nunca parte
+  // entre paginas e a ordenacao e estavel (desempate pela chave).
+  const visibleGroups = groupMarketRows(visible);
+  const groupTie = (a, b) => a.key.localeCompare(b.key);
+  if (f.sort === 'priceAsc') visibleGroups.sort((a, b) => a.cls.priceGlorys - b.cls.priceGlorys
+    || b.cls.rarityRank - a.cls.rarityRank || b.newestAt - a.newestAt || groupTie(a, b));
+  else if (f.sort === 'priceDesc') visibleGroups.sort((a, b) => b.cls.priceGlorys - a.cls.priceGlorys
+    || b.newestAt - a.newestAt || groupTie(a, b));
+  else if (f.sort === 'rarity') visibleGroups.sort((a, b) => b.cls.rarityRank - a.cls.rarityRank
+    || a.cls.priceGlorys - b.cls.priceGlorys || groupTie(a, b));
+  else if (f.sort === 'recent') visibleGroups.sort((a, b) => b.newestAt - a.newestAt || groupTie(a, b));
+  const total = visibleGroups.length;
+  const totalUnits = visible.reduce((n, r) => n + r.cls.quantity, 0);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.max(1, Math.min(pageCount, Math.floor(Number(f.page) || 1)));
   return {
-    total, page, pageCount, pageSize, counts,
-    listings: visible.slice((page - 1) * pageSize, page * pageSize).map(r => r.listing),
+    total, totalUnits, totalListings: visible.length, page, pageCount, pageSize, counts, countsUnits,
+    listings: visibleGroups.slice((page - 1) * pageSize, page * pageSize).map(g => g.listing),
   };
 }
 
@@ -11926,6 +12015,8 @@ function renderService(id){
   const marketView=filterMarketListings(othersAll,marketFilterState(glorys));
   uiState.marketPage=marketView.page;
   const others=marketView.listings;
+  uiState.marketStackIds=uiState.marketStackIds||{};
+  for(const l of others)if(l.stackListingIds)for(const sid of l.stackListingIds)uiState.marketStackIds[sid]=l.stackListingIds;
   html+=`<div class="mk2Top"><div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b></div>${uiState.marketTab==='others'?npcPotionStripHtml(glorys):''}</div>
   ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'createChar',label:'Vender personagem'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}<div class="mk2Body">`;
   if(uiState.marketTab==='others'){
@@ -11933,13 +12024,13 @@ function renderService(id){
    const rarityColors={common:'#9ca3af',uncommon:'#22c55e',rare:'#3b82f6',epic:'#a855f7',legendary:'#f59e0b',mythic:'#f43f5e'};
    const filtersHtml=`<aside class="mk2Filters" aria-label="Filtros do mercado">
     <input id="marketSearch" class="mk2Search" type="text" placeholder="Buscar item" aria-label="Buscar anúncios" value="${escapeHtml(uiState.marketSearch)}" oninput="uiState.marketSearch=this.value;uiState.marketPage=1;renderService('vendor');const el=document.getElementById('marketSearch');el.focus();el.setSelectionRange(el.value.length,el.value.length)">
-    <h3>Categoria</h3><div class="mk2CatGrid">${MARKET_CATEGORIES.map(c=>{const n=marketView.counts?.[c.id]??'';return `<button type="button" class="mk2Cat${uiState.marketCat===c.id?' mk2On':''}${n===0?' mk2Zero':''}" aria-pressed="${uiState.marketCat===c.id}" onclick="setMarketFilter('marketCat','${c.id}')"><span class="itemArt">${c.id==='pet'?'<span class="mk2PetIcon"></span>':typeArtHtml(catIcons[c.id]||'chestExpand')}</span><span class="mk2CatName">${c.id==='pet'?'Pet':c.label}</span><small>${n}</small></button>`}).join('')}</div>
+    <h3>Categoria</h3><div class="mk2CatGrid">${MARKET_CATEGORIES.map(c=>{const n=marketView.counts?.[c.id]??'';const un=marketView.countsUnits?.[c.id]??'';return `<button type="button" class="mk2Cat${uiState.marketCat===c.id?' mk2On':''}${n===0?' mk2Zero':''}" aria-pressed="${uiState.marketCat===c.id}" aria-label="${c.id==='pet'?'Pet':c.label}, ${n} itens, ${un} unidades" title="${n} itens · ${un} un." onclick="setMarketFilter('marketCat','${c.id}')"><span class="itemArt">${c.id==='pet'?'<span class="mk2PetIcon"></span>':typeArtHtml(catIcons[c.id]||'chestExpand')}</span><span class="mk2CatName">${c.id==='pet'?'Pet':c.label}</span><small>${n}</small></button>`}).join('')}</div>
     <h3>Classe da arma</h3><div class="mk2Chips"><button type="button" class="mk2Chip${uiState.marketClass==='all'?' mk2On':''}" onclick="setMarketFilter('marketClass','all')">Todas</button>${MARKET_PUBLIC_CLASS_IDS.map(id=>`<button type="button" class="mk2Chip${uiState.marketClass===id?' mk2On':''}" aria-pressed="${uiState.marketClass===id}" onclick="setMarketFilter('marketClass','${id}')">${classSpriteHtml(id,'seller')}${MARKET_CLASS_LABELS[id]}</button>`).join('')}</div>
     <h3>Raridade</h3><div class="mk2Gems">${MARKET_RARITY_IDS.map(r=>`<button type="button" class="mk2Gem${(uiState.marketRarities||[]).includes(r)?' mk2On':''}" aria-pressed="${(uiState.marketRarities||[]).includes(r)}" onclick="toggleMarketRarity('${r}')"><i style="background:${rarityColors[r]}"></i>${MARKET_RARITY_LABELS[r]}</button>`).join('')}</div>
     <h3>Consumíveis</h3><div class="mk2Chips"><button type="button" class="mk2Chip${uiState.marketConsumable==='all'?' mk2On':''}" onclick="setMarketFilter('marketConsumable','all')">Todos</button>${MARKET_CONSUMABLE_IDS.map(id=>`<button type="button" class="mk2Chip${uiState.marketConsumable===id?' mk2On':''}" aria-pressed="${uiState.marketConsumable===id}" onclick="setMarketFilter('marketConsumable','${id}')">${MARKET_CONSUMABLE_LABELS[id]}</button>`).join('')}</div>
    </aside>`;
    html+=`<div class="mk2Layout">${filtersHtml}<div>
-    <div class="mk2Bar"><span class="mk2Count">${marketView.total} de ${othersAll.length} anúncios</span>
+    <div class="mk2Bar"><span class="mk2Count">${marketView.total} itens · ${marketView.totalUnits} un.</span>
     <label>Ordenar <select aria-label="Ordenar anúncios" onchange="uiState.marketSort=this.value;uiState.marketPage=1;renderService('vendor')">
      <option value="priceAsc"${uiState.marketSort==='priceAsc'?' selected':''}>Menor preço</option>
      <option value="priceDesc"${uiState.marketSort==='priceDesc'?' selected':''}>Maior preço</option>
@@ -11948,7 +12039,7 @@ function renderService(id){
     <label><input type="checkbox" ${uiState.marketOnlyAffordable?'checked':''} onchange="uiState.marketOnlyAffordable=this.checked;uiState.marketPage=1;renderService('vendor')"> Só o que meu saldo paga</label>
     <span class="small">Taxa de 5% do vendedor</span></div>
     <div class="mk2Grid">${others.map(listing=>listingTileHtml(listing,'marketOthers',
-      [{label:glorys>=listing.priceGlorys?`Comprar por ${listing.priceGlorys} Glorys`:'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="mk2Empty">Nenhum anúncio neste filtro.</div>'}</div>
+      [{label:glorys>=listing.priceGlorys?(listing.stackCount>1?`Comprar 1 por ${listing.priceGlorys} Glorys`:`Comprar por ${listing.priceGlorys} Glorys`):'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="mk2Empty">Nenhum anúncio neste filtro.</div>'}</div>
     <div class="mk2Pager"><button ${marketView.page<=1?'disabled':''} onclick="setMarketPage(${marketView.page-1})" aria-label="Página anterior">‹</button><span>${marketView.page} / ${marketView.pageCount}</span><button ${marketView.page>=marketView.pageCount?'disabled':''} onclick="setMarketPage(${marketView.page+1})" aria-label="Próxima página">›</button></div>
    </div></div>`;
   }else if(uiState.marketTab==='mine'){
@@ -12104,12 +12195,15 @@ function npcPotionShopHtml(glorys){
 }
 function doBuyListing(id){
  const listing=game.market.listings.find(l=>l.id===id);
- if(!listing)return toast('Anúncio não encontrado ou já vendido.');
+ if(!listing){toast('Esse anúncio já vendeu. A vitrine foi atualizada.');renderService('vendor');return}
  if(isServerMarketListing(listing)&&!isOnlineMode())return toast('Anúncio do servidor só compra online, com confirmação do servidor.');
  const price=listing.priceGlorys,fee=marketFeeGlorys(price),net=marketSellerNetGlorys(price);
  const qty=listing.quantity||listing.item.count||1,balance=marketGlorysBalance();
  if(listing.sourceType==='character')return uxConfirm('Comprar personagem?',`${listing.character?.name||'Personagem'} · ${listing.character?.className||''} Nv ${listing.character?.level||1} por ${price} Glorys. Ele vem vazio, sem equipamento, inventário ou poções, e ocupa um slot liberado livre da sua conta. Pets, guild, baú e Glorys não vão junto.${listing.character?.classId==='dualblade'?' Você joga com ele sem liberar a classe: a classe não entra na sua conta.':''} Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
- return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} por ${price} Glorys. Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
+ const stackIds=(uiState.marketStackIds&&uiState.marketStackIds[id])||[];
+ const stackPresent=stackIds.filter(sid=>game.market.listings.some(l=>l.id===sid)).length;
+ const stackNote=stackPresent>1?` Estoque x${stackPresent}: compra 1, restam ${stackPresent-1} iguais.`:'';
+ return uxConfirm('Comprar item?',`${qty}x ${cleanItemName(listing.item)} por ${price} Glorys.${stackNote} Saldo depois: ${balance-price} Glorys.`,'Comprar',()=>doBuyListingConfirmed(id));
 }
 function doBuyListingConfirmed(id){triggerNpcAnim('vendor','wave',1400);
  const result=buyMarketListing(game.player,game.market,id,game.account.ownerId);
@@ -12263,7 +12357,7 @@ function toggleHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.7'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.8'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -14706,7 +14800,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,dayPhase,drawDayNightOverlay,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.7-20261221-lucro-kaito15-mapa2"></script>
+<script src="multiplayer-client.js?v=v4.8-20261221-mercado-pilhado"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

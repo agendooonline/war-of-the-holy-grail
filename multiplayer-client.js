@@ -374,7 +374,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.7-20261221-lucro-kaito15-mapa2';
+  const BUILD_ID = 'v4.8-20261221-mercado-pilhado';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4916,7 +4916,11 @@
       if (onlineSystemsBlocked()) return;
       const listing = currentListings().find(l => l.id === id) || (game.market.listings || []).find(l => l.id === id);
       if (!listing || listing.simulated || !listing.serverListing) {
-        toastSafe('Esse anúncio não é real do servidor. Compra online só com anúncio confirmado.');
+        // Representante da pilha vendeu no meio: recusa sem debitar e
+        // rerenderiza o proximo igual, nunca troca de vendedor.
+        toastSafe(listing ? 'Esse anúncio não é real do servidor. Compra online só com anúncio confirmado.'
+          : 'Esse anúncio já vendeu. Nada foi debitado, a vitrine foi atualizada.');
+        if (typeof renderService === 'function' && game && game.serviceId === 'vendor') renderService('vendor');
         return;
       }
       buyServerListing(listing);
