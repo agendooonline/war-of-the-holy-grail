@@ -395,7 +395,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.13-20261222-velocidade-automatico';
+  const BUILD_ID = 'v4.14-20261222-painel-nao-pausa';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -1281,14 +1281,34 @@
         merged.priestBranch = lc.priestBranch;
       merged.priestFreeRespec = freeRespecIntent ? false : sc.priestFreeRespec;
       merged.inventory = clone(sc.inventory || []);
-      // Equip/desequip local: mesmo conjunto de itens na mochila+corpo,
-      // so mudou de lugar. Arranjo local e o mais novo; servidor vencendo
-      // por slot desfazia equipar e desequipar em corrida de sync.
-      const idSet = c => [...(c.inventory || []), ...Object.values(c.equipment || {}).filter(Boolean)].map(i => i.id).sort().join(',');
-      if (idSet(lc) === idSet(sc) && JSON.stringify(lc.equipment || {}) !== JSON.stringify(sc.equipment || {})) {
+      // Equip/desequip local e a intencao mais nova do jogador: vale
+      // mesmo se o servidor ganhou item no meio (coleta durante a caca
+      // com painel aberto). Condicao: todo item equipado local existe
+      // no servidor (mochila ou corpo) e todo equipado do servidor
+      // existe no local. Mochila mesclada = mochila do servidor (com o
+      // drop novo) sem os equipados locais, mais o que o jogador
+      // desequipou. Item nenhum some nem duplica.
+      const allIds = c => new Set([...(c.inventory || []), ...Object.values(c.equipment || {}).filter(Boolean)].map(i => i.id));
+      const lcIds = allIds(lc), scIds = allIds(sc);
+      const lcEquip = Object.values(lc.equipment || {}).filter(Boolean);
+      const scEquip = Object.values(sc.equipment || {}).filter(Boolean);
+      if (lcEquip.every(i => scIds.has(i.id)) && scEquip.every(i => lcIds.has(i.id))
+        && JSON.stringify(lc.equipment || {}) !== JSON.stringify(sc.equipment || {})) {
         merged.equipment = clone(lc.equipment || {});
-        merged.inventory = clone(lc.inventory || []);
+        const equipIds = new Set(lcEquip.map(i => i.id));
+        const localInvIds = new Set((lc.inventory || []).map(i => i.id));
+        merged.inventory = (sc.inventory || []).filter(i => !equipIds.has(i.id)).map(i => clone(i));
+        for (const item of scEquip) {
+          if (!equipIds.has(item.id) && localInvIds.has(item.id)
+            && !merged.inventory.some(i => i.id === item.id)) merged.inventory.push(clone(item));
+        }
       } else merged.equipment = { ...(lc.equipment || {}), ...(sc.equipment || {}) };
+      // Travar/destravar local tambem e intencao do jogador: o servidor
+      // nunca muda locked sozinho, entao o valor local vence por id.
+      const localLock = new Map([...(lc.inventory || []), ...lcEquip].map(i => [i.id, !!i.locked]));
+      for (const item of [...(merged.inventory || []), ...Object.values(merged.equipment || {}).filter(Boolean)]) {
+        if (localLock.has(item.id)) item.locked = localLock.get(item.id);
+      }
       return merged;
     });
     out.characters = out.characters.map(recalcPoints);
@@ -1642,6 +1662,22 @@
     }
     return run;
   }
+  // PUT de perfil com conflito de revisao: mescla e tenta de novo ate
+  // aplicar (coleta/compra durante a caca sobe a revisao no meio do
+  // salvar; uma tentativa so perdia equipar/travar/bau em silencio).
+  // Esgotou: devolve exhausted para o chamador avisar claro.
+  async function putProfileResolvingConflicts({ put, snapshot, baseRevision, merge, onMerged, maxAttempts = 5 }) {
+    let profile = snapshot, revision = baseRevision, conflicts = 0;
+    while (true) {
+      const res = await put(profile, revision);
+      if (!res || res.status !== 409 || !res.data?.profile) return { ...res, profileSent: profile, conflicts };
+      conflicts++;
+      if (conflicts > maxAttempts) return { ...res, exhausted: true, profileSent: profile, conflicts };
+      profile = merge(profile, res.data.profile);
+      revision = res.data.revision;
+      if (onMerged) onMerged(profile, revision);
+    }
+  }
   async function syncProfileOnce(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
     if (!explicitSnapshot && accountIncomplete()) return false; // sessao restrita: sem sync antes de completar
     if (sessionReplacedFlag && !explicitSnapshot) return false;
@@ -1668,10 +1704,22 @@
     };
     setStatus('Salvando conta no servidor...');
     try {
-      const { status, data } = await api('/api/profile', {
-        method: 'PUT', keepalive,
-        body: JSON.stringify({ profile: snapshotToSend, baseRevision }),
-      }, token);
+      const result = await putProfileResolvingConflicts({
+        put: (profile, revision) => api('/api/profile', {
+          method: 'PUT', keepalive,
+          body: JSON.stringify({ profile, baseRevision: revision }),
+        }, token),
+        snapshot: snapshotToSend,
+        baseRevision,
+        merge: (localProfile, serverProfile) => mergeProfilesMonotonic(localProfile, serverProfile, scope),
+        onMerged: (merged, conflictRevision) => {
+          if (isCurrent() && Number.isInteger(conflictRevision)) serverRevision = conflictRevision;
+          applyServerProfile(merged, { scope });
+          setStatus('Conta mesclada com o servidor, salvando de novo...');
+        },
+      });
+      const { status, data } = result;
+      const sentProfile = result.profileSent;
       if (status === 200 && data.ok) {
         if (isCurrent()) { serverRevision = data.revision; lastSyncAt = Date.now(); }
         const unackedDeletions = clearAckedPendingDeletions(user.id, data.profile);
@@ -1680,41 +1728,28 @@
           // para não ressuscitar item/nível removido no próximo salvamento.
           // Exclusao nao confirmada entra pelo merge (marca barra o slot).
           // Fora da sessao atual, aplica so no espelho do dono.
-          applyAuthoritativeProfile(data.profile, { authoritative: !unackedDeletions.length, scope, localProfile: snapshotToSend });
+          applyAuthoritativeProfile(data.profile, { authoritative: !unackedDeletions.length, scope, localProfile: sentProfile });
           if (isCurrent()) refreshCharacterScreenAfterProfile(scope); // corrections mudaram o espelho: tela acompanha
+        } else if (result.conflicts > 0 && data.profile) {
+          applyAuthoritativeProfile(data.profile,
+            { authoritative: !unackedDeletions.length
+              && Array.isArray(data.corrections) && data.corrections.length > 0, scope, localProfile: sentProfile });
         } else if (unackedDeletions.length && !isCurrent()) {
-          preserveUnacked(snapshotToSend, data.profile);
+          preserveUnacked(sentProfile, data.profile);
         }
         if (unackedDeletions.length && isCurrent()) queueProfileSync();
         setStatus(serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'); return true;
       }
       if (status === 409 && data.profile) {
-        // Conflito nao descarta nada: merge monotonico do snapshot
-        // (explicito inclusive, com pending do dono) + servidor, no
-        // escopo do dono, e reenvia com a revisao do conflito (local,
-        // nunca a revisao global da conta que estiver logada agora).
-        const conflictRevision = data.revision;
-        if (isCurrent()) serverRevision = conflictRevision;
-        const merged = mergeProfilesMonotonic(snapshotToSend, data.profile, scope);
-        applyServerProfile(merged, { scope });
-        setStatus('Conta mesclada com o servidor, salvando de novo...');
-        const retry = await api('/api/profile', { method: 'PUT', keepalive, body: JSON.stringify({ profile: merged, baseRevision: conflictRevision }) }, token);
-        if (retry.status === 200 && retry.data.ok) {
-          if (isCurrent()) { serverRevision = retry.data.revision; lastSyncAt = Date.now(); }
-          const unackedDeletions = clearAckedPendingDeletions(user.id, retry.data.profile);
-          if (retry.data.profile) applyAuthoritativeProfile(retry.data.profile,
-            { authoritative: !unackedDeletions.length &&
-              Array.isArray(retry.data.corrections) && retry.data.corrections.length > 0, scope, localProfile: merged });
-          else if (unackedDeletions.length) preserveUnacked(merged, data.profile);
-          if (unackedDeletions.length && isCurrent()) queueProfileSync();
-          setStatus(serverStorage === 'external' ? 'Conta salva no banco externo' : 'Conta salva no servidor'); return true;
+        // Conflito nao resolveu nem mesclando varias vezes: adota o
+        // servidor e avisa claro que a ultima acao pode nao ter
+        // aplicado. Nunca sumir em silencio.
+        if (isCurrent() && Number.isInteger(data.revision)) serverRevision = data.revision;
+        applyAuthoritativeProfile(data.profile, { scope, localProfile: sentProfile });
+        if (isCurrent()) {
+          toastSafe('Não consegui salvar sua última ação no servidor. Confira o item e tente de novo.');
+          refreshInventoryPanels();
         }
-        if (retry.data && retry.data.profile) {
-          if (isCurrent() && Number.isInteger(retry.data.revision)) serverRevision = retry.data.revision;
-          applyAuthoritativeProfile(retry.data.profile, { scope, localProfile: merged });
-        }
-        // Retry sem perfil/erro: merged (com pending explicito) ja esta
-        // no espelho do dono e a marca continua persistida.
         setStatus('Conta recarregada do servidor'); return false;
       }
       // Sessao substituida da conta velha nao derruba a conta nova.
@@ -3020,7 +3055,7 @@
   }
   canvas.addEventListener('pointerdown',e=>{
     inspectClickCandidate=null;
-    if(e.button!==0||e.altKey||e.ctrlKey||e.metaKey||!game||game.paused)return;
+    if(e.button!==0||e.altKey||e.ctrlKey||e.metaKey||!game||game.paused||painelAberto())return;
     if(e.pointerType==='touch'&&e.clientX<innerWidth*.45)return; // lado do joystick
     const target=remoteAtClientPoint(e.clientX,e.clientY);
     if(target)inspectClickCandidate={id:target.id,name:target.name,pointerId:e.pointerId,x:e.clientX,y:e.clientY,at:Date.now()};
@@ -3035,7 +3070,7 @@
   addEventListener('pointercancel',()=>{inspectClickCandidate=null;},true);
   let inspectHoverAt=0;
   canvas.addEventListener('pointermove',e=>{
-    if(e.pointerType!=='mouse'||!game||game.paused)return;
+    if(e.pointerType!=='mouse'||!game||game.paused||painelAberto())return;
     const now=Date.now();if(now-inspectHoverAt<90)return;inspectHoverAt=now;
     canvas.style.cursor=remoteAtClientPoint(e.clientX,e.clientY)?'pointer':'';
   },{passive:true});
@@ -3461,11 +3496,12 @@
     } catch {}
     return game.player.aimAngle ?? game.player.facing ?? 0;
   }
+  const painelAberto = () => typeof anyPanelOpen === 'function' && anyPanelOpen();
   function moveVector() {
-    // Painel aberto pausa o cliente; o servidor tem que parar junto.
-    // Antes o move seguia com a tecla segurada e o personagem andava
-    // sozinho no servidor enquanto a tela estava pausada.
-    if (game && game.paused) return { x: 0, y: 0 };
+    // Painel aberto bloqueia o input manual local (WASD/toque nao
+    // andam atras do menu), mas NAO pausa o automatico no servidor
+    // (Beta 4.14): heartbeat dx=0 e a caca continua la.
+    if (game && (game.paused || painelAberto())) return { x: 0, y: 0 }; // painel aberto: heartbeat zerado, automatico segue no servidor
     const held = typeof heldMoveVector === 'function' ? heldMoveVector() : null;
     let x = held ? held.dx : (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
     let y = held ? held.dy : (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
@@ -4013,7 +4049,7 @@
   // estado do servidor. Destino vem do servidor para a previsao de
   // movimento local nao brigar com a correcao autoritativa.
   const defaultAutoAttackState = () => ({ enabled: false, pro: false, minLevel: 20, level: 1,
-    basicRadius: 900, priceGlorys: 10000, suspended: false, potionWarning: false, buyingPro: false,
+    basicRadius: 900, priceGlorys: 10000, potionWarning: false, buyingPro: false,
     options: { autoPotionHp: true, levelLimiter: true, collectItems: true,
       wholeMap: true, autoReturnScroll: false, noUncommon: true },
     targetNetId: null, dest: null, anchor: null, reason: null });
@@ -4054,7 +4090,8 @@
       ? Object.fromEntries(Object.entries(defaultAutoAttackState().options)
           .map(([k, d]) => [k, typeof msg.options[k] === 'boolean' ? msg.options[k] : d]))
       : autoAttackState.options;
-    autoAttackState = { ...autoAttackState, ...msg, options: nextOptions };
+    const { suspended: _suspendedIgnorado, ...msgSemPausa } = msg; // Beta 4.14: painel nao pausa; campo velho nao entra no estado
+    autoAttackState = { ...autoAttackState, ...msgSemPausa, options: nextOptions };
     if (typeof window !== 'undefined') window.__WOHG_AUTOATTACK_STATE__ = autoAttackState;
     if (typeof buildSkills === 'function') buildSkills();
     if (typeof renderSettings === 'function'
@@ -4073,12 +4110,8 @@
       if (!isOnline()) { toastSafe('Entre online para usar o autoataque.'); return false; }
       return send({ type: 'autoAttack', enabled: !autoAttackState.enabled });
     },
-    setEnabled: (enabled, suspended) => isOnline() && send({ type: 'autoAttack', enabled: !!enabled, ...(typeof suspended === 'boolean' ? { suspended } : null) }),
+    setEnabled: enabled => isOnline() && send({ type: 'autoAttack', enabled: !!enabled }),
     setOptions: options => isOnline() && send({ type: 'autoAttack', options }),
-    setSuspended: suspended => {
-      if (!autoAttackState.enabled) return false;
-      return send({ type: 'autoAttack', suspended: !!suspended });
-    },
     buyPro: () => {
       if (autoAttackState.pro) { toastSafe('Autoataque Pro já está liberado nesta conta, para sempre. Nada foi debitado.'); return false; }
       if (autoAttackBuyInFlight) { toastSafe('Compra do Autoataque Pro aguardando confirmação do servidor.'); return false; }
@@ -4430,7 +4463,8 @@
       else if (msg.action === 'synthesize') toastSafe('Gema sintetizada para o nível ' + r.gemLevel + '!', 3500);
       else if (msg.action === 'food') toastSafe('Banquete: +55% de HP.', 3500);
       else if (msg.action === 'useReturnScroll' && !msg.duplicate) toastSafe('Pergaminho de Retorno: você voltou para ' + (r.cityName || 'a cidade') + '.', 4000);
-      else if (msg.action === 'storePotion') toastSafe('Poção guardada no contador (Q/R).', 3500);
+      else if (msg.action === 'storePotion') toastSafe((r.quantity || 1) + ' poção(ões) guardada(s) no contador (' + (r.kind === 'potMp' ? 'R' : 'Q') + '). Contador agora: ' + (r.kind === 'potMp' ? r.potMp : r.potHp) + '.', 3500);
+      else if (msg.action === 'withdrawPotion') toastSafe((r.quantity || 1) + ' poção(ões) retirada(s) do contador para a mochila. Contador agora: ' + (r.kind === 'potMp' ? r.potMp : r.potHp) + '.', 3500);
       else if (msg.action === 'expandChest') toastSafe('Baú expandido para ' + r.capacity + ' espaços!', 3500);
       else if (msg.action === 'expandPetInventory') toastSafe('Inventário do pet expandido para ' + r.capacity + ' espaços!', 3500);
       else if (msg.action === 'petDeposit') toastSafe('Item guardado no inventário seguro do pet.', 3000);
@@ -4984,6 +5018,7 @@
   }
   const originalBasicAttack = basicAttack;
   basicAttack = function () {
+    if (painelAberto()) return; // clique atras do painel nao vira ataque manual
     if (!activeDuel && serverProtocol >= 2 && isOnline()) {
       const target = typeof aimTarget === 'function' ? aimTarget() : null;
       const sent = send({ type: 'attack', seq: ++seq, netId: target?.netId || null, targetId: target?.netId || null,
@@ -5007,6 +5042,7 @@
   };
   const originalUseSkill = useSkill;
   useSkill = function (i) {
+    if (painelAberto()) return;
     if (!activeDuel && serverProtocol >= 2 && isOnline()) {
       if (!game || game.paused) return;
       const p = game.player, skill = SKILLS[p.classId]?.[i];
@@ -5065,6 +5101,7 @@
   };
   const originalUsePotion = usePotion;
   usePotion = function (kind) {
+    if (painelAberto()) return;
     if (serverProtocol >= 2 && isOnline()) {
       if (!game || game.paused) return;
       const key = kind === 'mp' || kind === 'potMp' ? 'potMp' : 'potHp';
@@ -5130,6 +5167,14 @@
     // perfil do servidor desfazia depois, parecia que o + nao funcionava).
     if (serverProtocol >= 2 && isOnline()) { sendItemAction(action, fields); return true; }
     if (isOnline() || isConnecting()) { toastSafe('Conecte ao servidor para mexer no pet.'); return true; }
+    return false;
+  };
+  globalThis.__MP_POTION_COUNTER__ = function (action, fields = {}) {
+    // Contador Q/R <-> mochila (Beta 4.14): online so o servidor move,
+    // com requestId idempotente do sendItemAction. Sem conexao nao cai
+    // no caminho local, para nao duplicar nem perder pocao.
+    if (serverProtocol >= 2 && isOnline()) { sendItemAction(action, fields); return true; }
+    if (isOnline() || isConnecting()) { toastSafe('Conecte ao servidor para mover poções do contador. Nada foi movido.'); return true; }
     return false;
   };
   globalThis.__MP_PET_COMMAND__ = function (command, fields = {}) {
@@ -5614,7 +5659,7 @@
     if (typeof priestBranchChoicePending === 'function' && priestBranchChoicePending()) return; // modal da vertente: Enter escolhe, nao abre chat
     const input = document.getElementById('mpChatInput');
     const editing = document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName);
-    if (e.code === 'KeyT' && game && myId && !editing) {
+    if (e.code === 'KeyT' && game && myId && !editing && !painelAberto()) {
       const target = (typeof hudTarget === 'function' ? hudTarget() : null) || (typeof aimTarget === 'function' ? aimTarget() : null);
       if (!party) toastSafe('Entre em uma party para marcar alvo.');
       else if (target?.netId) sendGuarded({ type: 'partyTarget', netId: target.netId, name: target.name, level: target.level });
@@ -5625,7 +5670,7 @@
     const isEnter = e.code === 'Enter' || e.code === 'NumpadEnter';
     const editingOther = editing && document.activeElement !== input;
     if (document.activeElement === input && !chatTyping) closeChatTyping(); // foco sem Enter: revoga e a tecla segue para o jogo
-    if (isEnter && game && myId && document.activeElement !== input && !editingOther) { e.preventDefault(); openChatTyping(); }
+    if (isEnter && game && myId && document.activeElement !== input && !editingOther && !painelAberto()) { e.preventDefault(); openChatTyping(); }
     else if (document.activeElement === input && chatTyping) {
       e.stopPropagation();
       if (isEnter) {
@@ -5640,7 +5685,7 @@
     }
   }, true);
   canvas.addEventListener('mousedown', e => {
-    if (!e.altKey || !game) return;
+    if (!e.altKey || !game || painelAberto()) return;
     const wx = e.clientX / CAMERA_ZOOM + game.camera.x, wy = e.clientY / CAMERA_ZOOM + game.camera.y;
     const target = [...remotes.values()].sort((a, b) => Math.hypot(a.x - wx, a.y - wy) - Math.hypot(b.x - wx, b.y - wy))[0];
     if (target && Math.hypot(target.x - wx, target.y - wy) < 90) {
@@ -5663,7 +5708,7 @@
     get duel() { return activeDuel; },
     get bossChest() { return bossChest; },
     get capabilities() { return [...capabilities]; },
-    syncProfileNow, mergeProfilesMonotonic, applyBuffSync, applyAuthoritativeProfile,
+    syncProfileNow, mergeProfilesMonotonic, putProfileResolvingConflicts, applyBuffSync, applyAuthoritativeProfile,
     logChat, scrollChatToBottom, applyCorrection, renderPanel, onMessage,
     get chatUnread() { return chatUnread; },
     get correction() { return correction; },

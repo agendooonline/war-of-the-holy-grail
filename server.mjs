@@ -3615,7 +3615,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.13-20261222-velocidade-automatico';
+  const COMPILED_BUILD_ID = 'v4.14-20261222-painel-nao-pausa';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -10292,8 +10292,8 @@ export function createGameServer(options = {}) {
               const pend = c.pendingBasic; c.pendingBasic = null;
               if (!pend || !c.player || c.superseded || c.dead || c.ghostUntil || c.player.hp <= 0) return;
               if (pend.internalAuto) {
-                // Suspender painel nao limpa a fila: revalida no disparo.
-                // Auto desligado/suspenso, alvo morto/fora do escopo (raio
+                // Abrir painel nao pausa (Beta 4.14): revalida no disparo.
+                // Auto desligado, alvo morto/fora do escopo (raio
                 // 900 da ancora ou bioma inteiro do Pro) = golpe descartado
                 // em silencio, mira recalculada para o alvo atual.
                 const aa = c.autoAttack;
@@ -10301,7 +10301,7 @@ export function createGameServer(options = {}) {
                 const wholeMap = autoAttackProOf(c) && autoAttackOptionsOf(c).wholeMap;
                 const inScope = !!t && !!aa?.anchor && (wholeMap
                   || Math.hypot(t.x - aa.anchor.x, t.y - aa.anchor.y) <= AUTO_ATTACK_BASIC_RADIUS);
-                if (!aa?.enabled || aa.suspended || c.duelId || inCity(c.player) || !t
+                if (!aa?.enabled || c.duelId || inCity(c.player) || !t
                   || Date.now() < t.deadUntil || t.boss || t.state === 'return'
                   || monsterMapId(t) !== clientMapId(c) || !inScope) return;
                 pend.msg.aimAngle = Math.atan2(t.y - c.player.y, t.x - c.player.x);
@@ -10853,6 +10853,9 @@ export function createGameServer(options = {}) {
       hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, ...extra });
     const fail = message => send(c, { type: 'itemActionResult', action, requestId: requestId || null, ok: false, message,
       profile: publicProfile(c.accountKey), revision: account.revision || 0 });
+    // Morto nao move item/pocao: acao em voo na morte nao duplica nem
+    // ressuscita (permadeath apaga o personagem no finalizeDeath).
+    if (c.dead || c.player.hp <= 0) return fail('Personagem morto. Nada foi movido.');
     // Idempotencia por MAPA de requestIds, nao so o ultimo: replay A-B-A
     // (retry atrasado depois de outra acao) nao pode consumir/rolar de novo.
     if (!isObj(account.server.itemActions)) account.server.itemActions = {};
@@ -10866,7 +10869,7 @@ export function createGameServer(options = {}) {
     }
     account.server.pets = normalizePets(account.server.pets);
     const pets = account.server.pets;
-    if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr', 'petResetAttrs'].includes(action) && !requestId)
+    if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr', 'petResetAttrs', 'storePotion', 'withdrawPotion'].includes(action) && !requestId)
       return fail('Ação do pet precisa de confirmação. Tente de novo.');
     const findOwned = id => {
       const cleanId = sanitizedItemId(id || '');
@@ -11028,14 +11031,53 @@ export function createGameServer(options = {}) {
       });
       if (!used.ok) return fail(used.message);
       result = { ok: true, teleported: true, x: used.x, y: used.y, phase: used.phase, cityName: used.cityName };
-    } else if (action === 'storePotion') {
-      const found = findOwned(msg.itemId);
-      if (!found || (found.item.kind !== 'potion_hp' && found.item.kind !== 'potion_mp') || found.where !== 'inventory') return fail('Poção não encontrada na mochila.');
-      const kind = found.item.kind === 'potion_hp' ? 'potHp' : 'potMp';
-      const qty = Math.max(1, found.item.count || 1);
-      char.inventory = char.inventory.filter(i => i.id !== found.item.id);
-      char[kind] = (char[kind] || 0) + qty;
-      result = { ok: true, kind, quantity: qty, potHp: char.potHp || 0, potMp: char.potMp || 0 };
+    } else if (action === 'storePotion' || action === 'withdrawPotion') {
+      // Beta 4.14 (Marcelo): contador Q/R nao e beco sem saida. Retirar
+      // do contador para a mochila em pilhas (teto 100) e devolver da
+      // mochila para o contador, parcial ou tudo, HP e mana separados.
+      // Servidor manda nas quantidades; requestId torna duplo clique e
+      // retry idempotentes; mochila cheia recusa sem perder nada.
+      const kind = (msg.kind === 'potHp' || msg.kind === 'potMp') ? msg.kind : null;
+      if (action === 'withdrawPotion') {
+        if (!kind) return fail('Poção inválida.');
+        const qty = Number(msg.quantity);
+        if (!Number.isInteger(qty) || qty < 1) return fail('Quantidade inválida para retirar do contador.');
+        if ((char[kind] || 0) < qty) return fail('Contador sem poções suficientes. Nada foi retirado.');
+        const item = normalizeItem({ id: newId('item'), kind: kind === 'potHp' ? 'potion_hp' : 'potion_mp', level: 1, count: Math.min(100, qty) });
+        if (!roomForItem(char.inventory, INVENTORY_CAP, item, qty))
+          return fail('Mochila cheia para essa quantidade. Libere espaço ou retire menos. Nada saiu do contador.');
+        char[kind] -= qty;
+        lowerLootGuardsForPotion(c.accountKey, c.slotIndex, kind, char[kind]);
+        registerItem(c.accountKey, item, 'potion-counter-withdraw');
+        addItemToList(char.inventory, item, qty);
+        recordDeliveryGuard(c.accountKey, c.slotIndex, item);
+        result = { ok: true, kind, quantity: qty, potHp: char.potHp || 0, potMp: char.potMp || 0 };
+      } else if (kind) {
+        const itemKind = kind === 'potHp' ? 'potion_hp' : 'potion_mp';
+        const available = countStack(itemKind); // pilha travada nunca entra
+        const qty = msg.quantity === undefined ? available : Number(msg.quantity);
+        if (!available) return fail('Sem poção destravada na mochila para guardar no contador.');
+        if (!Number.isInteger(qty) || qty < 1 || qty > available)
+          return fail('Quantidade inválida: a mochila tem ' + available + ' destravadas. Nada foi guardado.');
+        consumeStack(itemKind, qty);
+        char[kind] = (char[kind] || 0) + qty;
+        recordDeliveryGuard(c.accountKey, c.slotIndex, kind);
+        result = { ok: true, kind, quantity: qty, potHp: char.potHp || 0, potMp: char.potMp || 0 };
+      } else {
+        const found = findOwned(msg.itemId);
+        if (!found || (found.item.kind !== 'potion_hp' && found.item.kind !== 'potion_mp') || found.where !== 'inventory') return fail('Poção não encontrada na mochila.');
+        if (found.item.locked) return fail('Poção travada. Destrave para guardar no contador.');
+        const k2 = found.item.kind === 'potion_hp' ? 'potHp' : 'potMp';
+        const qty = msg.quantity === undefined ? (found.item.count || 1) : Number(msg.quantity);
+        if (!Number.isInteger(qty) || qty < 1 || qty > (found.item.count || 1))
+          return fail('Quantidade inválida para essa pilha. Nada foi guardado.');
+        lowerLootGuardsForStack(c.accountKey, found.item, qty);
+        if (qty >= (found.item.count || 1)) char.inventory = char.inventory.filter(i => i.id !== found.item.id);
+        else found.item.count -= qty;
+        char[k2] = (char[k2] || 0) + qty;
+        recordDeliveryGuard(c.accountKey, c.slotIndex, k2);
+        result = { ok: true, kind: k2, quantity: qty, potHp: char.potHp || 0, potMp: char.potMp || 0 };
+      }
     } else if (action === 'expandChest') {
       if (countStack('chest_expansion') < 1) return fail('Sem Expansão de Baú na mochila.');
       consumeStack('chest_expansion', 1);
@@ -12094,7 +12136,7 @@ export function createGameServer(options = {}) {
       minLevel: AUTO_ATTACK_MIN_LEVEL, level: char?.level || c.player?.level || 1,
       basicRadius: AUTO_ATTACK_BASIC_RADIUS, priceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS,
       options: autoAttackOptionsOf(c), targetNetId: aa.targetNetId || null,
-      suspended: !!aa.suspended, potionWarning: !!aa.potionWarning,
+      potionWarning: !!aa.potionWarning,
       dest: aa.dest ? { x: Math.round(aa.dest.x), y: Math.round(aa.dest.y),
         stopDist: Math.round(aa.dest.stopDist || 0), kind: aa.dest.kind || 'mob' } : null,
       anchor: aa.anchor ? { x: Math.round(aa.anchor.x), y: Math.round(aa.anchor.y) } : null,
@@ -12105,7 +12147,7 @@ export function createGameServer(options = {}) {
     const state = autoAttackStateFor(c, reason);
     const sig = [state.enabled, state.pro, state.level, state.targetNetId,
       state.dest ? state.dest.x + ':' + state.dest.y + ':' + state.dest.kind : '',
-      state.options.autoPotionHp, state.options.levelLimiter, state.options.collectItems, state.options.wholeMap, state.options.autoReturnScroll, state.options.noUncommon, state.suspended, state.potionWarning,
+      state.options.autoPotionHp, state.options.levelLimiter, state.options.collectItems, state.options.wholeMap, state.options.autoReturnScroll, state.options.noUncommon, state.potionWarning,
       state.reason || ''].join('|');
     if (!force && sig === c.autoAttackSig) return;
     c.autoAttackSig = sig;
@@ -12159,21 +12201,13 @@ export function createGameServer(options = {}) {
         saveSoon(true);
       }
     }
-    if (msg.enabled === false) { stopAutoAttack(c, 'off', false); return reply(true); } // desligar vence suspensao
+    // Beta 4.14 (Marcelo): abrir telas NAO pausa o automatico.
+    // Campo suspended de cliente velho/adulterado e ignorado por
+    // completo: nunca para caca, coleta nem protecao.
+    if (msg.enabled === false) { stopAutoAttack(c, 'off', false); return reply(true); }
     if (c.autoAttack?.enabled && msg.enabled === true) {
       // Religar ja ligado e idempotente: ancora nao move (senao
-      // encadeava o mapa inteiro no basico gratis). So suspensao muda.
-      if (typeof msg.suspended === 'boolean') {
-        c.autoAttack.suspended = msg.suspended;
-        if (msg.suspended) { c.autoAttack.dest = null; c.autoAttack.targetNetId = null; }
-      }
-      return reply(true);
-    }
-    if (typeof msg.suspended === 'boolean' && c.autoAttack?.enabled) {
-      // Painel aberto suspende: servidor nao farma em silencio atras
-      // de menu. Fecha o painel, volta so se estava ligado.
-      c.autoAttack.suspended = msg.suspended;
-      if (msg.suspended) { c.autoAttack.dest = null; c.autoAttack.targetNetId = null; }
+      // encadeava o mapa inteiro no basico gratis).
       return reply(true);
     }
     if (msg.enabled !== true) return reply(true); // so opcoes/consulta
@@ -12181,7 +12215,7 @@ export function createGameServer(options = {}) {
       return reply(false, 'Autoataque libera no nível ' + AUTO_ATTACK_MIN_LEVEL + '.');
     if (c.duelId) return reply(false, 'Autoataque não funciona em duelo.');
     if (inCity(c.player)) return reply(false, 'Autoataque fora da cidade: saia para um bioma e ligue lá.');
-    c.autoAttack = { enabled: true, suspended: msg.suspended === true, targetNetId: null, dest: null, reason: null,
+    c.autoAttack = { enabled: true, targetNetId: null, dest: null, reason: null,
       anchor: { x: c.player.x, y: c.player.y, mapId: clientMapId(c), phase: c.phase === 2 ? 2 : 1 },
       blacklist: c.autoAttack?.blacklist || new Map(), fullDrops: c.autoAttack?.fullDrops || new Map(),
       stuckAt: Date.now(), stuckX: c.player.x, stuckY: c.player.y };
@@ -12207,15 +12241,19 @@ export function createGameServer(options = {}) {
     const pro = autoAttackProOf(c);
     const options = pro ? autoAttackOptionsOf(c)
       : { autoPotionHp: false, levelLimiter: false, collectItems: false, wholeMap: false, autoReturnScroll: false, noUncommon: false };
-    // Painel aberto (suspenso): caca/movimento/coleta pausam, mas a
-    // PROTECAO (pocao/pergaminho abaixo) continua valendo.
+    // Beta 4.14: painel aberto nao pausa nada. Caca, movimento,
+    // coleta e PROTECAO (pocao/pergaminho abaixo) seguem valendo.
     // Pocao HP automatica (Pro): so HP, abaixo de 50%, contador potHp
     // (tecla Q), nao item potion_hp da mochila; mesmo cooldown de 10s
     // do uso manual. Pre-checa para nao spammar vitals.
     if (options.autoPotionHp && c.player.hp > 0 && c.player.hp < c.player.maxHp * 0.5) {
       if ((char.potHp || 0) <= 0) {
         if (!aa.potionWarning) { aa.potionWarning = true;
-          send(c, { type: 'error', message: 'Autoataque Pro: sem poção de HP no contador (Q). Poção item na mochila precisa ser guardada no contador. Autoataque continua sem poção automática.' });
+          const naMochila = (char.inventory || []).filter(i => i.kind === 'potion_hp' && !i.locked)
+            .reduce((n, i) => n + (i.count || 1), 0);
+          send(c, { type: 'error', message: 'Autoataque Pro: contador de HP (Q) zerado'
+            + (naMochila ? ', mas há ' + naMochila + ' Poção de HP na mochila. Abra o inventário e use Guardar no contador: a mochila não é consumida escondida.' : ' e sem Poção de HP na mochila.')
+            + ' Autoataque continua sem poção automática.' });
           sendAutoAttackState(c, true); }
       } else if (now >= Math.max(c.potReadyAt?.potHp || 0, char.potReadyAt?.potHp || 0)) {
         aa.potionWarning = false;
@@ -12261,12 +12299,6 @@ export function createGameServer(options = {}) {
       }
     }
     if (c.player.hp >= c.player.maxHp * 0.2) { aa.scrollRetryAt = 0; aa.scrollWarnAt = 0; aa.scrollFailedNoStock = false; }
-    if (aa.suspended) { // protecao feita; sem movimento/ataque/coleta
-      aa.dest = null; aa.targetNetId = null;
-      stepPlayerMovement(c, 0, 0, dt, now); c.player.moving = false;
-      sendAutoAttackState(c);
-      return;
-    }
     const mapId = clientMapId(c);
     const wholeMap = pro && options.wholeMap;
     const inScope = (x, y) => wholeMap || Math.hypot(x - aa.anchor.x, y - aa.anchor.y) <= AUTO_ATTACK_BASIC_RADIUS;
