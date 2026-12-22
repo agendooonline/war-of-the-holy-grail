@@ -2,7 +2,16 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b08">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Holy Grail">
+<meta name="description" content="RPG medieval no navegador. A vida é uma só, tente não morrer!">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <title>War of the Holy Grail — Protótipo Fase 0</title>
 <link rel="icon" href="assets/ext-href.webp?v=35fac47a378504b8">
 <style>
@@ -1363,6 +1372,8 @@ html[data-vl-quality="low"] .skill,html[data-vl-quality="low"] button{
   transition:none}
 html[data-vl-quality="low"] .socketPip:not(.empty){box-shadow:none}
 html[data-vl-quality="low"] #identity:before{box-shadow:none}
+/* Beta 4.18 mobile/low: backdrop-filter e caro em GPU de celular */
+html[data-mobile-perf="1"] *,html[data-vl-quality="low"] *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 @media(prefers-reduced-motion:reduce){
   .panel,#inventoryPanel{animation:none}
   .dollFigure{animation:none}
@@ -3312,6 +3323,18 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
  .aaLock{width:20px;height:20px}
 }
 </style>
+<link rel="stylesheet" href="mobile-ui.css?v=v4.18-20261222-mobile-pwa">
+<link rel="stylesheet" href="mobile-controls.css?v=v4.18-20261222-mobile-pwa">
+<style>
+/* Integracao Beta 4.18 (Equipe 3): com controles de toque ativos o
+   campo de chat sai de cima do joystick e vai para o centro embaixo,
+   entre joystick e botoes, em paisagem baixa. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:560px){
+ body.wohg-mc-active #mpChat{left:50%!important;transform:translateX(-50%);
+  bottom:calc(6px + env(safe-area-inset-bottom,0px))!important;width:min(300px,32vw)!important}
+ body.wohg-mc-active #mpChatLog{max-height:72px!important}
+}
+</style>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -3420,7 +3443,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.17</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.18</div>
   </div>
 </section>
 
@@ -5329,7 +5352,27 @@ function chooseRespawnPoint(biome,siblings,players,avoid,rng=Math.random,exclude
 }
 let selectedClass='warrior',game=null,lastTime=performance.now(),toastTimer=0;
 const keys={},mouse={x:innerWidth/2,y:innerHeight/2,down:false};
-function resize(){canvas.width=innerWidth;canvas.height=innerHeight} addEventListener('resize',resize);resize();
+// Beta 4.18 mobile: deteccao so p/ performance (PC intacto). Touch
+// grosso (pointer coarse) + tela pequena; notebook touch grande nao entra.
+function wohgMobilePerf(){try{return !!(window.matchMedia&&matchMedia('(pointer: coarse)').matches&&Math.min(innerWidth,innerHeight)<=560)}catch{return false}}
+window.wohgMobilePerf=wohgMobilePerf;
+try{document.documentElement.dataset.mobilePerf=wohgMobilePerf()?'1':'0'}catch{}
+// Mobile: shadowBlur e ctx.filter sao os custos mais caros por frame
+// em GPU de celular (87 pontos de shadowBlur no cliente, so 21 ja
+// respeitavam o low). Em vez de editar cada ponto, no mobile o setter
+// vira no-op: sombra some, sprite/HP/nome ficam. PC nao entra aqui.
+if(wohgMobilePerf()){try{
+ Object.defineProperty(CanvasRenderingContext2D.prototype,'shadowBlur',{get(){return 0},set(){},configurable:true});
+ Object.defineProperty(CanvasRenderingContext2D.prototype,'filter',{get(){return 'none'},set(){},configurable:true});
+}catch{}}
+// Canvas segue em px CSS (sem multiplicar por devicePixelRatio): DPR
+// efetivo 1 no celular, igual ao PC. Resize com debounce de 150ms no
+// mobile e ignorando so a altura mudar pouco (barra de endereco
+// aparecendo/sumindo nao redimensiona o jogo no meio da luta).
+let wohgResizeTimer=0;
+function resize(){canvas.width=innerWidth;canvas.height=innerHeight}
+function wohgOnResize(){if(!wohgMobilePerf()){resize();return}clearTimeout(wohgResizeTimer);wohgResizeTimer=setTimeout(()=>{if(canvas.width===innerWidth&&Math.abs(canvas.height-innerHeight)<80)return;resize()},150)}
+addEventListener('resize',wohgOnResize);addEventListener('orientationchange',()=>setTimeout(resize,60));resize();
 
 const MAX_LEVEL=100; // teto absoluto; vigente e levelCap (50 antes do Kaito, 100 depois)
 const MAP_LEVEL_CAP_STEP=50; // cada mapa fecha em múltiplo de 50: 50, 100, 150...
@@ -6547,7 +6590,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.17';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.18';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -6668,12 +6711,14 @@ const moveKeyOrder=[];
 function noteMoveKey(code,down){const i=moveKeyOrder.indexOf(code);if(i>=0)moveKeyOrder.splice(i,1);if(down&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))moveKeyOrder.push(code)}
 let touchMove=null; // {id,ox,oy,dx,dy}
 function heldMoveVector(){if(anyPanelOpen())return{dx:0,dy:0};if(touchMove&&(touchMove.dx||touchMove.dy))return{dx:touchMove.dx,dy:touchMove.dy};let dx=((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0),dy=((keys.KeyS||keys.ArrowDown)?1:0)-((keys.KeyW||keys.ArrowUp)?1:0);for(const c of moveKeyOrder){if(!keys[c])continue;if(c==='KeyA'||c==='ArrowLeft')dx=-1;else if(c==='KeyD'||c==='ArrowRight')dx=1;else if(c==='KeyW'||c==='ArrowUp')dy=-1;else if(c==='KeyS'||c==='ArrowDown')dy=1}return{dx,dy}}
-function resetHeldInput(){Object.keys(keys).forEach(k=>keys[k]=false);moveKeyOrder.length=0;mouse.down=false;touchMove=null;if(game){game.inputBuffer=null;game.inputQueue=[]}}
+function resetHeldInput(){Object.keys(keys).forEach(k=>keys[k]=false);moveKeyOrder.length=0;mouse.down=false;touchMove=null;try{window.WOHG_MOBILE_CONTROLS?.reset()}catch{}if(game){game.inputBuffer=null;game.inputQueue=[]}}
 addEventListener('blur',resetHeldInput);document.addEventListener?.('visibilitychange',()=>{if(document.hidden){resetHeldInput();if(game)saveGame(true)}});addEventListener('beforeunload',()=>{if(game)saveGame(true)});addEventListener('pagehide',()=>{if(game)saveGame(true)});
 canvas.addEventListener('pointermove',e=>{
+ if(window.WOHG_MOBILE_CONTROLS?.handleCanvasPointerMove(e))return;
  if(touchMove&&e.pointerId===touchMove.id){const vx=e.clientX-touchMove.ox,vy=e.clientY-touchMove.oy,d=Math.hypot(vx,vy);if(d>14){touchMove.dx=vx/d;touchMove.dy=vy/d}else{touchMove.dx=0;touchMove.dy=0}return}
  mouse.x=e.clientX;mouse.y=e.clientY;if(e.pointerType==='mouse')mouse.down=mouse.down&&!!(e.buttons&1)},{passive:true});
 canvas.addEventListener('pointerdown',e=>{
+ if(window.WOHG_MOBILE_CONTROLS?.handleCanvasPointerDown(e))return;
  if(e.pointerType==='touch'&&game&&!manualInputBlocked()&&!touchMove&&e.clientX<innerWidth*.45){touchMove={id:e.pointerId,ox:e.clientX,oy:e.clientY,dx:0,dy:0};try{canvas.setPointerCapture(e.pointerId)}catch{}return}
  mouse.x=e.clientX;mouse.y=e.clientY;if(e.button===0){
  if(manualInputBlocked()){mouse.down=false;return}
@@ -7420,7 +7465,7 @@ function footprintStyleForBiome(id){
  if(id==='swamp')return{color:'rgba(38,52,24,.5)',life:8,size:15};
  return null;
 }
-function particleBudget(){const q=game&&game.settings?game.settings.quality:'medium';return q==='low'?180:q==='high'?650:380}
+function particleBudget(){const q=typeof effectiveQuality==='function'?effectiveQuality():(game&&game.settings?game.settings.quality:'medium');const base=q==='low'?180:q==='high'?650:380;return (typeof wohgMobilePerf==='function'&&wohgMobilePerf())?Math.min(base,q==='low'?60:120):base}
 function trimFxArrays(){
  if(!game)return;
  const budget=typeof effectiveParticleBudget==='function'?effectiveParticleBudget():particleBudget();
@@ -8573,7 +8618,7 @@ function drawWaterRings(p,bob,anim,phase='back',now=Date.now()){
  ctx.restore();
 }
 function alphaOrbsHtml(orb){if(!orb)return'';const phase=-((Date.now()/1000)%3.52);return `<span class="alphaOrbsHtml" style="--orb:${orb.hex};--orb-glow:${orb.glow}" aria-hidden="true"><i style="animation-delay:${phase.toFixed(3)}s"></i><i style="animation-delay:${(phase-1.76).toFixed(3)}s"></i></span>`} // fase pelo relogio: re-render do painel nao reinicia a orbita; 2a orb meia volta atras (frente/tras)
-function drawAlphaOrbs(p,bob,anim,phase,orb){
+function drawAlphaOrbs(p,bob,anim,phase,orb){if(p.crowdSimplify)return;
  // Beta 4.10 (Marcelo: no mundo nao aparecia, so bolinhas na doll):
  // orbe e orbita maiores e brilho forte. Orbita 117x51 na tela
  // (zoom .75) = rx78 ry34, raio 16.5 no mundo (orb ~25px na tela).
@@ -8598,7 +8643,7 @@ function drawAlphaOrbs(p,bob,anim,phase,orb){
    g.addColorStop(1,'rgba(0,0,0,0)');
    ctx.globalAlpha=alpha;ctx.fillStyle=g;
    ctx.beginPath();ctx.arc(x,y,r*1.9,0,Math.PI*2);ctx.fill();
-   if(!t){ctx.globalAlpha=1;ctx.fillStyle=orb.hex;ctx.shadowColor=orb.hex;ctx.shadowBlur=low?10:26;
+   if(!t){ctx.globalAlpha=1;ctx.fillStyle=orb.hex;ctx.shadowColor=orb.hex;ctx.shadowBlur=low?0:26;
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
     ctx.shadowBlur=0;ctx.fillStyle='rgba(255,255,255,.95)';
     ctx.beginPath();ctx.arc(x-r*.32,y-r*.34,r*.34,0,Math.PI*2);ctx.fill();
@@ -8792,8 +8837,8 @@ function drawMobFrame(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
  ctx.scale((flip?-1:1)*(motion?.stretchX||1),motion?.stretchY||1);
  if(motion?.lean)ctx.transform(1,0,motion.lean,1,0,0);
  ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=true;
- const filters=[];if(MOB_BIOME_FILTER[biomeId])filters.push(MOB_BIOME_FILTER[biomeId]);
- if(hurt&&Math.floor(Date.now()/55)%2===0)filters.push('brightness(2.4) saturate(.25)');
+ const filters=[];const semFiltroMobile=typeof wohgMobilePerf==='function'&&wohgMobilePerf();if(!semFiltroMobile&&MOB_BIOME_FILTER[biomeId])filters.push(MOB_BIOME_FILTER[biomeId]);
+ if(!semFiltroMobile&&hurt&&Math.floor(Date.now()/55)%2===0)filters.push('brightness(2.4) saturate(.25)');
  if(filters.length){try{ctx.filter=filters.join(' ')}catch{}}
  ctx.drawImage(MOB_SPRITE_IMAGES[spriteKey],drawFrame*SPRITE_FRAME,0,SPRITE_FRAME,SPRITE_FRAME,-size/2,-size+size*.19,size,size);
  ctx.restore();return true;
@@ -8911,7 +8956,7 @@ function drawMonster(m,p){
  const moving=m.state==='chase'||m.state==='return'||!!m.netMoving||!!m.wanderMoving;
  const bob=moving?Math.abs(Math.sin(now/120+m.homeX))*4:Math.sin(now/520+m.homeX)*1.4;const introAge=m.introAt?(now-m.introAt)/1000:99,introScale=introAge<.7?1+Math.sin(introAge/.7*Math.PI)*(m.boss?.22:.16):1;if(introAge<.9){ctx.save();ctx.strokeStyle=m.boss?'rgba(239,68,68,.85)':'rgba(232,121,249,.85)';ctx.lineWidth=5;ctx.shadowColor=m.boss?'#ef4444':'#e879f9';ctx.shadowBlur=18;ctx.beginPath();ctx.ellipse(m.x,m.y+(m.boss?62:26),(m.radius+30+introAge*90)*introScale,(m.radius*.45+14+introAge*36)*introScale,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
  const rage=drawBossRage(m,now);
-  drawShadow(m.x,m.y,m.radius*(m.boss?1.5:1.05));
+  if(!window.__WOHG_CROWD_MOBS__)drawShadow(m.x,m.y,m.radius*(m.boss?1.5:1.05));
   if(m.elite||m.boss||m.state==='chase'){ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle=m.boss?'rgba(248,113,113,.82)':m.elite?'rgba(232,121,249,.82)':'rgba(254,240,138,.42)';ctx.lineWidth=m.boss?5:3;ctx.shadowColor=ctx.strokeStyle;ctx.shadowBlur=effectiveQuality()==='low'?0:(m.boss?18:10);ctx.beginPath();ctx.ellipse(m.x,m.y+m.radius*.72,m.radius*1.08,m.radius*.34,0,0,Math.PI*2);ctx.stroke();ctx.restore()}
  if(danger>0){const pulse=1+Math.sin(now/180)*.07;ctx.strokeStyle=danger>=2?'#ef4444':'#fb923c';ctx.lineWidth=4;ctx.beginPath();ctx.arc(m.x,m.y,(m.radius+14)*pulse,0,Math.PI*2);ctx.stroke()}
  const faceAngle=monsterMoveAngle(m,p);
@@ -10063,7 +10108,9 @@ function draw(){
 const aimed=game.settings.aimReticle===false?null:aimTarget();
  if(aimed){ctx.save();ctx.strokeStyle=aimed.level>p.level?'rgba(248,113,113,.95)':'rgba(250,204,21,.95)';ctx.lineWidth=3;ctx.setLineDash([7,6]);ctx.beginPath();ctx.arc(aimed.x,aimed.y,aimed.radius+16+Math.sin(Date.now()/130)*2,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='rgba(0,0,0,.68)';ctx.beginPath();ctx.roundRect(aimed.x-62,aimed.y+aimed.radius+22,124,24,8);ctx.fill();ctx.fillStyle='#fff7d6';ctx.font='bold 11px Georgia';ctx.textAlign='center';ctx.fillText(`${aimed.name} • Nv ${aimed.level}`,aimed.x,aimed.y+aimed.radius+38);ctx.restore()}
  drawQueue.length=0;
- for(const m of game.monsters){const mx=m.boss?260:220,mb=m.boss?400:260;if(!m.dead&&m.x>cam.x-mx&&m.x<cam.x+VIEW_W()+mx&&m.y>cam.y-240&&m.y<cam.y+VIEW_H()+mb)queueDrawTo(drawQueue,m.y,0,m)} // margem inferior pela altura do sprite (boss 304): sem pop na borda
+ let wohgVisibleMobs=0;
+ for(const m of game.monsters){const mx=m.boss?260:220,mb=m.boss?400:260;if(!m.dead&&m.x>cam.x-mx&&m.x<cam.x+VIEW_W()+mx&&m.y>cam.y-240&&m.y<cam.y+VIEW_H()+mb){queueDrawTo(drawQueue,m.y,0,m);wohgVisibleMobs++}}
+ window.__WOHG_CROWD_MOBS__=!!(typeof wohgMobilePerf==='function'&&wohgMobilePerf()&&wohgVisibleMobs>25); // margem inferior pela altura do sprite (boss 304): sem pop na borda
  queueDrawTo(drawQueue,p.y,1,p);
  const petState=ensurePetState();if(petState)queueDrawTo(drawQueue,petState.y,2,petState);
  for(const e of decorQueue)drawQueue.push(e);decorQueue.length=0;
@@ -10071,7 +10118,7 @@ const aimed=game.settings.aimReticle===false?null:aimTarget();
  for(const e of drawQueue){
   if(e.kind===3)drawDecor(e.ref);
   else if(e.kind===0){const m=e.ref,radius=aggressionRadius(m.type,m.level,m.category),adx=m.x-p.x,ady=m.y-p.y,nearR=radius*1.18;
-   if(adx*adx+ady*ady<nearR*nearR||m.state==='alert'||m.state==='chase'){ctx.save();ctx.strokeStyle=m.state==='chase'?'rgba(239,68,68,.34)':m.state==='alert'?'rgba(251,191,36,.42)':'rgba(251,191,36,.16)';ctx.lineWidth=2;ctx.setLineDash([8,10]);ctx.beginPath();ctx.arc(m.x,m.y,radius,0,Math.PI*2);ctx.stroke();ctx.restore()}
+   if(!window.__WOHG_CROWD_MOBS__&&(adx*adx+ady*ady<nearR*nearR||m.state==='alert'||m.state==='chase')){ctx.save();ctx.strokeStyle=m.state==='chase'?'rgba(239,68,68,.34)':m.state==='alert'?'rgba(251,191,36,.42)':'rgba(251,191,36,.16)';ctx.lineWidth=2;ctx.setLineDash([8,10]);ctx.beginPath();ctx.arc(m.x,m.y,radius,0,Math.PI*2);ctx.stroke();ctx.restore()}
    drawMonster(m,p)}
   else if(e.kind===1)drawPlayer(p);
   else drawPet(e.ref,p);
@@ -10232,7 +10279,7 @@ function drawMinimap(){
 let loopErrorShown=false;
 // Ja rebaixado (auto>=1): teto de 2 subpassos de update por frame.
 function loop(now){requestAnimationFrame(loop);if(typeof document!=='undefined'&&document.hidden){lastTime=now;return}const elapsed=Math.max(0,(now-lastTime)/1000);const rawDt=Math.min(.1,elapsed);lastTime=now;let dt=rawDt;if(game&&game.hitStop>0){game.hitStop=Math.max(0,game.hitStop-rawDt);dt*=.32}
- try{if(game)game._frameDtMs=elapsed*1000;updateAutoQuality(Math.min(.25,elapsed));const steps=Math.max(1,Math.min(autoQualityLevel>=1?4:6,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++){if(game)game._timerDt=Math.min(1,elapsed)/steps;update(dt/steps)}draw()}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
+ try{if(game)game._frameDtMs=elapsed*1000;updateAutoQuality(Math.min(.25,elapsed));const steps=Math.max(1,Math.min(autoQualityLevel>=1?4:6,Math.ceil(dt/(1/90))));for(let i=0;i<steps;i++){if(game)game._timerDt=Math.min(1,elapsed)/steps;update(dt/steps)}if(typeof wohgMobilePerf==='function'&&wohgMobilePerf()&&now-(loop._lastDrawAt||0)<15){/* teto ~60fps: pula so o desenho, update ja rodou */}else{loop._lastDrawAt=now;draw()}}catch(err){console.error(err);if(!loopErrorShown){loopErrorShown=true;try{toast('Erro interno registrado no console. O jogo continua rodando.')}catch{}}}}requestAnimationFrame(loop);
 
 function socketText(item){if(item.kind!=='equipment')return'';const sockets=item.sockets||[];return sockets.length?'Sockets: '+sockets.map(g=>g?`💎 ${g.gem} Nv ${g.gemLevel}`:'○ vazio').join(' • '):'Sem sockets'}
 function itemStats(item){if(item.kind!=='equipment')return item.desc||'';const e=itemEffectiveStats(item),parts=[];
@@ -12734,7 +12781,7 @@ function renderHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.17'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.18'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -14082,13 +14129,14 @@ function bestiaryHtml(){
   return `<article class="achBestCard${known?'':' locked'}"><div class="achBestPortrait">${portrait}</div><b>${known?name:'Não visto'}</b><span class="achBestMeta">${biome.name}</span><span class="achBestMeta">${level}</span><span class="achBestKills">${def.boss?'Abates':'Abates comuns'}: ${formatPetNumber(kills)}</span>${pet}</article>`}).join('');
  return `<h3><span class="sideMenuIcon" data-side-icon="skills" aria-hidden="true"></span>Bestiário<small>${discovered}/${entries.length} descobertos</small></h3><div class="achBestGrid">${rows}</div>`;
 }
-let fpsSamples=0,autoQualityLevel=0,fpsSampleSum=0,autoQualityBadWindows=0,autoQualityGoodWindows=0,autoQualityLastChange=0,autoQualityWarmup=90;
+let fpsSamples=0,autoQualityLevel=(typeof wohgMobilePerf==='function'&&wohgMobilePerf())?1:0,fpsSampleSum=0,autoQualityBadWindows=0,autoQualityGoodWindows=0,autoQualityLastChange=0,autoQualityWarmup=90;
 // Qualidade efetiva: manual rebaixada pela automatica (nunca o contrario).
 // Antes o auto so cortava particulas/ANIM24: drawGroundDetail, decor,
 // shadowBlur da cidade e aura seguiam em medium no PC fraco.
 function effectiveQuality(){
  const manual=game&&game.settings?game.settings.quality||'medium':'medium';
  if(manual==='low'||autoQualityLevel>=2)return 'low';
+ if(typeof wohgMobilePerf==='function'&&wohgMobilePerf())return manual==='high'?'medium':'low';
  if(autoQualityLevel===1&&manual==='high')return 'medium';
  return manual;
 }
@@ -14101,11 +14149,12 @@ function updateAutoQuality(dt){
  fpsSamples++;fpsSampleSum+=dt;
  if(fpsSamples<60)return;
  const avg=fpsSamples/Math.max(fpsSampleSum,.001);fpsSamples=0;fpsSampleSum=0;
- const want=avg<38?2:avg<50?1:0;
+ const mobilePerf=typeof wohgMobilePerf==='function'&&wohgMobilePerf();
+ const want=mobilePerf?(avg<50?2:avg<57?1:0):(avg<38?2:avg<50?1:0);
  const now=Date.now();
  if(want>autoQualityLevel){
   autoQualityGoodWindows=0;
-  if(++autoQualityBadWindows<2)return;
+  if(++autoQualityBadWindows<(mobilePerf?1:2))return;
   if(now-autoQualityLastChange<8000)return;
   autoQualityBadWindows=0;autoQualityLastChange=now;autoQualityLevel=want;game.autoQualityLevel=want;
  }else if(want<autoQualityLevel&&avg>57){
@@ -15284,10 +15333,20 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,pushMeleeArcFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.17-20261222-drop-normal"></script>
+<script src="multiplayer-client.js?v=v4.18-20261222-mobile-pwa"></script>
+<script src="mobile-controls.js?v=v4.18-20261222-mobile-pwa"></script>
+<script>try{window.WOHG_MOBILE_CONTROLS?.init({canvasHook:true})}catch{}</script>
+<script src="mobile-ui.js?v=v4.18-20261222-mobile-pwa" defer></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
+</script>
+<script>
+// PWA Beta 4.18: registra o SW de arte. Sem controllerchange e sem
+// reload aqui: quem atualiza a build e a atualizacao automatica.
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
+ addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{})});
+}
 </script>
 </body>
 </html>

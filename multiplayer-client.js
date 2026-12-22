@@ -395,7 +395,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.17-20261222-drop-normal';
+  const BUILD_ID = 'v4.18-20261222-mobile-pwa';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -5572,6 +5572,7 @@
       fake.x = p.x; fake.y = p.y; fake.hp = p.hp; fake.maxHp = p.maxHp; fake.radius = 23; // maxHp real do snapshot dele, barra nao usa derived local
       fake.facing = p.facing; fake.moveAngle = p.moveAngle ?? p.facing;
       fake.aimAngle = p.aimAngle ?? p.facing; fake.moving = !!p.moving;
+      fake.crowdSimplify = !!(typeof wohgMobilePerf === 'function' && wohgMobilePerf() && remotes.size > 15);
       fake.guildName = p.guildName || null; fake.visualType = p.visualType || null; // so o visual publico dele, nunca o equipamento local
       fake.attrs = p.attrs || game.player.attrs; fake.equipment = game.player.equipment;
       fake.inventory = game.player.inventory;
@@ -5598,7 +5599,7 @@
       // drawPlayer, esteja ou não na party/guild.
       drawPlayer(fake);
       if (p.petType && p._petDrawFake && p._petDrawFake.y > fake.y) drawPet(p._petDrawFake, fake); // pet na frente do dono nao some atras do sprite
-      if (p.guildName) {
+      if (p.guildName && !(typeof wohgMobilePerf === 'function' && wohgMobilePerf() && remotes.size > 15)) {
         ctx.save(); ctx.font = 'bold 11px Georgia'; ctx.textAlign = 'center'; ctx.fillStyle = '#bfdbfe';
         ctx.shadowColor = '#000'; ctx.shadowBlur = 5; ctx.fillText('🛡️ ' + p.guildName, p.x, p.y - 62); ctx.restore();
       }

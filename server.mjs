@@ -48,7 +48,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.md': 'text/plain; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json; charset=utf-8', '.md': 'text/plain; charset=utf-8' };
 const clone = v => v === undefined ? undefined : (typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
 const clean = (v, max = 40) => String(v ?? '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, max);
 const num = (v, fallback = 0) => Number.isFinite(+v) ? +v : fallback;
@@ -3673,7 +3673,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.17-20261222-drop-normal';
+  const COMPILED_BUILD_ID = 'v4.18-20261222-mobile-pwa';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -15835,7 +15835,7 @@ export function createGameServer(options = {}) {
   // calculado uma vez por versao do arquivo (mtime+tamanho) e reusado; ETag
   // forte por variante permite 304 na revalidacao.
   const staticGzipCache = new Map();
-  const COMPRESSIBLE_EXT = new Set(['.html', '.js', '.mjs', '.css', '.md']);
+  const COMPRESSIBLE_EXT = new Set(['.html', '.js', '.mjs', '.css', '.md', '.webmanifest', '.svg']);
   function gzippedStatic(full, stat) {
     const key = full + ':' + stat.size + ':' + Math.floor(stat.mtimeMs);
     let entry = staticGzipCache.get(key);
@@ -17614,7 +17614,7 @@ export function createGameServer(options = {}) {
     const dataResolved = path.resolve(dataFile);
     let stat = null;
     try { stat = fs.statSync(full); } catch { stat = null; }
-    if (!(full === ROOT || full.startsWith(ROOT + path.sep)) || full === dataResolved || full.startsWith(dataResolved + '.backup-') || full.startsWith(dataResolved + '.tmp-') || baseName.startsWith('.') || baseName.startsWith('server-data.json') || baseName === 'wohg-backup.json' || !['.html','.js','.css','.webp','.png','.jpg','.jpeg','.gif','.svg','.ico','.woff2','.mp3','.ogg','.wav'].includes(path.extname(full).toLowerCase()) || !stat || stat.isDirectory()) { res.writeHead(404); return res.end('Não encontrado'); }
+    if (!(full === ROOT || full.startsWith(ROOT + path.sep)) || full === dataResolved || full.startsWith(dataResolved + '.backup-') || full.startsWith(dataResolved + '.tmp-') || baseName.startsWith('.') || baseName.startsWith('server-data.json') || baseName === 'wohg-backup.json' || !['.html','.js','.css','.webp','.png','.jpg','.jpeg','.gif','.svg','.ico','.woff2','.mp3','.ogg','.wav','.webmanifest'].includes(path.extname(full).toLowerCase()) || !stat || stat.isDirectory()) { res.writeHead(404); return res.end('Não encontrado'); }
     // Assets versionados por hash de conteudo (?v=...) ficam 30 dias
     // immutable: reload normal nao baixa arte de novo e deploy sem mudar
     // o arquivo mantem a mesma URL. Asset sem versao tambem fica 30 dias,
@@ -17639,7 +17639,8 @@ export function createGameServer(options = {}) {
       'cache-control': cacheControl,
       etag,
     };
-    if (isIndex || ext === '.js' || ext === '.html') { headers['cdn-cache-control'] = 'no-store'; headers['surrogate-control'] = 'no-store'; }
+    if (isIndex || ext === '.js' || ext === '.css' || ext === '.html' || ext === '.webmanifest') { headers['cdn-cache-control'] = 'no-store'; headers['surrogate-control'] = 'no-store'; }
+    if (url.pathname === '/sw.js') headers['service-worker-allowed'] = '/';
     if (COMPRESSIBLE_EXT.has(ext)) headers.vary = 'Accept-Encoding';
     const ifNoneMatch = String(req.headers['if-none-match'] || '');
     if (!isIndex && ifNoneMatch && ifNoneMatch.split(',').some(tag => { const t = tag.trim().replace(/^W\//, ''); return t === '*' || t === etag; })) {

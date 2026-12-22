@@ -1,0 +1,446 @@
+/* =====================================================================
+   War of the Holy Grail - mobile-ui.css (Beta 4.18, Equipe 2 STI2 V2)
+   Frente: MENUS / LOGIN / RESPONSIVO. Nao contem controles de combate
+   (Equipe 1, mobile-controls.*) nem PWA/versao (Equipe 3).
+   Integracao (Equipe 3): <link rel="stylesheet" href="mobile-ui.css?v=...">
+   DEPOIS do <style> do index.html, para vencer as regras de largura do PC
+   em 844x390 / 932x430 / 740x360 / 667x375. PC com mouse nao muda:
+   tudo aqui exige pointer:coarse (toque) ou altura de celular deitado.
+   ===================================================================== */
+
+/* ---------- 1. Toque em qualquer tamanho (tablet incluso) ---------- */
+@media (pointer:coarse){
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+  button,[role=button],.itemTile,.dollSlot,.slotCard,.classBtn,.tabBtn,
+  .mk2Cat,.mk2Chip,.mk2Gem,.stashTab,.buffTile,.skill{
+    touch-action:manipulation;-webkit-touch-callout:none;
+    -webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+  /* teclado aberto (mobile-ui.js mede o visualViewport em qualquer largura) */
+  body.mui-kbd .panel,body.mui-kbd .card{
+    max-height:calc(var(--mui-vvh,100dvh) - 12px)!important}
+  body.mui-kbd .titleScreen{height:var(--mui-vvh,100dvh)}
+  body.mui-kbd .landingHero{display:none!important} /* formulario primeiro */
+  /* iOS nao da zoom ao focar campo com fonte >= 16px */
+  input,select,textarea{font-size:16px!important}
+  input[type=text],input[type=email],input[type=password],input[type=number],
+  input[type=date],input[type=search],select,textarea{min-height:48px}
+  input[type=checkbox]{width:26px;height:26px}
+  /* alvos minimos de 44px que hoje ficam abaixo disso */
+  button{min-height:44px}
+  .tipClose,.heroClose{width:48px!important;height:48px!important;min-height:48px!important}
+  .tipActions button{min-height:48px;flex:1 1 auto}
+  .slotCard .slotDelete{min-height:44px!important;min-width:44px;padding:6px 12px}
+  .slotCard button{min-height:44px}
+  #skills .skill button.autoGear{width:44px!important;height:44px!important}
+  .mk2Chip{min-height:44px!important}
+  .mk2Gem{min-height:44px!important}
+  .mk2Pot button{min-height:44px}
+  .mk2Bar select{min-height:44px}
+  .stashTab{min-height:44px!important;height:44px!important}
+  .buffTile{width:44px;height:44px;flex-basis:44px}
+  #attributesPanel .plus{width:44px!important;height:44px!important;
+    min-height:44px!important;flex:0 0 44px!important;font-size:22px!important}
+  #mpPanel button,#mpSocial button,#mpInvite button{min-height:44px}
+  #mpPanel input,#mpPanel select,#mpSocial input{min-height:48px}
+  #mpInspect .mpInspectClose{width:44px;height:44px;min-height:44px}
+  .petModeBtns button{min-height:44px!important}
+  .filterBtn,.sortBtn{min-width:44px;min-height:44px}
+  /* rolagem interna sem arrastar a pagina atras */
+  .panel,.card,.mk2Body,.termsBody,#mpPanel,#mpSocial,#mpChatLog{
+    overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  /* pista visual de que abas rolam de lado (fade na borda direita) */
+  .tabs,.stashTabs,.skillsClassTabs{
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);
+    mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);
+    scrollbar-width:thin!important}
+  .tabs::-webkit-scrollbar,.stashTabs::-webkit-scrollbar{
+    display:block!important;width:auto!important;height:5px!important}
+  .tabs::-webkit-scrollbar-thumb,.stashTabs::-webkit-scrollbar-thumb{
+    background:#a98243;border-radius:99px}
+}
+/* hover grudado apos o toque: sem deslocar nada sem mouse */
+@media (hover:none){
+  button:hover,.classBtn:hover,.listCard:hover,.equipRow:hover,.attrRow:hover,
+  .itemTile:hover,.dollSlot:hover,.skill:hover,#skills .skill.ready:hover,
+  #topInfo .topActions button:hover,.check:hover{transform:none!important}
+  .itemTile:hover .itemArt,.dollSlot:hover .itemArt{transform:none!important}
+  .classBtn:hover .spritePreview.cardSprite{animation-duration:.72s}
+}
+
+/* ---------- 2. Celular deitado: altura manda (360 a 500px) ---------- */
+/* 844x390, 932x430, 740x360, 667x375 caem aqui mesmo com largura de PC. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  :root{
+    --mui-safe-l:env(safe-area-inset-left,0px);
+    --mui-safe-r:env(safe-area-inset-right,0px);
+    --mui-safe-t:env(safe-area-inset-top,0px);
+    --mui-safe-b:env(safe-area-inset-bottom,0px);
+    --mui-menu-top:118px; /* mobile-ui.js ajusta pela altura real do HUD */
+  }
+  /* ---- paineis: tela cheia util, uma tela quando da, rolagem so dentro ---- */
+  .panel,.card{
+    width:calc(100vw - var(--mui-safe-l) - var(--mui-safe-r) - 14px)!important;
+    max-width:none!important;
+    max-height:calc(100dvh - var(--mui-safe-t) - var(--mui-safe-b) - 12px)!important;
+    padding:10px 12px!important;border-radius:16px!important;
+    overflow-y:auto!important;overflow-x:hidden!important;touch-action:pan-y}
+  .panel h2{font-size:22px!important}
+  .panel h3{font-size:17px;margin:12px 0 7px}
+  .panelHeader{margin-bottom:8px;padding-bottom:8px;gap:10px}
+  .panelHeader .iconBox{width:42px;height:42px}
+  .closeBtn{position:sticky!important;top:0;z-index:9;float:right;
+    min-width:104px;min-height:48px!important;font-size:15px}
+  .panelGrid{gap:12px}
+  .listCard,.equipRow,.attrRow{padding:8px 10px;margin:6px 0;gap:10px}
+  .toolbar{padding:8px;margin:8px 0;gap:7px}
+  .tabs{margin:8px 0;gap:6px;touch-action:pan-x}
+  .tabBtn{min-height:48px!important;padding:8px 14px!important}
+  .overlay{padding:calc(6px + var(--mui-safe-t)) calc(6px + var(--mui-safe-r))
+    calc(6px + var(--mui-safe-b)) calc(6px + var(--mui-safe-l))}
+
+  /* ---- HUD: canto superior esquerdo compacto, cantos de baixo livres ---- */
+  #hud{left:calc(6px + var(--mui-safe-l))!important;
+    top:calc(6px + var(--mui-safe-t))!important;
+    width:min(318px,44vw)!important;min-height:0!important;
+    padding:6px 16px 6px 6px!important;transform:none!important}
+  #hud .hudPortrait{width:54px!important;height:54px!important}
+  #hud .hudPortraitClip .spritePreview.hudSprite{width:66px!important;height:66px!important}
+  #hud .hudPortrait em{min-width:48px!important;font-size:11px!important;
+    padding:1px 7px!important;bottom:-7px!important}
+  #hud .hudMeta{left:66px!important;top:0!important;max-width:calc(100% - 72px)!important}
+  #hud .hudMeta .hudName{font-size:14px!important;line-height:17px!important}
+  #hud .hudMeta .hudClass{font-size:9.5px!important;line-height:12px!important}
+  #hud>.hudBars{padding:32px 6px 0 8px!important}
+  #hud .hudBars .barWrap{height:14px!important;margin:3px 0!important}
+  #hud .hudBars .barText{font-size:10px!important}
+  #buffBar{flex-wrap:nowrap;overflow-x:auto;max-width:100%;
+    touch-action:pan-x;scrollbar-width:none!important}
+  /* pet ao lado do HUD (nao empurra menu), so vida + modo */
+  #petHud{left:calc(100% + 6px)!important;top:0!important;
+    width:min(238px,32vw)!important;padding:6px 10px 6px 6px!important;
+    flex-wrap:nowrap!important}
+  #petHud .petIdentity{flex:0 0 46px!important;width:46px!important}
+  #petHud .hudPortrait{width:42px!important;height:42px!important}
+  #petHud .mobSpritePreview{width:48px!important;height:48px!important}
+  #petHud .hudMeta{left:52px!important;max-width:calc(100% - 58px)!important}
+  #petHud .hudBars{padding:30px 2px 0 6px!important}
+  #petHud .hudBars .barWrap:nth-child(2),#petHud .hudBars .xpWrap{display:none!important}
+  #petHud .petHudActions{position:absolute!important;right:8px;left:8px;top:54px;
+    margin:0!important;flex:none!important}
+  #petHud .petModeBtns{gap:4px;flex-direction:row!important;width:100%}
+  #petHud .petModeBtns button{flex:1 1 0;min-width:0;width:auto!important;
+    height:44px;min-height:44px!important;
+    padding:0 2px!important;font-size:10.5px!important}
+  body.petHudOn #topInfo,body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:auto!important}
+
+  /* zona no topo centro, pequena, sem roubar toque */
+  #topInfo{top:0!important;left:0!important;width:auto!important;
+    max-width:none!important;pointer-events:none}
+  .zonePlaque{position:fixed;top:calc(122px + var(--mui-safe-t));
+    right:calc(6px + var(--mui-safe-r));left:auto;transform:none;
+    padding:5px 8px!important;border-radius:999px;width:104px;text-align:center;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    pointer-events:none;z-index:6}
+  .zonePlaque b{font-size:13.5px!important}
+  .zonePlaque .small{display:none}
+  /* menu 13 botoes: grade 7x2 de 44px sob o HUD, tudo visivel sem rolar */
+  #topInfo .topActions{position:fixed!important;
+    left:calc(6px + var(--mui-safe-l))!important;right:auto!important;
+    top:var(--mui-menu-top)!important;z-index:8;
+    display:grid!important;grid-template-columns:repeat(7,44px);
+    gap:4px!important;padding:5px!important;border-radius:16px!important;
+    border-right:2px solid rgba(217,173,85,.82)!important}
+  #topInfo .topActions button{width:44px!important;height:44px!important;
+    min-width:44px!important;min-height:44px!important;flex:none!important}
+  #topInfo .topActions .sideMenuIcon{width:32px!important;height:32px!important}
+  #characterSwitchIcon{width:34px!important;height:34px!important}
+
+  /* minimapa menor no canto superior direito */
+  #minimapWrap{right:calc(6px + var(--mui-safe-r))!important;
+    top:calc(6px + var(--mui-safe-t))!important;
+    width:104px!important;padding:5px!important;border-radius:16px!important}
+  #minimap{width:92px!important;height:92px!important}
+  #coordsLine{font-size:9.5px!important;min-width:0!important;padding:1px 5px!important}
+
+  /* chefe/alvo abaixo da faixa do topo, sem cobrir HUD nem minimapa */
+  #bossHud,#targetHud{top:calc(112px + var(--mui-safe-t))!important;left:50%!important;
+    transform:translateX(-50%)!important;width:min(400px,46vw)!important;
+    padding:6px 14px 8px!important}
+  #bossHud .barWrap,#targetHud .barWrap{height:16px}
+  #dailyXpBonusBanner{top:calc(172px + var(--mui-safe-t))!important;
+    max-width:calc(100vw - 24px);font-size:12px;padding:6px 12px}
+  #kaitoCounter{top:calc(172px + var(--mui-safe-t))!important;font-size:12px;
+    max-width:calc(100vw - 24px);white-space:normal!important}
+  #toast{bottom:calc(76px + var(--mui-safe-b))!important;font-size:14px;
+    max-width:min(520px,calc(100vw - 24px))!important;padding:9px 16px}
+  body:has(.panel:not(.hidden)) #toast{top:calc(8px + var(--mui-safe-t))!important;bottom:auto!important}
+  #tutorialBox{display:none!important}
+
+  /* hotbar compacta no centro: cantos inferiores livres p/ Equipe 1 */
+  #skills{bottom:calc(5px + var(--mui-safe-b))!important;gap:5px!important;
+    padding:5px 7px!important;border-radius:18px!important;
+    max-width:calc(100vw - 300px)!important}
+  #skills .skill{width:46px!important;height:52px!important;flex:0 0 46px!important;
+    border-radius:13px!important}
+  #skills .skill .name{display:none!important}
+  #skills .skill .key{font-size:9px}
+  #skills .skill button.autoGear{width:44px!important;height:44px!important}
+  #skills .skill .autoGearChip{width:20px;height:20px}
+  #skills .skill .autoStateBadge{bottom:2px;font-size:7.5px}
+
+  /* chat/social/guildas (multiplayer-client.js) sem cobrir os cantos */
+  #mpChat{left:calc(6px + var(--mui-safe-l))!important;
+    bottom:calc(64px + var(--mui-safe-b))!important;width:min(300px,40vw)!important}
+  #mpChatLog{max-height:96px}
+  #mpChat input{min-height:48px}
+  #mpPanel{right:calc(118px + var(--mui-safe-r))!important;
+    top:calc(6px + var(--mui-safe-t))!important;width:min(320px,44vw)!important;
+    max-height:calc(100dvh - 20px)!important}
+  #mpSocial{right:calc(6px + var(--mui-safe-r))!important;
+    top:calc(118px + var(--mui-safe-t))!important;width:min(330px,46vw)!important;
+    max-height:calc(100dvh - 132px)!important}
+  #mpInvite{top:calc(44px + var(--mui-safe-t))!important;max-width:calc(100vw - 24px)}
+  #mpDuelBanner{top:calc(92px + var(--mui-safe-t))!important;max-width:calc(100vw - 24px)}
+  #mpInspect{left:calc(6px + var(--mui-safe-l))!important;top:auto!important;
+    bottom:calc(6px + var(--mui-safe-b))!important;width:min(360px,52vw)!important}
+  #mpInspect .dollStage{height:calc(100dvh - 44px)!important;min-height:0!important}
+  #mpInspect .dollFigure{width:170px!important;height:170px!important;bottom:44px!important}
+  #mpInspect .dollFigure .spritePreview{width:170px!important;height:170px!important}
+
+  /* ---- login / cadastro / selecao: formulario na primeira tela ---- */
+  .titleLayout{padding:4px calc(10px + var(--mui-safe-r)) 10px
+    calc(10px + var(--mui-safe-l))!important;gap:6px!important}
+  .titleHead{display:flex;align-items:center;justify-content:center;gap:12px}
+  .gameLogo{width:min(210px,32vw)!important;max-height:64px!important;
+    object-fit:contain;margin:0!important}
+  .betaBanner{margin:0!important;padding:5px 12px!important;font-size:12px!important}
+  .landingGrid{grid-template-columns:minmax(0,1fr) minmax(340px,1.05fr)!important;
+    gap:12px!important;align-items:start!important}
+  .landingHero{min-height:0!important;padding:12px!important}
+  .landingCopy{padding:12px 14px!important}
+  .landingCopy h2{font-size:clamp(22px,4.6dvh,30px)!important;margin:4px 0}
+  .landingStory{font-size:13px!important;line-height:1.4!important;margin:4px 0}
+  .landingProof{grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:7px!important;margin-top:10px!important}
+  .landingProofCard{min-height:0!important;padding:7px!important}
+  .landingClasses,.landingBiomes{height:38px!important}
+  .landingSprite{width:42px!important;height:42px!important;flex-basis:38px!important}
+  .landingProofCard b{font-size:13.5px!important}
+  .landingProofCard span{font-size:11px!important}
+  .landingMarket{min-height:0!important;padding:8px 11px!important;margin-top:8px}
+  .landingMarketIcon{width:40px!important;height:40px!important;flex-basis:40px!important}
+  .authPanel{margin-top:0!important;padding:12px 14px!important}
+  .authTabs{margin-bottom:9px!important;padding:4px!important}
+  .authTabs button{min-height:48px!important;font-size:15px!important}
+  .authHead h2{font-size:19px!important}
+  .authGrid{gap:8px!important;margin-top:8px!important}
+  .authGrid label{gap:3px;font-size:13px}
+  .authGrid input{min-height:48px!important}
+  .authActions{margin-top:9px!important}
+  .authActions .action{min-height:52px!important;font-size:16px!important}
+  .authRemember,.authDeclaration{min-height:44px;margin-top:6px}
+  .authError{min-height:0;margin-top:6px;font-size:13.5px}
+  .accountFooter{margin-top:8px}
+  .gameVersion{font-size:11.5px}
+  /* selecao: 5 slots em linha, classes em 4 colunas, cabe na altura */
+  .characterSelect{margin-top:8px!important;padding:12px!important}
+  .savedCharacters{grid-template-columns:repeat(5,minmax(0,1fr))!important;
+    gap:7px!important;margin:6px 0!important}
+  .slotCard{min-height:0!important;padding:7px 5px!important;gap:3px}
+  .slotCard .slotArt{width:52px!important;height:52px!important}
+  .slotCard b{font-size:13px!important}
+  .slotCard span{font-size:11px!important}
+  .characterSelect .classes,.classes{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important}
+  .characterSelect .classBtn,.classBtn{min-height:0!important;padding:7px 6px!important}
+  .classBtn .classSpriteWrap{height:64px!important;margin-bottom:4px!important}
+  .classBtn b{font-size:15px!important;margin:3px 0!important}
+  .classBtn span{font-size:11px!important;line-height:1.3!important}
+  .characterSelect .skillPreview,.skillPreview{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important;
+    margin:8px 0!important}
+  .skillPreview .skillCard{padding:7px!important;font-size:11.5px}
+  .characterSelect #charName{min-height:50px!important;font-size:18px!important}
+  .enterBtn{min-height:54px!important;font-size:19px!important;margin-top:10px!important}
+  .characterSwitchGrid{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:8px}
+  .characterSwitchCard{min-height:0!important;padding:9px 6px!important}
+  .characterSwitchArt{width:64px!important;height:64px!important}
+  .termsBox{max-height:calc(100dvh - 16px)!important}
+  .termsFoot button{min-height:52px;width:100%}
+
+  /* ---- inventario: boneco a esquerda, mochila a direita, tile >= 44 ---- */
+  #inventoryPanel{left:50%!important;right:auto!important;top:50%!important;
+    transform:translate(-50%,-50%)!important;
+    display:grid;grid-template-columns:minmax(248px,34%) minmax(0,1fr);
+    grid-template-rows:auto auto auto minmax(0,1fr) auto;
+    column-gap:12px;align-items:start;overflow:hidden!important}
+  #inventoryPanel .panelHeader,#inventoryPanel .heroHead{grid-column:1/-1;margin:0!important}
+  #inventoryPanel .dollStage{grid-column:1;grid-row:2/6;
+    height:calc(100dvh - 118px)!important;min-height:0!important;
+    max-width:none!important;margin:0!important}
+  #inventoryPanel .filterBar{grid-column:2;max-width:none!important;margin:2px 0!important;
+    position:static!important}
+  #inventoryPanel .bagHead{grid-column:2;margin:2px 0!important}
+  #inventoryPanel .bagGrid{grid-column:2;max-width:none!important;margin:0!important;
+    grid-template-columns:repeat(8,minmax(44px,1fr))!important;gap:6px!important;
+    overflow-y:auto;min-height:0;max-height:100%;touch-action:pan-y;
+    overscroll-behavior:contain;padding-bottom:4px}
+  #inventoryPanel .socketStrip{grid-column:1/-1;max-width:none!important;margin:8px 0 0!important}
+  .dollSlot{width:52px!important;height:52px!important;min-height:52px!important}
+  .pos-amulet{left:8px!important;top:8px!important}
+  .pos-earring{right:8px!important;top:8px!important}
+  .pos-helmet{left:50%!important;top:8px!important}
+  .pos-weapon{left:8px!important;top:26%!important}
+  .pos-offhand{right:8px!important;top:26%!important}
+  .pos-gloves{left:8px!important;top:47%!important}
+  .pos-bracelet{right:8px!important;top:47%!important}
+  .pos-armor{left:8px!important;top:68%!important}
+  .pos-ring{right:8px!important;top:68%!important}
+  .pos-boots{left:50%!important;bottom:8px!important;top:auto!important}
+  .pos-visual{left:8px!important;bottom:8px!important;top:auto!important}
+  .dollFigure{width:min(190px,58%)!important;height:auto!important;
+    aspect-ratio:1;bottom:36px!important}
+  .dollFigure .spritePreview{width:100%!important;height:100%!important}
+  .dollPedestal{width:170px!important;height:44px!important;bottom:30px!important}
+  .dollName{bottom:52px!important;font-size:13px}
+  .filterBar input{flex:1;min-width:0}
+  .bagHead h3{margin:0;font-size:16px}
+  .bagHead .bagHint{display:none}
+
+  /* ---- bau: duas grades lado a lado, tile >= 44 ---- */
+  .stashLayout{grid-template-columns:minmax(0,4fr) minmax(0,3fr)!important;gap:12px!important}
+  .stashGrid{grid-template-columns:repeat(8,minmax(44px,1fr))!important;
+    width:100%!important;gap:5px!important}
+  .stashGridChest{grid-template-columns:repeat(6,minmax(44px,1fr))!important;
+    width:100%!important;gap:5px!important}
+  .stashTabs{min-height:48px!important;touch-action:pan-x}
+  .stashBulk button{min-height:48px}
+  .filterBar{flex-wrap:nowrap!important}
+
+  /* ---- mercado: filtros em faixa, grade comeca na primeira tela ---- */
+  #servicePanel.mk2Wide{height:calc(100dvh - 12px)!important;
+    max-height:calc(100dvh - 12px)!important}
+  .mk2Layout{grid-template-columns:236px minmax(0,1fr)!important;gap:10px!important}
+  .mk2Filters{position:static!important;padding:9px!important}
+  .mk2Filters h3{margin:7px 0 5px!important;font-size:13.5px!important}
+  .mk2CatGrid{grid-template-columns:repeat(3,1fr)!important;gap:5px!important}
+  #servicePanel .mk2Cat{min-height:56px!important}
+  .mk2Cat .itemArt{width:30px!important;height:30px!important}
+  .mk2Grid{grid-template-columns:repeat(6,minmax(44px,1fr))!important;gap:8px!important}
+  .mk2Top{margin:2px 0!important;gap:7px!important}
+  .mk2Pot{padding:4px 7px}
+  .mk2Pot .itemArt{width:32px;height:32px}
+  .mk2Bar{margin:0 0 7px!important}
+  .mk2Pager{margin-top:8px!important}
+  .mk2Pager button{min-width:52px;min-height:48px}
+  .mkCreateLayout{grid-template-columns:280px minmax(0,1fr)!important;gap:10px!important}
+  .mkCreateSide{padding:11px!important;gap:8px!important}
+  .mkCreateSide .itemTile{width:72px!important;height:72px!important}
+  .mkCreateGrid{grid-template-columns:repeat(8,minmax(44px,1fr))!important;gap:6px!important}
+  .marketGrid{grid-template-columns:repeat(8,minmax(44px,1fr))!important;gap:6px!important}
+  .npcPotionGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px}
+  .npcPotionCard button{min-height:48px}
+
+  /* ---- skills / ajuda / atributos / ranking / conquistas / pets ---- */
+  #skillsPanel{overflow-y:auto!important;height:auto!important}
+  #skillsPanel .skillDetailGrid{height:auto!important}
+  #skillsPanel .skillsClassTabs{flex-wrap:nowrap!important;overflow-x:auto;touch-action:pan-x}
+  #skillsPanel .skillsClassTabs .tabBtn{flex:1 0 auto}
+  .skillDetailArt{flex-basis:76px!important;width:76px!important;height:76px!important}
+  #helpPanel{overflow-y:auto!important}
+  #helpPanel .helpCols{grid-template-columns:1fr 1fr!important;gap:9px!important}
+  #helpPanel .helpHead{padding-right:120px!important}
+  #helpPanel .helpHead h2{font-size:24px!important}
+  #helpPanel .biomeTile{height:78px!important}
+  #helpPanel .keyRow{min-height:30px}
+  #attributesPanel{overflow-y:auto!important}
+  #attributesPanel .panelGrid{grid-template-columns:1fr 1fr!important}
+  #attributesPanel .attrRow{padding:5px 8px!important}
+  #achievementsPanel{overflow-y:auto!important;height:auto!important}
+  .achGrid{grid-template-columns:1fr 1fr!important;height:auto!important}
+  .achBestGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  .rankPodium{gap:7px}
+  #rankingPanel .rankTabs button{min-height:48px}
+  .petScreen,.petGrid{grid-template-columns:1fr 1fr!important}
+  .petBagGrid{grid-template-columns:repeat(6,minmax(44px,1fr))!important}
+  .petSafeGrid{grid-template-columns:repeat(5,minmax(44px,1fr))!important}
+  .smithForge{grid-template-columns:1fr 1fr 1fr!important;gap:9px!important}
+  .smithDoll{height:calc(100dvh - 150px)!important;min-height:0!important}
+  #bigMapPanel svg{width:min(94vw,calc(100dvh - 120px))!important;
+    max-height:calc(100dvh - 120px)!important}
+  .deathCard{max-height:calc(100dvh - 16px);padding:16px 20px!important;overflow-y:auto}
+  .deathStage{height:84px!important}
+  .deathActions button{min-height:54px}
+  .loadingLogo{width:min(320px,60vw)!important}
+  .loadingTip{display:none}
+
+  /* tooltip fixado vira cartao tocavel acima de tudo */
+  #itemTooltip{width:min(340px,calc(100vw - 20px))!important;
+    max-height:calc(100dvh - 20px)!important;overflow-y:auto;
+    touch-action:pan-y;overscroll-behavior:contain;z-index:120!important}
+  #itemTooltip.pinned{pointer-events:auto}
+}
+
+/* telas bem baixas (740x360, 667x375): aperta mais um degrau */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:400px){
+  .landingProof{display:none!important} /* login primeiro, vitrine depois */
+  .landingMarket{display:none!important}
+  .landingStory{display:none!important}
+  .gameLogo{max-height:48px!important}
+  .betaBanner{font-size:11px!important}
+  #hud{width:min(288px,46vw)!important}
+  #petHud{width:min(216px,30vw)!important} /* pet continua visivel e tocavel */
+  #skills .skill{width:44px!important;height:48px!important;flex-basis:44px!important}
+  #skills{max-width:calc(100vw - 252px)!important}
+  #minimapWrap{width:92px!important}
+  #minimap{width:80px!important;height:80px!important}
+  .slotCard .slotArt{width:44px!important;height:44px!important}
+  .classBtn .classSpriteWrap{height:52px!important}
+  .characterSelect .skillPreview{display:none!important}
+  #inventoryPanel{grid-template-columns:minmax(224px,32%) minmax(0,1fr)}
+  .dollSlot{width:48px!important;height:48px!important;min-height:48px!important}
+  .mk2Layout{grid-template-columns:208px minmax(0,1fr)!important}
+  .mk2Grid{grid-template-columns:repeat(5,minmax(44px,1fr))!important}
+}
+
+/* ---------- 3. Celular em pe: pede para girar, login continua usavel ---------- */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:600px){
+  .panel,.card{width:calc(100vw - 14px)!important;
+    max-height:calc(100dvh - 14px)!important;padding:12px!important;
+    overflow-y:auto!important;touch-action:pan-y}
+  .closeBtn{min-height:48px!important;min-width:104px}
+  .tabBtn{min-height:48px!important}
+  .landingGrid{grid-template-columns:minmax(0,1fr)!important}
+  .landingHero{min-height:0!important}
+  .landingProof{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .authGrid{grid-template-columns:minmax(0,1fr)!important}
+  .savedCharacters{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .characterSelect .classes,.classes{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #hud{width:min(330px,calc(100vw - 16px))!important;transform:none!important}
+  #minimapWrap{width:104px!important}
+  #minimap{width:92px!important;height:92px!important}
+  #topInfo .topActions{top:auto!important;bottom:calc(70px + env(safe-area-inset-bottom,0px))!important;
+    right:0!important;max-height:calc(100dvh - 220px);overflow-y:auto;touch-action:pan-y}
+  #topInfo .topActions button{width:46px!important;height:46px!important;
+    min-width:46px!important;min-height:46px!important;flex:0 0 46px!important}
+  #skills{max-width:calc(100vw - 12px)!important;overflow-x:auto!important;
+    touch-action:pan-x;bottom:calc(5px + env(safe-area-inset-bottom,0px))!important}
+  #skills .skill{width:48px!important;height:54px!important;flex:0 0 48px!important}
+  #skills .skill .name{display:none!important}
+  .bagGrid,.marketGrid{grid-template-columns:repeat(6,minmax(44px,1fr))!important}
+  .stashLayout{grid-template-columns:1fr!important}
+  .stashGrid,.stashGridChest{grid-template-columns:repeat(6,minmax(44px,1fr))!important}
+  .mk2Layout{grid-template-columns:1fr!important}
+  .mk2Grid{grid-template-columns:repeat(4,minmax(44px,1fr))!important}
+  .dollStage{height:min(368px,52dvh)!important;min-height:0!important}
+  #itemTooltip{width:min(340px,calc(100vw - 20px))!important;z-index:120!important}
+  /* aviso de girar: so dentro do jogo (HUD visivel), nunca no login */
+  body:has(#hud:not(.hidden))::after{
+    content:"Gire o celular para jogar deitado";
+    position:fixed;left:50%;bottom:calc(132px + env(safe-area-inset-bottom,0px));
+    transform:translateX(-50%);z-index:90;pointer-events:none;
+    padding:9px 18px;border:2px solid rgba(242,201,109,.85);border-radius:999px;
+    background:rgba(20,14,8,.94);color:#ffe9ad;font-weight:900;font-size:14.5px;
+    white-space:nowrap;box-shadow:0 12px 30px rgba(0,0,0,.55)}
+}
