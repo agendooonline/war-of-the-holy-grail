@@ -427,7 +427,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.22-20261222-automatico-pro-5000-selo-travado';
+  const BUILD_ID = 'v4.23-20261222-titulo-beta';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -2153,7 +2153,6 @@
     const replacements = [
       ['Conta local conectada', 'Conta conectada no servidor'],
       ['Personagens, baú, anúncios e guild desta conta.', 'Personagens, baú, anúncios e guild salvos no servidor.'],
-      ['Conta local deste protótipo, salva neste navegador. Conta real do multiplayer exigirá servidor.', 'Conta salva no servidor. CPF só aparece mascarado para você.'],
     ];
     let node;
     while ((node = walker.nextNode())) for (const [from, to] of replacements) node.nodeValue = node.nodeValue.replace(from, to);
