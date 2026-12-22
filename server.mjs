@@ -1036,6 +1036,10 @@ const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem',
 const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock', 'elixir_damage', 'food', 'pliers', 'potion_hp', 'potion_mp', 'return_scroll']);
 const PET_KEYS = new Set();
 for (const b of ALL_BIOMES) if (!b.bossBiome) for (const t of b.types) PET_KEYS.add(b.id + '_' + t); // 15 por mapa, so mob comum; bioma de chefe sem pet
+// Bestiario: descoberta por variante biome_type (ver tipo no mapa 1 nao
+// revela variante do mapa 2); chaves legadas por tipo e boss seguem validas.
+const BESTIARY_KEYS = new Set();
+for (const b of ALL_BIOMES) for (const t of b.types) BESTIARY_KEYS.add(b.id + '_' + t);
 const PET_CATALOG = ALL_BIOMES.filter(b => !b.bossBiome).flatMap(b => b.types.map(mobType => ({
   key: b.id + '_' + mobType, name: b.names?.[mobType] || mobType,
   biomeId: b.id, biomeName: b.name, mobType,
@@ -2700,8 +2704,8 @@ function normalizeCharacter(raw, slotIndex) {
   }
   const stats = isObj(raw.stats) ? raw.stats : {};
   const bestiary = {};
-  if (isObj(raw.bestiary)) for (const [k, v] of Object.entries(raw.bestiary).slice(0, 32)) {
-    if (MONSTER_TYPES[k] && isObj(v)) bestiary[k] = { seen: int(v.seen, 0, 10_000_000, 0), kills: int(v.kills, 0, 10_000_000, 0) };
+  if (isObj(raw.bestiary)) for (const [k, v] of Object.entries(raw.bestiary).slice(0, 64)) {
+    if ((MONSTER_TYPES[k] || BESTIARY_KEYS.has(k)) && isObj(v)) bestiary[k] = { seen: int(v.seen, 0, 10_000_000, 0), kills: int(v.kills, 0, 10_000_000, 0) };
   }
   const char = {
     name, classId: raw.classId, accelerated: false, level, // accelerated e so simulacao local: navegador nao libera skill cedo
@@ -3599,7 +3603,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.9-20261221-autoataque-pro';
+  const COMPILED_BUILD_ID = 'v4.10-20261221-hotbar-auto-esquerda';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -3607,8 +3611,8 @@ export function createGameServer(options = {}) {
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
-  // Sequencia monotona inteira derivada SO do buildId (Beta 4.8 =
-  // 40008, Beta 4.9 = 40009): major*10000+minor aguenta minor de 4
+  // Sequencia monotona inteira derivada SO do buildId (Beta 4.9 =
+  // 40009, Beta 4.10 = 40010): major*10000+minor aguenta minor de 4
   // digitos sem colidir
   // com o major seguinte. Seq enviada pelo cliente e ignorada: cliente
   // velho mandando seq alta forjada nao fura o gate, e servidor legado
@@ -4609,7 +4613,7 @@ export function createGameServer(options = {}) {
         ...(normalizeTermsAcceptance(rawAccount.terms) ? { terms: normalizeTermsAcceptance(rawAccount.terms) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
-        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, autoAttackPro: rawAccount.server?.autoAttackPro === true, autoAttackProAt: Number.isFinite(rawAccount.server?.autoAttackProAt) ? rawAccount.server.autoAttackProAt : null, autoAttackOptions: normalizeAutoAttackOptions(rawAccount.server?.autoAttackOptions), slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
+        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, autoAttackPro: rawAccount.server?.autoAttackPro === true, autoAttackProAt: Number.isFinite(rawAccount.server?.autoAttackProAt) ? rawAccount.server.autoAttackProAt : null, autoAttackProSource: ['purchase','admin-grant'].includes(rawAccount.server?.autoAttackProSource) ? rawAccount.server.autoAttackProSource : null, autoAttackProRevokedAt: Number.isFinite(rawAccount.server?.autoAttackProRevokedAt) ? rawAccount.server.autoAttackProRevokedAt : null, characterLevelAdminAudit: Array.isArray(rawAccount.server?.characterLevelAdminAudit) ? rawAccount.server.characterLevelAdminAudit.slice(-20) : [], autoAttackProAdminAudit: Array.isArray(rawAccount.server?.autoAttackProAdminAudit) ? rawAccount.server.autoAttackProAdminAudit.slice(-20) : [], autoAttackOptions: normalizeAutoAttackOptions(rawAccount.server?.autoAttackOptions), slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
@@ -7052,7 +7056,7 @@ export function createGameServer(options = {}) {
       inc.stats.bridges = clone(old.stats.bridges || {}); // servidor manda: cliente nao forja contador, snapshot velho nao rebaixa
       for (const [type, b] of Object.entries(inc.bestiary)) {
         const ob = old.bestiary?.[type] || { seen: 0, kills: 0 };
-        b.kills = ob.kills || 0; b.seen = Math.max(ob.seen || 0, b.kills);
+        b.kills = ob.kills || 0; b.seen = Math.max(ob.seen || 0, b.seen || 0, b.kills); // seen do cliente preservado: bater sem matar nao perde descoberta ao relogar
       }
       for (const [type, ob] of Object.entries(old.bestiary || {})) if (!inc.bestiary[type]) inc.bestiary[type] = clone(ob);
       // atributos: gastar pontos e livre; diminuir exige 1 pergaminho
@@ -8022,8 +8026,9 @@ export function createGameServer(options = {}) {
     if (rid && account.server.autoAttackBuyRequests[rid] && !accountAutoAttackPro(account)) {
       const sale = (store.glorysLedger?.movements || []).find(mv =>
         mv.type === 'autoattack_pro_sale' && mv.accountKey === accountKey);
-      if (sale) {
+      if (sale && !(Number.isFinite(account.server.autoAttackProRevokedAt) && sale.at <= account.server.autoAttackProRevokedAt)) {
         account.server.autoAttackPro = true;
+        account.server.autoAttackProSource = 'purchase';
         if (!Number.isFinite(account.server.autoAttackProAt))
           account.server.autoAttackProAt = Number.isFinite(sale.at) ? sale.at : Date.now();
       } else delete account.server.autoAttackBuyRequests[rid];
@@ -8041,6 +8046,7 @@ export function createGameServer(options = {}) {
     account.server.glorys = before - AUTO_ATTACK_PRO_PRICE_GLORYS;
     account.server.autoAttackPro = true;
     account.server.autoAttackProAt = Date.now();
+    account.server.autoAttackProSource = 'purchase';
     if (!isObj(account.server.autoAttackOptions)) account.server.autoAttackOptions = normalizeAutoAttackOptions(null);
     const saleId = newId('autoattackpro');
     recordGlorysMovement(store, { id: saleId, type: 'autoattack_pro_sale', accountKey, account,
@@ -9879,9 +9885,10 @@ export function createGameServer(options = {}) {
     if (killerChar) {
       killerChar.kills = (killerChar.kills || 0) + 1;
       killerChar.bestiary = killerChar.bestiary || {};
-      const b = killerChar.bestiary[m.type] || { seen: 0, kills: 0 };
+      const bestiaryKey = m.boss || !m.biome ? m.type : m.biome + '_' + m.type; // variante, nao tipo compartilhado entre fases
+      const b = killerChar.bestiary[bestiaryKey] || { seen: 0, kills: 0 };
       b.seen = Math.max(b.seen, b.kills + 1); b.kills++;
-      killerChar.bestiary[m.type] = b;
+      killerChar.bestiary[bestiaryKey] = b;
       if (m.elite) killerChar.stats.elites++;
       if (m.boss) killerChar.stats.bossKills++;
       if (!m.elite && !m.boss) {
@@ -13621,6 +13628,11 @@ export function createGameServer(options = {}) {
       pets: petAdminState(account),
       characterRenameAudit: (Array.isArray(account.server?.characterRenameAudit) ? account.server.characterRenameAudit : []).slice(-10).map(e => ({ ...e })),
       characterAttrResetAudit: (Array.isArray(account.server?.characterAttrResetAudit) ? account.server.characterAttrResetAudit : []).slice(-10).map(e => ({ ...e })),
+      autoAttackPro: { enabled: accountAutoAttackPro(account),
+        at: Number.isFinite(account.server?.autoAttackProAt) ? account.server.autoAttackProAt : null,
+        source: ['purchase', 'admin-grant'].includes(account.server?.autoAttackProSource) ? account.server.autoAttackProSource : null },
+      characterLevelAdminAudit: (Array.isArray(account.server?.characterLevelAdminAudit) ? account.server.characterLevelAdminAudit : []).slice(-10).map(e => ({ ...e })),
+      autoAttackProAdminAudit: (Array.isArray(account.server?.autoAttackProAdminAudit) ? account.server.autoAttackProAdminAudit : []).slice(-10).map(e => ({ ...e })),
       online: onlineLogins ? onlineLogins.has(account.login) : false,
       createdAt: account.createdAt || null };
   }
@@ -14459,6 +14471,184 @@ export function createGameServer(options = {}) {
         }
       }
       notifyProfile(result.accountKey, 'character-attrs-reset-admin');
+      saveSoon(true);
+    }
+    return result;
+  }
+
+  // Definir nivel de UM personagem pelo dashboard (Beta 4.10, Marcelo
+  // pediu personagem lv20 e nao havia como). Identidade segura: conta
+  // resolvida sem ambiguidade + slot obrigatorio + nome/confirmacao
+  // exatos (homonimo em outra conta nunca e tocado). Regra: XP volta
+  // para 0 no nivel novo; pontos livres recalculados da regra do jogo
+  // (5 + 5 por nivel acima do 1, menos o ja distribuido acima da base
+  // 5), sem duplicar. Se baixar o nivel abaixo do ja distribuido, os
+  // atributos voltam para a base 5 e os pontos do nivel novo ficam
+  // livres (documentado na auditoria). Glorys e itens nao sao tocados.
+  // Online: aplica na hora e sincroniza (nivel, vitais clampados,
+  // perfil), sem derrubar a sessao.
+  async function setCharacterLevelAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    const characterName = clean(body.characterName || body.name || body.character || '', 24).trim();
+    const confirmation = clean(body.confirmation || body.confirm || '', 24).trim();
+    const level = body.level;
+    if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL)
+      return { ok: false, status: 400, code: 'invalid_level', field: 'level',
+        reason: 'Nível inválido. Use um inteiro de 1 a ' + MAX_LEVEL + '.' };
+    if (characterName.length < 2)
+      return { ok: false, status: 400, code: 'character_name_required', reason: 'Informe o nome do personagem.' };
+    if (normalizeLoginName(confirmation) !== normalizeLoginName(characterName))
+      return { ok: false, status: 400, code: 'confirmation_mismatch',
+        reason: 'Confirmação não confere: confirme o nome exato do personagem.' };
+    if (!Number.isInteger(body.slotIndex) || body.slotIndex < 0 || body.slotIndex >= MAX_CHARACTER_SLOTS)
+      return { ok: false, status: 400, code: 'slot_required', field: 'slotIndex',
+        reason: 'Informe o slot exato do personagem (identificação por conta + slot + nome).' };
+    const slot = body.slotIndex;
+    const wantedCreatedAt = Number.isFinite(body.createdAt) && body.createdAt > 0 ? body.createdAt : null;
+    const reason = clean(body.reason || '', 240) || null;
+    const summaryOf = char => ({ name: char.name, classId: char.classId, level: char.level,
+      xp: char.xp, slotIndex: slot, createdAt: char.createdAt || null,
+      attrs: Object.fromEntries(ATTRS.map(k => [k, char.attrs?.[k] || 5])),
+      points: Math.max(0, 5 + 5 * (clamp(char.level, 1, MAX_LEVEL) - 1) -
+        ATTRS.reduce((sum, k) => sum + Math.max(0, (char.attrs?.[k] || 5) - 5), 0)) });
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      const char = (account.profile?.characters || [])[slot];
+      if (!char || normalizeLoginName(char.name) !== normalizeLoginName(characterName) ||
+          (wantedCreatedAt !== null && char.createdAt !== wantedCreatedAt))
+        return { ok: false, status: 404, code: 'character_not_found',
+          reason: 'Personagem não encontrado nesta conta neste slot. Nada foi alterado.',
+          account: accountAdminPublic(accountKey, account) };
+      const before = summaryOf(char);
+      if (char.level === level)
+        return { ok: true, changed: false, existing: true, accountKey, character: before,
+          before, after: before, account: accountAdminPublic(accountKey, account), __noSave: true };
+      const online = [...clients.values()].find(c => c.accountKey === accountKey &&
+        c.slotIndex === slot && c.player && !c.superseded);
+      const hpBefore = online ? online.player.hp : char.hp;
+      const manaBefore = online ? online.player.mana : char.mana;
+      const allocated = ATTRS.reduce((sum, k) => sum + Math.max(0, (char.attrs?.[k] || 5) - 5), 0);
+      const freeBudget = 5 + 5 * (level - 1);
+      const attrsReset = allocated > freeBudget;
+      if (attrsReset) char.attrs = Object.fromEntries(ATTRS.map(k => [k, 5]));
+      char.level = level;
+      char.xp = 0;
+      char.xpCurveVersion = XP_CURVE_VERSION;
+      char.points = attrsReset ? freeBudget : freeBudget - allocated;
+      const d = derived(char, effectiveUnlockedMap());
+      const maxHp = online ? effectiveMaxHp(online, char) : d.maxHp;
+      char.hp = clamp(hpBefore || maxHp, 1, maxHp);
+      char.mana = clamp(manaBefore || 0, 0, d.maxMana);
+      if (!isObj(account.server)) account.server = {};
+      const audit = Array.isArray(account.server.characterLevelAdminAudit)
+        ? account.server.characterLevelAdminAudit : [];
+      const auditEntry = { id: newId('level-audit'), at: Date.now(),
+        action: 'admin-set-character-level', source: 'admin-dashboard',
+        adminLogin: adminLoginUsed,
+        character: { name: char.name, classId: char.classId, slotIndex: slot,
+          createdAt: char.createdAt || null },
+        levelBefore: before.level, levelAfter: level,
+        xpBefore: before.xp, xpAfter: 0,
+        pointsBefore: before.points, pointsAfter: char.points, attrsReset, reason };
+      audit.push(auditEntry);
+      account.server.characterLevelAdminAudit = audit.slice(-20);
+      account.updatedAt = Date.now();
+      bumpRevision(accountKey, 'character-level-admin', false);
+      return { ok: true, changed: true, existing: false, accountKey,
+        character: summaryOf(char), before, after: summaryOf(char),
+        vitals: { hp: Math.round(char.hp), maxHp, mana: Math.round(char.mana), maxMana: d.maxMana },
+        audit: auditEntry, account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      for (const c of clients.values()) {
+        if (c.accountKey !== result.accountKey || !c.player || c.superseded) continue;
+        if (c.slotIndex === result.character.slotIndex &&
+            normalizeLoginName(c.player.name) === normalizeLoginName(result.character.name)) {
+          c.player.level = result.character.level;
+          c.player.maxHp = result.vitals.maxHp; c.player.maxMana = result.vitals.maxMana;
+          c.player.hp = clamp(c.player.hp, 1, result.vitals.maxHp);
+          c.player.mana = clamp(c.player.mana, 0, result.vitals.maxMana);
+          send(c, { type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp,
+            mana: Math.round(c.player.mana), maxMana: c.player.maxMana,
+            serverTime: Date.now(), buffs: buffStateFor(c) });
+          sendAutoAttackState(c, true, 'level-admin');
+          broadcastState(c, true);
+        }
+      }
+      notifyProfile(result.accountKey, 'character-level-admin');
+      saveSoon(true);
+    }
+    return result;
+  }
+
+  // Conceder/revogar Automatico Pro vitalicio pelo dashboard (Beta
+  // 4.10, Marcelo: "libera tambem ataque pago"). Mesmo entitlement da
+  // compra (account.server.autoAttackPro), sem debitar nem creditar
+  // Glorys e sem caminho paralelo. Idempotente. Revogar registra a
+  // origem anterior (compra/concessao) e limpa dedupe de compra para
+  // retry velho nao reativar sem pagar de novo. Uso continua exigindo
+  // nivel 20, igual a compra.
+  async function setAutoAttackProAdmin(accountKey, body = {}, adminLoginUsed = 'admin-token') {
+    if (typeof body.enabled !== 'boolean')
+      return { ok: false, status: 400, code: 'enabled_required', field: 'enabled',
+        reason: 'Informe enabled true (conceder) ou false (revogar).' };
+    const confirmation = clean(body.confirmation || body.confirm || '', 254).trim();
+    const reason = clean(body.reason || '', 240) || null;
+    const result = await commit(() => {
+      const account = store.accounts[accountKey];
+      if (!account) return { ok: false, status: 404, code: 'account_not_found', reason: 'Conta não encontrada.' };
+      if (normalizeLoginName(confirmation) !== normalizeLoginName(account.login))
+        return { ok: false, status: 400, code: 'confirmation_mismatch',
+          reason: 'Confirmação não confere: confirme o login exato da conta.',
+          account: accountAdminPublic(accountKey, account) };
+      if (!isObj(account.server)) account.server = {};
+      const before = accountAutoAttackPro(account);
+      const stateOf = () => ({ enabled: accountAutoAttackPro(account),
+        at: Number.isFinite(account.server.autoAttackProAt) ? account.server.autoAttackProAt : null,
+        source: ['purchase', 'admin-grant'].includes(account.server.autoAttackProSource)
+          ? account.server.autoAttackProSource : null });
+      if (before === body.enabled)
+        return { ok: true, changed: false, existing: true, accountKey,
+          autoAttackPro: stateOf(), account: accountAdminPublic(accountKey, account), __noSave: true };
+      const previousSource = stateOf().source;
+      const purchased = (store.glorysLedger?.movements || []).some(mv =>
+        mv.type === 'autoattack_pro_sale' && mv.accountKey === accountKey);
+      if (body.enabled) {
+        account.server.autoAttackPro = true;
+        account.server.autoAttackProAt = Date.now();
+        account.server.autoAttackProSource = 'admin-grant';
+        if (!isObj(account.server.autoAttackOptions))
+          account.server.autoAttackOptions = normalizeAutoAttackOptions(null);
+      } else {
+        account.server.autoAttackPro = false;
+        account.server.autoAttackProAt = null;
+        account.server.autoAttackProSource = null;
+        account.server.autoAttackProRevokedAt = Date.now();
+        account.server.autoAttackBuyRequests = {};
+      }
+      const audit = Array.isArray(account.server.autoAttackProAdminAudit)
+        ? account.server.autoAttackProAdminAudit : [];
+      const auditEntry = { id: newId('pro-audit'), at: Date.now(),
+        action: body.enabled ? 'admin-grant-autoattack-pro' : 'admin-revoke-autoattack-pro',
+        source: 'admin-dashboard', adminLogin: adminLoginUsed,
+        login: account.login, before, after: body.enabled,
+        previousSource, purchasedBefore: purchased, glorysDelta: 0, reason };
+      audit.push(auditEntry);
+      account.server.autoAttackProAdminAudit = audit.slice(-20);
+      account.updatedAt = Date.now();
+      bumpRevision(accountKey, 'autoattack-pro-admin', false);
+      return { ok: true, changed: true, existing: false, accountKey,
+        autoAttackPro: stateOf(), audit: auditEntry,
+        account: accountAdminPublic(accountKey, account) };
+    });
+    if (result.ok && result.changed) {
+      for (const c of clients.values()) {
+        if (c.accountKey !== result.accountKey || !c.player || c.superseded) continue;
+        if (!result.autoAttackPro.enabled) stopAutoAttack(c, 'admin-revoke');
+        sendAutoAttackState(c, true, 'pro-admin');
+        broadcastState(c, true);
+      }
+      notifyProfile(result.accountKey, 'autoattack-pro-admin');
       saveSoon(true);
     }
     return result;
@@ -15831,6 +16021,42 @@ export function createGameServer(options = {}) {
             return json(200, publicReset);
           }
 
+          if (req.method === 'POST' && (url.pathname === '/api/admin/accounts/set-character-level' ||
+              url.pathname === '/api/admin/accounts/autoattack-pro')) {
+            // Beta 4.10: definir nivel de personagem e conceder/revogar
+            // Automatico Pro pelo dashboard. Conta resolvida sem
+            // ambiguidade (login/email exato vence homonimo; sobrou
+            // mais de uma, 409 com candidatos). Auth admin + CSRF acima.
+            const body = await readBody(16_384);
+            if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
+            const target = clean(body.account || body.login || body.email || '', 254).trim();
+            if (!target) return json(400, { ok: false, field: 'account', reason: 'Informe a conta (login ou email exato).' });
+            const entries = findAccountEntries(target);
+            if (!entries.length) return json(404, { ok: false, code: 'account_not_found', reason: 'Conta não encontrada. Confira login ou email.' });
+            if (entries.length > 1) {
+              const lower = target.toLowerCase();
+              const identity = entries.filter(([key, account]) =>
+                key === lower || account.login?.toLowerCase() === lower ||
+                account.id === target || emailKeyOf(account) === lower);
+              if (identity.length !== 1)
+                return json(409, { ok: false, code: 'account_ambiguous',
+                  reason: 'Achei mais de uma conta com esse nome. Use o login ou email exato.',
+                  candidates: entries.slice(0, 8).map(([key, account]) => accountAdminPublic(key, account)) });
+              entries.splice(0, entries.length, identity[0]);
+            }
+            const [accountKey] = entries[0];
+            const adminLoginUsed = adminCookieSession(req) ? adminLogin : 'admin-token';
+            const result = url.pathname.endsWith('set-character-level')
+              ? await setCharacterLevelAdmin(accountKey, body, adminLoginUsed)
+              : await setAutoAttackProAdmin(accountKey, body, adminLoginUsed);
+            if (!result.ok) return json(result.status || 503, { ok: false, code: result.code,
+              field: result.field,
+              reason: result.conflict ? 'Não consegui salvar no banco. Tente de novo.' : result.reason,
+              account: result.account });
+            const { accountKey: _hiddenAdminAccountKey, ...publicAdmin } = result;
+            return json(200, publicAdmin);
+          }
+
           if (req.method === 'POST' && url.pathname === '/api/admin/accounts/delete-character') {
             // Apagar UM personagem pelo dashboard, permanente: conta
             // resolvida sem ambiguidade, nome + confirmacao exatos,
@@ -16732,6 +16958,11 @@ export function createGameServer(options = {}) {
             return json(result.status || 503, { ok: false, reason: result.reason });
           }
           if (sessionGone()) return sessionGoneJson();
+          // Beta 4.10: perfil salvo pode ter trocado o cosmetico
+          // equipado parado no lugar; broadcast forcado para os remotos
+          // receberem o visualType novo na hora (orbe aparece/some).
+          for (const client of clients.values())
+            if (client.accountKey === accountKey && client.player && !client.superseded) broadcastState(client, true);
           return json(200, result);
         }
         if (req.method === 'GET' && url.pathname === '/api/guild') {

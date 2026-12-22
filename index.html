@@ -1843,6 +1843,8 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .cosmeticSlotRow .itemTile{width:84px;height:84px;flex:0 0 auto}
 .cosmeticGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px}
 .cosmeticGrid .itemTile{width:100%;height:84px}
+.cosmeticGrid .itemTile.cosmeticEquipped{border-color:#ffe9ad;box-shadow:0 0 0 2px rgba(255,233,173,.65),0 0 22px rgba(242,201,109,.55)}
+.cosmeticGrid .itemTile.cosmeticEquipped:after{content:'Equipado';position:absolute;left:50%;bottom:5px;transform:translateX(-50%);z-index:4;padding:2px 8px;border-radius:999px;background:rgba(10,8,5,.88);border:1px solid rgba(255,233,173,.8);color:#ffe9ad;font-size:11px;font-weight:900;letter-spacing:.02em;pointer-events:none;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.cosmeticStage .dollVisualWear,.cosmeticStar,.cosmeticGlow,.waterRings i{animation:none}}
 
 .dollVisualWear{position:absolute;left:11%;top:4%;width:78%;height:78%;z-index:0;pointer-events:none;filter:drop-shadow(0 10px 14px rgba(0,0,0,.55));background-size:contain;background-repeat:no-repeat;background-position:center}
@@ -1854,7 +1856,11 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
 .waterRings i:last-child{transform:rotate(-32deg) scaleY(.42);animation:ringPrecessB 3.6s ease-in-out infinite}
 .waterRings.back{transform:translate(-50%,-50%);z-index:0}
 .waterRings.front{transform:translate(-50%,-38%);z-index:2;clip-path:inset(52% 0 0 0)}
-/* Orbes do Alphatest na doll (Beta 4.5): geometria FIXA em px por
+/* Orbes do Alphatest na doll (Beta 4.5, reforcadas na 4.10 a pedido
+   do Marcelo: na tela real eram duas bolinhas laterais fracas):
+   orbe e orbita maiores, halo da cor da orbe e frente bem maior/
+   brilhante que tras, sem cobrir rosto nem fundir no corpo.
+   Geometria FIXA em px por
    contexto, igual aos aneis de agua. Antes era % da largura do palco:
    em Cosmeticos a dollFigure ocupa a largura toda e a orb virava
    ~90px com orbita de +-46px, as duas fundidas numa bola gigante
@@ -1863,17 +1869,19 @@ input[type=checkbox]{accent-color:#c49a4e;width:22px;height:22px;vertical-align:
    sem transform/z-index de proposito: nao cria stacking context e
    cada orb troca de camada no meio da orbita (frente z3, tras z0,
    sprite z1/z2 no meio), uma na frente e outra atras. */
-.alphaOrbsHtml{--orb-size:32px;--orb-rx:84px;--orb-ry:37px;position:absolute;left:50%;top:58%;width:0;height:0;pointer-events:none}
-.alphaOrbsHtml i{position:absolute;left:0;top:0;width:var(--orb-size);height:var(--orb-size);margin:calc(var(--orb-size)/-2) 0 0 calc(var(--orb-size)/-2);border-radius:50%;background:radial-gradient(circle at 35% 32%,#fff 0 18%,var(--orb-glow) 34%,var(--orb) 68%,rgba(0,0,0,.55) 100%);box-shadow:0 0 14px 3px var(--orb),0 0 4px 1px var(--orb-glow);animation:alphaOrbOrbit 3.52s linear infinite;will-change:transform,opacity}
-.alphaOrbsHtml i:first-child{transform:translate(calc(var(--orb-rx)*-1),0) scale(.91)}
-.alphaOrbsHtml i:last-child{transform:translate(var(--orb-rx),0) scale(.91);animation-delay:-1.76s}
-.cosmeticStage .alphaOrbsHtml{--orb-size:36px;--orb-rx:96px;--orb-ry:42px;top:60%}
-.smithDoll .alphaOrbsHtml{--orb-size:24px;--orb-rx:62px;--orb-ry:27px;top:60%}
-.rankFigure .alphaOrbsHtml{--orb-size:18px;--orb-rx:46px;--orb-ry:20px;top:62%}
-.rankPodiumCard.place0 .rankFigure .alphaOrbsHtml{--orb-size:22px;--orb-rx:56px;--orb-ry:25px}
-@media(max-width:760px){.alphaOrbsHtml{--orb-size:26px;--orb-rx:68px;--orb-ry:30px}.cosmeticStage .alphaOrbsHtml{--orb-size:30px;--orb-rx:80px;--orb-ry:35px}.rankFigure .alphaOrbsHtml{--orb-size:13px;--orb-rx:32px;--orb-ry:14px}.rankPodiumCard.place0 .rankFigure .alphaOrbsHtml{--orb-size:16px;--orb-rx:38px;--orb-ry:17px}}
-@keyframes alphaOrbOrbit{0%{transform:translate(var(--orb-rx),0) scale(.91);z-index:3;opacity:.92;filter:brightness(1)}12.5%{transform:translate(calc(var(--orb-rx)*.707),calc(var(--orb-ry)*.707)) scale(.97);opacity:1}25%{transform:translate(0,var(--orb-ry)) scale(1.04);opacity:1;filter:brightness(1.18)}37.5%{transform:translate(calc(var(--orb-rx)*-.707),calc(var(--orb-ry)*.707)) scale(.97);opacity:1}49%{z-index:3}50%{transform:translate(calc(var(--orb-rx)*-1),0) scale(.91);z-index:0;opacity:.8;filter:brightness(1)}62.5%{transform:translate(calc(var(--orb-rx)*-.707),calc(var(--orb-ry)*-.707)) scale(.85);opacity:.72}75%{transform:translate(0,calc(var(--orb-ry)*-1)) scale(.8);opacity:.68;filter:brightness(.92)}87.5%{transform:translate(calc(var(--orb-rx)*.707),calc(var(--orb-ry)*-.707)) scale(.85);opacity:.72}99%{z-index:0}100%{transform:translate(var(--orb-rx),0) scale(.91);z-index:3;opacity:.92;filter:brightness(1)}}
-@media(prefers-reduced-motion:reduce){.alphaOrbsHtml i{animation:none}}
+.alphaOrbsHtml{--orb-size:38px;--orb-rx:98px;--orb-ry:44px;position:absolute;left:50%;top:60%;width:0;height:0;pointer-events:none}
+.alphaOrbsHtml i{position:absolute;left:0;top:0;width:var(--orb-size);height:var(--orb-size);margin:calc(var(--orb-size)/-2) 0 0 calc(var(--orb-size)/-2);border-radius:50%;background:radial-gradient(circle at 35% 32%,#fff 0 18%,var(--orb-glow) 34%,var(--orb) 68%,rgba(0,0,0,.55) 100%);box-shadow:0 0 24px 7px var(--orb),0 0 9px 2px var(--orb-glow),inset 0 0 10px rgba(255,255,255,.65);animation:alphaOrbOrbit 3.52s linear infinite;will-change:transform,opacity}
+.alphaOrbsHtml i:before{content:'';position:absolute;inset:-52%;border-radius:50%;background:radial-gradient(circle,var(--orb) 0,transparent 68%);opacity:.42;pointer-events:none;animation:alphaOrbHalo 1.76s ease-in-out infinite alternate}
+@keyframes alphaOrbHalo{from{opacity:.28;transform:scale(.86)}to{opacity:.55;transform:scale(1.08)}}
+.alphaOrbsHtml i:first-child{transform:translate(calc(var(--orb-rx)*-1),0) scale(.92)}
+.alphaOrbsHtml i:last-child{transform:translate(var(--orb-rx),0) scale(.96);animation-delay:-1.76s}
+.cosmeticStage .alphaOrbsHtml{--orb-size:46px;--orb-rx:120px;--orb-ry:54px;top:62%}
+.smithDoll .alphaOrbsHtml{--orb-size:29px;--orb-rx:72px;--orb-ry:32px;top:61%}
+.rankFigure .alphaOrbsHtml{--orb-size:21px;--orb-rx:54px;--orb-ry:24px;top:62%}
+.rankPodiumCard.place0 .rankFigure .alphaOrbsHtml{--orb-size:26px;--orb-rx:65px;--orb-ry:29px}
+@media(max-width:760px){.alphaOrbsHtml{--orb-size:31px;--orb-rx:80px;--orb-ry:36px}.cosmeticStage .alphaOrbsHtml{--orb-size:37px;--orb-rx:97px;--orb-ry:44px;top:62%}.rankFigure .alphaOrbsHtml{--orb-size:16px;--orb-rx:40px;--orb-ry:18px}.rankPodiumCard.place0 .rankFigure .alphaOrbsHtml{--orb-size:20px;--orb-rx:48px;--orb-ry:21px}}
+@keyframes alphaOrbOrbit{0%{transform:translate(var(--orb-rx),0) scale(.96);z-index:3;opacity:.96;filter:brightness(1.05) saturate(1.2)}12.5%{transform:translate(calc(var(--orb-rx)*.707),calc(var(--orb-ry)*.707)) scale(1.04);opacity:1}25%{transform:translate(0,var(--orb-ry)) scale(1.14);opacity:1;filter:brightness(1.28) saturate(1.35) drop-shadow(0 0 12px var(--orb))}37.5%{transform:translate(calc(var(--orb-rx)*-.707),calc(var(--orb-ry)*.707)) scale(1.04);opacity:1}49%{z-index:3}50%{transform:translate(calc(var(--orb-rx)*-1),0) scale(.92);z-index:0;opacity:.84;filter:brightness(1) saturate(1.1)}62.5%{transform:translate(calc(var(--orb-rx)*-.707),calc(var(--orb-ry)*-.707)) scale(.84);opacity:.74}75%{transform:translate(0,calc(var(--orb-ry)*-1)) scale(.78);opacity:.68;filter:brightness(.94) saturate(1.05)}87.5%{transform:translate(calc(var(--orb-rx)*.707),calc(var(--orb-ry)*-.707)) scale(.84);opacity:.74}99%{z-index:0}100%{transform:translate(var(--orb-rx),0) scale(.96);z-index:3;opacity:.96;filter:brightness(1.05) saturate(1.2)}}
+@media(prefers-reduced-motion:reduce){.alphaOrbsHtml i,.alphaOrbsHtml i:before{animation:none}}
 @keyframes ringPrecessA{0%,100%{transform:rotate(8deg) scaleY(.30)}50%{transform:rotate(58deg) scaleY(.48)}}
 @keyframes ringPrecessB{0%,100%{transform:rotate(-58deg) scaleY(.48)}50%{transform:rotate(-8deg) scaleY(.30)}}
 .cosmeticStage .waterRings{width:262px;height:168px;top:50%} /* orbita gira mais ao redor do corpo, anel fino, nome limpo */
@@ -3227,7 +3235,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.9</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.10</div>
   </div>
 </section>
 
@@ -3315,7 +3323,11 @@ if(typeof setInterval==='function')setInterval(()=>{try{renderKaitoCounter()}cat
 // Mapa 2 e a fase 2 das mesmas ilhas, travada ate Marcelo liberar.
 let levelCap=50,levelCapUnlocked=false,playerPhase=1;
 function setLevelCap(cap){const next=cap>=100?100:50;levelCap=next;levelCapUnlocked=next>=100;if(typeof updateHud==='function'&&game)updateHud();return levelCap}
-function setPlayerPhase(phase){playerPhase=phase===2?2:1;try{minimapStatic=null}catch{}return playerPhase}
+function setPlayerPhase(phase){const next=phase===2?2:1,changed=next!==playerPhase;playerPhase=next;try{minimapStatic=null}catch{}
+ // Painel aberto nao fica velho na troca de fase (ex.: expulsao do mapa 2
+ // retravado com Conquistas aberto nao pode seguir mostrando o mapa 2).
+ if(changed&&typeof game!=='undefined'&&game){try{const ap=$('achievementsPanel');if(ap&&!ap.classList.contains('hidden')&&typeof renderAchievements==='function')renderAchievements()}catch{}try{const pp=$('petsPanel');if(pp&&!pp.classList.contains('hidden')&&typeof renderPets==='function')renderPets()}catch{}try{const hp=$('helpPanel');if(hp&&!hp.classList.contains('hidden')&&typeof renderHelp==='function')renderHelp()}catch{}try{const bp=$('bigMapPanel');if(bp&&!bp.classList.contains('hidden')&&typeof renderBigMap==='function')renderBigMap()}catch{}}
+ return playerPhase}
 // Marcelo 2026-12-21: portal do mapa 2 no meio da praca, onde ficava a fonte (fonte removida).
 const PHASE_PORTAL={x:CITY_CENTER.x,y:CITY_CENTER.y,r:95};
 const DUALBLADE_PASSIVE_ATTACK_SPEED_MULT=1.25;
@@ -3957,7 +3969,7 @@ function logoutToTitle(){
  try{if(game)saveGame(true)}catch{}
  try{logoutLocalAccount()}catch{try{const store=loadAuthStore();store.sessionUserId=null;saveAuthStore(store)}catch{}}
  try{window.__WOHG_AUTOATTACK__?.reset?.()}catch{} // Pro da conta anterior nao vaza
- game=null;
+ game=null;setPlayerPhase(1); // logout nao deixa fase 2 vazando para o proximo personagem
  try{['hud','skills','minimapWrap','topInfo','bossHud','targetHud','tutorialBox','domeCountdown'].forEach(id=>{const el=$(id);if(el)el.classList.add('hidden')})}catch{}
  try{closePanels()}catch{}
  const death=$('deathScreen');if(death)death.classList.add('hidden');
@@ -4255,7 +4267,7 @@ for(const biome of ALL_BIOMES.filter(b=>!b.bossBiome)){
  for(const mobType of biome.types){
   const base=PET_BASE_DEFS[mobType],key=biome.id+'_'+mobType;
   const mobName=biome.names?.[mobType]||MONSTER_TYPES[mobType].name;
-  PET_DEFS[key]={key,biomeId:biome.id,biomeName:biome.name,mobType,mobName,
+  PET_DEFS[key]={key,biomeId:biome.id,biomeName:biome.name,phase:biome.phase===2?2:1,mobType,mobName,
    name:mobName,skill:petSkillFor(key),spriteKey:biome.id==='forest'?mobType:key,icon:base.icon,color:biome.monsterColor||base.color,glowColor:biome.accent||base.color,ranged:base.ranged,desc:base.desc};
  }
 }
@@ -4311,7 +4323,7 @@ function recordPetKill(m,account=game?game.account:loadAccount()){
 }
 let petFilter='all';
 function petMilestone(kills){const pct=clamp(kills/PET_KILL_GOAL*100,0,100);return pct>=100?'Desbloqueado':pct>=90?'Reta final':pct>=75?'Quase lá':pct>=50?'Metade do caminho':pct>=25?'Farm ganhando corpo':pct>=10?'Primeiros passos':'Começo da caçada'}
-function closestLockedPet(account=game?game.account:loadAccount()){const pets=normalizePetProgress(account);const keys=Object.keys(PET_DEFS).filter(k=>!pets.unlocked[k]);if(!keys.length)return null;const key=keys.sort((a,b)=>(pets.kills[b]||0)-(pets.kills[a]||0))[0];return{key,pet:PET_DEFS[key],kills:pets.kills[key]||0,remaining:Math.max(0,PET_KILL_GOAL-(pets.kills[key]||0)),pct:clamp((pets.kills[key]||0)/PET_KILL_GOAL*100,0,100)}}
+function closestLockedPet(account=game?game.account:loadAccount()){const pets=normalizePetProgress(account);const keys=Object.keys(PET_DEFS).filter(k=>!pets.unlocked[k]&&PET_DEFS[k].phase===(playerPhase===2?2:1));if(!keys.length)return null;const key=keys.sort((a,b)=>(pets.kills[b]||0)-(pets.kills[a]||0))[0];return{key,pet:PET_DEFS[key],kills:pets.kills[key]||0,remaining:Math.max(0,PET_KILL_GOAL-(pets.kills[key]||0)),pct:clamp((pets.kills[key]||0)/PET_KILL_GOAL*100,0,100)}}
 function setPetFilter(filter){petFilter=['all','unlocked','locked','closest'].includes(filter)?filter:'all';renderPets();return petFilter}
 function recallPet(){if(typeof globalThis.__MP_PET_ACTION__==='function'&&globalThis.__MP_PET_ACTION__('petRecall'))return true;const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);if(!pets.active)return false;if(game?.pet){pets.vitals[game.pet.type]={hp:Math.max(0,game.pet.hp||0),mana:Math.max(0,game.pet.mana||0),at:Date.now()};pets.skillReadyAt=Math.max(pets.skillReadyAt||0,game.pet.skillReadyAt||0)}pets.active=null;pets.recalled=true;saveAccount(account);if(game){for(const m of game.monsters)m.petSkillTauntUntil=0;game.pet=null;game._petTypeCache=null;toast('🐾 Pet recolhido.')}renderPets();return true}
 function selectPet(type){
@@ -4459,7 +4471,7 @@ function renderPets(){
  const bagTiles=bagItems.map(item=>itemTileHtml(item,{source:'petBag',id:item.id,noDrag:true,
   
   actions:[{label:'Guardar no pet',onclick:`hideItemTooltip(true);depositPetItem('${onclickArg(item.id)}')`}]}));
- const collection=Object.keys(PET_DEFS).map(key=>{
+ const collection=Object.keys(PET_DEFS).filter(key=>PET_DEFS[key].phase===(playerPhase===2?2:1)||key===activeKey).map(key=>{ // colecao so da fase atual; pet ativo da outra fase continua gerenciavel
   const pet=PET_DEFS[key],isUnlocked=!!pets.unlocked[key],isActive=activeKey===key,kills=pets.kills[key]||0;
   const derived=isUnlocked?petDerivedAttrs(key,pets.progress[key]):null;
   const pct=isUnlocked?(derived.level>=PET_MAX_LEVEL?100:clamp(derived.xp/Math.max(1,derived.xpNext)*100,0,100)):clamp(kills/PET_KILL_GOAL*100,0,100);
@@ -5471,7 +5483,7 @@ function normalizePlayer(player){
  p.classId=characterClassId(p);
  p.level=clamp(Math.floor(finite(p.level,1))||1,1,levelCap);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){const oldCoeff=p.xpCurveVersion>=22?50:p.xpCurveVersion>=21?500:p.xpCurveVersion>=20?2000:1200;const newCoeff=xpCoeffForLevel(p.level);p.xp=p.level>=50?Math.min(MAX_XP_ACCUMULATED,Math.round(Math.max(0,finite(p.xp))*XP_COEFF_LATE/oldCoeff)):Math.min(xpForLevel(p.level)-1,Math.round(clamp(finite(p.xp),0,Math.round(oldCoeff*Math.pow(p.level,1.35))-1)*newCoeff/oldCoeff));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=Math.min(MAX_XP_ACCUMULATED,Math.max(0,finite(p.xp)));p.points=p.points??5;
  p.inventory=Array.isArray(p.inventory)?p.inventory:[];p.equipment=plain(p.equipment);
- delete p['gold'];delete p.quests;delete p.petSpeedUntil;
+ delete p['gold'];delete p.quests;delete p.petSpeedUntil;delete p.visualType; // visual vem do equipamento, nunca de campo velho do espelho
  p.potHp=Math.max(0,Math.floor(finite(p.potHp)));p.potMp=Math.max(0,Math.floor(finite(p.potMp)));p.kills=Math.max(0,Math.floor(finite(p.kills)));p.radius=23;p.playSeconds=Math.max(0,finite(p.playSeconds));
  p.x=finite(p.x,CITY_CENTER.x);p.y=finite(p.y,CITY_CENTER.y+360);
  p.hp=finite(p.hp,1);p.mana=Math.max(0,finite(p.mana));
@@ -5500,6 +5512,7 @@ function startGame(player){
  if(!inCity(player)||!isWalkable(player.x,player.y)){player.x=CITY_CENTER.x;player.y=CITY_CENTER.y+360}
  const chestData=loadChestData();game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:[],projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/CAMERA_ZOOM/2,0,Math.max(0,WORLD.w-innerWidth/CAMERA_ZOOM)),y:clamp(player.y-innerHeight/CAMERA_ZOOM/2,0,Math.max(0,WORLD.h-innerHeight/CAMERA_ZOOM))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:(player.skillReadyAt||[0,0,0,0]).map(v=>Math.max(0,(+v||0)-Date.now())/1000),inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
  account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,zoneLoading:false,loadedBiomes:{},activeMapId:null,lastBiomeId:biomeAt(player.x,player.y).id};activateMap('city',true);
+ setPlayerPhase(1); // troca de personagem na mesma aba nao vaza fase do anterior; welcome do servidor corrige
  $('startScreen').classList.add('hidden');$('deathScreen').classList.add('hidden');
  ['hud','skills','minimapWrap','topInfo'].forEach(id=>$(id).classList.remove('hidden'));
  updateSoundButton();ensurePetState(true);
@@ -5752,6 +5765,7 @@ function petTooltipHtml(key){
  const pet=PET_DEFS[key];if(!pet)return'';
  const account=game?game.account:loadAccount(),pets=normalizePetProgress(account);
  const isUnlocked=!!pets.unlocked[key],isActive=pets.active===key,kills=pets.kills[key]||0;
+ if(pet.phase!==(playerPhase===2?2:1)&&!isActive)return''; // tooltip nao revela pet da outra fase (ativo continua gerenciavel)
  const derived=isUnlocked?petDerivedAttrs(key,pets.progress[key]):null;
  const pct=isUnlocked?(derived.level>=PET_MAX_LEVEL?100:clamp(derived.xp/Math.max(1,derived.xpNext)*100,0,100)):clamp(kills/PET_KILL_GOAL*100,0,100);
  const state=isActive?['active','Ativo']:isUnlocked?['unlocked','Desbloqueado']:['locked','Bloqueado'];
@@ -6338,7 +6352,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath' :'Beta 4.9';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath' :'Beta 4.10';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -6513,14 +6527,15 @@ function buildSkills(){
   if(ok)return;
  }
  game.skillsSignature=skillsSignature;
- $('skills').innerHTML=SKILLS[p.classId].map((s,i)=>{const unlock=skillUnlockLevel(i,p.accelerated),locked=p.level<unlock;
+ // Beta 4.10 (Marcelo 2026-12-21, print da hotbar): automatico (F) no extremo esquerdo, antes da skill 1. Ordem: F, 1, 2, 3, 4, Dash, Q, R.
+ const autoTile=`<div class="skill ${p.level<20?'locked':aaState.enabled?'ready':''}" role="button" tabindex="0" onclick="toggleAutoAttack()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAutoAttack()}" aria-label="Autoataque, tecla F. ${p.level<20?'Libera no nível 20.':aaState.enabled?'Ligado. Toque para desligar.':'Desligado. Toque para ligar.'} ${aaState.pro?'Autoataque Pro ativo nesta conta.':'Básico grátis, raio de 900 do ponto onde ligou.'}" title="Autoataque (F): nível 20+. Básico grátis caça num raio de 900 do ponto onde você ligou e volta para a âncora. Só online, não coleta drops nem usa poção. Atenção: o básico pode atacar mob incomum e mob mais forte que você. Pro (${(Number.isInteger(aaState.priceGlorys)&&aaState.priceGlorys>0?aaState.priceGlorys:10000).toLocaleString('pt-BR')} Glorys, vitalício na conta) libera as vantagens Pro nas Configurações. Andar, atacar, usar skill ou dash desliga. Não funciona em cidade nem duelo."><span class="key">F</span><span class="skillArt" aria-hidden="true" style="${aaState.enabled?'filter:drop-shadow(0 0 6px #ffd978)':''}">${splashArtHtml('sword')}</span><div class="name">${aaState.enabled?(aaState.suspended?'Auto ⏸':'Auto ON'):'Autoataque'}${aaState.pro?' ★':''}</div>${p.level<20?'<div class="cd"><b>Nv 20</b></div>':aaState.potionWarning?'<div class="cd"><b>Sem poção</b></div>':''}</div>`;
+ $('skills').innerHTML=autoTile+SKILLS[p.classId].map((s,i)=>{const unlock=skillUnlockLevel(i,p.accelerated),locked=p.level<unlock;
  return`<div class="skill ${locked?'locked':'ready'}${slotFxClass('skill'+i)}" role="button" tabindex="0" onclick="pressSkill(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressSkill(${i})}" aria-label="${s.name}. ${skillDescFor(p,i)} ${s.passive?'Passiva, sem mana nem cooldown.':`Mana ${s.mana}, cooldown ${s.cd} segundos.`} Libera nível ${unlock}." title="${s.name}: ${skillDescFor(p,i)} ${s.passive?'Passiva, sem mana nem cooldown.':`Mana ${s.mana}, cooldown ${s.cd}s.`} Libera nível ${unlock}."><span class="key">${i+1}</span>${skillArtHtml(p.classId,i)}<div class="name">${s.name}</div>${locked?`<div class="cd"><b>Nv ${unlock}</b></div>`:s.passive?'':game.skillCds[i]>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${clamp(game.skillCds[i]/s.cd*100,0,100)}%,transparent 0)"><b>${game.skillCds[i].toFixed(1)}</b></div>`:''}</div>`}).join('')+
  `<div class="skill ready${slotFxClass('dash')}" role="button" tabindex="0" onclick="pressDash()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressDash()}" aria-label="Dash. Direção do cursor, distância média, cooldown 15 segundos." title="Dash igual para todas as classes: direção do cursor, distância média, cooldown 15s. Atravessa monstros, mas contato causa dano."><span class="key">␣</span><span class="skillArt dashArt" aria-hidden="true"></span><div class="name">Dash</div>${game.dashCd>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${game.dashCd/15*100}%,transparent 0)"><b>${game.dashCd.toFixed(0)}</b></div>`:''}</div>`+
  `<div class="skill potionSlot" role="button" tabindex="0" onclick="usePotion('hp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('hp')}" aria-label="Poção de HP, tecla Q. Você tem ${p.potHp}." title="Poção de HP (Q). Vem de drop, do Vendedor NPC ou de outro player."><span class="key">Q</span><span class="skillArt potionArt" aria-hidden="true">${splashArtHtml('potionHp')}</span><span class="iconQty">${p.potHp}</span><div class="name">Poção HP</div>${game.potHpCd>0?`<div class="cd" style="height:${game.potHpCd/10*100}%">${game.potHpCd.toFixed(0)}</div>`:''}</div>`+
- `<div class="skill ${p.level<20?'locked':aaState.enabled?'ready':''}" role="button" tabindex="0" onclick="toggleAutoAttack()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAutoAttack()}" aria-label="Autoataque, tecla F. ${p.level<20?'Libera no nível 20.':aaState.enabled?'Ligado. Toque para desligar.':'Desligado. Toque para ligar.'} ${aaState.pro?'Autoataque Pro ativo nesta conta.':'Básico grátis, raio de 900 do ponto onde ligou.'}" title="Autoataque (F): nível 20+. Básico grátis caça num raio de 900 do ponto onde você ligou e volta para a âncora. Só online, não coleta drops nem usa poção. Atenção: o básico pode atacar mob incomum e mob mais forte que você. Pro (${(Number.isInteger(aaState.priceGlorys)&&aaState.priceGlorys>0?aaState.priceGlorys:10000).toLocaleString('pt-BR')} Glorys, vitalício na conta) libera as vantagens Pro nas Configurações. Andar, atacar, usar skill ou dash desliga. Não funciona em cidade nem duelo."><span class="key">F</span><span class="skillArt" aria-hidden="true" style="${aaState.enabled?'filter:drop-shadow(0 0 6px #ffd978)':''}">${splashArtHtml('sword')}</span><div class="name">${aaState.enabled?(aaState.suspended?'Auto ⏸':'Auto ON'):'Autoataque'}${aaState.pro?' ★':''}</div>${p.level<20?'<div class="cd"><b>Nv 20</b></div>':aaState.potionWarning?'<div class="cd"><b>Sem poção</b></div>':''}</div>`+
  `<div class="skill potionSlot" role="button" tabindex="0" onclick="usePotion('mp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('mp')}" aria-label="Poção de mana, tecla R. Você tem ${p.potMp}." title="Poção de mana (R). Vem de drop ou de outro player."><span class="key">R</span><span class="skillArt potionArt" aria-hidden="true">${splashArtHtml('potionMp')}</span><span class="iconQty">${p.potMp}</span><div class="name">Poção Mana</div>${game.potMpCd>0?`<div class="cd" style="height:${game.potMpCd/10*100}%">${game.potMpCd.toFixed(0)}</div>`:''}</div>`;
 
- try{const nodes=$('skills').querySelectorAll?$('skills').querySelectorAll('.skill'):[];game._skillCdEls=[0,1,2,3,4,5,7].map(i=>nodes[i]&&nodes[i].querySelector?nodes[i].querySelector('.cd'):null)}catch{game._skillCdEls=null}
+ try{const nodes=$('skills').querySelectorAll?$('skills').querySelectorAll('.skill'):[];game._skillCdEls=[1,2,3,4,5,6,7].map /* F=0 fora; skills 1-4, dash 5, Q 6, R 7 */(i=>nodes[i]&&nodes[i].querySelector?nodes[i].querySelector('.cd'):null)}catch{game._skillCdEls=null}
 }
 let hudEls=null;
 function hudEl(id){if(!hudEls)hudEls={};return hudEls[id]||(hudEls[id]=$(id))}
@@ -8332,30 +8347,31 @@ function drawWaterRings(p,bob,anim,phase='back',now=Date.now()){
 }
 function alphaOrbsHtml(orb){if(!orb)return'';const phase=-((Date.now()/1000)%3.52);return `<span class="alphaOrbsHtml" style="--orb:${orb.hex};--orb-glow:${orb.glow}" aria-hidden="true"><i style="animation-delay:${phase.toFixed(3)}s"></i><i style="animation-delay:${(phase-1.76).toFixed(3)}s"></i></span>`} // fase pelo relogio: re-render do painel nao reinicia a orbita; 2a orb meia volta atras (frente/tras)
 function drawAlphaOrbs(p,bob,anim,phase,orb){
- // Preview aprovada no tamanho real: orbita 99x44 e orb ~20px na tela
- // (zoom .75) = rx66 ry29, raio 13.5 no mundo. Uma orb na frente, outra
- // atras, rastro luminoso curto. Fase pelo nome: nao giram em unisono.
+ // Beta 4.10 (Marcelo: no mundo nao aparecia, so bolinhas na doll):
+ // orbe e orbita maiores e brilho forte. Orbita 117x51 na tela
+ // (zoom .75) = rx78 ry34, raio 16.5 no mundo (orb ~25px na tela).
+ // Uma orb na frente, outra atras, rastro luminoso. Fase pelo nome.
  const low=typeof effectiveQuality==='function'&&effectiveQuality()==='low';
  const now=Date.now();
  let hash=0;for(const ch of String(p.name||''))hash=(hash*31+ch.charCodeAt(0))%628;
  const base=now/560+hash/100;
- const cx=p.x,cy=p.y-bob-18,rx=66,ry=29;
+ const cx=p.x,cy=p.y-bob-18,rx=78,ry=34;
  ctx.save();ctx.globalCompositeOperation='lighter';
  for(let k=0;k<2;k++){
   const a=base+k*Math.PI,front=Math.sin(a)>0;
   if((phase==='front')!==front)continue;
   const depth=.82+.18*((Math.sin(a)+1)/2);
-  const trail=low?0:5;
+  const trail=low?3:6;
   for(let t=trail;t>=0;t--){
    const aa=a-t*.16,x=cx+Math.cos(aa)*rx,y=cy+Math.sin(aa)*ry;
-   const r=13.5*depth*(1-t*.13),alpha=t?(.30*(1-t/(trail+1))):1;
+   const r=16.5*depth*(1-t*.12),alpha=t?(.42*(1-t/(trail+1))):1;
    const g=ctx.createRadialGradient(x-r*.3,y-r*.3,r*.1,x,y,r*1.9);
    g.addColorStop(0,'rgba(255,255,255,'+(.95*alpha)+')');
    g.addColorStop(.32,orb.glow);g.addColorStop(.62,orb.hex);
    g.addColorStop(1,'rgba(0,0,0,0)');
    ctx.globalAlpha=alpha;ctx.fillStyle=g;
    ctx.beginPath();ctx.arc(x,y,r*1.9,0,Math.PI*2);ctx.fill();
-   if(!t){ctx.globalAlpha=1;ctx.fillStyle=orb.hex;ctx.shadowColor=orb.hex;ctx.shadowBlur=low?0:18;
+   if(!t){ctx.globalAlpha=1;ctx.fillStyle=orb.hex;ctx.shadowColor=orb.hex;ctx.shadowBlur=low?10:26;
     ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
     ctx.shadowBlur=0;ctx.fillStyle='rgba(255,255,255,.95)';
     ctx.beginPath();ctx.arc(x-r*.32,y-r*.34,r*.34,0,Math.PI*2);ctx.fill();
@@ -8366,7 +8382,13 @@ function drawAlphaOrbs(p,bob,anim,phase,orb){
  ctx.restore();
 }
 function drawEquippedVisual(p,bob=0,phase='back',anim=null){
- const type=('visualType' in p)?p.visualType:(isVisualItem(p.equipment?.[VISUAL_SLOT])?visualTypeOf(p.equipment[VISUAL_SLOT]):null); // remoto: visualType publico manda, sem herdar o local
+ // Beta 4.10: proprio jogador desenha pelo EQUIPAMENTO equipado (campo
+ // visualType velho/nulo no objeto local nao esconde a orbe, nem orbe
+ // velha continua apos desequipar). Remoto (remoteAnim) desenha so
+ // pelo visualType publico do servidor, nunca pelo equipamento local
+ // que o objeto de desenho dele compartilha.
+ const worn=isVisualItem(p.equipment?.[VISUAL_SLOT])?p.equipment[VISUAL_SLOT]:null;
+ const type=p.remoteAnim?(p.visualType||null):(worn?visualTypeOf(worn):null);
  if(!type)return;
  const orb=alphaOrbByVisualType(type);
  if(orb){drawAlphaOrbs(p,bob,anim,phase,orb);return}
@@ -10257,8 +10279,31 @@ function cosmeticsHtml(p){
  const wear=worn&&!wornOrb?`<span class="dollVisualWear ${visualTypeOf(worn)}" style="background-image:url('${visualTypeOf(worn)==='crown'?'assets/visual-crown.webp?v=e32b21c6f6652d86':'assets/visual-guardian-mantle.webp?v=c4955e7e6808b1ae'}')"></span>`:'';
  const slotTile=worn?itemTileHtml(worn,{source:'equipped',slot:VISUAL_SLOT,actions:[{label:'Desequipar',onclick:`hideItemTooltip(true);unequip('${VISUAL_SLOT}')`}]})
    :emptyTileHtml({ghostType:'guardianMantle'});
- const collection=[...owned.map(({item,index})=>itemTileHtml(item,{source:'bag',index,actions:[{label:'Equipar',onclick:`hideItemTooltip(true);equipItem(${index})`}]}) ),
-   ...chestOwned.map(({item,index})=>itemTileHtml(item,{source:'chest',index,actions:[{label:'Equipar do baú',onclick:`hideItemTooltip(true);equipVisualFromChest(${index})`}]}) )].join('');
+ // Beta 4.10 (Marcelo, print Cosmeticos): colecao mostra TUDO que o
+ // player possui, inclusive o equipado. Antes o equipado sumia da
+ // colecao (cosmeticRows exclui equipados e o item sai da mochila ao
+ // equipar), entao com a orbe no slot a colecao dizia "Nenhum
+ // cosmetico ainda". Dedupe por id: equipado > mochila > bau, o mesmo
+ // item nunca aparece duas vezes na colecao.
+ const collectionSeen=new Set();
+ const collectionTile=(item,opts)=>{if(item&&item.id){if(collectionSeen.has(item.id))return'';collectionSeen.add(item.id)}return itemTileHtml(item,opts)};
+ // Cosmetico com outro personagem da conta tambem e possuido: entra na
+ // colecao somente leitura (sem equipar daqui), dedupe por id igual.
+ // Sem isso, orbe equipada num alt fazia este personagem dizer
+ // "Nenhum cosmetico ainda" com a conta possuindo a orbe.
+ const altOwned=[];try{for(const c of loadCharacters()){if(!c||(c.createdAt===p.createdAt&&c.name===p.name))continue;
+   const wornAlt=c.equipment?.[VISUAL_SLOT];if(isVisualItem(wornAlt))altOwned.push(wornAlt);
+   for(const item of c.inventory||[])if(isVisualItem(item))altOwned.push(item)}}catch{}
+ // Guardado no inventario seguro do pet tambem e possuido: entra
+ // somente leitura, dedupe por id igual (equipar daqui nao existe,
+ // retira pelo painel do pet).
+ try{for(const item of game.account?.pets?.inventory?.items||[])if(isVisualItem(item))altOwned.push(item)}catch{}
+ // Anunciado no mercado continua possuido: entra somente leitura.
+ try{for(const l of game.market?.listings||[])if(!l.simulated&&(l.mine||l.ownerId===game.account?.ownerId)&&isVisualItem(l.item))altOwned.push(l.item)}catch{}
+ const collection=[...(worn?[collectionTile(worn,{source:'equipped',slot:VISUAL_SLOT,selected:true,className:'cosmeticEquipped',actions:[{label:'Desequipar',onclick:`hideItemTooltip(true);unequip('${VISUAL_SLOT}')`}]})]:[]),
+   ...owned.map(({item,index})=>collectionTile(item,{source:'bag',index,actions:[{label:'Equipar',onclick:`hideItemTooltip(true);equipItem(${index})`}]})),
+   ...chestOwned.map(({item,index})=>collectionTile(item,{source:'chest',index,actions:[{label:'Equipar do baú',onclick:`hideItemTooltip(true);equipVisualFromChest(${index})`}]}) ),
+   ...altOwned.map(item=>collectionTile(item,{source:'inspect',context:'inspect',noDrag:true,actions:[]}))].join('');
  return `<div class="cosmeticStage" aria-label="Prévia do cosmético no personagem"><div class="cosmeticGlow"></div>${stars}<div class="dollFigure">${wear}${worn&&visualTypeOf(worn)==='guardianMantle'?waterRingsHtml():''}${alphaOrbsHtml(wornOrb)}${classSpriteHtml(p.classId,'doll')}</div><div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div></div>
  <div class="cosmeticSlotRow">${slotTile}${worn?`<button onclick="hideItemTooltip(true);unequip('${VISUAL_SLOT}')">Desequipar</button>`:''}</div>
  <div class="bagHead"><h3>Coleção de cosméticos</h3></div>
@@ -10444,16 +10489,16 @@ function equipItem(index){const p=game.player;canonicalizeEquipment(p);const ite
  if(item.locked)return toast('Item travado. Destrave para equipar.');
  if(!isVisualItem(item)&&!canEquipItem(p,item))return toast('Esta arma é de '+CLASSES[itemClassRequirement(item)].name+'.');
  const slot=isVisualItem(item)?VISUAL_SLOT:item.slot;
- const old=p.equipment[slot];p.equipment[slot]=item;p.inventory.splice(index,1);if(old&&old.id!==item.id)p.inventory.push(old);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);sfx('ui');saveGame();if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();if(!$('servicePanel').classList.contains('hidden'))renderService(game.serviceId||'chest');updateHud()}
+ const old=p.equipment[slot];p.equipment[slot]=item;p.inventory.splice(index,1);if(old&&old.id!==item.id)p.inventory.push(old);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);sfx('ui');saveGame(isVisualItem(item));if(isVisualItem(item))try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();if(!$('servicePanel').classList.contains('hidden'))renderService(game.serviceId||'chest');updateHud()}
 function equipVisualFromChest(index){const p=game.player;canonicalizeEquipment(p);const item=normalizeItem(game.chest[index]);if(!isVisualItem(item))return;
  if(item.locked)return toast('Item travado. Destrave para equipar.');
  const old=p.equipment[VISUAL_SLOT];game.chest.splice(index,1);p.equipment[VISUAL_SLOT]=item;
  if(old&&old.id!==item.id)game.chest.splice(Math.min(index,game.chest.length),0,old); // troca no lugar: nao precisa de espaco na mochila
- sfx('ui');toast('Visual equipado.');saveGame(true);saveChest();if(!$('servicePanel').classList.contains('hidden'))renderService('chest');if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();updateHud()}
+ sfx('ui');toast('Visual equipado.');saveGame(true);saveChest();try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}if(!$('servicePanel').classList.contains('hidden'))renderService('chest');if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();updateHud()}
 function unequip(slot){const p=game.player;canonicalizeEquipment(p);const item=p.equipment[slot];if(!item)return;
  if(item.locked)return toast('Item travado. Destrave para desequipar.');
  if(slot!==VISUAL_SLOT&&visibleBagRows(p).length>=40)return toast('Mochila cheia. Libere um espaço para desequipar.');
- delete p.equipment[slot];p.inventory.push(item);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame();renderInventory();updateHud()}
+ delete p.equipment[slot];p.inventory.push(item);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(slot===VISUAL_SLOT);if(slot===VISUAL_SLOT)try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}renderInventory();updateHud()}
 function syncFreePoints(p){if(!p)return 0;p.attrs=p.attrs||{};ATTRS.forEach(([k])=>p.attrs[k]=Math.max(5,Math.floor(+p.attrs[k]||5)));p.points=Math.max(0,(5+(clamp(Math.floor(+p.level||1),1,MAX_LEVEL)-1)*5)-ATTRS.reduce((sum,[k])=>sum+(p.attrs[k]-5),0));return p.points} // livres sempre do orcamento do nivel menos o distribuido
 function fitAttributesPanel(){
  const panel=$('attributesPanel');if(!panel||panel.classList.contains('hidden'))return;
@@ -12384,12 +12429,16 @@ function toggleSkillsPanel(){
  closePanels(true);if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;try{window.__WOHG_AUTOATTACK__?.setSuspended(true)}catch{}renderSkillsPanel();
 }
 function helpBiomeTilesHtml(){
+ // Beta 4.10: Ajuda igual ao bestiario, so a fase atual onde o player
+ // esta. No mapa 1 nao aparecem biomas, mobs nem niveis do mapa 2,
+ // mesmo com o mapa 2 liberado globalmente.
  const tex={forest:'assets/ext-art16.webp?v=2a8d4cbcd5bcd946',desert:'assets/ext-art17.webp?v=c8ba3cd8069097ee',swamp:'assets/ext-art19.webp?v=ec12a63f91bde5d6',snow:'assets/ext-art18.webp?v=0a4ce8ac65565ecf',darkforest:'assets/ext-art20.webp?v=56005dd98eaad009',bosslands:'assets/ext-art21.webp?v=e4438b0bcd0b51e6'};
- return ALL_BIOMES.map(b=>{
+ const phaseBiomes=playerPhase===2?BIOMES2:BIOMES;
+ return phaseBiomes.map(b=>{
   const mobs=b.bossBiome?'':`<span class="mobs">${b.types.map(t=>`<span class="mobSpritePreview mobSprite-${mobSpriteKey(t,b.id)}" role="img" aria-label="${b.names[t]||MONSTER_TYPES[t].name}" title="${b.names[t]||MONSTER_TYPES[t].name}"></span>`).join('')}</span>`;
-  const lvl=b.bossBiome?(b.phase===2?'Nv 100':'Boss Nv 50'):'Nv '+b.minLevel+' a '+b.maxLevel+(b.phase===2?' mapa 2':'');
-  const rare=b.phase===2?'Mapa 2 travado, até Mítico':b.bossBiome?'Item Raro pra cima':'Até '+RARITIES[biomeRarityCap(b.id)].name;
-  return `<article class="biomeTile" role="img" aria-label="Arte de ${b.name}" style="background-image:url(${tex[b.id]||tex.forest})"><span class="lvl">${lvl}</span><span class="biomeName">${b.name}</span><span class="rare">${rare}</span>${mobs}</article>`;
+  const lvl=b.bossBiome?(b.phase===2?'Nv 100':'Boss Nv 50'):'Nv '+b.minLevel+' a '+b.maxLevel;
+  const rare=b.bossBiome?'Item Raro pra cima':'Até '+RARITIES[biomeRarityCap(b.id)].name;
+  return `<article class="biomeTile" role="img" aria-label="Arte de ${b.name}" style="background-image:url(${tex[b.baseId||b.id]||tex.forest})"><span class="lvl">${lvl}</span><span class="biomeName">${b.name}</span><span class="rare">${rare}</span>${mobs}</article>`;
  }).join('');
 }
 function toggleHelp(){
@@ -12397,12 +12446,16 @@ function toggleHelp(){
  if(priestBranchChoicePending()){game.paused=true;return}
  if(!panel.classList.contains('hidden'))return closePanels();
  closePanels(true);if(game)game.paused=true;panel.classList.remove('hidden');panel.scrollTop=0;try{window.__WOHG_AUTOATTACK__?.setSuspended(true)}catch{}
+ renderHelp();
+}
+function renderHelp(){
+ const panel=$('helpPanel');if(!panel)return;
  const npcRow=(id,name,desc)=>`<div class="npcRow">${npcPortraitSvg(id)}<div><b>${name}</b><span>${desc}</span></div></div>`;
  const keyRow=(keys,label)=>`<div class="keyRow"><span class="keys">${keys.map(k=>`<kbd>${k}</kbd>`).join('')}</span><span>${label}</span></div>`;
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.9'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.10'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -12438,13 +12491,13 @@ function toggleHelp(){
     </div>
     <p style="margin-top:8px">Todo dia <b>+25% de XP por 1 hora</b> em horário aleatório, aviso só enquanto vale.</p></article>
    <article class="helpCard"><h3>Atributos</h3><div class="helpChips" style="margin-top:0">
-    <span class="helpChip"><b>5 pontos</b> por nível</span><span class="helpChip">200 Destreza, mapa 1: <b>3x</b></span><span class="helpChip">400, mapa 2: <b>6x</b></span><span class="helpChip">600, mapa 3: <b>9x teto</b></span><span class="helpChip">Movimento até <b>+20%</b></span><span class="helpChip">Defesa <b>10 = 1%</b>, teto 50% em 500, Guerreiro 70% em 700</span></div></article>
-   <article class="helpCard"><h3>Pets</h3><p><b>50.000</b> abates comuns do mesmo tipo desbloqueiam: <b>+1% de XP</b> cada, até +15% (30 pets no total, 15 por mapa). Ganha <b>metade do XP do mob</b>, skill própria automática, detalhe na aba <b>P</b>.</p>
+    <span class="helpChip"><b>5 pontos</b> por nível</span>${playerPhase===2?'<span class="helpChip">200 Destreza, mapa 1: <b>3x</b></span><span class="helpChip">400, mapa 2: <b>6x</b></span><span class="helpChip">600, mapa 3: <b>9x teto</b></span>':'<span class="helpChip">200 Destreza: <b>3x</b></span>'}<span class="helpChip">Movimento até <b>+20%</b></span><span class="helpChip">Defesa <b>10 = 1%</b>, teto 50% em 500, Guerreiro 70% em 700</span></div></article>
+   <article class="helpCard"><h3>Pets</h3><p><b>50.000</b> abates comuns do mesmo tipo desbloqueiam: <b>+1% de XP</b> cada, até +15%${playerPhase===2?' (30 pets no total, 15 por mapa)':''}. Ganha <b>metade do XP do mob</b>, skill própria automática, detalhe na aba <b>P</b>.</p>
     <div class="helpChips"><span class="helpChip"><b>Ataque</b> bate no alcance</span><span class="helpChip"><b>Proteção</b> intercepta</span><span class="helpChip"><b>Pacífico</b> só anda perto</span></div></article>
   </div>
   <div class="helpCol">
    <div class="biomeTiles">${helpBiomeTilesHtml()}</div>
-   <div class="kaitoStrip"><span class="kaitoArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b)"></span><div><h3>Mestre Kaito, Nv 50</h3><p>HP <b>15.000.000</b>, defesa <b>100</b>, dano <b>4x</b>, volta em <b>15 dias</b>, com contador na tela para todos saberem quando ele retorna. No online ele bate só no <b>autoataque</b>. Onde a skill dele existe, abaixo da metade do HP ela fica <b>20% mais rápida</b>; abaixo de 10%, <b>50% mais rápida</b>. Matar libera na hora o <b>nível 100</b> e abre o <b>mapa 2</b> para todo o servidor. O portal da praça da Cidade Central leva para a <b>Vila Alta de Aurum</b>: cidade própria com os mesmos 4 serviços, biomas de <b>51 a 100</b> com monstros e pets novos, e a <b>Guardiã Seraphina</b>, chefe do mapa 2, que também volta em 15 dias. Encostar nele machuca: use o dash para atravessar.</p>
+   <div class="kaitoStrip"><span class="kaitoArt" role="img" aria-label="Arte do Mestre Kaito" style="background-image:url(assets/boss-kaito-ajuda.webp?v=07d5fc1768a7b47b)"></span><div><h3>Mestre Kaito, Nv 50</h3><p>HP <b>15.000.000</b>, defesa <b>100</b>, dano <b>4x</b>, volta em <b>15 dias</b>, com contador na tela para todos saberem quando ele retorna. No online ele bate só no <b>autoataque</b>. Onde a skill dele existe, abaixo da metade do HP ela fica <b>20% mais rápida</b>; abaixo de 10%, <b>50% mais rápida</b>. ${playerPhase===2?'Matar libera na hora o <b>nível 100</b> e abre o <b>mapa 2</b> para todo o servidor. O portal da praça da Cidade Central leva para a <b>Vila Alta de Aurum</b>: cidade própria com os mesmos 4 serviços, biomas de <b>51 a 100</b> com monstros e pets novos, e a <b>Guardiã Seraphina</b>, chefe do mapa 2, que também volta em 15 dias. ':''}Encostar nele machuca: use o dash para atravessar.</p>
    <div class="helpChips"><span class="helpChip">Drop: poção HP <b>25%</b></span><span class="helpChip">mana <b>15%</b></span><span class="helpChip">equip. <b>15,79%</b></span></div></div></div>
    <p class="helpFoot">Saia pela ponte e <b>encoste no portal</b> no fim dela para entrar no bioma. Drops no mesmo nível: biomas 1 e 2 poção <b>10%</b>, equipamento <b>~1/317</b>; bioma 3 em diante poção <b>6,67%</b>, equipamento <b>~1/475</b>.</p>
   </div>
@@ -13626,7 +13679,11 @@ function updateHazardZones(dt){
 }
 function recordBestiary(m,kind){
  if(!game||!game.player)return;const p=game.player;p.bestiary=p.bestiary||{};
- const key=m.type,entry=p.bestiary[key]||(p.bestiary[key]={seen:0,kills:0,eliteKills:0,bossKills:0,highestLevel:0});
+ // Descoberta por variante biome_type: ver o tipo no mapa 1 nao revela a
+ // variante do mapa 2 (nem o contrario). Boss ja e chave propria
+ // (ogre/seraphina). Registro antigo por tipo fica congelado e vale so
+ // como fallback de descoberta no mapa 1, para nao perder o ja visto.
+ const key=m.boss||!m.biome?m.type:m.biome+'_'+m.type,entry=p.bestiary[key]||(p.bestiary[key]={seen:0,kills:0,eliteKills:0,bossKills:0,highestLevel:0});
  if(kind==='seen'&&Date.now()-(entry.lastSeenAt||0)>8000){entry.seen++;entry.lastSeenAt=Date.now()}
  if(kind==='kill'){entry.kills++;if(m.elite)entry.eliteKills++;if(m.boss)entry.bossKills++;recordPetKill(m,game.account)}
  entry.highestLevel=Math.max(entry.highestLevel||0,m.level||0);
@@ -13645,16 +13702,26 @@ function bestiaryHtml(){
  // Marcelo 2026-12-18: card simples, sem codigo. So sprite, nome,
  // bioma, nivel, abates comuns e progresso do pet em linguagem clara.
  const p=game.player,b=p.bestiary||{},pets=normalizePetProgress(game.account);
- const bossBiome=BIOMES.find(biome=>biome.bossBiome),boss2Biome=BIOMES2.find(biome=>biome.bossBiome);
- const entries=ALL_BIOMES.filter(biome=>!biome.bossBiome).flatMap(biome=>biome.types.map(type=>({type,def:MONSTER_TYPES[type],biome,name:biome.names[type]||MONSTER_TYPES[type].name,spriteKey:mobSpriteKey(type,biome.id)}))).concat([{type:'ogre',def:MONSTER_TYPES.ogre,biome:bossBiome,name:'Mestre Kaito',spriteKey:'ogre'},{type:'seraphina',def:MONSTER_TYPES.seraphina,biome:boss2Biome,name:'Guardiã Seraphina',spriteKey:'cultist'}]);
- const discovered=entries.filter(en=>(b[en.type]?.seen||0)>0).length;
- const rows=entries.map(({type,def,biome,name,spriteKey})=>{const e=b[type]||{seen:0,kills:0};
-  const known=(e.seen||0)>0;
+ // Beta 4.10 (Marcelo 2026-12-21): bestiario e SO da fase atual onde o
+ // player esta. Mapa 1 mostra so mobs/biomas/niveis/pets do mapa 1 e o
+ // contador dele; mapa 2, so os do mapa 2. Criterio e playerPhase, nunca
+ // unlockedMap (mapa 2 liberado globalmente nao revela nada para quem
+ // esta no mapa 1), conta exclusiva, nivel ou descoberta anterior.
+ // Filtro e so de exibicao: abates e pets registrados nao sao tocados.
+ const phase=playerPhase===2?2:1,phaseBiomes=phase===2?BIOMES2:BIOMES;
+ const bossBiome=phaseBiomes.find(biome=>biome.bossBiome);
+ const entries=phaseBiomes.filter(biome=>!biome.bossBiome).flatMap(biome=>biome.types.map(type=>({type,def:MONSTER_TYPES[type],biome,name:biome.names[type]||MONSTER_TYPES[type].name,spriteKey:mobSpriteKey(type,biome.id)}))).concat([phase===2?{type:'seraphina',def:MONSTER_TYPES.seraphina,biome:bossBiome,name:'Guardiã Seraphina',spriteKey:'cultist'}:{type:'ogre',def:MONSTER_TYPES.ogre,biome:bossBiome,name:'Mestre Kaito',spriteKey:'ogre'}]);
+ let discovered=0;
+ const rows=entries.map(({type,def,biome,name,spriteKey})=>{const e=def.boss?(b[type]||{seen:0,kills:0}):(b[biome.id+'_'+type]||{seen:0,kills:0});
   const petKey=biome.id+'_'+type,petKills=pets.kills[petKey]||0,petUnlocked=!!pets.unlocked[petKey];
   const kills=def.boss?(e.kills||0):petKills;
+  // Descoberta da variante: seen biome_type, ou abate registrado dela.
+  // Legado por tipo (pre biome_type) so vale no mapa 1, nunca revela mapa 2.
+  const known=(e.seen||0)>0||kills>0||(phase===1&&!def.boss&&(b[type]?.seen||0)>0);
+  if(known)discovered++;
   const level=biome.minLevel===biome.maxLevel?`Nível ${biome.minLevel}`:`Nível ${biome.minLevel} a ${biome.maxLevel}`;
   const pet=def.boss?'<span class="achBestPet">Sem pet</span>':petUnlocked?'<span class="achBestPet">Pet desbloqueado ✓</span>':`<span class="achBestPet">Pet: ${formatPetNumber(petKills)} / ${formatPetNumber(PET_KILL_GOAL)}</span><span class="achBestPetBar"><i style="width:${clamp(petKills/PET_KILL_GOAL*100,0,100)}%"></i></span>`;
-  const portrait=known?(def.boss?`<span class="mobSpritePreview" style="background-image:url('assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd');background-size:1800% 1800%;background-position:0 0" role="img" aria-label="${name}"></span>`:`<span class="mobSpritePreview mobSprite-${spriteKey}" role="img" aria-label="${name}"></span>`):'?';
+  const portrait=known?(type==='ogre'?`<span class="mobSpritePreview" style="background-image:url('assets/boss-samurai-anim18.webp?v=1efa18daa23f0bbd');background-size:1800% 1800%;background-position:0 0" role="img" aria-label="${name}"></span>`:`<span class="mobSpritePreview mobSprite-${spriteKey}" role="img" aria-label="${name}"></span>`):'?';
   return `<article class="achBestCard${known?'':' locked'}"><div class="achBestPortrait">${portrait}</div><b>${known?name:'Não visto'}</b><span class="achBestMeta">${biome.name}</span><span class="achBestMeta">${level}</span><span class="achBestKills">${def.boss?'Abates':'Abates comuns'}: ${formatPetNumber(kills)}</span>${pet}</article>`}).join('');
  return `<h3><span class="sideMenuIcon" data-side-icon="skills" aria-hidden="true"></span>Bestiário<small>${discovered}/${entries.length} descobertos</small></h3><div class="achBestGrid">${rows}</div>`;
 }
@@ -14860,7 +14927,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.9-20261221-autoataque-pro"></script>
+<script src="multiplayer-client.js?v=v4.10-20261221-hotbar-auto-esquerda"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

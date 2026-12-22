@@ -212,6 +212,35 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <p class="error" id="resetAttrsError" role="alert"></p>
 </section>
 
+<section class="panel"><h2>Definir nível do personagem</h2>
+<p class="small">Busque a conta e confira <b>conta, slot, nome e nível atual</b> antes de aplicar, porque pode existir personagem homônimo em outra conta. XP volta para <b>0</b> no nível novo e os pontos livres são recalculados pela regra do jogo, sem duplicar. Se baixar abaixo do já distribuído, os atributos voltam para a base 5. Glorys e itens não mudam. Online aplica e sincroniza na hora. Confirme em dois cliques.</p>
+<label for="setLevelAccount">Conta, personagem ou email</label><input id="setLevelAccount" autocomplete="off" placeholder="Ex.: Akihiko Kayaba">
+<button id="setLevelSearchBtn" type="button">Buscar conta</button>
+<div id="setLevelResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="setLevelAccountLabel"></b></p>
+<label for="setLevelReason">Motivo (opcional, fica na auditoria)</label><input id="setLevelReason" autocomplete="off" placeholder="Ex.: pedido do Marcelo">
+<div id="setLevelList" style="margin-top:12px"></div>
+<div id="setLevelAudit"></div>
+</div>
+<p class="small" id="setLevelHint" role="status"></p>
+<p class="error" id="setLevelError" role="alert"></p>
+</section>
+
+<section class="panel"><h2>Automático Pró da conta</h2>
+<p class="small">Concede ou revoga o <b>Automático Pró vitalício</b> da conta sem debitar nem creditar Glorys. É o mesmo Pró da compra por 10.000 Glorys e o uso continua exigindo <b>nível 20</b>. Confira <b>conta, email, personagens e níveis</b> antes, porque pode existir homônimo em outra conta. Confirme em dois cliques.</p>
+<label for="proAccount">Conta, personagem ou email</label><input id="proAccount" autocomplete="off" placeholder="Ex.: Akihiko Kayaba">
+<button id="proSearchBtn" type="button">Buscar conta</button>
+<div id="proResult" hidden>
+<p style="margin:12px 0 0">Conta: <b id="proAccountLabel"></b></p>
+<p class="small" id="proStateLabel"></p>
+<label for="proReason">Motivo (opcional, fica na auditoria)</label><input id="proReason" autocomplete="off" placeholder="Ex.: pedido do Marcelo">
+<div id="proActions" style="margin-top:12px"></div>
+<div id="proAudit"></div>
+</div>
+<p class="small" id="proHint" role="status"></p>
+<p class="error" id="proError" role="alert"></p>
+</section>
+
 <section class="panel"><h2>Apagar personagem (permanente)</h2>
 <p class="small">Busque a conta e apague <b>um</b> personagem de vez: ele não volta por merge do navegador, memorial local nem backup, e o snapshot do memorial dele sai junto. Baú, anúncios, Glorys, slots e os outros personagens ficam. Exige dois cliques no mesmo personagem.</p>
 <label for="deleteCharAccount">Conta, personagem ou email</label><input id="deleteCharAccount" autocomplete="off" placeholder="Ex.: Kazuto Kirigaya">
@@ -1583,6 +1612,217 @@ async function resetCharacterAttrsAdmin(el) {
 $('resetAttrsSearchBtn').onclick = () => searchResetAttrsAccount();
 $('resetAttrsAccount').addEventListener('keydown', ev => {
   if (ev.key === 'Enter') { ev.preventDefault(); searchResetAttrsAccount(); }
+});
+
+// Definir nivel + Automatico Pro (Beta 4.10): busca reaproveita a rota
+// de slots (conta sem ambiguidade, personagens com slot/nivel) e a
+// aplicacao exige dois cliques mostrando conta + slot + nome/estado.
+let setLevelTarget = null, setLevelArmed = null, setLevelArmTimer = null;
+function disarmSetLevel() { setLevelArmed = null; if (setLevelArmTimer) { clearTimeout(setLevelArmTimer); setLevelArmTimer = null; } }
+function renderSetLevelAccount(account) {
+  setLevelTarget = { login: account.login };
+  $('setLevelResult').hidden = false;
+  $('setLevelAccountLabel').textContent = account.login +
+    (account.emailMasked ? ' (' + account.emailMasked + ')' : '');
+  const chars = account.characters || [];
+  $('setLevelList').innerHTML = chars.length ? chars.map(c =>
+    '<p style="margin:0 0 8px"><b>' + esc(c.name) + '</b> ' +
+    '<span class="small">' + esc(c.classId) + ' nível atual ' + esc(c.level) +
+    ' - slot ' + esc((c.slotIndex ?? 0) + 1) + ' da conta ' + esc(account.login) + '</span> ' +
+    '<input type="number" min="1" max="100" step="1" value="20" style="width:76px" ' +
+    'data-level-input="' + esc(c.slotIndex ?? '') + '" aria-label="Novo nível de ' + esc(c.name) + '"> ' +
+    '<button type="button" data-set-level="' + esc(c.name) + '"' +
+    ' data-level-slot="' + esc(c.slotIndex ?? '') + '" data-level-current="' + esc(c.level) + '"' +
+    ' data-level-created="' + esc(c.createdAt ?? '') + '">Definir nível de ' + esc(c.name) + '</button></p>'
+  ).join('') : '<p class="small">Nenhum personagem vivo nesta conta.</p>';
+  const audit = account.characterLevelAdminAudit || [];
+  $('setLevelAudit').innerHTML = audit.length
+    ? '<p class="small">Últimos ajustes: ' + audit.slice(-3).map(e =>
+        esc(e.character?.name || '') + ' slot ' + esc((e.character?.slotIndex ?? 0) + 1) +
+        ' nível ' + esc(e.levelBefore) + ' → ' + esc(e.levelAfter)).join('; ') + '</p>' : '';
+  document.querySelectorAll('[data-set-level]').forEach(el =>
+    el.onclick = () => setCharacterLevelAdmin(el));
+}
+async function searchSetLevelAccount(termOverride) {
+  const term = (termOverride || $('setLevelAccount').value).trim();
+  $('setLevelError').textContent = ''; $('setLevelHint').textContent = '';
+  disarmSetLevel();
+  if (!term) { $('setLevelError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('setLevelAccount').value = term;
+  $('setLevelSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/character-slots?account=' + encodeURIComponent(term));
+    renderSetLevelAccount(d.account);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.code === 'account_ambiguous' && Array.isArray(err.data.candidates)) {
+      setLevelTarget = null;
+      $('setLevelResult').hidden = false;
+      $('setLevelAccountLabel').textContent = 'Escolha a conta exata:';
+      $('setLevelList').innerHTML = err.data.candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-level-login="' + esc(c.login) + '">' +
+        esc(c.login) + (c.emailMasked ? ' (' + esc(c.emailMasked) + ')' : '') +
+        ' - ' + esc((c.characters || []).map(x => x.name + ' nível ' + x.level + ' slot ' + ((x.slotIndex ?? 0) + 1)).join(', ') || 'sem personagem') +
+        '</button></p>').join('');
+      $('setLevelAudit').innerHTML = '';
+      document.querySelectorAll('[data-level-login]').forEach(el =>
+        el.onclick = () => searchSetLevelAccount(el.dataset.levelLogin));
+    } else $('setLevelError').textContent = err.message;
+  } finally { $('setLevelSearchBtn').disabled = false; }
+}
+async function setCharacterLevelAdmin(el) {
+  $('setLevelError').textContent = '';
+  if (!setLevelTarget) { $('setLevelError').textContent = 'Busque a conta primeiro.'; return; }
+  const name = el.dataset.setLevel;
+  const slotIndex = Number(el.dataset.levelSlot);
+  const current = el.dataset.levelCurrent;
+  const createdAt = el.dataset.levelCreated === '' ? null : Number(el.dataset.levelCreated);
+  const input = document.querySelector('[data-level-input="' + slotIndex + '"]');
+  const level = Number(input?.value);
+  if (!Number.isInteger(level) || level < 1 || level > 100) {
+    $('setLevelError').textContent = 'Nível inválido. Use um inteiro de 1 a 100.'; return;
+  }
+  const armed = setLevelArmed && setLevelArmed.login === setLevelTarget.login &&
+    setLevelArmed.name === name && setLevelArmed.slotIndex === slotIndex &&
+    setLevelArmed.level === level && setLevelArmed.expiresAt > Date.now();
+  if (!armed) {
+    disarmSetLevel();
+    setLevelArmed = { login: setLevelTarget.login, name, slotIndex, level, expiresAt: Date.now() + 30000 };
+    setLevelArmTimer = setTimeout(() => { disarmSetLevel();
+      if (setLevelTarget) searchSetLevelAccount(setLevelTarget.login); }, 30000);
+    el.setAttribute('aria-pressed', 'true');
+    el.textContent = 'Confirmar nível ' + level + ' de ' + name;
+    $('setLevelHint').textContent = 'Confira: conta ' + setLevelTarget.login + ', slot ' +
+      (slotIndex + 1) + ', personagem ' + name + ', nível atual ' + current +
+      ' → nível ' + level + '. Clique de novo para aplicar. Expira em 30 segundos.';
+    return;
+  }
+  const login = setLevelTarget.login;
+  disarmSetLevel();
+  el.disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/set-character-level', { method: 'POST',
+      body: JSON.stringify({ account: login, characterName: name, confirmation: name,
+        slotIndex, createdAt, level, reason: $('setLevelReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('setLevelAccount').value = login;
+    renderSetLevelAccount(d.account);
+    $('setLevelHint').textContent = d.changed
+      ? 'Pronto: ' + d.character.name + ' (conta ' + login + ', slot ' +
+        ((d.character.slotIndex ?? 0) + 1) + ') agora nível ' + d.character.level +
+        ', XP 0, ' + d.character.points + ' pontos livres.'
+      : d.character.name + ' já estava no nível ' + d.character.level + '. Nada mudou.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('setLevelError').textContent = err.message;
+      if (err.data?.account) { $('setLevelAccount').value = login; renderSetLevelAccount(err.data.account); }
+      else el.disabled = false;
+    }
+  }
+}
+$('setLevelSearchBtn').onclick = () => searchSetLevelAccount();
+$('setLevelAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchSetLevelAccount(); }
+});
+
+let proTarget = null, proArmed = null, proArmTimer = null;
+function disarmPro() { proArmed = null; if (proArmTimer) { clearTimeout(proArmTimer); proArmTimer = null; } }
+function renderProAccount(account) {
+  proTarget = { login: account.login };
+  $('proResult').hidden = false;
+  $('proAccountLabel').textContent = account.login +
+    (account.emailMasked ? ' (' + account.emailMasked + ')' : '') +
+    ' - ' + ((account.characters || []).map(x => x.name + ' nível ' + x.level + ' slot ' + ((x.slotIndex ?? 0) + 1)).join(', ') || 'sem personagem');
+  const pro = account.autoAttackPro || { enabled: false };
+  $('proStateLabel').textContent = pro.enabled
+    ? 'Automático Pró: ATIVO nesta conta' + (pro.source === 'purchase' ? ' (comprado por 10.000 Glorys)' : pro.source === 'admin-grant' ? ' (concedido pelo dashboard)' : '') + '.'
+    : 'Automático Pró: inativo nesta conta.';
+  $('proActions').innerHTML =
+    '<button type="button" data-pro-enabled="true"' + (pro.enabled ? ' disabled' : '') + '>Conceder Pró para ' + esc(account.login) + '</button> ' +
+    '<button type="button" class="danger" data-pro-enabled="false"' + (pro.enabled ? '' : ' disabled') + '>Revogar Pró de ' + esc(account.login) + '</button>';
+  const audit = account.autoAttackProAdminAudit || [];
+  $('proAudit').innerHTML = audit.length
+    ? '<p class="small">Últimos ajustes: ' + audit.slice(-3).map(e =>
+        (e.after ? 'concedido' : 'revogado') + ' em ' + new Date(e.at).toLocaleString('pt-BR')).join('; ') + '</p>' : '';
+  document.querySelectorAll('[data-pro-enabled]').forEach(el =>
+    el.onclick = () => setAutoAttackProAdmin(el));
+}
+async function searchProAccount(termOverride) {
+  const term = (termOverride || $('proAccount').value).trim();
+  $('proError').textContent = ''; $('proHint').textContent = '';
+  disarmPro();
+  if (!term) { $('proError').textContent = 'Informe conta, personagem ou email.'; return; }
+  $('proAccount').value = term;
+  $('proSearchBtn').disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/character-slots?account=' + encodeURIComponent(term));
+    renderProAccount(d.account);
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else if (err.data?.code === 'account_ambiguous' && Array.isArray(err.data.candidates)) {
+      proTarget = null;
+      $('proResult').hidden = false;
+      $('proAccountLabel').textContent = 'Escolha a conta exata:';
+      $('proStateLabel').textContent = '';
+      $('proActions').innerHTML = err.data.candidates.map(c =>
+        '<p style="margin:8px 0 0"><button type="button" class="sec" data-pro-login="' + esc(c.login) + '">' +
+        esc(c.login) + (c.emailMasked ? ' (' + esc(c.emailMasked) + ')' : '') +
+        ' - ' + esc((c.characters || []).map(x => x.name + ' nível ' + x.level + ' slot ' + ((x.slotIndex ?? 0) + 1)).join(', ') || 'sem personagem') +
+        '</button></p>').join('');
+      $('proAudit').innerHTML = '';
+      document.querySelectorAll('[data-pro-login]').forEach(el =>
+        el.onclick = () => searchProAccount(el.dataset.proLogin));
+    } else $('proError').textContent = err.message;
+  } finally { $('proSearchBtn').disabled = false; }
+}
+async function setAutoAttackProAdmin(el) {
+  $('proError').textContent = '';
+  if (!proTarget) { $('proError').textContent = 'Busque a conta primeiro.'; return; }
+  const enabled = el.dataset.proEnabled === 'true';
+  const armed = proArmed && proArmed.login === proTarget.login &&
+    proArmed.enabled === enabled && proArmed.expiresAt > Date.now();
+  if (!armed) {
+    disarmPro();
+    proArmed = { login: proTarget.login, enabled, expiresAt: Date.now() + 30000 };
+    proArmTimer = setTimeout(() => { disarmPro();
+      if (proTarget) searchProAccount(proTarget.login); }, 30000);
+    el.setAttribute('aria-pressed', 'true');
+    el.textContent = 'Confirmar ' + (enabled ? 'conceder' : 'revogar') + ' Pró de ' + proTarget.login;
+    $('proHint').textContent = 'Confira a conta ' + proTarget.login +
+      ' e os personagens/níveis acima. Clique de novo para ' +
+      (enabled ? 'conceder sem debitar Glorys' : 'revogar sem creditar Glorys') +
+      '. Expira em 30 segundos.';
+    return;
+  }
+  const login = proTarget.login;
+  disarmPro();
+  el.disabled = true;
+  try {
+    const d = await api('/api/admin/accounts/autoattack-pro', { method: 'POST',
+      body: JSON.stringify({ account: login, confirmation: login, enabled,
+        reason: $('proReason').value.trim() }) });
+    $('out').textContent = JSON.stringify(d, null, 2);
+    $('proAccount').value = login;
+    renderProAccount(d.account);
+    $('proHint').textContent = d.changed
+      ? 'Pronto: Automático Pró ' + (d.autoAttackPro.enabled ? 'concedido para' : 'revogado de') +
+        ' ' + login + ', sem mexer em Glorys.'
+      : 'Nada mudou: o Pró já estava ' + (d.autoAttackPro.enabled ? 'ativo' : 'inativo') + ' em ' + login + '.';
+    await load();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) showLogin('Sessão expirada. Entre de novo.');
+    else {
+      $('proError').textContent = err.message;
+      if (err.data?.account) { $('proAccount').value = login; renderProAccount(err.data.account); }
+      else el.disabled = false;
+    }
+  }
+}
+$('proSearchBtn').onclick = () => searchProAccount();
+$('proAccount').addEventListener('keydown', ev => {
+  if (ev.key === 'Enter') { ev.preventDefault(); searchProAccount(); }
 });
 
 // Apagar personagem permanente: busca reaproveita a rota de slots

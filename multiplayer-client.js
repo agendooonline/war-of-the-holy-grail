@@ -395,12 +395,12 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.9-20261221-autoataque-pro';
+  const BUILD_ID = 'v4.10-20261221-hotbar-auto-esquerda';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
-  // Sequencia monotona inteira da build (Beta 4.8 = 40008,
-  // Beta 4.9 = 40009): comparar
+  // Sequencia monotona inteira da build (Beta 4.9 = 40009,
+  // Beta 4.10 = 40010): comparar
   // numero, nunca texto solto, para downgrade/overlap nao recarregar.
   const BUILD_SEQ = VERSION_MATCH ? Number(VERSION_MATCH[1]) * 10000 + Number(VERSION_MATCH[2]) : 0; // major*10000+minor
   let buildReloading = false;
@@ -2041,6 +2041,10 @@
   }
   const originalSaveCharacters = saveCharacters;
   saveCharacters = function (slots) { const r = originalSaveCharacters(slots); queueProfileSync(); return r; };
+  // Beta 4.10: equipar/desequipar cosmetico sincroniza na hora para o
+  // servidor broadcastar o visualType novo e os remotos verem a orbe
+  // sem esperar o jogador andar.
+  globalThis.__MP_SYNC_PROFILE_NOW__ = function () { queueProfileSync(true); };
   const originalSaveChest = saveChest;
   saveChest = function () { const r = originalSaveChest(); queueProfileSync(); return r; };
   const originalSaveMarketData = saveMarketData;
