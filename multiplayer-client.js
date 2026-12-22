@@ -395,7 +395,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.12-20261222-tela-automatico-v2';
+  const BUILD_ID = 'v4.13-20261222-velocidade-automatico';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';

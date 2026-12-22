@@ -3615,7 +3615,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.12-20261222-tela-automatico-v2';
+  const COMPILED_BUILD_ID = 'v4.13-20261222-velocidade-automatico';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -9358,12 +9358,23 @@ export function createGameServer(options = {}) {
     // rubber-band. Agora a posicao do ack descreve o instante do envio,
     // igual a previsao que o cliente guarda por seq.
     const prevDx = c.lastDx || 0, prevDy = c.lastDy || 0;
-    // Gap longo com dash no meio: integra a janela inteira do dash (max
-    // 235px autorizados) e mantem o teto de 150ms para o andar normal.
-    const dashGap = rawDtMs > 600 && c.dashUntil && now - (c.dashStartAt || 0) < 2000;
-    if (dashGap) stepPlayerMovement(c, prevDx, prevDy, Math.min(rawDtMs, 1000) / 1000, now, now - 150);
-    else stepPlayerMovement(c, prevDx, prevDy, dt, now); // integra intencao anterior no intervalo que passou (ack = instante do envio); gap creditado ate 600ms sem puxao
     const dashWanted = msg.dash === true || msg.dash?.active === true || msg.dashing === true;
+    // Beta 4.13: com o automatico ligado, quem integra o tempo e o tick
+    // de 100ms rumo ao alvo (tickAutoAttack). O heartbeat dx=0 do
+    // cliente a cada 50ms integrava o mesmo tempo de novo, freando para
+    // zero: automatico a cerca de 324 px/s em vez dos 340 pretendidos.
+    // Entao aqui nao integra nada com o automatico ligado, nem no
+    // heartbeat sem input/dash, nem na mensagem WASD/toque/dash que
+    // desliga (o intervalo anterior era do tick; a velocidade atual
+    // fica para o manual seguir, sem freio duplicado e sem ficar
+    // presa). seq, lastMoveAt e ack/correction abaixo seguem iguais.
+    if (!c.autoAttack?.enabled) {
+      // Gap longo com dash no meio: integra a janela inteira do dash (max
+      // 235px autorizados) e mantem o teto de 150ms para o andar normal.
+      const dashGap = rawDtMs > 600 && c.dashUntil && now - (c.dashStartAt || 0) < 2000;
+      if (dashGap) stepPlayerMovement(c, prevDx, prevDy, Math.min(rawDtMs, 1000) / 1000, now, now - 150);
+      else stepPlayerMovement(c, prevDx, prevDy, dt, now); // integra intencao anterior no intervalo que passou (ack = instante do envio); gap creditado ate 600ms sem puxao
+    }
     if (len > 0 || dashWanted) { stopAutoAttack(c, 'manual'); invalidateUpdateRejoin(c); } // WASD/toque/dash (mesmo dx0) assume o controle
     if (dashWanted) startDash(c, Number.isFinite(+msg.dashAngle) ? +msg.dashAngle : Number.isFinite(+msg.dash?.angle) ? +msg.dash.angle : (len > 0 ? Math.atan2(dy, dx) : c.player.aimAngle));
     c.lastDx = len > 0 ? dx : 0; c.lastDy = len > 0 ? dy : 0;
@@ -12350,16 +12361,12 @@ export function createGameServer(options = {}) {
     const aim = Math.atan2(dy, dx);
     c.player.aimAngle = aim; c.player.facing = aim;
     if (dist > goal.stopDist) {
-      const scale = Math.min(1, (dist - goal.stopDist) / 140 + 0.3);
-      stepPlayerMovement(c, dx / dist * scale, dy / dist * scale, dt, now);
-      if (!c.player) return stopAutoAttack(c, 'dead');
-      c.player.moveAngle = aim;
-      // Portal no caminho (ponte/fase): teleporte do servidor vale e o
-      // autoataque desliga na troca de mapa, sem atravessar sozinho.
-      if (checkPortalTeleport(c)) return stopAutoAttack(c, 'map');
-      if (inCity(c.player)) return stopAutoAttack(c, 'city');
       // Travou (agua, decor, mob inacessivel): abandona este alvo por
       // 20s e escolhe outro, sem ficar preso empurrando parede.
+      // Deteccao antes do passo (Beta 4.13): sidestep ativo anda SO na
+      // tangente neste tick, um unico stepPlayerMovement por tick.
+      // Antes eram dois passos com o mesmo dt (alvo e tangente) por
+      // 700ms, ate cerca do dobro do teto de velocidade.
       if (now - aa.stuckAt > 2500) {
         if (Math.hypot(c.player.x - aa.stuckX, c.player.y - aa.stuckY) < 10) {
           if (!aa.sidestepUntil || now > aa.sidestepUntil) {
@@ -12377,10 +12384,17 @@ export function createGameServer(options = {}) {
       if (aa.sidestepUntil > now) {
         stepPlayerMovement(c, Math.cos(aa.sidestepAngle), Math.sin(aa.sidestepAngle), dt, now);
         if (!c.player) return stopAutoAttack(c, 'dead');
-        broadcastState(c, true);
-        sendAutoAttackState(c);
-        return;
+        c.player.moveAngle = aa.sidestepAngle;
+      } else {
+        const scale = Math.min(1, (dist - goal.stopDist) / 140 + 0.3);
+        stepPlayerMovement(c, dx / dist * scale, dy / dist * scale, dt, now);
+        if (!c.player) return stopAutoAttack(c, 'dead');
+        c.player.moveAngle = aim;
       }
+      // Portal no caminho (ponte/fase): teleporte do servidor vale e o
+      // autoataque desliga na troca de mapa, sem atravessar sozinho.
+      if (checkPortalTeleport(c)) return stopAutoAttack(c, 'map');
+      if (inCity(c.player)) return stopAutoAttack(c, 'city');
     } else {
       stepPlayerMovement(c, 0, 0, dt, now);
       c.player.moving = false;
