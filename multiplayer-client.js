@@ -395,7 +395,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.11-20261221-tela-automatico';
+  const BUILD_ID = 'v4.12-20261222-tela-automatico-v2';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4047,8 +4047,14 @@
         duel: 'duelo começou', level: 'nível abaixo de 20' }[msg.reason];
       if (motivo) toastSafe('Autoataque desligado: ' + motivo + '.', 4500);
     }
-    autoAttackState = { ...autoAttackState, ...msg,
-      options: { ...autoAttackState.options, ...(msg.options || {}) } };
+    // Opcoes do servidor: chave ausente/invalida cai no default
+    // combinado, nunca herda escolha da conta anterior nem mostra
+    // tudo desligado. Sem msg.options (ex.: buyingPro) mantem o atual.
+    const nextOptions = msg.options && typeof msg.options === 'object'
+      ? Object.fromEntries(Object.entries(defaultAutoAttackState().options)
+          .map(([k, d]) => [k, typeof msg.options[k] === 'boolean' ? msg.options[k] : d]))
+      : autoAttackState.options;
+    autoAttackState = { ...autoAttackState, ...msg, options: nextOptions };
     if (typeof window !== 'undefined') window.__WOHG_AUTOATTACK_STATE__ = autoAttackState;
     if (typeof buildSkills === 'function') buildSkills();
     if (typeof renderSettings === 'function'

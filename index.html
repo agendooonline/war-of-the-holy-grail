@@ -3127,18 +3127,20 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
 @media(max-width:900px){.classBtn b{font-size:17px}.classBtn .classRole{font-size:11px}}
 @media(max-width:760px){.classes,.characterSelect .classes,.characterCreateClasses{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
-/* Beta 4.11 (Marcelo 2026-12-21): tela propria do Automatico.
-   "Tem que colocar as configuracoes em uma tela porque se nao a
-   pessoa nao vai ter como configurar." Uma tela, sem rolagem:
-   cabecalho, Basico x Pro, ligar/desligar e as 6 opcoes em tiles
-   quadrados com arte do jogo. Engrenagem no tile F abre daqui.
-   Correcao pos-verificacao STI2: no mobile as alturas sao FIXAS e
-   somam dentro do limite com folga (conta no teste
-   tela-automatico-test.mjs): 390x700 soma 576 de 684, 360x560
-   soma 459 de 544, desktop 1366x768 soma 678 de 752. Textos
-   curtos no tile para nao quebrar em 5-7 linhas na coluna
-   estreita. overflow com !important no ID vence o
-   .panel{overflow:auto!important} antigo: sem rolagem interna. */
+/* Beta 4.12 (Marcelo 2026-12-22): tela do Automatico v2.
+   Causa raiz do print invertido: cascata CSS. A regra global
+   .panel input{background:#171208!important;border-radius:14px!important}
+   vencia o verde do switch ligado, e input[type=checkbox]{22x22}
+   (especificidade maior que .aaSwitch) achatava o trilho 44x24 num
+   circulo de 22px: a bolinha ligada saia do trilho e cortava, a
+   desligada preenchia o circulo e parecia ligada. Correcao: TODA
+   regra do switch usa #autoAttackPanel input[type=checkbox].aaSwitch
+   (ID + atributo + classe vence as duas regras globais, inclusive o
+   !important do .panel input) e cada tile escreve LIGADO verde ou
+   DESLIGADO cinza, sem depender de hover nem da bolinha.
+   Uma tela sem rolagem: alturas fixas somadas no teste
+   automatico-defaults-migracao-test.mjs para 1366x768, 1024x600,
+   820x1180, 768x1024, 390x700, 360x560, 844x390 e 740x360. */
 #autoAttackPanel{width:min(920px,calc(100vw - 16px));max-height:calc(100dvh - 16px)!important;overflow:hidden!important;scrollbar-gutter:auto!important;padding:14px}
 #autoAttackPanel .closeBtn{min-width:104px;height:38px}
 .aaWrap{display:flex;flex-direction:column;gap:10px}
@@ -3146,46 +3148,61 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
 .aaHeadArt{width:56px;height:56px;flex:0 0 56px;border:2px solid #a98243;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 35%,rgba(255,233,173,.30),rgba(0,0,0,.40) 74%);box-shadow:0 6px 16px rgba(0,0,0,.45)}
 .aaHead h2{margin:0;font-size:30px;line-height:1}
 .aaSub{margin-top:4px;color:#d8c69a;font-size:13px;font-weight:700;line-height:1.3;white-space:nowrap}
-.aaTop{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.aaCard{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid rgba(217,173,85,.38);border-radius:14px;background:linear-gradient(180deg,rgba(255,236,190,.08),rgba(0,0,0,.24));overflow:hidden}
+.aaTop{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+.aaCard{display:flex;flex-direction:column;gap:6px;height:100%;padding:10px 12px;border:1px solid rgba(217,173,85,.38);border-radius:14px;background:linear-gradient(180deg,rgba(255,236,190,.08),rgba(0,0,0,.24));overflow:hidden}
 .aaCard.pro{border-color:rgba(242,201,109,.85);background:linear-gradient(180deg,rgba(242,201,109,.20),rgba(0,0,0,.26));box-shadow:inset 0 0 0 1px rgba(242,201,109,.25),0 8px 20px rgba(0,0,0,.35)}
 .aaCard h3{margin:0;font-size:18px;line-height:1.15}
 .aaCard p{margin:0;color:#e8dcc0;font-size:12.5px;line-height:1.35}
-.aaCard .aaWarn{color:#fca5a5}
+.aaCard .aaWarn{color:#fca5a5;margin-top:auto}
 .aaPrice{color:#ffd978;font-size:19px;font-weight:900;line-height:1.15}
-.aaBuy{width:100%;min-height:42px;font-weight:900;line-height:1.15}
-.aaMain{width:100%;min-height:48px;font-size:17px;font-weight:900}
+.aaBuy{width:100%;min-height:42px;margin-top:auto;font-weight:900;line-height:1.15}
+.aaMain{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:900}
 .aaMain.on{border-color:#4ade80!important;background:linear-gradient(180deg,#2f6b3a,#1d4426)!important;color:#dcfce7!important}
+.aaMainState{flex:0 0 auto;padding:3px 10px;border:1px solid rgba(168,162,158,.7);border-radius:999px;background:rgba(0,0,0,.5);color:#d6d3d1;font-size:11px;font-weight:900;letter-spacing:.07em}
+.aaMain.on .aaMainState{border-color:#4ade80;color:#bbf7d0;background:rgba(22,101,52,.65)}
 .aaNote{color:#cbbd97;font-size:12px;line-height:1.3;text-align:center;max-height:32px;overflow:hidden}
 .aaNote.offline{color:#fca5a5;font-weight:800}
 .aaGridHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;height:20px;overflow:hidden}
 .aaGridHead b{color:#ffe2a0;font-size:16px;white-space:nowrap}
 .aaGridHead span{color:#cbbd97;font-size:12px;font-weight:700;text-align:right;white-space:nowrap}
 .aaGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.aaTile{position:relative;display:flex;gap:10px;align-items:flex-start;height:88px;padding:10px;border:1px solid rgba(217,173,85,.36);border-radius:14px;background:linear-gradient(180deg,rgba(255,236,190,.07),rgba(0,0,0,.26));cursor:pointer;overflow:hidden}
+.aaTile{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;column-gap:10px;row-gap:6px;height:96px;padding:10px;border:1px solid rgba(120,113,108,.55);border-radius:14px;background:linear-gradient(180deg,rgba(255,236,190,.05),rgba(0,0,0,.30));cursor:pointer;overflow:hidden}
 .aaTile:hover{border-color:#a98243}
-.aaTile.on{border-color:rgba(242,201,109,.9);box-shadow:inset 0 0 0 1px rgba(242,201,109,.30),0 6px 16px rgba(0,0,0,.35)}
+.aaTile.on{border-color:rgba(74,222,128,.85);background:linear-gradient(180deg,rgba(74,222,128,.14),rgba(0,0,0,.26));box-shadow:inset 0 0 0 1px rgba(74,222,128,.28),0 6px 16px rgba(0,0,0,.35)}
 .aaTile.locked{cursor:not-allowed}
-.aaTile.locked .aaArt{filter:grayscale(.85) brightness(.72)}
-.aaTile.locked b{color:#cbbd97}
-.aaArt{width:52px;height:52px;flex:0 0 52px;border:1px solid rgba(201,162,78,.6);border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 35%,rgba(255,233,173,.26),rgba(0,0,0,.38) 74%)}
-.aaTileText{min-width:0;padding-right:42px}
+.aaTile.locked .aaArt{filter:grayscale(.55) brightness(.85)}
+.aaArt{grid-row:1/3;width:52px;height:52px;border:1px solid rgba(201,162,78,.6);border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 35%,rgba(255,233,173,.26),rgba(0,0,0,.38) 74%)}
+.aaTileText{min-width:0}
 .aaTile b{display:block;font-size:14.5px;line-height:1.2;color:#fff3d6}
 .aaTile small{display:block;margin-top:3px;color:#d8c69a;font-size:12px;line-height:1.3}
-.aaSwitch{appearance:none;-webkit-appearance:none;position:absolute;top:10px;right:10px;width:44px;height:24px;margin:0;border:1px solid rgba(255,233,173,.55);border-radius:999px;background:rgba(0,0,0,.55);cursor:pointer;transition:background .15s}
-.aaSwitch:after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#d8c69a;transition:transform .15s,background .15s}
-.aaSwitch:checked{background:linear-gradient(180deg,#3f9e57,#256b3a)}
-.aaSwitch:checked:after{transform:translateX(20px);background:#fff7d6}
-.aaSwitch:disabled{opacity:.45;cursor:not-allowed}
-.aaSwitch:focus-visible{outline:2px solid #ffd978;outline-offset:2px}
-.aaLock{position:absolute;right:9px;bottom:9px;width:26px;height:26px;display:grid;place-items:center;border:1px solid rgba(242,201,109,.65);border-radius:50%;background:rgba(10,8,5,.88);color:#ffe2a0}
-.aaLock svg{width:15px;height:15px;display:block}
-/* Engrenagem: area de toque 40x40 (verificacao STI2: 23px errava e
-   ligava/desligava), icone visual de 22px no canto, fundo leve para
-   nao cobrir o tile inteiro. */
-.skill .autoGear{position:absolute;top:0;right:0;z-index:6;width:40px;height:40px;min-height:0;padding:4px 4px 14px 14px;border:0;border-radius:0 10px 0 14px;background:rgba(10,8,5,.45);color:#ffe2a0;cursor:pointer;line-height:0}
-.skill .autoGear svg{width:22px;height:22px;display:block;filter:drop-shadow(0 1px 2px #000)}
-.skill .autoGear:hover{color:#ffd978;background:rgba(10,8,5,.7)}
+.aaFoot{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:26px}
+.aaState{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border:1px solid rgba(168,162,158,.65);border-radius:999px;background:rgba(0,0,0,.5);color:#a8a29e;font-size:11px;font-weight:900;letter-spacing:.07em;line-height:1.2;white-space:nowrap}
+.aaState:before{content:"";width:7px;height:7px;border-radius:50%;background:#78716c}
+.aaTile.on .aaState{border-color:#4ade80;background:rgba(22,101,52,.55);color:#86efac}
+.aaTile.on .aaState:before{background:#4ade80;box-shadow:0 0 7px #4ade80}
+#autoAttackPanel input[type=checkbox].aaSwitch{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 auto;width:48px;height:26px;min-width:40px;min-height:24px;margin:0;padding:0;border:1px solid rgba(168,162,158,.8)!important;border-radius:999px!important;background:linear-gradient(180deg,#44403c,#292524)!important;cursor:pointer;transition:background .15s,border-color .15s}
+#autoAttackPanel input[type=checkbox].aaSwitch:after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#a8a29e;box-shadow:0 1px 4px rgba(0,0,0,.6);transition:transform .15s,background .15s}
+#autoAttackPanel input[type=checkbox].aaSwitch:checked{border-color:#4ade80!important;background:linear-gradient(180deg,#3f9e57,#1d6b38)!important}
+#autoAttackPanel input[type=checkbox].aaSwitch:checked:after{transform:translateX(22px);background:#f0fdf4}
+#autoAttackPanel input[type=checkbox].aaSwitch:disabled{opacity:.55;cursor:not-allowed}
+#autoAttackPanel input[type=checkbox].aaSwitch:focus-visible{outline:2px solid #ffd978;outline-offset:2px}
+.aaLock{flex:0 0 auto;width:24px;height:24px;display:grid;place-items:center;border:1px solid rgba(242,201,109,.65);border-radius:50%;background:rgba(10,8,5,.88);color:#ffe2a0}
+.aaLock svg{width:14px;height:14px;display:block}
+/* Engrenagem do tile F: botao transparente de 30x30 no canto (nao
+   cobre o centro do tile, clique no centro liga/desliga), chip
+   visual de 22x22 (menos de 25% da area do tile) com engrenagem de
+   dentes de 18px. Seletor com ID vence o button global, que antes
+   punha fundo/padding/min-height e cobria a arte com um sol feio. */
+#skills .skill button.autoGear{position:absolute;top:0;right:0;z-index:9;width:30px;height:30px;min-height:0;padding:2px;border:0;border-radius:0 14px 0 12px;background:transparent;box-shadow:none;color:#ffe2a0;cursor:pointer;line-height:0;display:flex;align-items:flex-start;justify-content:flex-end}
+#skills .skill button.autoGear:hover{background:transparent;border:0;transform:none;color:#ffd978}
+#skills .skill button.autoGear:active{transform:none;box-shadow:none}
+#skills .skill .autoGearChip{width:22px;height:22px;display:grid;place-items:center;border:1px solid rgba(242,201,109,.75);border-radius:7px;background:rgba(10,8,5,.78);box-shadow:0 2px 7px rgba(0,0,0,.65);pointer-events:none}
+#skills .skill button.autoGear:hover .autoGearChip{background:rgba(58,44,27,.95);border-color:#ffd978}
+#skills .skill .autoGear svg{width:18px;height:18px;display:block;pointer-events:none;filter:drop-shadow(0 1px 2px #000)}
+#skills .skill.autoOn{border-color:#4ade80!important;box-shadow:0 0 0 2px rgba(74,222,128,.55),0 0 18px rgba(74,222,128,.45),inset 0 2px 0 rgba(255,244,200,.28)!important}
+#skills .skill.autoPaused{border-color:#fbbf24!important;box-shadow:0 0 0 2px rgba(251,191,36,.5),0 0 16px rgba(251,191,36,.4)!important}
+#skills .skill .autoStateBadge{position:absolute;left:3px;bottom:17px;z-index:8;padding:1px 6px;border:1px solid #4ade80;border-radius:999px;background:rgba(20,83,45,.92);color:#bbf7d0;font-size:8.5px;font-weight:900;letter-spacing:.06em;line-height:1.35;pointer-events:none}
+#skills .skill.autoPaused .autoStateBadge{border-color:#fbbf24;background:rgba(113,63,18,.92);color:#fde68a}
 @media(max-width:760px){
  #autoAttackPanel{width:calc(100vw - 12px);padding:8px}
  #autoAttackPanel .closeBtn{min-width:84px;height:34px;padding:6px 8px}
@@ -3208,15 +3225,20 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
  .aaGridHead b{font-size:14.5px}
  .aaGridHead span{font-size:11px}
  .aaGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .aaTile{height:88px;padding:8px;gap:7px}
- .aaArt{width:34px;height:34px;flex-basis:34px}
- .aaTileText{padding-right:34px}
+ .aaTile{grid-template-columns:34px minmax(0,1fr);height:104px;padding:8px;column-gap:7px}
+ .aaArt{width:34px;height:34px}
  .aaTile b{font-size:12.5px;line-height:1.18}
  .aaTile small{font-size:10.5px;line-height:1.25}
- .aaSwitch{width:36px;height:20px;top:8px;right:8px}
- .aaSwitch:after{width:14px;height:14px}
- .aaSwitch:checked:after{transform:translateX(16px)}
- .aaLock{width:22px;height:22px;right:7px;bottom:7px}
+ .aaFoot{min-height:24px}
+ .aaState{padding:2px 7px;font-size:10px}
+ #autoAttackPanel input[type=checkbox].aaSwitch{width:44px;height:24px}
+ #autoAttackPanel input[type=checkbox].aaSwitch:after{width:18px;height:18px}
+ #autoAttackPanel input[type=checkbox].aaSwitch:checked:after{transform:translateX(20px)}
+ .aaLock{width:22px;height:22px}
+ #skills .skill button.autoGear{width:26px;height:26px;padding:1px}
+ #skills .skill .autoGearChip{width:20px;height:20px;border-radius:6px}
+ #skills .skill .autoGear svg{width:16px;height:16px}
+ #skills .skill .autoStateBadge{bottom:3px;font-size:7.5px;padding:1px 4px}
 }
 @media(max-height:620px){
  #autoAttackPanel{padding:6px}
@@ -3237,15 +3259,54 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
  .aaGridHead{height:15px}
  .aaGridHead b{font-size:13.5px}
  .aaGrid{gap:6px}
- .aaTile{height:76px;padding:6px;gap:6px}
- .aaArt{width:28px;height:28px;flex-basis:28px}
- .aaTileText{padding-right:30px}
+ .aaTile{grid-template-columns:28px minmax(0,1fr);height:92px;padding:6px;column-gap:6px;row-gap:4px}
+ .aaArt{width:28px;height:28px}
  .aaTile b{font-size:11.5px}
  .aaTile small{font-size:10px;line-height:1.2}
- .aaSwitch{width:32px;height:18px;top:6px;right:6px}
- .aaSwitch:after{width:12px;height:12px}
- .aaSwitch:checked:after{transform:translateX(14px)}
- .aaLock{width:20px;height:20px;right:6px;bottom:6px}
+ .aaFoot{min-height:24px}
+ .aaState{padding:2px 6px;font-size:9.5px}
+ #autoAttackPanel input[type=checkbox].aaSwitch{width:40px;height:24px}
+ #autoAttackPanel input[type=checkbox].aaSwitch:after{width:18px;height:18px}
+ #autoAttackPanel input[type=checkbox].aaSwitch:checked:after{transform:translateX(16px)}
+ .aaLock{width:20px;height:20px}
+}
+/* Paisagem de altura baixa (844x390, 740x360): grade volta a 3
+   colunas (2 fileiras) e os cartoes viram faixa fina, senao as
+   3 fileiras do mobile nao cabem na altura. */
+@media(max-height:480px){
+ #autoAttackPanel{width:min(920px,calc(100vw - 12px));padding:6px}
+ #autoAttackPanel .closeBtn{min-width:84px;height:28px;padding:4px 8px}
+ .aaWrap{gap:5px}
+ .aaHead{height:28px;gap:8px;padding-right:94px}
+ .aaHeadArt{width:28px;height:28px;flex-basis:28px}
+ .aaHead h2{font-size:18px}
+ .aaSub{display:none}
+ .aaTop{height:52px;gap:6px}
+ .aaCard{padding:5px 8px;gap:3px}
+ .aaCard h3{font-size:13px}
+ .aaCard p{display:none}
+ .aaCard:not(.pro) p{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10.5px}
+ .aaCard.pro{flex-direction:row;align-items:center;gap:8px}
+ .aaCard.pro .aaBuy{width:auto;flex:1 1 auto;margin-top:0}
+ .aaCard .aaWarn{display:none}
+ .aaPrice{font-size:13px}
+ .aaBuy{height:28px;min-height:28px;font-size:11.5px;padding:3px 6px}
+ .aaMain{height:34px;min-height:34px;font-size:14px}
+ .aaNote{display:none}
+ .aaGridHead{height:14px}
+ .aaGridHead b{font-size:13px}
+ .aaGridHead span{font-size:10.5px}
+ .aaGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .aaTile{grid-template-columns:28px minmax(0,1fr);height:68px;padding:6px;column-gap:6px;row-gap:3px}
+ .aaArt{width:28px;height:28px}
+ .aaTile b{font-size:11.5px;line-height:1.15}
+ .aaTile small{display:none} /* paisagem baixa: titulo + estado, detalhe no tooltip */
+ .aaFoot{min-height:24px}
+ .aaState{padding:2px 6px;font-size:9.5px}
+ #autoAttackPanel input[type=checkbox].aaSwitch{width:40px;height:24px}
+ #autoAttackPanel input[type=checkbox].aaSwitch:after{width:18px;height:18px}
+ #autoAttackPanel input[type=checkbox].aaSwitch:checked:after{transform:translateX(16px)}
+ .aaLock{width:20px;height:20px}
 }
 </style>
 </head>
@@ -3356,7 +3417,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.11</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.12</div>
   </div>
 </section>
 
@@ -6474,7 +6535,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath' :'Beta 4.11';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath' :'Beta 4.12';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -6662,7 +6723,7 @@ function buildSkills(){
  }
  game.skillsSignature=skillsSignature;
  // Beta 4.10 (Marcelo 2026-12-21, print da hotbar): automatico (F) no extremo esquerdo, antes da skill 1. Ordem: F, 1, 2, 3, 4, Dash, Q, R.
- const autoTile=`<div class="skill ${p.level<20?'locked':aaState.enabled?'ready':''}" role="button" tabindex="0" onclick="toggleAutoAttack()" oncontextmenu="event.preventDefault();toggleAutoAttackPanel()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAutoAttack()}" aria-label="Autoataque, tecla F. ${p.level<20?'Libera no nível 20.':aaState.enabled?'Ligado. Toque para desligar.':'Desligado. Toque para ligar.'} ${aaState.pro?'Automático Pro ativo nesta conta.':'Básico grátis, raio de 900 do ponto onde ligou.'} Engrenagem, botão direito ou Shift+F abre a tela do Automático." title="Autoataque (F): nível 20+. Básico grátis caça num raio de 900 do ponto onde você ligou e volta para a âncora. Só online, não coleta drops nem usa poção. Atenção: o básico pode atacar mob incomum e mob mais forte que você. Pro (${(Number.isInteger(aaState.priceGlorys)&&aaState.priceGlorys>0?aaState.priceGlorys:10000).toLocaleString('pt-BR')} Glorys, vitalício na conta) libera as 6 opções do Pro na tela do Automático. Clique liga/desliga; engrenagem, botão direito ou Shift+F abre a tela para configurar. Andar, atacar, usar skill ou dash desliga. Não funciona em cidade nem duelo."><span class="key">F</span><button type="button" class="autoGear" aria-label="Abrir tela do Automático para configurar" title="Configurar o Automático (Shift+F)" onclick="event.stopPropagation();toggleAutoAttackPanel()" onkeydown="event.stopPropagation()" oncontextmenu="event.stopPropagation();event.preventDefault();toggleAutoAttackPanel()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button><span class="skillArt" aria-hidden="true" style="${aaState.enabled?'filter:drop-shadow(0 0 6px #ffd978)':''}">${splashArtHtml('sword')}</span><div class="name">${aaState.enabled?(aaState.suspended?'Auto ⏸':'Auto ON'):'Autoataque'}${aaState.pro?' ★':''}</div>${p.level<20?'<div class="cd"><b>Nv 20</b></div>':aaState.potionWarning?'<div class="cd"><b>Sem poção</b></div>':''}</div>`;
+ const autoTile=`<div class="skill ${p.level<20?'locked':aaState.enabled?'ready autoOn'+(aaState.suspended?' autoPaused':''):''}" role="button" tabindex="0" onclick="toggleAutoAttack()" oncontextmenu="event.preventDefault();toggleAutoAttackPanel()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleAutoAttack()}" aria-label="Autoataque, tecla F. ${p.level<20?'Libera no nível 20.':aaState.enabled?'Ligado. Toque para desligar.':'Desligado. Toque para ligar.'} ${aaState.pro?'Automático Pro ativo nesta conta.':'Básico grátis, raio de 900 do ponto onde ligou.'} Engrenagem, botão direito ou Shift+F abre a tela do Automático." title="Autoataque (F): nível 20+. Básico grátis caça num raio de 900 do ponto onde você ligou e volta para a âncora. Só online, não coleta drops nem usa poção. Atenção: o básico pode atacar mob incomum e mob mais forte que você. Pro (${(Number.isInteger(aaState.priceGlorys)&&aaState.priceGlorys>0?aaState.priceGlorys:10000).toLocaleString('pt-BR')} Glorys, vitalício na conta) libera as 6 opções do Pro na tela do Automático. Clique liga/desliga; engrenagem, botão direito ou Shift+F abre a tela para configurar. Andar, atacar, usar skill ou dash desliga. Não funciona em cidade nem duelo."><span class="key">F</span><button type="button" class="autoGear" aria-label="Configurar automático" title="Configurar automático" onclick="event.stopPropagation();toggleAutoAttackPanel()" onkeydown="event.stopPropagation()" oncontextmenu="event.stopPropagation();event.preventDefault();toggleAutoAttackPanel()"><span class="autoGearChip" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(0 12 12)"/><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(45 12 12)"/><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(90 12 12)"/><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(135 12 12)"/><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(180 12 12)"/><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(225 12 12)"/><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(270 12 12)"/><rect x="10.5" y="1.8" width="3" height="5" rx="1" transform="rotate(315 12 12)"/><circle cx="12" cy="12" r="6.8"/><circle cx="12" cy="12" r="2.8" fill="#171008"/></g></svg></span></button><span class="skillArt" aria-hidden="true" style="${aaState.enabled?'filter:drop-shadow(0 0 6px #ffd978)':''}">${splashArtHtml('sword')}</span>${aaState.enabled?`<span class="autoStateBadge">${aaState.suspended?'PAUSADO':'LIGADO'}</span>`:''}<div class="name">${aaState.enabled?(aaState.suspended?'Auto ⏸':'Auto ON'):'Autoataque'}${aaState.pro?' ★':''}</div>${p.level<20?'<div class="cd"><b>Nv 20</b></div>':aaState.potionWarning?'<div class="cd"><b>Sem poção</b></div>':''}</div>`;
  $('skills').innerHTML=autoTile+SKILLS[p.classId].map((s,i)=>{const unlock=skillUnlockLevel(i,p.accelerated),locked=p.level<unlock;
  return`<div class="skill ${locked?'locked':'ready'}${slotFxClass('skill'+i)}" role="button" tabindex="0" onclick="pressSkill(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressSkill(${i})}" aria-label="${s.name}. ${skillDescFor(p,i)} ${s.passive?'Passiva, sem mana nem cooldown.':`Mana ${s.mana}, cooldown ${s.cd} segundos.`} Libera nível ${unlock}." title="${s.name}: ${skillDescFor(p,i)} ${s.passive?'Passiva, sem mana nem cooldown.':`Mana ${s.mana}, cooldown ${s.cd}s.`} Libera nível ${unlock}."><span class="key">${i+1}</span>${skillArtHtml(p.classId,i)}<div class="name">${s.name}</div>${locked?`<div class="cd"><b>Nv ${unlock}</b></div>`:s.passive?'':game.skillCds[i]>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${clamp(game.skillCds[i]/s.cd*100,0,100)}%,transparent 0)"><b>${game.skillCds[i].toFixed(1)}</b></div>`:''}</div>`}).join('')+
  `<div class="skill ready${slotFxClass('dash')}" role="button" tabindex="0" onclick="pressDash()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressDash()}" aria-label="Dash. Direção do cursor, distância média, cooldown 15 segundos." title="Dash igual para todas as classes: direção do cursor, distância média, cooldown 15s. Atravessa monstros, mas contato causa dano."><span class="key">␣</span><span class="skillArt dashArt" aria-hidden="true"></span><div class="name">Dash</div>${game.dashCd>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${game.dashCd/15*100}%,transparent 0)"><b>${game.dashCd.toFixed(0)}</b></div>`:''}</div>`+
@@ -12604,7 +12665,7 @@ function renderHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.11'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.12'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -12892,13 +12953,16 @@ function autoAttackSettingsHtml(){
 // As 6 opcoes do Pro na ordem da tela. Descricao curta no tile,
 // detalhe no tooltip (title). Padroes de fabrica iguais ao servidor:
 // tudo ligado, menos a fuga com pergaminho (consome item).
+// Defaults combinados (iguais ao servidor): chave ausente na tela
+// nasce assim, nunca tudo desligado. So a fuga nasce desligada.
+const AUTO_ATTACK_DEFAULT_OPTIONS={wholeMap:true,autoPotionHp:true,levelLimiter:true,collectItems:true,noUncommon:true,autoReturnScroll:false};
 const AUTO_ATTACK_OPTION_DEFS=[
- ['wholeMap','orb','Bioma inteiro','Caça o bioma todo. Desligado: raio de 900.','Nasce ligado. Nunca atravessa para outro bioma, cidade, ponte ou fase. Ligado pode andar o bioma todo atrás de alvo.'],
- ['autoPotionHp','potionHp','Poção de HP','Abaixo de 50%: usa do contador (Q).','Nasce ligado. Só HP, cooldown de 10s. Poção item na mochila não é usada: guarde no contador.'],
- ['levelLimiter','shield','Limitador de nível','Não inicia em mob acima do seu nível.','Nasce ligado. Vale também para arco, projétil, raio e pet. Se um mob acima do seu nível já estiver batendo em você, o automático revida só esse agressor.'],
- ['collectItems','chestExpand','Coletar drops','Só drop seu ou reservado para você.','Nasce ligado. Mochila e baú cheios deixam o item no chão e tenta de novo em 15s, mas drop no chão expira: pode perder se não liberar espaço.'],
- ['noUncommon','crown','Não atacar incomuns','Nunca inicia em elite, mini ou boss.','Nasce ligado. Vale também para arco, projétil, raio e pet. Se um incomum já estiver batendo em você, revida só esse agressor.'],
- ['autoReturnScroll','scroll','Fuga com Pergaminho','Abaixo de 20%: volta para a cidade.','Nasce desligado. Poção de HP tenta primeiro. Sem pergaminho ou em cooldown, avisa e tenta de novo em até 15s. Depois do retorno o automático desliga e não religa sozinho.']
+ ['wholeMap','orb','Bioma inteiro','Caça o bioma todo.','Nasce ligado. Desligado caça num raio de 900 da âncora. Nunca atravessa para outro bioma, cidade, ponte ou fase.'],
+ ['autoPotionHp','potionHp','Poção de HP','Abaixo de 50%: contador (Q).','Nasce ligado. Só HP, cooldown de 10s. Poção item na mochila não é usada: guarde no contador.'],
+ ['levelLimiter','shield','Limitador de nível','Não inicia em mob mais forte.','Nasce ligado. Não inicia em mob acima do seu nível, nem no arco, projétil, raio ou pet. Se um mob mais forte já estiver batendo em você, o automático revida só esse agressor.'],
+ ['collectItems','chestExpand','Coletar drops','Só drop seu ou reservado.','Nasce ligado. Mochila e baú cheios deixam o item no chão e tenta de novo em 15s, mas drop no chão expira: pode perder se não liberar espaço.'],
+ ['noUncommon','crown','Não atacar incomuns','Nunca inicia em incomum.','Nasce ligado. Nunca inicia em elite, mini ou boss, nem no arco, projétil, raio ou pet. Se um incomum já estiver batendo em você, revida só esse agressor.'],
+ ['autoReturnScroll','scroll','Fuga com Pergaminho','Abaixo de 20%: volta à cidade.','Nasce desligado. Poção de HP tenta primeiro. Sem pergaminho ou em cooldown, avisa e tenta de novo em até 15s. Depois do retorno o automático desliga e não religa sozinho.']
 ];
 const AUTO_ATTACK_LOCK_SVG='<span class="aaLock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="10" width="14" height="10" rx="2" fill="rgba(242,201,109,.18)"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.6" fill="currentColor" stroke="none"/></svg></span>';
 function toggleAutoAttackPanel(){
@@ -12925,17 +12989,19 @@ function renderAutoAttackPanel(){
  const online=typeof isOnlineMode!=='function'||isOnlineMode();
  const buyControl=pro?'<span class="aaPrice">Pro ★ ativo</span><p>Vitalício nesta conta, uma vez só. Sobrevive a morte e troca de personagem.</p>'
   :st.buyingPro?'<button type="button" class="aaBuy" data-aa-focus="buy" disabled aria-disabled="true">Comprando Pro...</button>'
+  :!online?'<button type="button" class="aaBuy" data-aa-focus="buy" disabled aria-disabled="true">Sem conexão</button>'
   :falta?`<button type="button" class="aaBuy" data-aa-focus="buy" disabled aria-disabled="true" title="Saldo insuficiente">Faltam ${falta.toLocaleString('pt-BR')} Glorys</button>`
   :`<button type="button" class="aaBuy" data-aa-focus="buy" onclick="buyAutoAttackProUi()">Comprar Pro: ${priceText} Glorys</button>`;
  const mainLabel=!canUse?`Automático libera no nível 20 (você está no ${level})`
   :st.enabled?'Desligar automático (F)':'Ligar automático (F)';
+ const mainState=!online?'SEM CONEXÃO':st.enabled?(st.suspended?'LIGADO • PAUSADO':'LIGADO'):'DESLIGADO';
  const tiles=AUTO_ATTACK_OPTION_DEFS.map(([key,art,title,desc,tip])=>{
-  const on=!!opt[key];
-  return `<label class="aaTile${on?' on':''}${pro?'':' locked'}" ${pro?'':`onclick="toast('Opção do Automático Pro: ${priceText} Glorys, vitalício na conta. Compre o Pro para configurar.',4200)"`} title="${title}: ${tip}${pro?'':' Prévia travada: libera com o Pro.'}">
+  const on=typeof opt[key]==='boolean'?opt[key]:AUTO_ATTACK_DEFAULT_OPTIONS[key];
+  const travado=!pro||!online;
+  return `<label class="aaTile${on?' on':' off'}${pro?'':' locked'}" ${pro?'':`onclick="toast('Opção do Automático Pro: ${priceText} Glorys, vitalício na conta. Compre o Pro para configurar.',4200)"`} title="${title}: ${tip}${pro?'':' Prévia travada: libera com o Pro.'}">
    <span class="aaArt" aria-hidden="true">${splashArtHtml(art)}</span>
    <span class="aaTileText"><b>${title}</b><small>${desc}</small></span>
-   <input type="checkbox" class="aaSwitch" data-aa-focus="opt-${key}" data-aa-option="${key}" aria-label="${title}${pro?'':' (prévia travada, libera com o Pro)'}" ${on?'checked':''} ${pro?'':'disabled aria-disabled="true" title="Prévia: libera com o Pro"'} onchange="setAutoAttackOption('${key}',this.checked)">
-   ${pro?'':AUTO_ATTACK_LOCK_SVG}
+   <span class="aaFoot">${pro?'':AUTO_ATTACK_LOCK_SVG}<span class="aaState">${on?'LIGADO':'DESLIGADO'}</span><input type="checkbox" role="switch" aria-checked="${on?'true':'false'}" class="aaSwitch" data-aa-focus="opt-${key}" data-aa-option="${key}" aria-label="${title}: ${on?'ligado':'desligado'}${pro?'':' (prévia travada, libera com o Pro)'}" ${on?'checked':''} ${travado?'disabled aria-disabled="true"':''} ${pro?'':'title="Prévia: libera com o Pro"'} onchange="setAutoAttackOption('${key}',this.checked)"></span>
   </label>`;
  }).join('');
  const focusKey=document.activeElement&&panel.contains(document.activeElement)?document.activeElement.dataset?.aaFocus:null;
@@ -12951,7 +13017,7 @@ function renderAutoAttackPanel(){
     ${pro?buyControl:`<span class="aaPrice">${priceText} Glorys, vitalício na conta</span><p>Uma vez só. Comprar e configurar antes do 20; usar só no 20. Saldo: ${balance.toLocaleString('pt-BR')} Glorys.</p>${buyControl}`}
    </div>
   </div>
-  <button type="button" class="aaMain${st.enabled?' on':''}" data-aa-focus="main" onclick="toggleAutoAttackSettings()" ${canUse?'':'disabled aria-disabled="true"'}>${mainLabel}</button>
+  <button type="button" class="aaMain${st.enabled?' on':' off'}" data-aa-focus="main" aria-pressed="${st.enabled?'true':'false'}" onclick="toggleAutoAttackSettings()" ${canUse&&online?'':'disabled aria-disabled="true"'}><span class="aaMainState">${mainState}</span><span>${mainLabel}</span></button>
   <div class="aaNote${online?'':' offline'}">${online?'Painel aberto pausa a caça. Andar, atacar, skill ou dash desliga. Básico pode atacar incomum e mais forte.':'Sem conexão: último estado do servidor. Nada muda até reconectar.'}</div>
   <div class="aaGridHead"><b>Opções do Pro</b><span>${pro?'Salvas na conta':'Prévia travada (Pro)'}</span></div>
   <div class="aaGrid">${tiles}</div>
@@ -15135,7 +15201,7 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,pushMeleeArcFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.11-20261221-tela-automatico"></script>
+<script src="multiplayer-client.js?v=v4.12-20261222-tela-automatico-v2"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
