@@ -125,8 +125,10 @@
   }
   function clearRememberedSessionIfMatches(token) {
     // Outra conta pode ter entrado neste navegador e gravado token novo:
-    // aba derrubada nunca apaga a sessao nova compartilhada.
+    // aba derrubada nunca apaga a sessao nova compartilhada. Com update
+    // pendente/recarregando, o token e o caminho de volta: nao apaga.
     if (!token) return;
+    try { if (typeof buildUpdateManager !== 'undefined' && buildUpdateManager.isPending()) return; } catch {}
     for (const storage of [localStorage, sessionStorage]) {
       try {
         const raw = JSON.parse(storage.getItem(REMEMBER_KEY) || 'null');
@@ -320,8 +322,28 @@
     if (btn) btn.addEventListener('click', () => { scrollChatToBottom(); log.classList.add('show'); });
   })();
   function logSystem(text) { logChat('Sistema', text); }
+  // Tipos economicos que cliente desatualizado nao opera (Beta 4.9).
+  // Cancelar anuncio fica fora: e protetivo (devolve item ao dono) e o
+  // servidor tambem permite, para nao duplicar item em confirmacao tardia.
+  const BUILD_UPDATE_ECONOMIC_TYPES = new Set(['marketCreate', 'marketBuy',
+    'npcBuyPotion', 'itemAction', 'partyItemSend', 'partyItemRespond', 'useCharacterSlotItem',
+    'useDualbladeUnlockItem', 'useElixir', 'autoAttackBuyPro', 'guildCreate',
+    'guildInvite', 'guildRespond', 'guildLeave', 'guildRole', 'guildKick',
+    'guildTransfer', 'guildDissolve', 'guildPromote', 'guildDemote']);
   function send(msg) {
     if (!ws || ws.readyState !== 1) return false;
+    if (msg && BUILD_UPDATE_ECONOMIC_TYPES.has(msg.type) &&
+        typeof buildUpdateManager !== 'undefined' && buildUpdateManager.isEconomyPaused()) {
+      toastSafe(buildUpdateManager.state().serverOlder
+        ? 'Servidor atualizando. Mercado pausado por instantes. Seu progresso está salvo.'
+        : 'Nova versão do jogo disponível. Mercado pausado até atualizar. Seu progresso está salvo.', 5200);
+      return false;
+    }
+    // Carimbo de build nas operacoes que o servidor fiscaliza.
+    if (msg && (BUILD_UPDATE_ECONOMIC_TYPES.has(msg.type) ||
+        ['join', 'marketCancel', 'marketSync', 'prepareClientUpdate', 'autoAttack'].includes(msg.type)) &&
+        msg.buildId === undefined)
+      msg = { ...msg, buildId: BUILD_ID, buildSeq: BUILD_SEQ };
     try { ws.send(JSON.stringify(msg)); return true; } catch { return false; }
   }
   function sendGuarded(msg, label) {
@@ -331,9 +353,11 @@
   }
   // Toda chamada tem timeout: sem ele, uma resposta que nunca chega
   // prendia a tela em "Entrando..." p/ sempre (Marcelo, 2026-12-17).
+  let httpInFlight = 0;
   async function api(path, options = {}, token = serverToken) {
+    httpInFlight++;
     const { timeoutMs = 20000, ...rest } = options;
-    const headers = { 'content-type': 'application/json', ...(rest.headers || {}) };
+    const headers = { 'content-type': 'application/json', 'x-wohg-build': BUILD_ID, 'x-wohg-build-seq': String(BUILD_SEQ), ...(rest.headers || {}) };
     if (token) headers.authorization = 'Bearer ' + token;
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -341,14 +365,11 @@
       const res = await fetch(path, { ...rest, headers,
         signal: rest.signal || (controller ? controller.signal : undefined) });
       let data = {}; try { data = await res.json(); } catch {}
-      // Handshake em TODA resposta HTTP (login inclusive): cliente velho
-      // nao aplica perfil de servidor novo nem cai no espelho local;
-      // recarrega uma vez e a chamada aborta com build_reload.
-      if (checkBuildHandshake(data)) {
-        const updating = new Error('Atualizando o jogo para a versão nova.');
-        updating.code = 'build_reload';
-        throw updating;
-      }
+      // Handshake em TODA resposta HTTP (login inclusive). Se o reload
+      // vai acontecer agora, a resposta de sucesso NAO e descartada:
+      // quem chamou recebe o dado (a pagina ja esta saindo) em vez de
+      // um erro que faria a UI desfazer operacao ja executada.
+      checkBuildHandshake(data);
       return { status: res.status, data };
     } catch (err) {
       if (err && err.name === 'AbortError') {
@@ -357,7 +378,7 @@
         throw timeout;
       }
       throw err;
-    } finally { if (timer) clearTimeout(timer); }
+    } finally { if (timer) clearTimeout(timer); httpInFlight = Math.max(0, httpInFlight - 1); }
   }
 
   let wakeTimer = null, wakeStartedAt = 0;
@@ -374,10 +395,14 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.8-20261221-mercado-pilhado';
+  const BUILD_ID = 'v4.9-20261221-autoataque-pro';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
+  // Sequencia monotona inteira da build (Beta 4.8 = 40008,
+  // Beta 4.9 = 40009): comparar
+  // numero, nunca texto solto, para downgrade/overlap nao recarregar.
+  const BUILD_SEQ = VERSION_MATCH ? Number(VERSION_MATCH[1]) * 10000 + Number(VERSION_MATCH[2]) : 0; // major*10000+minor
   let buildReloading = false;
   // Versao visivel derivada do BUILD_ID: sem hardcode divergente no HTML.
   try {
@@ -385,36 +410,286 @@
     window.__WOHG_VERSION_LABEL = label;
     document.querySelectorAll('[data-game-version]').forEach(el => { el.textContent = label; });
   } catch {}
-  function checkBuildHandshake(data) {
-    // Aba/cliente velho com servidor novo: recarrega com URL versionada.
-    // Se o primeiro reload cair ainda no deploy e trouxer HTML velho,
-    // tenta de novo apos 15s em vez de ficar preso no build antigo
-    // (Marcelo 2026-12-19: Defesa 206,7 mostrando reducao 50%).
-    if (!data || !data.buildId || data.buildId === BUILD_ID || buildReloading) return false;
-    try {
-      const raw = sessionStorage.getItem('wohg-build-reload') || '';
-      const [seenBuild, seenAt] = raw.split(':');
-      if (seenBuild === data.buildId && Date.now() - Number(seenAt || 0) < 15000) return false;
-      sessionStorage.setItem('wohg-build-reload', data.buildId + ':' + Date.now());
-    } catch {}
-    buildReloading = true;
-    try {
-      const url = new URL(location.href);
-      url.searchParams.set('build', data.buildId);
-      location.replace(url.toString());
-    } catch { try { location.reload(); } catch {} }
-    return true;
+  /*WOHG-UPDATE-CORE-START*/
+  // Nucleo puro do auto-update (Beta 4.9, Marcelo 2026-12-21: aba aberta
+  // antes do deploy ficou no cliente velho sem pilhagem). Testavel sem DOM:
+  // cliente-atualizacao-automatica-test.mjs fatia este bloco e simula.
+  function wohgParseBuildVersion(buildId) {
+    const m = String(buildId || '').match(/^v(\d+)\.(\d+)-/);
+    return m ? [Number(m[1]), Number(m[2])] : null;
   }
-  // Aba aberta durante deploy pode nao reconectar na hora: confere o
-  // build a cada 15s e atualiza sozinha, sem Ctrl+F5.
-  setInterval(async () => {
-    if (buildReloading || document.hidden) return;
+  function wohgBuildSeq(buildId, buildSeq) {
+    // Seq deriva SO do buildId: seq solta forjada ou de formula velha
+    // nao decide nada. Build legada sem versao = null.
+    const v = wohgParseBuildVersion(buildId);
+    return v ? v[0] * 10000 + v[1] : null;
+  }
+  // So servidor MAIS NOVO dispara update. Servidor mais velho (overlap de
+  // deploy, rollback, instancia antiga respondendo status) nunca faz o
+  // cliente novo recarregar para tras nem entrar em ping-pong.
+  function wohgIsNewerBuild(serverBuild, serverSeq, clientBuild, clientSeq) {
+    if (!serverBuild || serverBuild === clientBuild) return false;
+    const sSeq = wohgBuildSeq(serverBuild, serverSeq);
+    const cSeq = wohgBuildSeq(clientBuild, clientSeq);
+    if (sSeq !== null && cSeq !== null) return sSeq > cSeq;
+    return false; // servidor legado/sem versao: nunca recarrega para tras
+  }
+  function createWohgBuildUpdateManager(deps) {
+    const { clientBuild, clientSeq, storage, now, isSafe, reload, onState, urlRecord } = deps;
+    const maxAttempts = deps.maxAttempts || 3;
+    const attemptWindowMs = deps.attemptWindowMs || 10 * 60 * 1000;
+    const KEY = 'wohg-build-update-v1';
+    let target = null, targetSeq = null, detectedAt = 0;
+    let reloading = false, blocked = false, attempts = 0, serverOlder = false, serverBuildSeen = null;
+    function readRecord() {
+      try { const r = JSON.parse(storage && storage.getItem(KEY) || 'null');
+        return r && typeof r === 'object' ? r : null; } catch { return null; }
+    }
+    function writeRecord(r) {
+      try { if (!storage) return false;
+        if (r) storage.setItem(KEY, JSON.stringify(r)); else storage.removeItem(KEY);
+        return true;
+      } catch { return false; }
+    }
+    function freshRecord(t) {
+      // localStorage quebrado nao vira reload infinito: a tentativa
+      // tambem viaja na URL (wohgTry) e o teto de 3 vale pelo maior
+      // dos dois registros.
+      let rec = readRecord();
+      if (!rec || rec.target !== target || t - Number(rec.firstAt || 0) > attemptWindowMs)
+        rec = { target, attempts: 0, firstAt: t, lastAt: 0 };
+      if (urlRecord && urlRecord.target === target
+          && t - Number(urlRecord.firstAt || 0) <= attemptWindowMs
+          && Number(urlRecord.attempts || 0) > rec.attempts)
+        rec = { target, attempts: Number(urlRecord.attempts) || 0,
+          firstAt: Number(urlRecord.firstAt) || t, lastAt: rec.lastAt || 0 };
+      return rec;
+    }
+    function state() {
+      return { clientBuild, clientSeq, target, targetSeq, detectedAt,
+        reloading, blocked, attempts, serverOlder, serverBuildSeen,
+        pending: !!target && !reloading };
+    }
+    function emit() { try { if (onState) onState(state()); } catch {} }
+    function tryReload(manual) {
+      if (!target || reloading) return false;
+      const t = now();
+      // Momento seguro decide a fiacao (combate/transacao/formulario).
+      // Clique manual do jogador tambem espera operacao pendente drenar:
+      // isSafe(true) so libera o que e escolha dele, nao transacao em voo.
+      if (!isSafe(!!manual, t - detectedAt)) { emit(); return false; }
+      let rec = freshRecord(t);
+      if (rec.attempts >= maxAttempts) {
+        if (!manual) { blocked = true; attempts = rec.attempts; writeRecord(rec); emit(); return false; }
+        rec = { target, attempts: 0, firstAt: t, lastAt: 0 }; // clique explicito reinicia a janela
+      }
+      rec.attempts += 1; rec.lastAt = t; attempts = rec.attempts; blocked = false;
+      writeRecord(rec); // persistente por build alvo, antes de sair da pagina
+      reloading = true; emit();
+      reload(target, rec.attempts, rec.firstAt, !!manual);
+      return true;
+    }
+    // Retorna true so quando o reload vai acontecer agora. Detectado mas
+    // adiado (combate, transacao) retorna false: quem chamou entrega a
+    // resposta normalmente, sem descartar sucesso ja executado.
+    function check(data) {
+      const serverBuild = data && typeof data === 'object' ? data.buildId : data;
+      const serverSeq = data && typeof data === 'object' ? data.buildSeq : null;
+      if (!wohgIsNewerBuild(serverBuild, serverSeq, clientBuild, clientSeq)) {
+        const rec = readRecord();
+        if (rec && rec.target === clientBuild) writeRecord(null); // chegou no alvo: limpa
+        // Servidor mais velho (overlap/rollback): sem downgrade, mas a
+        // economia pausa com pill ate o servidor alcancar esta build.
+        const sSeq = wohgBuildSeq(serverBuild, serverSeq);
+        const cSeq = wohgBuildSeq(clientBuild, clientSeq);
+        const older = !!serverBuild && sSeq !== null && cSeq !== null && sSeq < cSeq;
+        if (older !== serverOlder || serverBuildSeen !== serverBuild) {
+          serverOlder = older; serverBuildSeen = serverBuild; emit();
+        }
+        return false;
+      }
+      if (serverOlder) { serverOlder = false; emit(); }
+      if (target !== serverBuild) {
+        target = serverBuild; targetSeq = wohgBuildSeq(serverBuild, serverSeq);
+        detectedAt = now(); blocked = false;
+        const rec = freshRecord(detectedAt);
+        attempts = rec.attempts;
+        if (attempts >= maxAttempts) blocked = true;
+        emit();
+      }
+      return tryReload(false);
+    }
+    function tick() { return target && !reloading && !blocked ? tryReload(false) : false; }
+    function manualReload() { return tryReload(true); }
+    function abortReload() { if (reloading) { reloading = false; emit(); } }
+    return { check, tick, manualReload, abortReload, state, isPending: () => !!target,
+      isEconomyPaused: () => !!target || serverOlder };
+  }
+  /*WOHG-UPDATE-CORE-END*/
+  // ---- Fiacao do auto-update no jogo real ----
+  let updateSyncSettled = true, updateSyncStartedFor = null;
+  let updatePrepareAcked = false, pendingUpdateRejoinToken = null;
+  const UPDATE_REJOIN_KEY = 'wohg-update-rejoin-v1';
+  function buildUpdateBusy() {
+    return pendingOps.size > 0 || slotUseInFlight || elixirUseInFlight ||
+      itemActionInFlight || !!pendingDuelOut || httpInFlight > 0;
+  }
+  function buildUpdateSensitiveForm(ageMs) {
+    // Formulario/Pix/chat digitado: adia, com teto de 10min (pedido de
+    // Glorys e idempotente no servidor e o QR volta na aba de compra).
+    if (ageMs > 10 * 60 * 1000) return false;
     try {
-      const res = await fetch('/api/auth/status', { method: 'GET', cache: 'no-store' });
+      const el = document.activeElement;
+      if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) &&
+          String(el.value || '').trim()) return true;
+      // Formulario da landing (login/cadastro) com algo digitado segura
+      // o reload mesmo sem foco no campo.
+      for (const input of document.querySelectorAll('#authPanel input, #landingPanel input, #characterCreatePanel input'))
+        if (String(input.value || '').trim()) return true;
+      if (typeof uiState !== 'undefined' && game && game.serviceId === 'vendor' &&
+          ['buyGlorys', 'withdrawGlorys'].includes(uiState.marketTab) &&
+          !document.getElementById('servicePanel')?.classList.contains('hidden')) return true;
+    } catch {}
+    return false;
+  }
+  function buildUpdateIsSafe(manual, ageMs) {
+    if (buildUpdateBusy()) return false; // transacao em voo nunca e interrompida
+    if (!updateSyncSettled && ageMs < 8000) return false; // sync confirmado ou timeout
+    if (!game || !game.player) return true; // landing/selecao: ja
+    if (ageMs < 3000 && !manual) return false; // aviso curto antes de sair
+    const inTown = typeof inCity === 'function' && inCity(game.player);
+    if (inTown) return !buildUpdateSensitiveForm(ageMs) || manual;
+    // Fora da cidade: combate recente (<10s, janela do fantasma do
+    // servidor), duelo e domo do Kaito NUNCA sao forcados por relogio,
+    // nem pelo clique manual sem sair do perigo. Permadeath ligado:
+    // reload em combate pode apagar o personagem.
+    if (activeDuel) return false;
+    if (game.dome && game.dome.inside) return false;
+    if (Date.now() - (game.lastCombat || 0) < 10000) return false;
+    return !buildUpdateSensitiveForm(ageMs) || manual;
+  }
+  function renderBuildUpdateBanner(st) {
+    let box = document.getElementById('mpBuildUpdate');
+    if (!st || (!st.target && !st.serverOlder)) { box?.remove(); return; }
+    if (!box) {
+      box = document.createElement('div'); box.id = 'mpBuildUpdate';
+      box.setAttribute('role', 'status');
+      box.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:10000;background:rgba(24,17,10,.97);border:1px solid #d9ad55;border-radius:999px;padding:8px 14px;color:#fff7d6;font:700 13px Georgia,serif;box-shadow:0 10px 28px rgba(0,0,0,.5);display:flex;gap:10px;align-items:center;max-width:94vw';
+      const text = document.createElement('span'); text.id = 'mpBuildUpdateText';
+      const btn = document.createElement('button'); btn.type = 'button';
+      btn.textContent = 'Atualizar agora';
+      btn.style.cssText = 'background:#8a5a2b;color:#fff7d6;border:1px solid #ffd978;border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-family:Georgia,serif;font-weight:700';
+      btn.style.display = st.serverOlder && !st.target ? 'none' : '';
+      btn.onclick = () => { if (!buildUpdateManager.manualReload())
+        toastSafe('Aguarde sair do combate e terminar a operação atual para atualizar com segurança.', 5200); };
+      box.append(text, btn);
+      document.body.appendChild(box);
+    }
+    const text = document.getElementById('mpBuildUpdateText');
+    if (text) text.textContent = st.serverOlder && !st.target
+      ? 'Servidor atualizando. Mercado pausado por instantes.'
+      : st.blocked
+      ? 'Não consegui atualizar sozinho. Seu progresso está salvo no servidor.'
+      : st.reloading ? 'Atualizando o jogo...'
+      : 'Nova versão do jogo disponível. Atualizando em segurança, mercado pausado.';
+  }
+  function prepareBuildUpdateReload(targetBuild) {
+    // Intencao de reentrada de uso unico, so nesta aba (sessionStorage):
+    // slot, build alvo, conta e token que o servidor guardou com a
+    // posicao/PT. Vale 2min; morreu ou sessao trocou, cai na selecao.
+    try {
+      if (game && game.player && Number.isInteger(game.player.slotIndex)) {
+        const token = requestId('update-rejoin') + '-' + Math.random().toString(16).slice(2, 12);
+        sessionStorage.setItem(UPDATE_REJOIN_KEY, JSON.stringify({
+          slotIndex: game.player.slotIndex, targetBuild, at: Date.now(),
+          accountId: (typeof currentAuthUser === 'function' ? currentAuthUser()?.id : null) || null,
+          token }));
+        send({ type: 'prepareClientUpdate', slotIndex: game.player.slotIndex, rejoinToken: token });
+      }
+    } catch {}
+    try { if (game && typeof saveGame === 'function') saveGame(true); } catch {}
+  }
+  const buildUpdateManager = createWohgBuildUpdateManager({
+    clientBuild: BUILD_ID, clientSeq: BUILD_SEQ,
+    storage: (() => { try { return localStorage; } catch { return null; } })(),
+    urlRecord: (() => { try {
+      const q = new URLSearchParams(location.search);
+      const t = q.get('build'), tries = Number(q.get('wohgTry') || 0);
+      return t && tries > 0 ? { target: t, attempts: tries, firstAt: Number(q.get('wohgFirst') || 0) } : null;
+    } catch { return null; } })(),
+    now: () => Date.now(),
+    isSafe: buildUpdateIsSafe,
+    reload: async (targetBuild, attempts, firstAt) => {
+      buildReloading = true;
+      updatePrepareAcked = false;
+      prepareBuildUpdateReload(targetBuild);
+      // Espera o ack do prepare (teto 800ms) e reconfere o perigo:
+      // entrou em combate/duelo nesse meio tempo, aborta o reload e
+      // tenta de novo quando sair, sem perder o personagem.
+      const deadline = Date.now() + 800;
+      while (!updatePrepareAcked && Date.now() < deadline && game?.player)
+        await new Promise(r => setTimeout(r, 50));
+      if (game?.player && !buildUpdateIsSafe(true, 999999)) {
+        buildReloading = false;
+        try { sessionStorage.removeItem(UPDATE_REJOIN_KEY); } catch {}
+        buildUpdateManager.abortReload();
+        toastSafe('Atualização adiada: saia do perigo para atualizar com segurança.', 5200);
+        return;
+      }
+      intentionalClose = true;
+      try { ws && ws.close(); } catch {}
+      try {
+        const url = new URL(location.href);
+        url.searchParams.set('build', targetBuild);
+        url.searchParams.set('wohgTry', String(attempts || 1));
+        url.searchParams.set('wohgFirst', String(firstAt || Date.now()));
+        location.replace(url.toString());
+      } catch { try { location.reload(); } catch {} }
+    },
+    onState: st => {
+      renderBuildUpdateBanner(st);
+      if (st.target && updateSyncStartedFor !== st.target) {
+        updateSyncStartedFor = st.target;
+        updateSyncSettled = false;
+        // Salva e confirma no servidor antes de recarregar (timeout 8s
+        // no isSafe: sync travado nao prende o jogador no cliente velho).
+        try { if (game && typeof saveGame === 'function') saveGame(true); } catch {}
+        Promise.resolve()
+          .then(() => (typeof syncProfileNow === 'function' && serverToken) ? syncProfileNow() : true)
+          .catch(() => false)
+          .finally(() => { updateSyncSettled = true; buildUpdateManager.tick(); });
+      }
+    },
+  });
+  if (typeof window !== 'undefined') window.__WOHG_UPDATE__ = buildUpdateManager;
+  function checkBuildHandshake(data) { return buildUpdateManager.check(data); }
+  // Reavalia o momento seguro a cada 500ms enquanto houver update pendente
+  // (saiu do combate, fechou painel, entrou na cidade, drenou transacao).
+  setInterval(() => { if (buildUpdateManager.isPending()) buildUpdateManager.tick(); }, 500);
+  // Deteccao: poll com timeout e jitter, sem pular aba oculta no codigo
+  // (o navegador pode estrangular timer oculto, por isso visibility/
+  // pageshow/focus/online conferem na hora ao voltar, e o servidor
+  // bloqueia mercado de build velho mesmo com a aba oculta).
+  let buildPollInFlight = false;
+  async function pollServerBuild() {
+    if (buildReloading || buildPollInFlight) return;
+    buildPollInFlight = true;
+    try {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+      const res = await fetch('/api/auth/status', { method: 'GET', cache: 'no-store',
+        headers: { 'x-wohg-build': BUILD_ID },
+        signal: controller ? controller.signal : undefined });
+      if (timer) clearTimeout(timer);
       const data = await res.json().catch(() => ({}));
       checkBuildHandshake(data);
-    } catch {}
-  }, 15000);
+    } catch {} finally { buildPollInFlight = false; }
+  }
+  setInterval(pollServerBuild, 15000 + Math.floor(Math.random() * 3000));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollServerBuild(); });
+  addEventListener('pageshow', () => pollServerBuild());
+  addEventListener('focus', () => pollServerBuild());
+  addEventListener('online', () => pollServerBuild());
   let probePromise = null, probeRetryAt = 0;
   async function probeServer(maxMs = 30000) {
     if (serverMode === true) return true;
@@ -1842,6 +2117,26 @@
         } else {
           const localBefore = snapshotProfile(data.user?.id || currentAuthUser()?.id);
           if (!game) { const bootScope = captureAuthScope(data.user?.id || currentAuthUser()?.id); applyServerProfile(mergeProfilesMonotonic(localBefore, data.profile, bootScope), { scope: bootScope }); buildClassChoices(); }
+          // Auto-rejoin pos-update: intencao de uso unico desta aba,
+          // mesmo personagem, ate 2min, so na build alvo e na mesma
+          // conta. Qualquer divergencia consome a intencao e fica na
+          // selecao, sem retry e sem duplicar sessao.
+          try {
+            const rawIntent = sessionStorage.getItem(UPDATE_REJOIN_KEY);
+            if (rawIntent) {
+              sessionStorage.removeItem(UPDATE_REJOIN_KEY);
+              const intent = JSON.parse(rawIntent);
+              if (!game && intent && intent.targetBuild === BUILD_ID &&
+                  Date.now() - Number(intent.at || 0) < 120000 &&
+                  Number.isInteger(intent.slotIndex) &&
+                  (!intent.accountId || intent.accountId === (data.user?.id || null)) &&
+                  typeof loadCharacters === 'function' && loadCharacters()[intent.slotIndex]) {
+                pendingUpdateRejoinToken = typeof intent.token === 'string' ? intent.token : null;
+                if (typeof continueCharacter === 'function') continueCharacter(intent.slotIndex);
+                else if (typeof startGame === 'function') startGame(loadCharacters()[intent.slotIndex]);
+              }
+            }
+          } catch {}
           submitLocalMemorialRecovery(localBefore.memorial, data.profile);
           syncStatus = 'Conta salva no servidor';
         }
@@ -2316,6 +2611,16 @@
     if (game && game.account) game.account.glorys = glorys;
   }
   function applyMarketState(rawListings, glorys) {
+    // Reconciliacao de anuncio: confirmacao perdida + reload nao duplica
+    // item. Se o servidor ja tem anuncio meu com o requestId do pending,
+    // o pending fecha sem devolver escrow (o item esta no anuncio).
+    try {
+      for (const listing of rawListings || []) {
+        if (!listing || !listing.createRequestId) continue;
+        const op = pendingOps.get(listing.createRequestId);
+        if (op && op.kind === 'marketCreate') finishPendingOp(op.requestId);
+      }
+    } catch {}
     capabilities.add('market');
     serverMarketKnown = true;
     marketListings = (rawListings || []).map(normalizeServerListing).filter(Boolean);
@@ -2342,6 +2647,8 @@
   // reflete o que o servidor devolver apos pagamento confirmado.
   async function glorysBuyCall(path, options = {}) {
     if (!serverToken) return { status: 401, data: { ok: false, reason: 'Entre na sua conta para comprar Glorys.' } };
+    if ((options.method || 'GET') === 'POST' && buildUpdateManager.isPending())
+      return { status: 426, data: { ok: false, code: 'client_outdated', reason: 'Nova versão do jogo disponível. Atualize para comprar Glorys. Nenhum pedido foi gerado.' } };
     try {
       const result = await api(path, options);
       if (Number.isInteger(result.data?.glorys)) applyGlorysBalance(result.data.glorys);
@@ -2360,6 +2667,8 @@
   // disponivel que o servidor devolver. Destino completo nunca volta.
   async function glorysWithdrawCall(path, options = {}) {
     if (!serverToken) return { status: 401, data: { ok: false, reason: 'Entre na sua conta para pedir retirada.' } };
+    if ((options.method || 'GET') === 'POST' && !path.endsWith('/cancel') && buildUpdateManager.isPending())
+      return { status: 426, data: { ok: false, code: 'client_outdated', reason: 'Nova versão do jogo disponível. Atualize para pedir retirada. Nenhum pedido foi gerado.' } };
     try {
       const result = await api(path, options);
       if (Number.isInteger(result.data?.glorys)) applyGlorysBalance(result.data.glorys);
@@ -3636,11 +3945,98 @@
     const panelSig = [msg.petType, pet.level, pet.mode, pet.down ? 1 : 0, game.player?.petSpeedBonus || 0].join('|');
     if (pet._panelSig !== panelSig) { pet._panelSig = panelSig; if (typeof renderPets === 'function' && !document.getElementById('petsPanel')?.classList.contains('hidden')) renderPets(); if (typeof renderAttributes === 'function' && !document.getElementById('attributesPanel')?.classList.contains('hidden')) renderAttributes(); if (typeof updateBuffBar === 'function') updateBuffBar(); }
   }
+  // Autoataque (Beta 4.9): cliente so manda intencao e desenha o
+  // estado do servidor. Destino vem do servidor para a previsao de
+  // movimento local nao brigar com a correcao autoritativa.
+  const defaultAutoAttackState = () => ({ enabled: false, pro: false, minLevel: 20, level: 1,
+    basicRadius: 900, priceGlorys: 10000, suspended: false, potionWarning: false, buyingPro: false,
+    options: { autoPotionHp: true, levelLimiter: true, collectItems: true,
+      wholeMap: true, autoReturnScroll: false, noUncommon: true },
+    targetNetId: null, dest: null, anchor: null, reason: null });
+  let autoAttackState = defaultAutoAttackState();
+  let autoAttackBuyRequestId = null;
+  let autoAttackBuyInFlight = false;
+  let autoAttackBuyTimer = null;
+  // Logout/desconexao/startGame: entitlement e da conta anterior, nao
+  // vaza para a proxima. Welcome da conta nova restaura do servidor.
+  function resetAutoAttackState() {
+    autoAttackBuyRequestId = null;
+    autoAttackBuyInFlight = false;
+    clearTimeout(autoAttackBuyTimer); autoAttackBuyTimer = null;
+    autoAttackState = defaultAutoAttackState();
+    if (typeof window !== 'undefined') window.__WOHG_AUTOATTACK_STATE__ = autoAttackState;
+    if (typeof buildSkills === 'function') buildSkills();
+  }
+  function finishAutoAttackBuy() {
+    autoAttackBuyInFlight = false;
+    clearTimeout(autoAttackBuyTimer); autoAttackBuyTimer = null;
+  }
+  function applyAutoAttackState(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    // Servidor desligou sozinho: avisa o motivo (manual/off e o
+    // proprio jogador; morte/pergaminho ja tem tela/mensagem).
+    if (autoAttackState.enabled && msg.enabled === false) {
+      const motivo = { city: 'você entrou na cidade', map: 'você trocou de mapa',
+        duel: 'duelo começou', level: 'nível abaixo de 20' }[msg.reason];
+      if (motivo) toastSafe('Autoataque desligado: ' + motivo + '.', 4500);
+    }
+    autoAttackState = { ...autoAttackState, ...msg,
+      options: { ...autoAttackState.options, ...(msg.options || {}) } };
+    if (typeof window !== 'undefined') window.__WOHG_AUTOATTACK_STATE__ = autoAttackState;
+    if (typeof buildSkills === 'function') buildSkills();
+    if (typeof renderSettings === 'function'
+        && !document.getElementById('settingsPanel')?.classList.contains('hidden'))
+      renderSettings();
+  }
+  if (typeof window !== 'undefined') window.__WOHG_AUTOATTACK__ = {
+    state: () => autoAttackState,
+    reset: () => resetAutoAttackState(),
+    toggle: () => {
+      if (!isOnline()) { toastSafe('Entre online para usar o autoataque.'); return false; }
+      return send({ type: 'autoAttack', enabled: !autoAttackState.enabled });
+    },
+    setEnabled: (enabled, suspended) => isOnline() && send({ type: 'autoAttack', enabled: !!enabled, ...(typeof suspended === 'boolean' ? { suspended } : null) }),
+    setOptions: options => isOnline() && send({ type: 'autoAttack', options }),
+    setSuspended: suspended => {
+      if (!autoAttackState.enabled) return false;
+      return send({ type: 'autoAttack', suspended: !!suspended });
+    },
+    buyPro: () => {
+      if (autoAttackState.pro) { toastSafe('Autoataque Pro já está liberado nesta conta, para sempre. Nada foi debitado.'); return false; }
+      if (autoAttackBuyInFlight) { toastSafe('Compra do Autoataque Pro aguardando confirmação do servidor.'); return false; }
+      if (!isOnline()) { toastSafe('Entre online para comprar o Autoataque Pro. Nada foi debitado.'); return false; }
+      if (!autoAttackBuyRequestId) autoAttackBuyRequestId = requestId('autoattack-pro');
+      autoAttackBuyInFlight = true;
+      applyAutoAttackState({ buyingPro: true });
+      clearTimeout(autoAttackBuyTimer);
+      autoAttackBuyTimer = setTimeout(() => {
+        if (!autoAttackBuyInFlight) return;
+        finishAutoAttackBuy();
+        applyAutoAttackState({ buyingPro: false });
+        toastSafe('Servidor não confirmou a compra a tempo. Confira o saldo antes de tentar de novo: o mesmo pedido não debita duas vezes.', 5200);
+      }, 12000);
+      if (!send({ type: 'autoAttackBuyPro', requestId: autoAttackBuyRequestId })) {
+        finishAutoAttackBuy();
+        applyAutoAttackState({ buyingPro: false });
+        toastSafe('Sem conexão com o servidor agora. Nada foi debitado.');
+        return false;
+      }
+      return true;
+    },
+  };
   function onMessage(msg, socketScope = null) {
     const profileScope = socketScope || captureAuthScope();
     if (!msg || typeof msg.type !== 'string') return;
+    // Build conferida no topo, em qualquer mensagem que a carregue
+    // (welcome, profileSaved, marketState, onlineCount, erro de mercado).
+    if (msg.buildId || msg.type === 'clientUpdateRequired') {
+      const reloadingNow = checkBuildHandshake(msg);
+      if (reloadingNow && msg.type === 'welcome') return; // nao aplica perfil novo no cliente velho
+      if (msg.clientUpdateRequired) return; // welcome-sinal de join recusado: nao e entrada no jogo
+    }
+    if (msg.type === 'clientUpdateRequired') return; // banner/gate ja cuidam
+    if (msg.type === 'clientUpdatePrepared') { updatePrepareAcked = true; return; }
     if (msg.type === 'welcome') {
-      if (checkBuildHandshake(msg)) return; // cliente velho nao aplica perfil novo
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
       connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false; sessionReplacedFlag = false;
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
@@ -3661,6 +4057,7 @@
       if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
       applyBuffSync(msg); // reconexao: buff herdado volta, expirado nao vira fantasma
       if (msg.petState) applyPetState(msg.petState); else if (game) game.petServerAuthoritative = true;
+      if (msg.autoAttack) applyAutoAttackState(msg.autoAttack);
       if (game && Array.isArray(msg.skillReadyAt)) {
         const skew = Number.isFinite(+msg.serverTime) ? Date.now() - +msg.serverTime : 0;
         game.skillCds = [0, 1, 2, 3].map(i => Math.max(0, (+msg.skillReadyAt[i] || 0) + skew - Date.now()) / 1000);
@@ -3905,6 +4302,25 @@
       if (!msg.duplicate) toastSafe('Elixir ativo: dano de todas as fontes +30% por 30 minutos. Pet não recebe.', 4000);
       refreshInventoryPanels();
     }
+    else if (msg.type === 'autoAttackState') { applyAutoAttackState(msg); }
+    else if (msg.type === 'autoAttackProBought') {
+      autoAttackBuyRequestId = null;
+      finishAutoAttackBuy();
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      applyAutoAttackState({ pro: true, buyingPro: false });
+      toastSafe(msg.duplicate
+        ? 'Autoataque Pro já estava liberado nesta conta. Nada foi debitado de novo.'
+        : 'Autoataque Pro liberado para sempre nesta conta!', 5000);
+      if (typeof updateHud === 'function') updateHud();
+    }
+    else if (msg.type === 'autoAttackError') {
+      // Erro nao zera o requestId: retry reusa o mesmo pedido
+      // idempotente (saldo insuficiente nao gravou dedupe no servidor;
+      // ja dono responde duplicate sem debitar).
+      finishAutoAttackBuy();
+      applyAutoAttackState({ buyingPro: false });
+      toastSafe(msg.message || 'Autoataque recusado pelo servidor.', 5000);
+    }
     else if (msg.type === 'itemActionResult') {
       itemActionInFlight = false; clearTimeout(itemActionTimer); itemActionTimer = null;
       // Feedback do Ferreiro no caminho online: desarma a confirmacao,
@@ -3934,6 +4350,7 @@
       else if (msg.action === 'socketGem') toastSafe('Gema encaixada!', 3500);
       else if (msg.action === 'synthesize') toastSafe('Gema sintetizada para o nível ' + r.gemLevel + '!', 3500);
       else if (msg.action === 'food') toastSafe('Banquete: +55% de HP.', 3500);
+      else if (msg.action === 'useReturnScroll' && !msg.duplicate) toastSafe('Pergaminho de Retorno: você voltou para ' + (r.cityName || 'a cidade') + '.', 4000);
       else if (msg.action === 'storePotion') toastSafe('Poção guardada no contador (Q/R).', 3500);
       else if (msg.action === 'expandChest') toastSafe('Baú expandido para ' + r.capacity + ' espaços!', 3500);
       else if (msg.action === 'expandPetInventory') toastSafe('Inventário do pet expandido para ' + r.capacity + ' espaços!', 3500);
@@ -4324,7 +4741,7 @@
       const p = game.player, user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
       // HP/nivel nao vao como verdade. Servidor deve carregar personagem pela conta e slot.
-      send({ type: 'join', token: serverToken, account: user ? user.login : '', slotIndex: p.slotIndex,
+      send({ type: 'join', token: serverToken, buildId: BUILD_ID, buildSeq: BUILD_SEQ, updateRejoinToken: pendingUpdateRejoinToken || undefined, account: user ? user.login : '', slotIndex: p.slotIndex,
         name: p.name, classId: p.classId, createdAt: p.createdAt || null, predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
         facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing||0):p.facing||0, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.moveAngle ?? p.facing ?? 0):p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0,
         petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y,
@@ -4340,6 +4757,7 @@
       const wasOnline = !!myId;
       myId = null; party = null; partyTarget = null; remotes.clear(); syncRequestedFor = null; activeDuel = null; pendingDuelOut = null; serverOnlineCount = null;
       itemActionInFlight = false; clearTimeout(itemActionTimer); itemActionTimer = null; // disconnect nao trava o Ferreiro
+      resetAutoAttackState(); // Pro nao vaza entre contas/sessoes
       // Guild/mercado/duelo nao sao apagados no disconnect. Duelo ativo fica aguardando servidor.
       connectionStatus = authFailed ? 'conta não autenticada' : 'desconectado';
       if (wasOnline && game && !authFailed) { toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200); logSystem('Conexão caiu. Reconectando...'); }
@@ -4350,6 +4768,7 @@
 
   const originalStartGame = startGame;
   startGame = function (player) {
+    resetAutoAttackState(); // conta/personagem novo: welcome restaura
     if (ws) { intentionalClose = true; try { ws.close(); } catch {} ws = null; }
     joinedFor = null; myId = null; remotes.clear(); serverOnlineCount = null;
     originalStartGame(player);
@@ -4644,9 +5063,17 @@
     const item = game?.player?.inventory?.[index];
     if (item && serverProtocol >= 2 && isOnline()) {
       if (item.kind === 'food') return sendItemAction('food');
+      if (item.kind === 'return_scroll') return sendItemAction('useReturnScroll', { itemId: item.id });
       if (item.kind === 'chest_expansion') return sendItemAction('expandChest');
       if (item.kind === 'pet_inventory_expansion') return sendItemAction('expandPetInventory');
       if (item.kind === 'potion_hp' || item.kind === 'potion_mp') return sendItemAction('storePotion', { itemId: item.id });
+    }
+    // Pergaminho nunca cai no uso local com conexao em andamento ou
+    // protocolo antigo: local nao sabe de duelo e consumiria/teleportaria
+    // no navegador sem o servidor. Aguarda a conexao, nada e consumido.
+    if (item && item.kind === 'return_scroll' && (isOnline() || isConnecting())) {
+      toastSafe('Aguardando conexão com o servidor para usar o Pergaminho de Retorno. Nada foi consumido.', 5200);
+      return true;
     }
     return originalUseInventoryItem2(index);
   };
@@ -4703,7 +5130,7 @@
   // o clique tentavam o drop alheio e ignoravam o pegavel do lado.
   function isReservedForOther(drop) {
     if (!drop) return false;
-    const protectedKey = drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock');
+    const protectedKey = drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock' || drop.item?.kind === 'return_scroll');
     if (!protectedKey && !(drop.reservedUntil > Date.now())) return false;
     if (drop.ownerAccountId && myAccountId) return drop.ownerAccountId !== myAccountId;
     if (drop.ownerId && myId) return drop.ownerId !== myId;
@@ -4716,7 +5143,7 @@
   function isDropExpired(drop) {
     // Folga de 5s para relogio do cliente adiantado nao apagar drop valido;
     // a recusa do servidor remove o ghost de verdade.
-    if (drop && (drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock'))) return false;
+    if (drop && (drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock' || drop.item?.kind === 'return_scroll'))) return false;
     return !!(drop && drop.expiresAt && drop.expiresAt < Date.now() - 5000);
   }
   function dropClaimable(drop) {
@@ -4738,7 +5165,7 @@
         .sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0];
       if (pile) best = pile;
       else {
-        if (isReservedForOther(best)) toastSafe(best.protectedOwner || (best.item?.kind === 'character_slot' || best.item?.kind === 'dualblade_unlock') ? 'Esse item está protegido para o dono dele.' : 'Esse drop está reservado para outro jogador.');
+        if (isReservedForOther(best)) toastSafe(best.protectedOwner || (best.item?.kind === 'character_slot' || best.item?.kind === 'dualblade_unlock' || best.item?.kind === 'return_scroll') ? 'Esse item está protegido para o dono dele.' : 'Esse drop está reservado para outro jogador.');
         else if (best.claimPending) toastSafe('Coleta aguardando confirmação do servidor.');
         else if (!best.serverDrop || !best.dropId) toastSafe('Drop aguardando confirmação do servidor.');
         return false;

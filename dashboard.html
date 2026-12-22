@@ -82,7 +82,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 <div class="stat"><div class="label">Glorys comprados hoje</div><div class="value" id="statPurchasedToday">-</div></div>
 <div class="stat"><div class="label">Lucro de taxas hoje</div><div class="value" id="statFeesToday">-</div></div>
 <div class="stat"><div class="label">Lucro de taxas total</div><div class="value" id="statFeesTotal">-</div></div>
-<div class="stat"><div class="label">Receita do sistema (poções NPC)</div><div class="value" id="statSystemRevenue">-</div></div>
+<div class="stat"><div class="label">Receita do sistema (poções, Vendedor do sistema e Pro)</div><div class="value" id="statSystemRevenue">-</div></div>
 </div>
 
 <section class="panel"><h2>Lucro em tempo real e log diário</h2><div id="profit">Carregando…</div></section>
@@ -252,7 +252,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 
 <section class="panel"><h2>Comprados por dia</h2><div id="purchased">-</div>
 <h2 style="margin-top:16px">Lucro de taxas do Vendedor</h2><div id="fees">-</div>
-<h2 style="margin-top:16px">Receita do sistema (poções NPC)</h2><div id="systemRevenue">-</div></section>
+<h2 style="margin-top:16px">Receita do sistema (poções NPC, Vendedor do sistema e Autoataque Pro)</h2><div id="systemRevenue">-</div></section>
 </div>
 
 <section class="panel" style="margin-top:16px"><h2>Pedidos de compra de Glorys</h2><div id="buyOrders">-</div></section>
@@ -517,7 +517,7 @@ function render(d) {
       ['Creditado manual acumulado', fmt(r.counters.manualCredited)],
       ['Comprado creditado acumulado', fmt(r.counters.purchasedCredited)],
       ['Taxas queimadas acumuladas', fmt(r.counters.feesBurned)],
-      ['Receita do sistema acumulada (poções NPC)', fmt(r.counters.systemRevenue || 0)],
+      ['Receita do sistema acumulada (poções NPC, Vendedor do sistema e Autoataque Pro)', fmt(r.counters.systemRevenue || 0)],
       ['Retiradas pagas acumuladas', fmt(r.counters.withdrawalsPaid)],
       ['Glorys queimados em conta excluída', fmt(r.counters.accountDeletedBurned || 0)],
       ['Esperado', fmt(r.expected)],
@@ -548,7 +548,7 @@ function render(d) {
 
   $('systemRevenue').innerHTML = '<p>Receita do sistema separada da taxa entre jogadores: <strong>' +
     fmt(d.systemRevenue ? d.systemRevenue.total : 0) + ' Glorys</strong> em ' +
-    fmt(d.systemRevenue ? d.systemRevenue.count : 0) + ' vendas de poção (HP 3 G, Mana 4 G)</p>' +
+    fmt(d.systemRevenue ? d.systemRevenue.count : 0) + ' vendas do sistema (poção HP 3 G, Mana 4 G, itens do sistema e Autoataque Pro 10.000 G)</p>' +
     '<h3>Por dia</h3>' + table(['Dia', 'Receita do sistema', 'Vendas'],
       ((d.systemRevenue && d.systemRevenue.byDay) || []).slice().reverse().map(x => [esc(x.day), fmt(x.glorys), fmt(x.sales)])) +
     '<h3>Por transação</h3>' + table(['Quando', 'Comprador', 'Item', 'Preço'],

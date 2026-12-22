@@ -640,6 +640,39 @@ const CLASSES = {
   // para nao somar dano, velocidade, critico e movimento sem teto.
   dualblade: { name: 'Espadachim', range: 178, rate: 0.50, damage: 19, main: 'destreza', eff: 1.18, projectile: 0, projectileR: 0 },
 };
+// Beta 4.9 (Marcelo, 2026-12-21): autoataque automatico so do nivel 20
+// em diante, gratis para todos. Pro e desbloqueio vitalicio da CONTA por
+// 10.000 Glorys (queima como receita do sistema, igual pocao do NPC):
+// Item 4: 6 toggles individuais do Pro (pocao HP <50%, limitador de
+// nivel, coleta, bioma inteiro, pergaminho <20%, nao atacar incomuns).
+// Defaults: pocao/limitador/coleta/bioma/nao-incomum ligados;
+// pergaminho desligado (fuga consome item, so com toggle explicito). Basico sem vantagem nenhuma e
+// com alcance limitado: raio fixo de 900 a partir do ponto onde ligou;
+// nao encadeia pelo mapa inteiro andando de mob em mob.
+const AUTO_ATTACK_MIN_LEVEL = 20;
+const AUTO_ATTACK_PRO_PRICE_GLORYS = 10000;
+// Item 3 (entitlement): fonte unica de leitura do Pro. Item 4 (opcoes)
+// le daqui/autoAttackProOf, nunca reescreve compra nem preco.
+const accountAutoAttackPro = account => account?.server?.autoAttackPro === true;
+const AUTO_ATTACK_BASIC_RADIUS = 900;
+const AUTO_ATTACK_OPTION_KEYS = ['autoPotionHp', 'levelLimiter', 'collectItems', 'wholeMap', 'autoReturnScroll', 'noUncommon'];
+const normalizeAutoAttackOptions = raw => ({
+  autoPotionHp: isObj(raw) ? raw.autoPotionHp !== false : true,
+  levelLimiter: isObj(raw) ? raw.levelLimiter !== false : true,
+  collectItems: isObj(raw) ? raw.collectItems !== false : true,
+  wholeMap: isObj(raw) ? raw.wholeMap !== false : true,
+  autoReturnScroll: isObj(raw) ? raw.autoReturnScroll === true : false, // fuga automatica nasce desligada: so com toggle explicito
+  noUncommon: isObj(raw) ? raw.noUncommon !== false : true, // nasce ligado: nao iniciar contra incomum e o seguro
+});
+// Pergaminho de Retorno (Marcelo, 2026-12-21): uso instantaneo, sem
+// canalizacao, volta para a cidade da fase atual. Sistema vende 5
+// unidades a 2.500 Glorys (estoque finito, sem reposicao); empilha ate
+// 5; drop rarissimo do bioma 3 em diante. Cooldown curto de 5s entre
+// usos so como trava antiabuso de spam, sem canalizacao.
+const RETURN_SCROLL_PRICE_GLORYS = 2500;
+const RETURN_SCROLL_SYSTEM_STOCK = 5;
+const RETURN_SCROLL_STACK_CAP = 5;
+const RETURN_SCROLL_COOLDOWN_MS = 5000;
 const EXCLUSIVE_DUALBLADE_CLASS = 'dualblade';
 const EXCLUSIVE_DUALBLADE_CHARACTER_NAME = 'Espadachim';
 const PUBLIC_CLASS_IDS = ['warrior', 'archer', 'mage', 'priest'];
@@ -999,8 +1032,8 @@ function rollExtraStats(slot,rarity,perfect,rng){
 }
 const itemExtraStats=item=>{ const filled=(item.sockets||[]).filter(Boolean).length, mult=1+filled*.10, out={xp:0,hp:0,defense:0,allAttrs:0}; for(const e of normalizeExtraStats(item.extraStats,item.rarity,item.perfect,item.slot))out[e.stat]+=e.pct*mult; return out; };
 function characterExtraStats(char){ const raw={xp:0,hp:0,defense:0,allAttrs:0}; for(const [slot,item] of Object.entries(char.equipment||{})) if(item&&slot!==VISUAL_SLOT&&!isVisualItem(item)){const e=itemExtraStats({...item,slot:item.slot||slot}); for(const k in raw)raw[k]+=e[k];} const out={}; for(const k in raw)out[k]=Math.min(EXTRA_STAT_DEFS[k].cap,Math.round(raw[k]*10)/10); out.raw=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,Math.round(v*10)/10])); return out; }
-const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp']);
-const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock', 'elixir_damage', 'food', 'pliers', 'potion_hp', 'potion_mp']);
+const ITEM_KINDS = new Set(['equipment', 'material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock', 'elixir_damage', 'food', 'pliers', 'visual_boss', 'potion_hp', 'potion_mp', 'return_scroll']);
+const STACKABLE_KINDS = new Set(['material_tear', 'material_sun', 'gem', 'reset', 'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock', 'elixir_damage', 'food', 'pliers', 'potion_hp', 'potion_mp', 'return_scroll']);
 const PET_KEYS = new Set();
 for (const b of ALL_BIOMES) if (!b.bossBiome) for (const t of b.types) PET_KEYS.add(b.id + '_' + t); // 15 por mapa, so mob comum; bioma de chefe sem pet
 const PET_CATALOG = ALL_BIOMES.filter(b => !b.bossBiome).flatMap(b => b.types.map(mobType => ({
@@ -1510,7 +1543,7 @@ function reconcileGlorysWithdrawalReserves(s, now = Date.now()) {
 // passado. A divergencia por conta compara o total atual com baseline da
 // conta mais os movimentos dela, entao o alerta aponta conta, dia e trilha.
 const GLORYS_LEDGER_TYPES = new Set(['manual_credit', 'purchase_credit', 'market_purchase',
-  'market_sale', 'market_fee', 'npc_potion_sale', 'system_market_sale', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid', 'account_deleted']);
+  'market_sale', 'market_fee', 'npc_potion_sale', 'system_market_sale', 'autoattack_pro_sale', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid', 'account_deleted']);
 const glorysLedgerDay = at => new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const emptyGlorysCounters = () => ({ manualCredited: 0, purchasedCredited: 0, feesBurned: 0, systemRevenue: 0, withdrawalsPaid: 0, accountDeletedBurned: 0 });
 // Marcelo 17:03: Vendedor NPC vende pocao do estoque do sistema p/ inicio
@@ -1529,7 +1562,7 @@ function recomputeGlorysCounters(ledger) {
     if (m.type === 'manual_credit') counters.manualCredited += m.amount;
     else if (m.type === 'purchase_credit') counters.purchasedCredited += m.amount;
     else if (m.type === 'market_fee') counters.feesBurned += Math.abs(m.amount);
-    else if (m.type === 'npc_potion_sale' || m.type === 'system_market_sale') counters.systemRevenue += Math.abs(m.amount);
+    else if (m.type === 'npc_potion_sale' || m.type === 'system_market_sale' || m.type === 'autoattack_pro_sale') counters.systemRevenue += Math.abs(m.amount);
     else if (m.type === 'withdrawal_paid') counters.withdrawalsPaid += Math.abs(m.amount);
     else if (m.type === 'account_deleted') counters.accountDeletedBurned += Math.abs(m.amount);
   }
@@ -1652,7 +1685,7 @@ function recordGlorysMovement(s, { id, type, accountKey, account, amount, availa
   if (type === 'manual_credit') ledger.counters.manualCredited += amount;
   else if (type === 'purchase_credit') ledger.counters.purchasedCredited += amount;
   else if (type === 'market_fee') ledger.counters.feesBurned += Math.abs(amount);
-  else if (type === 'npc_potion_sale' || type === 'system_market_sale') ledger.counters.systemRevenue = (ledger.counters.systemRevenue || 0) + Math.abs(amount);
+  else if (type === 'npc_potion_sale' || type === 'system_market_sale' || type === 'autoattack_pro_sale') ledger.counters.systemRevenue = (ledger.counters.systemRevenue || 0) + Math.abs(amount);
   else if (type === 'withdrawal_paid') ledger.counters.withdrawalsPaid += Math.abs(amount);
   else if (type === 'account_deleted') ledger.counters.accountDeletedBurned = (ledger.counters.accountDeletedBurned || 0) + Math.abs(amount);
   return { movement, existing: false };
@@ -1756,7 +1789,7 @@ function profitByDayOf(s, now = Date.now()) {
   for (const m of s.glorysLedger.movements) {
     const e = entryOf(m.day);
     if (m.type === 'market_fee') e.marketFeesGlorys += Math.abs(m.amount);
-    else if (m.type === 'system_market_sale' || m.type === 'npc_potion_sale') e.systemRevenueGlorys += Math.abs(m.amount);
+    else if (m.type === 'system_market_sale' || m.type === 'npc_potion_sale' || m.type === 'autoattack_pro_sale') e.systemRevenueGlorys += Math.abs(m.amount);
     else if (m.type === 'account_deleted') e.accountDeletedGlorys += Math.abs(m.amount);
     else if (m.type === 'manual_credit') e.manualCreditGlorys += m.amount;
     else if (m.type === 'purchase_credit') e.purchasedGlorys += m.amount;
@@ -1933,13 +1966,14 @@ const SPECIAL_ITEM_DEFS = {
   pliers: { name: '🗜️ Alicate Imperfeito', desc: 'Remove gema de socket com 40% de sucesso.', rarity: 'rare' },
   potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP de drop. Use para guardar no contador e beber com Q.', rarity: 'common' },
   potion_mp: { name: '🔵 Poção de Mana', desc: 'Poção de Mana de drop. Use para guardar no contador e beber com R.', rarity: 'common' },
+  return_scroll: { name: '🌀 Pergaminho de Retorno', desc: 'Uso instantâneo, sem canalização: volta na hora para a cidade da fase atual (Cidade Central no mapa 1, Vila Alta de Aurum no mapa 2). Consome 1 pergaminho. Não funciona em duelo nem já dentro da cidade. Empilha até 5. Recarga de 5 segundos entre usos. Drop raríssimo do bioma 3 em diante e vendável no Vendedor em Glorys.', rarity: 'legendary' },
 };
 // Marcelo 2026-12-19: sem selo PT e sem regra de transferencia da PT.
 // Item e normal: vendavel no mercado e transferivel p/ aliado da PT
 // atual, tenha dropado onde for. Nenhuma marca de origem no item.
 const MATERIAL_KINDS = new Set(['material_tear', 'material_sun']);
 const isMaterialKind = item => MATERIAL_KINDS.has(typeof item === 'string' ? item : item?.kind);
-const stackCapOf = item => isMaterialKind(item) ? 50 : 100; // Marcelo 2026-12-17: Lagrima/Sol em pack de 50
+const stackCapOf = item => isMaterialKind(item) ? 50 : (item?.kind === 'return_scroll' || item === 'return_scroll') ? RETURN_SCROLL_STACK_CAP : 100; // Marcelo 2026-12-17: Lagrima/Sol em pack de 50; Pergaminho de Retorno empilha ate 5
 const stackKeyOf = item => item.kind === 'gem' ? `gem:${item.gem}:${item.gemLevel}` : item.kind;
 const canonicalStackKey = key => {
   if (typeof key !== 'string') return key;
@@ -1998,10 +2032,10 @@ function normalizeItem(raw) {
     item.name = def.name; item.desc = def.desc; item.rarity = def.rarity;
   } else {
     item.stackable = STACKABLE_KINDS.has(item.kind);
-    item.count = item.stackable ? int(raw.count, 1, 100, 1) : 1;
+    item.count = item.stackable ? int(raw.count, 1, stackCapOf(item), 1) : 1;
     const def = SPECIAL_ITEM_DEFS[item.kind];
     if (def) { item.name = def.name; item.desc = def.desc; item.rarity = def.rarity; }
-    if (isMaterialKind(item)) item.level = 1; // qualidade/nivel de drop nao separa material
+    if (isMaterialKind(item) || item.kind === 'return_scroll') item.level = 1; // nivel de drop nao separa material nem pergaminho (pilha e reanuncio iguais)
     if (item.kind === 'visual_boss') {
       item.rarity = 'mythic';
       item.slot = VISUAL_SLOT;
@@ -2246,6 +2280,7 @@ const MARKET_SEED_CONSUMABLES = [
   ['reset', 3, 5000], ['chest_expansion', 2, 1000], ['character_slot', 1, 20000],
   ['pet_inventory_expansion', 2, 1000], ['material_tear', 10, 120], ['material_sun', 3, 600],
   ['elixir_damage', 5, 75], ['food', 5, 30], ['pliers', 3, 250],
+  ['return_scroll', RETURN_SCROLL_SYSTEM_STOCK, RETURN_SCROLL_PRICE_GLORYS], // Beta 4.9: 5 unidades, sem reposicao (169 -> 174)
 ].flatMap(([kind, qty, priceGlorys]) => Array.from({ length: qty }, (_, i) => ({
   key: 'consumable-' + kind + '-' + (i + 1), kind, slot: null, classReq: null,
   rarity: SPECIAL_ITEM_DEFS[kind].rarity, level: 1, name: SPECIAL_ITEM_DEFS[kind].name, priceGlorys,
@@ -2358,6 +2393,13 @@ function dropRates(diff, elite, boss, biome = null) {
   // (1 em 10.000); elite 0,05%; Kaito 0,5%. Bioma 1-2 e sem bioma: 0.
   if (!['swamp', 'snow', 'darkforest', 'bosslands', 'forest2', 'desert2', 'swamp2', 'snow2', 'darkforest2', 'bosslands2'].includes(biome)) rates.dualblade_unlock = 0;
   else rates.dualblade_unlock = boss ? 0.001 : elite ? 0.0005 : 0.0001 * levelMod; // taxa FINAL: Kaito 0,1%, elite/mini/boss de bioma 0,05% fixo, comum 0,01% mesmo nivel
+  // Pergaminho de Retorno (Beta 4.9): rarissimo, taxas FINAIS iguais
+  // ao Juramento: comum mesmo nivel 0,01% (1 em 10.000), elite/mini/
+  // boss de bioma 0,05% (1 em 2.000), Chefe do Mapa 0,1% (1 em 1.000).
+  // Fase 1: pantano/neve/sombria/bosslands (bioma 3 em diante). Fase
+  // 2: todos os biomas, precedente do Juramento. Cidade/sem bioma: 0.
+  rates.return_scroll = !['swamp', 'snow', 'darkforest', 'bosslands', 'forest2', 'desert2', 'swamp2', 'snow2', 'darkforest2', 'bosslands2'].includes(biome) ? 0
+    : boss ? 0.001 : elite ? 0.0005 : 0.0001 * levelMod;
   return rates;
 }
 function materializeDrop(kind, monsterLevel, elite, boss, playerClass, rng, biome = null) {
@@ -3497,7 +3539,7 @@ function buildMonsterCatalog(bossHpMultiplier = 1) {
   return monsters;
 }
 
-export { PERMADEATH_ENABLED, MAX_LEVEL, BASE_LEVEL_CAP, MAX_ITEM_LEVEL, currentLevelCap, applyAccumulatedXp, BIOMES, BIOMES2, ALL_BIOMES, biomeById, PHASE_PORTAL, phaseMapIdOf, normalizeLevelCap, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, TERMS_VERSION, validateTermsAcceptance, normalizeTermsAcceptance, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState, ALPHA_ORBS, alphaOrbOf, alphaOrbName, alphaOrbItemId, visualTypeOf, normalizeAlphaOrbs, marketSeedPriceGlorys, MARKET_SEED_CATALOG, marketSeedItem, profitByDayOf, profitSummaryOf, normalizeProfitDailyLog, normalizeBoss2, KAITO_RESPAWN_MS };
+export { PERMADEATH_ENABLED, MAX_LEVEL, BASE_LEVEL_CAP, MAX_ITEM_LEVEL, currentLevelCap, applyAccumulatedXp, BIOMES, BIOMES2, ALL_BIOMES, biomeById, PHASE_PORTAL, phaseMapIdOf, normalizeLevelCap, PARTY_XP_LEVEL_RANGE, LOW_MOB_XP_MULT, partyXpInLeaderRange, levelDiffModifiers, validateBirthDate, validateCpf, validatePhone, normalizeEligibility, TERMS_VERSION, validateTermsAcceptance, normalizeTermsAcceptance, accountMissingFields, DROP_DIFFICULTY, DROP_RATE_MULT, DROP_RATE_MULT_EARLY, DROP_RATE_MULT_LATE, dropRateMultForBiome, POTION_DROP_RATE, EQUIPMENT_DROP_RATE, dropRates, XP_DIFFICULTY, XP_DIFFICULTY_EARLY, XP_DIFFICULTY_LATE, XP_COEFF_EARLY, XP_COEFF_LATE, XP_CURVE_VERSION, xpCoeffForLevel, xpForLevel, migrateXpToCurrent, dropChanceAtLeastOne, rollDrop, rollDrops, rollRarity, RARITY_ORDER, BIOME_RARITY_CAPS, biomeRarityCap, capRarityForBiome, makeItem, makeSpecialItem, MAX_DROPS_PER_PLAYER_PER_MOB, MONSTER_CATEGORIES, MONSTER_TYPES, monsterAgilityDerived, monsterAutoAttackCooldownMs, respawnDelayMs, PET_MODES, PET_SKILLS, petSkillFor, petSkillManaCost, petDropBonusActive, petSpeedBonusActive, petMarkDamageMult, applyPetMark, applyPetRoot, applyPetVenom, petVenomMoveMult, petVenomAttackCooldownMult, petCritBonus, petReflectAmount, consumePetFreeSkill, absorbPetShield, PET_SKILL_DAMAGE_RATIO, PET_SKILL_MANA, PET_SKILL_COOLDOWN_MS, PET_ATTACK_RANGE, normalizePetMode, petVitalsDerived, petDerivedAttrs, petAttackSpeedMult, petAttackSpeedCapForMap, PET_BASE_HP, PET_BASE_MANA, PET_HP_PER_VITALITY, PET_HP_PER_LEVEL, PET_MANA_PER_LEVEL, PET_MANA_GROWTH_PER_LEVEL, PET_DEFENSE_PER_VITALITY, PET_DEFENSE_MAX_REDUCTION, PLAYER_DEFENSE_MAX_REDUCTION, WARRIOR_DEFENSE_MAX_REDUCTION, DEFENSE_REDUCTION_PER_POINT, PLAYER_DEFENSE_FOR_CAP, WARRIOR_DEFENSE_FOR_CAP, PET_VITALITY_FOR_CAP, PET_DEFENSE_FOR_CAP, PET_DEFENSE_REDUCTION_PER_POINT, defenseReductionCapForClass, defenseDamageMultFor, petDamageAfterDefense, DUALBLADE_STRENGTH_DAMAGE_PER_POINT, ATTACK_SPEED_VERSION, ATTACK_SPEED_CAP_PER_MAP, ATTACK_SPEED_MAX_MAP, ATTACK_SPEED_MAX, ATTACK_SPEED_DEX_CAPS, ATTACK_SPEED_DEX_FOR_CAP, attackSpeedCapForMap, rawAttackSpeedFromDex, attackSpeedMultiplier, derived, PET_DOWN_MS, PET_DOWN_CITY_MS, PET_AGILITY_FOR_CAP, petFollowDest, petMovementStep, petXpForLevel, petAliveForXp, grantPetXp, emptyPets, normalizePets, projectileSegmentHitT, DAILY_XP_BONUS_MULT, DAILY_XP_BONUS_DURATION_MS, DAILY_XP_BONUS_TIME_ZONE, dailyXpBonusDayKey, dailyXpBonusAddDays, dailyXpBonusDayStartMs, normalizeDailyXpBonus, rollDailyXpBonus, dailyXpBonusPublicState, ALPHA_ORBS, alphaOrbOf, alphaOrbName, alphaOrbItemId, visualTypeOf, normalizeAlphaOrbs, marketSeedPriceGlorys, MARKET_SEED_CATALOG, marketSeedItem, profitByDayOf, profitSummaryOf, normalizeProfitDailyLog, normalizeBoss2, KAITO_RESPAWN_MS, AUTO_ATTACK_MIN_LEVEL, AUTO_ATTACK_PRO_PRICE_GLORYS, AUTO_ATTACK_BASIC_RADIUS, AUTO_ATTACK_OPTION_KEYS, accountAutoAttackPro, normalizeAutoAttackOptions, RETURN_SCROLL_PRICE_GLORYS, RETURN_SCROLL_SYSTEM_STOCK, RETURN_SCROLL_STACK_CAP, RETURN_SCROLL_COOLDOWN_MS };
 export function createGameServer(options = {}) {
   const dataFile = options.dataFile || process.env.WOHG_DATA_FILE || path.join(ROOT, 'server-data.json');
   const externalUrl = String(options.upstashUrl || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').replace(/\/$/, '');
@@ -3553,14 +3595,43 @@ export function createGameServer(options = {}) {
     ? Math.max(0, options.passwordResetEmailTimeoutMs) : 5000;
   const readBodyTimeoutMs = Number.isFinite(options.readBodyTimeoutMs)
     ? Math.max(0, options.readBodyTimeoutMs) : 10000;
-  // Handshake de build: cliente velho em cache detecta servidor novo no
-  // status e recarrega uma vez; index sai no-store (ver estatico).
-  const BUILD_ID = String(options.buildId || process.env.WOHG_BUILD_ID || 'v4.8-20261221-mercado-pilhado');
+  // Handshake de build (Beta 4.9): servidor fiscaliza a build do cliente.
+  // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
+  // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
+  // cliente em reload). options.buildId so existe para teste local.
+  const COMPILED_BUILD_ID = 'v4.9-20261221-autoataque-pro';
+  const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
+  const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
   // do BUILD_ID vMAJOR.MINOR-...; registrar cada publicacao em VERSOES.md.
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
+  // Sequencia monotona inteira derivada SO do buildId (Beta 4.8 =
+  // 40008, Beta 4.9 = 40009): major*10000+minor aguenta minor de 4
+  // digitos sem colidir
+  // com o major seguinte. Seq enviada pelo cliente e ignorada: cliente
+  // velho mandando seq alta forjada nao fura o gate, e servidor legado
+  // sem seq nao faz cliente novo recarregar para tras.
+  const BUILD_SEQ = VERSION_MATCH ? Number(VERSION_MATCH[1]) * 10000 + Number(VERSION_MATCH[2]) : 0;
+  const parseBuildSeq = (buildId, buildSeq) => {
+    const m = String(buildId || '').match(/^v(\d+)\.(\d+)-/);
+    return m ? Number(m[1]) * 10000 + Number(m[2]) : null;
+  };
+  // Cliente desatualizado = sem build, build ilegivel diferente, ou
+  // sequencia menor que a do servidor. Cliente MAIS NOVO que o servidor
+  // (overlap/rollback) nao e barrado: ele nao recarrega para tras.
+  const clientBuildOutdated = (buildId, buildSeq) => {
+    if (!buildId) return true;
+    if (buildId === BUILD_ID) return false;
+    const seq = parseBuildSeq(buildId, buildSeq);
+    if (seq === null) return true;
+    return seq < BUILD_SEQ;
+  };
+  const CLIENT_OUTDATED_MESSAGE = 'Nova versão do jogo disponível. Atualize a página para continuar. Seu progresso está salvo no servidor.';
+  const outdatedRefusals = { join: 0, wsEconomic: 0, httpEconomic: 0 };
+  const clientUpdateInfo = () => ({ requiredBuildId: BUILD_ID, requiredBuildSeq: BUILD_SEQ,
+    economicGate: true, envBuildIgnored: ENV_BUILD_IGNORED });
   const INSTANCE_ID = (process.env.RENDER_INSTANCE_ID || '').slice(-8) || Math.random().toString(36).slice(2,10);
   const BOOT_AT = Date.now();
   let instanceSuperseded = false;
@@ -3989,7 +4060,7 @@ export function createGameServer(options = {}) {
   }
   const characterListingSummary = ch => ch ? { name: ch.name, classId: ch.classId, className: CLASSES[ch.classId]?.name || ch.classId, level: ch.level || 1, xp: ch.xp || 0, kills: ch.kills || 0, priestBranch: ch.priestBranch || null, attributes: clone(ch.attributes || {}), playSeconds: ch.playSeconds || 0 } : null;
   const openCharacterListingFor = (accountKey, slotIndex) => Object.values(store.market.listings).find(l => l.status === 'open' && l.sourceType === 'character' && l.sellerAccountKey === accountKey && l.characterSlotIndex === slotIndex) || null;
-  function listingPublic(l) {
+  function listingPublic(l, viewerAccountKey = null) {
     const priceGlorys = validGlorysPrice(l.priceGlorys) ? l.priceGlorys : null;
     if (l.sourceType === 'character') return { id: l.id, ownerId: l.sellerAccountId, sellerClassId: validClassId(l.character?.classId), ownerClassId: validClassId(l.character?.classId), simulated: false, sourceType: 'character', item: null, character: characterListingSummary(l.character), quantity: 1, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
     const item = l.item ? (normalizeItem(clone(l.item)) || clone(l.item)) : normalizeItem({ id: 'listing-' + l.id, kind: l.sourceType === 'potMp' ? 'potion_mp' : 'potion_hp', name: l.sourceType === 'potMp' ? '🔵 Poção de Mana' : '🧪 Poção de HP', rarity: 'common', level: 1, count: l.quantity || 1 });
@@ -3998,9 +4069,14 @@ export function createGameServer(options = {}) {
     const sellerClassId = sellerClassOfListing(l); // sem nome do player na vitrine (Marcelo 2026-12-21)
     if (l.systemSeed === true && l.sellerAccountKey === MARKET_SEED_SELLER_KEY)
       return { id: l.id, ownerId: MARKET_SEED_SELLER_KEY, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, systemSeed: true, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: 0, sellerNetGlorys: 0, feePercent: 0, createdAt: l.createdAt, status: l.status };
-    return { id: l.id, ownerId: l.sellerAccountId, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
+    const pub = { id: l.id, ownerId: l.sellerAccountId, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
+    // Reconciliacao de escrow (Beta 4.9): so o dono ve o requestId que
+    // criou o anuncio, para fechar pending sem duplicar item apos reload.
+    if (viewerAccountKey && l.sellerAccountKey === viewerAccountKey && l.createRequestId)
+      pub.createRequestId = l.createRequestId;
+    return pub;
   }
-  const marketStateFor = accountKey => ({ listings: marketListingsPublic(), glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT });
+  const marketStateFor = accountKey => ({ buildId: BUILD_ID, buildSeq: BUILD_SEQ, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(l => listingPublic(l, accountKey)), glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT });
   const marketListingsPublic = () => Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic);
   const itemLabelOf = (item, quantity) => item ? ((quantity || item.count || 1) > 1 ? (quantity || item.count) + 'x ' : '') + String(item.name || item.kind || 'item') : 'item';
   function bundleOfListing(listing) {
@@ -4106,6 +4182,8 @@ export function createGameServer(options = {}) {
     acc.glorysHeld = glorysHeld; // reserva de retirada, espelho de account.server.glorysHeld
     acc.characterSlotsUnlocked = characterSlotsUnlocked; // espelho; fonte: account.server.characterSlotsUnlocked
     acc.characterSlotsMax = MAX_NORMAL_CHARACTER_SLOTS;
+    acc.autoAttackPro = accountAutoAttackPro(account); // espelho; fonte: account.server (vitalicio na conta)
+    acc.autoAttackOptions = normalizeAutoAttackOptions(account.server.autoAttackOptions);
     acc.exclusiveDualblade = accountCanUseDualblade(account);
     acc.dualbladeUnlocked = account.server.dualbladeUnlocked === true;
     acc.legacyMigrationPending = legacyMigrationEligible(account) && account.server.legacyMigrationPending === true && !profileHasData(p);
@@ -4189,7 +4267,7 @@ export function createGameServer(options = {}) {
       migrateWorldScalePoint(d);
       // Drop protegido (ex.: Chave do Novo Heroi) nunca fica na agua/
       // inalcancavel por causa da migracao: vai p/ respawn seguro da cidade.
-      if ((d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock')) && !isWalkable(d.x, d.y, 12)) {
+      if ((d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock' || d.item?.kind === 'return_scroll')) && !isWalkable(d.x, d.y, 12)) {
         d.x = CITY_CENTER.x; d.y = CITY_CENTER.y + 360;
       }
     }
@@ -4430,7 +4508,7 @@ export function createGameServer(options = {}) {
         if (!isObj(d)) continue;
         const item = d.item ? normalizeItem(d.item) : null;
         if (d.item && !item) continue;
-        const protectedKey = (item?.kind === 'character_slot' || item?.kind === 'dualblade_unlock');
+        const protectedKey = (item?.kind === 'character_slot' || item?.kind === 'dualblade_unlock' || item?.kind === 'return_scroll');
         if (!protectedKey && !Number.isFinite(d.expiresAt)) continue;
         s.pendingDrops[dropId] = { ...d, item,
           ...(protectedKey ? { protectedOwner: true, reservedFor: d.reservedFor || d.ownerAccountKey, reservedUntil: PROTECTED_DROP_EXPIRES_AT, expiresAt: PROTECTED_DROP_EXPIRES_AT } : {}) };
@@ -4481,6 +4559,9 @@ export function createGameServer(options = {}) {
         petAdminAuditOf(account); // auditoria de pet do dashboard sobrevive a carga
         normalizeLegacyMigrationState(account);
         account.server.pets = normalizePets(account.server.pets);
+        account.server.autoAttackPro = account.server.autoAttackPro === true;
+        account.server.autoAttackProAt = Number.isFinite(account.server.autoAttackProAt) ? account.server.autoAttackProAt : null;
+        account.server.autoAttackOptions = normalizeAutoAttackOptions(account.server.autoAttackOptions);
         account.server.deaths = int(account.server.deaths, 0, 100000, 0);
         // Migracao XP p/ curva facil (50) na carga (deploy): proporcional,
         // idempotente pelo marcador; level/item/kills intactos. Snapshot
@@ -4528,7 +4609,7 @@ export function createGameServer(options = {}) {
         ...(normalizeTermsAcceptance(rawAccount.terms) ? { terms: normalizeTermsAcceptance(rawAccount.terms) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
-        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
+        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, autoAttackPro: rawAccount.server?.autoAttackPro === true, autoAttackProAt: Number.isFinite(rawAccount.server?.autoAttackProAt) ? rawAccount.server.autoAttackProAt : null, autoAttackOptions: normalizeAutoAttackOptions(rawAccount.server?.autoAttackOptions), slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
@@ -5013,6 +5094,25 @@ export function createGameServer(options = {}) {
           if (i >= 0) { if ((list[i].count || 1) > 1) list[i].count -= 1; else list.splice(i, 1); removedUnlock = true; break; } }
         if (removedUnlock) a.server.dualbladeUnlocked = true;
       }
+      // Autoataque Pro comprado na instancia que perdeu o CAS: so vale
+      // com o movimento de venda no livro (prova do debito). Movimento
+      // so no local: debita o saldo fresco uma vez e libera. Sem prova,
+      // snapshot velho nao cunha Pro gratis. Dedupe une os dois lados.
+      if (isObj(la.server?.autoAttackBuyRequests)) {
+        if (!isObj(a.server.autoAttackBuyRequests)) a.server.autoAttackBuyRequests = {};
+        for (const [rid, rec] of Object.entries(la.server.autoAttackBuyRequests))
+          if (!a.server.autoAttackBuyRequests[rid]) a.server.autoAttackBuyRequests[rid] = clone(rec);
+      }
+      if (la.server?.autoAttackPro === true && a.server?.autoAttackPro !== true) {
+        const freshSale = (store.glorysLedger?.movements || []).some(mv => mv.type === 'autoattack_pro_sale' && mv.accountKey === key);
+        const localSale = (local.glorysLedger?.movements || []).some(mv => mv.type === 'autoattack_pro_sale' && mv.accountKey === key);
+        if (freshSale || (localSale && gloryBalanceOf(a) >= AUTO_ATTACK_PRO_PRICE_GLORYS)) {
+          if (!freshSale) a.server.glorys = gloryBalanceOf(a) - AUTO_ATTACK_PRO_PRICE_GLORYS;
+          a.server.autoAttackPro = true;
+          a.server.autoAttackProAt = Number.isFinite(la.server.autoAttackProAt) ? la.server.autoAttackProAt : Date.now();
+          a.server.autoAttackOptions = normalizeAutoAttackOptions(la.server.autoAttackOptions);
+        }
+      }
       const localEligibility = normalizeEligibility(la.eligibility);
       if (localEligibility && !normalizeEligibility(a.eligibility)) a.eligibility = localEligibility;
       const localTerms = normalizeTermsAcceptance(la.terms);
@@ -5247,7 +5347,7 @@ export function createGameServer(options = {}) {
       for (const drop of Object.values(local.pendingDrops)) {
         if (!isObj(drop) || !drop.id || collectedDropIds.has(drop.id) || store.pendingDrops[drop.id] || !drop.item) continue;
         if (freshIdsNow.has(drop.item.id) || excludedIds.has(drop.item.id)) continue;
-        const protectedKey = (drop.item.kind === 'character_slot' || drop.item.kind === 'dualblade_unlock');
+        const protectedKey = (drop.item.kind === 'character_slot' || drop.item.kind === 'dualblade_unlock' || drop.item.kind === 'return_scroll');
         if (!protectedKey && !(drop.expiresAt > Date.now())) continue;
         const copy = clone(drop);
         if (protectedKey) { copy.protectedOwner = true; copy.reservedFor = copy.reservedFor || copy.ownerAccountKey; copy.reservedUntil = PROTECTED_DROP_EXPIRES_AT; copy.expiresAt = PROTECTED_DROP_EXPIRES_AT; }
@@ -6395,7 +6495,7 @@ export function createGameServer(options = {}) {
   }
   function notifyProfile(accountKey, reason, exceptClient = null) {
     const account = store.accounts[accountKey]; if (!account) return;
-    const msg = { type: 'profileSaved', buildId: BUILD_ID, revision: account.revision || 0, reason, profile: publicProfile(accountKey) };
+    const msg = { type: 'profileSaved', buildId: BUILD_ID, buildSeq: BUILD_SEQ, revision: account.revision || 0, reason, profile: publicProfile(accountKey) };
     for (const c of clients.values()) if (c.accountKey === accountKey && c !== exceptClient) send(c, msg);
   }
   function bumpRevision(accountKey, reason, notify = true) {
@@ -7663,7 +7763,7 @@ export function createGameServer(options = {}) {
       if ((sellerChar.inventory || []).length) return { ok: false, reason: 'Para vender o personagem, esvazie o inventário dele.' };
       if ((sellerChar.potHp || 0) > 0 || (sellerChar.potMp || 0) > 0) return { ok: false, reason: 'Para vender o personagem, zere as poções dele.' };
       const lid = newId('listing');
-      store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar.name, sellerClassId: validClassId(sellerChar.classId), sourceType, character: clone(sellerChar), characterSlotIndex: slot, quantity: 1, priceGlorys, status: 'open', createdAt: Date.now() };
+      store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar.name, sellerClassId: validClassId(sellerChar.classId), sourceType, character: clone(sellerChar), characterSlotIndex: slot, quantity: 1, priceGlorys, status: 'open', createdAt: Date.now(), createRequestId: rid };
       bumpRevision(accountKey, 'market'); recomputeLedger();
       const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid]), glorys: gloryBalanceOf(account) };
       if (rid) { account.server.marketCreateRequests[rid] = { listingId: lid, listing: created.listing, at: Date.now() }; }
@@ -7685,7 +7785,7 @@ export function createGameServer(options = {}) {
       item = takeFromList(found, quantity, accountKey);
     }
     const lid = newId('listing');
-    store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar?.name || account.login, sellerClassId: validClassId(sellerChar?.classId), sourceType, item, quantity, priceGlorys, status: 'open', createdAt: Date.now() };
+    store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar?.name || account.login, sellerClassId: validClassId(sellerChar?.classId), sourceType, item, quantity, priceGlorys, status: 'open', createdAt: Date.now(), createRequestId: rid };
     bumpRevision(accountKey, 'market');
     recomputeLedger();
     const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid]), glorys: gloryBalanceOf(account) };
@@ -7720,7 +7820,20 @@ export function createGameServer(options = {}) {
   // Compra em Glorys, atomica e idempotente: o anuncio fecha na primeira
   // compra; clique duplo/reconexao na segunda nao debita nem duplica item.
   // Saldo insuficiente ou comprador sem espaco: nada muda.
-  function marketBuyListing(accountKey, { listingId, slotIndex = null } = {}) {
+  function marketBuyListing(accountKey, { listingId, slotIndex = null, requestId = null } = {}) {
+    // Dedupe de compra por requestId (Beta 4.9): confirmacao perdida +
+    // retry com o mesmo id nao debita de novo nem duplica item.
+    const buyRid = typeof requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(requestId) ? requestId : null;
+    const buyerAccount = store.accounts[accountKey];
+    if (buyRid && buyerAccount && isObj(buyerAccount.server) && isObj(buyerAccount.server.marketBuyRequests) &&
+        buyerAccount.server.marketBuyRequests[buyRid]) {
+      const prev = buyerAccount.server.marketBuyRequests[buyRid];
+      if (prev.listingId !== listingId || (prev.slotIndex ?? null) !== (slotIndex ?? null))
+        return { ok: false, reason: 'Pedido repetido com anúncio diferente. Tente de novo.' };
+      return { ok: true, duplicate: true, completed: true, listingId: prev.listingId,
+        priceGlorys: prev.priceGlorys, feeGlorys: prev.feeGlorys, sellerNetGlorys: prev.sellerNetGlorys,
+        buyerGlorys: gloryBalanceOf(buyerAccount), buyerReceived: null, glorys: gloryBalanceOf(buyerAccount) };
+    }
     const listing = store.market.listings[listingId];
     if (!listing || listing.status !== 'open') return { ok: false, reason: 'Anúncio não encontrado ou já vendido.' };
     if (listing.sellerAccountKey === accountKey) return { ok: false, reason: 'Seu próprio anúncio.' };
@@ -7835,6 +7948,13 @@ export function createGameServer(options = {}) {
     if (!systemSeed) bumpRevision(sellerAccountKey, 'market');
     bumpRevision(accountKey, 'market');
     recomputeLedger();
+    if (buyRid) {
+      if (!isObj(buyer.server)) buyer.server = {};
+      if (!isObj(buyer.server.marketBuyRequests)) buyer.server.marketBuyRequests = {};
+      buyer.server.marketBuyRequests[buyRid] = { listingId: listing.id, slotIndex: slotIndex ?? null, priceGlorys, feeGlorys, sellerNetGlorys, at: Date.now() };
+      const buyKeys = Object.keys(buyer.server.marketBuyRequests);
+      if (buyKeys.length > 200) for (const k of buyKeys.slice(0, buyKeys.length - 200)) delete buyer.server.marketBuyRequests[k];
+    }
     return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: systemSeed ? 0 : MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: systemSeed ? 0 : seller.server.glorys, systemSeed, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id, sellerDualbladeRevoked };
   }
 
@@ -7881,6 +8001,64 @@ export function createGameServer(options = {}) {
     recomputeLedger();
     return { ok: true, duplicate: false, requestId: rid, kind, quantity: qty, priceGlorys,
       glorys: account.server.glorys, potHp: char.potHp || 0, potMp: char.potMp || 0, saleId };
+  }
+
+  // Autoataque Pro (Beta 4.9): desbloqueio vitalicio da CONTA por
+  // 10.000 Glorys. Atomico e idempotente: ja tem Pro (qualquer retry,
+  // duplo clique ou requestId novo) responde ok sem debitar de novo;
+  // saldo insuficiente nao libera nem debita. Glorys queima como
+  // receita do sistema (ninguem e creditado), com movimento no livro.
+  function buyAutoAttackPro(accountKey, { requestId = null } = {}) {
+    const account = store.accounts[accountKey];
+    if (!account) return { ok: false, reason: 'Conta não encontrada.' };
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0, characterSlotsUnlocked: BASE_CHARACTER_SLOTS };
+    const rid = typeof requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(requestId) ? requestId : null;
+    if (!isObj(account.server.autoAttackBuyRequests)) account.server.autoAttackBuyRequests = {};
+    // Ja dono: qualquer retry/duplo clique responde ok sem debitar.
+    // Registro de dedupe SOZINHO nao cunha Pro: so vale com a venda no
+    // livro (prova do debito, ex.: compra na instancia que perdeu o
+    // CAS). Dedupe sem venda e registro velho/forjado: cai e a compra
+    // segue normal (saldo confere, debita uma vez).
+    if (rid && account.server.autoAttackBuyRequests[rid] && !accountAutoAttackPro(account)) {
+      const sale = (store.glorysLedger?.movements || []).find(mv =>
+        mv.type === 'autoattack_pro_sale' && mv.accountKey === accountKey);
+      if (sale) {
+        account.server.autoAttackPro = true;
+        if (!Number.isFinite(account.server.autoAttackProAt))
+          account.server.autoAttackProAt = Number.isFinite(sale.at) ? sale.at : Date.now();
+      } else delete account.server.autoAttackBuyRequests[rid];
+    }
+    if (accountAutoAttackPro(account)) {
+      return { ok: true, duplicate: true, requestId: rid, autoAttackPro: true,
+        priceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, glorys: gloryBalanceOf(account),
+        profile: publicProfile(accountKey), revision: account.revision || 0 };
+    }
+    if (gloryBalanceOf(account) < AUTO_ATTACK_PRO_PRICE_GLORYS)
+      return { ok: false, reason: 'Saldo de Glorys insuficiente para o Autoataque Pro (10.000 Glorys).',
+        autoAttackPro: false, priceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, glorys: gloryBalanceOf(account) };
+    ensureGlorysLedger(store);
+    const before = gloryBalanceOf(account);
+    account.server.glorys = before - AUTO_ATTACK_PRO_PRICE_GLORYS;
+    account.server.autoAttackPro = true;
+    account.server.autoAttackProAt = Date.now();
+    if (!isObj(account.server.autoAttackOptions)) account.server.autoAttackOptions = normalizeAutoAttackOptions(null);
+    const saleId = newId('autoattackpro');
+    recordGlorysMovement(store, { id: saleId, type: 'autoattack_pro_sale', accountKey, account,
+      amount: -AUTO_ATTACK_PRO_PRICE_GLORYS, availableDelta: -AUTO_ATTACK_PRO_PRICE_GLORYS,
+      availableAfter: before - AUTO_ATTACK_PRO_PRICE_GLORYS,
+      reason: 'Autoataque Pro vitalício da conta (receita do sistema)', reference: saleId,
+      source: 'autoattack_pro', counterpartyLogin: 'Sistema', itemName: 'Autoataque Pro',
+      priceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, feeGlorys: 0 });
+    if (rid) {
+      account.server.autoAttackBuyRequests[rid] = { at: Date.now(), saleId };
+      const ids = Object.keys(account.server.autoAttackBuyRequests);
+      if (ids.length > 50) for (const old of ids.slice(0, ids.length - 50)) delete account.server.autoAttackBuyRequests[old];
+    }
+    bumpRevision(accountKey, 'autoattack-pro');
+    recomputeLedger();
+    return { ok: true, duplicate: false, requestId: rid, autoAttackPro: true,
+      priceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, glorys: account.server.glorys, saleId,
+      profile: publicProfile(accountKey), revision: account.revision || 0 };
   }
 
   // Uso autoritativo da Chave do Novo Heroi: atomico no commit e
@@ -8392,7 +8570,7 @@ export function createGameServer(options = {}) {
     account.revision = (account.revision || 0) + 1;
     account.updatedAt = Date.now();
     syncSummaries(accountKey, true);
-    for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', buildId: BUILD_ID, revision: account.revision, reason }) // light: sem perfil, cliente nao avanca revisao;
+    for (const c of clients.values()) if (c.accountKey === accountKey) send(c, { type: 'profileSaved', buildId: BUILD_ID, buildSeq: BUILD_SEQ, revision: account.revision, reason }) // light: sem perfil, cliente nao avanca revisao;
   }
   function tryMoveEntity(p, dx, dy) {
     // Mesmo deslize do cliente: eixos separados e, na margem curva, projecao
@@ -8521,7 +8699,7 @@ export function createGameServer(options = {}) {
           if (Math.hypot(m.x - c.player.x, m.y - c.player.y) >= m.radius + PLAYER_RADIUS) continue;
           if (m.dashHitBy === c.id && nowMs - (m.dashHitAt || 0) <= 500) continue;
           m.dashHitBy = c.id; m.dashHitAt = nowMs;
-          if (damagePlayer(c, m.damage * 0.75, m.name + ' (contato no dash)', m.level, { category: m.category, boss: m.boss, monsterNetId: m.netId })) break;
+          if (damagePlayer(c, m.damage * 0.75, m.name + ' (contato no dash)', m.level, { category: m.category, boss: m.boss, monsterNetId: m.netId, contact: true })) break;
           if (!c.player || inCity(c.player)) break;
         }
       } else {
@@ -8689,8 +8867,29 @@ export function createGameServer(options = {}) {
     broadcastState(c, true);
     return p.petDown;
   }
+  // Item 4: com autoataque ligado, limitador/nao-incomum do Pro valem
+  // tambem para o pet INICIAR alvo/skill. Excecao defensiva unica: o
+  // agressor atual (batendo no dono agora) pode ser revidado, para nao
+  // morrer AFK; nenhum outro proibido vira alvo. Reflect defensivo e
+  // buff, nao inicia alvo, e fica como esta.
+  function autoMobForbidden(c, m, options, charLevel) {
+    return !!((options.levelLimiter && (m.level || 1) > charLevel)
+      || (options.noUncommon && (m.category || 'common') !== 'common'));
+  }
+  function autoMobAggressor(c, m, now = Date.now()) {
+    return m.targetId === c.id || m.pendingAttack?.targetId === c.id
+      || (m.state === 'chase' && c.lastAttackerNetId === m.netId && now - (c.lastAttackerAt || 0) < 8000);
+  }
+  function autoPetForbidden(c, m) {
+    if (!c?.autoAttack?.enabled || !autoAttackProOf(c)) return false;
+    const options = autoAttackOptionsOf(c);
+    if (!options.levelLimiter && !options.noUncommon) return false;
+    const charLevel = storedChar(c)?.level || c.player?.level || 1;
+    return autoMobForbidden(c, m, options, charLevel) && !autoMobAggressor(c, m);
+  }
   function petMonsterValid(c, m, rangeFromOwner = PET_ATTACK_RANGE) {
     if (!c?.player || !m || Date.now() < m.deadUntil || m.state === 'return') return false;
+    if (autoPetForbidden(c, m)) return false;
     if (clientMapId(c) !== monsterMapId(m) || inCity(c.player)) return false;
     if (m.boss ? !inDome(c.player) : inDome(c.player)) return false;
     if (m.boss && domeGate(c, m)) return false;
@@ -8736,7 +8935,7 @@ export function createGameServer(options = {}) {
     sendPetState(c, true);
     return true;
   }
-  function castPetSkill(c, target = null) {
+  function castPetSkill(c, target = null, { auto = false } = {}) {
     const runtime = ensurePetRuntime(c), now = Date.now();
     if (!runtime || c.player.petDown || c.player.petMode === 'passive' || inCity(c.player)) return false;
     const p = c.player, skill = petSkillFor(runtime.active);
@@ -8780,6 +8979,11 @@ export function createGameServer(options = {}) {
       let taunted = 0;
       for (const m of monsters.values()) {
         if (m.boss || now < m.deadUntil || m.state === 'return' || clientMapId(c) !== monsterMapId(m)) continue;
+        // Rugido AUTOMATICO nao puxa incomum que ninguem atacou (nem fura
+        // o Pro nao-incomum); taunt manual deliberado mantem o desenho.
+        if (auto && (m.category || 'common') !== 'common' && m.targetId !== c.id
+          && !m.contribAccount?.has(c.accountKey) && !m.threat?.has(c.id)) continue;
+        if (auto && autoPetForbidden(c, m)) continue;
         if (inDome(c.player) || Math.hypot(p.x - m.homeX, p.y - m.homeY) > MONSTER_CHASE_HOME_RANGE || Math.hypot(m.x - p.petX, m.y - p.petY) > 420 + (m.radius || 0)) continue;
         const effectiveMs = m.category === 'boss' ? Math.round(skill.durationMs / 2) : skill.durationMs;
         m.petSkillTauntOwnerId = c.id; m.petSkillTauntUntil = Math.max(m.petSkillTauntUntil || 0, now + effectiveMs);
@@ -8856,13 +9060,13 @@ export function createGameServer(options = {}) {
       const current = c.petProtectNetId ? monsters.get(c.petProtectNetId) : null;
       if (current && petMonsterValid(c, current, PET_PROTECT_RANGE + 420)
         && (current.targetId === c.id || current.petTauntOwnerId === c.id
-          || c.lastAttackerNetId === current.netId)) target = current;
+          || (current.state === 'chase' && c.lastAttackerNetId === current.netId))) target = current;
       if (!target) {
         let bestScore = -Infinity;
         for (const m of monsters.values()) {
           if (!petMonsterValid(c, m, PET_PROTECT_RANGE)) continue;
           const attackingOwner = m.targetId === c.id || m.pendingAttack?.targetId === c.id
-            || (c.lastAttackerNetId === m.netId && now - (c.lastAttackerAt || 0) < 8000);
+            || (m.state === 'chase' && c.lastAttackerNetId === m.netId && now - (c.lastAttackerAt || 0) < 8000);
           if (!attackingOwner) continue;
           const score = (m.pendingAttack?.targetId === c.id ? 100000 : 0)
             - Math.hypot(m.x - p.x, m.y - p.y);
@@ -8925,7 +9129,7 @@ export function createGameServer(options = {}) {
       (skill.kind === 'cleanse' && now < (c.slowUntil || 0) && now >= (c.petSlowImmuneUntil || 0)) ||
       (skill.kind === 'reflect' && !!target && now >= (c.petReflectUntil || 0)) ||
       (skill.kind === 'taunt' && !!target && now >= (target.petSkillTauntUntil || 0)));
-    if (supportWanted) castPetSkill(c, target); // skill de suporte automatica
+    if (supportWanted) castPetSkill(c, target, { auto: true }); // skill de suporte automatica
     if (target) {
       // Marcelo 2026-12-19: TODOS os pets dao AA, independente da skill.
       const skillDist = Math.hypot(target.x - p.petX, target.y - p.petY);
@@ -9138,6 +9342,7 @@ export function createGameServer(options = {}) {
     if (dashGap) stepPlayerMovement(c, prevDx, prevDy, Math.min(rawDtMs, 1000) / 1000, now, now - 150);
     else stepPlayerMovement(c, prevDx, prevDy, dt, now); // integra intencao anterior no intervalo que passou (ack = instante do envio); gap creditado ate 600ms sem puxao
     const dashWanted = msg.dash === true || msg.dash?.active === true || msg.dashing === true;
+    if (len > 0 || dashWanted) { stopAutoAttack(c, 'manual'); invalidateUpdateRejoin(c); } // WASD/toque/dash (mesmo dx0) assume o controle
     if (dashWanted) startDash(c, Number.isFinite(+msg.dashAngle) ? +msg.dashAngle : Number.isFinite(+msg.dash?.angle) ? +msg.dash.angle : (len > 0 ? Math.atan2(dy, dx) : c.player.aimAngle));
     c.lastDx = len > 0 ? dx : 0; c.lastDy = len > 0 ? dy : 0;
     c.player.dashing = now < (c.dashUntil || 0);
@@ -9181,6 +9386,7 @@ export function createGameServer(options = {}) {
     const desiredY = clamp(num(msg.y, c.player.y), 30, WORLD.h - 30);
     const dx = desiredX - c.player.x, dy = desiredY - c.player.y;
     const dist = Math.hypot(dx, dy);
+    if (dist > 10 || msg.dashing) { stopAutoAttack(c, 'manual'); invalidateUpdateRejoin(c); } // legado tambem e input manual
     if (msg.dashing && dist > 10) startDash(c, Math.atan2(dy, dx));
     const dexSpeed = moveSpeedForDex(c.player.attrs?.destreza) * (now < (c.slowUntil || 0) && now >= (c.petSlowImmuneUntil || 0) ? 0.45 : 1);
     const speed = now < c.dashUntil ? DASH_SPEED : dexSpeed;
@@ -9250,7 +9456,7 @@ export function createGameServer(options = {}) {
   // ownerAccountId e o id opaco da conta (mesmo da presenca, nunca o login):
   // sem ele o cliente nao sabia que o drop reservado era de outro e o E/clique
   // tentava esse drop e ignorava o pegavel do lado.
-  const dropPublic = d => ({ mapId: dropMapId(d), phase: d.phase === 2 ? 2 : 1, dropId: d.id, type: d.type, label: d.label, item: d.item ? (() => { const it = clone(d.item); delete it.ptDrop; return it; })() : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock'), ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
+  const dropPublic = d => ({ mapId: dropMapId(d), phase: d.phase === 2 ? 2 : 1, dropId: d.id, type: d.type, label: d.label, item: d.item ? (() => { const it = clone(d.item); delete it.ptDrop; return it; })() : null, x: Math.round(d.x), y: Math.round(d.y), reservedUntil: d.reservedUntil, expiresAt: d.expiresAt, bossChest: !!d.bossChest, protectedOwner: !!d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock' || d.item?.kind === 'return_scroll'), ownerAccountId: store.accounts[d.reservedFor || d.ownerAccountKey]?.id || null });
 
   // ---------- Combate, XP, morte, drops, duelo ----------
   // Estado autoritativo dos buffs com remainingMs: o cliente soma ao
@@ -9468,6 +9674,7 @@ export function createGameServer(options = {}) {
     }));
   }
   function finalizeDeath(c, cause) {
+    stopAutoAttack(c, 'dead');
     // Flag desligada: nenhuma morte normal apaga personagem nem entra no
     // memorial, venha ela do dano do mob ou do playerDead legado.
     if (!PERMADEATH_ENABLED) { respawnInCity(c, cause); return; }
@@ -9520,15 +9727,22 @@ export function createGameServer(options = {}) {
     if (c.cleanupDone || c.socket?.destroyed) clients.delete(c.id); // ghost morto nao vaza em clients
   }
   function damagePlayer(c, rawAmount, source, sourceLevel = null, opts = {}) {
+    invalidateUpdateRejoin(c); // dano depois do prepare: sem restauracao
     if (!c.player || c.dead) return false;
     if (c.superseded && !c.ghostUntil) return false; // clone substituido nao apanha nem morre de novo
     if (inCity(c.player) && !opts.duel) return false;
     const char = storedChar(c); if (!char) return false;
     const d = derived(char, unlockedMapForClient(c));
+    // Contato no dash nao e ataque do mob: incomum neutro que so foi
+    // atravessado nao vira agressor (pet Protecao/auto nao revidam) e
+    // nao recebe reflect. Ja engajado perseguindo, vale o normal.
+    const contactSrc = opts.contact && opts.monsterNetId ? monsters.get(opts.monsterNetId) : null;
+    const contactNeutral = !!contactSrc && !contactSrc.boss && (contactSrc.category || 'common') !== 'common'
+      && contactSrc.targetId !== c.id && contactSrc.pendingAttack?.targetId !== c.id;
     const nowDodge = Date.now();
     if (!opts.duel && nowDodge < (c.petDodgeUntil || 0) && rng() < PET_SKILLS.desert_cultist.value) {
       c.lastCombatAt = nowDodge;
-      if (opts.monsterNetId) { c.lastAttackerNetId = opts.monsterNetId; c.lastAttackerAt = nowDodge; }
+      if (opts.monsterNetId && !contactNeutral) { c.lastAttackerNetId = opts.monsterNetId; c.lastAttackerAt = nowDodge; }
       send(c, { type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, damage: 0, dodged: true, source, permadeathEnabled: PERMADEATH_ENABLED });
       broadcastState(c, true);
       return false;
@@ -9548,7 +9762,7 @@ export function createGameServer(options = {}) {
     }
     amount = amount > 0 ? Math.max(1, amount) : 0;
     c.lastCombatAt = now;
-    if (opts.monsterNetId) { c.lastAttackerNetId = opts.monsterNetId; c.lastAttackerAt = now; }
+    if (opts.monsterNetId && !contactNeutral) { c.lastAttackerNetId = opts.monsterNetId; c.lastAttackerAt = now; }
     if (opts.duel) {
       c.player.hp = Math.max(1, c.player.hp - amount);
       send(c, { type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, damage: Math.round(amount), source, duelId: c.duelId, permadeath: false });
@@ -9567,7 +9781,7 @@ export function createGameServer(options = {}) {
     const hpBefore = c.player.hp;
     c.player.hp -= amount;
     const lethal = c.player.hp <= 0;
-    const reflected = opts.duel ? 0 : petReflectAmount(c, Math.min(amount, Math.max(0, hpBefore)), now);
+    const reflected = (opts.duel || contactNeutral) ? 0 : petReflectAmount(c, Math.min(amount, Math.max(0, hpBefore)), now); // reflect so se o mob realmente atacou
     if (reflected > 0 && opts.monsterNetId) {
       const sourceMonster = monsters.get(opts.monsterNetId);
       if (sourceMonster && now >= sourceMonster.deadUntil && sourceMonster.state !== 'return'
@@ -9594,7 +9808,7 @@ export function createGameServer(options = {}) {
     // Chave do Novo Heroi no chao e protegida do dono: reserva permanente
     // e sem expiracao. Drop raro de 1 em 20000 nao some por relogio nem
     // vai para outro jogador depois de 5 segundos.
-    const protectedKey = (item?.kind === 'character_slot' || item?.kind === 'dualblade_unlock');
+    const protectedKey = (item?.kind === 'character_slot' || item?.kind === 'dualblade_unlock' || item?.kind === 'return_scroll');
     const drop = { id: newId('drop'), type, item, label, x, y, ownerAccountKey,
       reservedFor: protectedKey ? (reservedFor || ownerAccountKey) : reservedFor,
       protectedOwner: protectedKey,
@@ -9949,7 +10163,15 @@ export function createGameServer(options = {}) {
       c.pendingSkillPoints.add(timer);
     }
   }
-  function handleAttack(c, msg) {
+  function handleAttack(c, msg, internalAuto = false) {
+    // Item 4: limitador/nao-incomum viajam na msg interna do tick, nao
+    // so em c.*: golpe automatico enfileirado (pendingBasic) mantem a
+    // regra quando dispara. Cliente nao forja: sem internalAuto apaga.
+    if (!internalAuto) { delete msg.__autoAttack; delete msg.__autoLimiterLevel; delete msg.__autoNoUncommon; delete msg.__autoDefendNetId; }
+    const autoLimiterLevel = internalAuto ? (Number.isInteger(msg.__autoLimiterLevel) ? msg.__autoLimiterLevel : (c.autoLimiterLevel || null)) : null;
+    const autoNoUncommon = internalAuto ? (typeof msg.__autoNoUncommon === 'boolean' ? msg.__autoNoUncommon : !!c.autoNoUncommon) : false;
+    const autoDefendNetId = internalAuto && typeof msg.__autoDefendNetId === 'string' ? msg.__autoDefendNetId : null; // revide so no agressor atual
+    if (!internalAuto && !msg.pet && msg.kind !== 'pet') { stopAutoAttack(c, 'manual'); invalidateUpdateRejoin(c); }
     const now = Date.now();
     const char = storedChar(c); if (!char || !c.player || c.dead || c.ghostUntil || c.superseded || c.player.hp <= 0) return; // morto/ghost nao ataca nem conjura
     const pet = !!msg.pet || msg.kind === 'pet';
@@ -10021,18 +10243,18 @@ export function createGameServer(options = {}) {
             const fire = () => {
               const pend = c.pendingBasic; c.pendingBasic = null;
               if (!pend || !c.player || c.superseded || c.dead || c.ghostUntil || c.player.hp <= 0) return;
-              handleAttack(c, pend.msg);
+              handleAttack(c, pend.msg, !!pend.internalAuto); // flag interna do servidor, nunca da msg do cliente
               if (c.pendingBasic) { c.pendingBasic.count += pend.count; return; } // timer adiantou 1ms e re-enfileirou
               if (pend.count > 0 && c.player) {
-                c.pendingBasic = { msg: pend.msg, count: pend.count - 1, timer: null };
+                c.pendingBasic = { msg: pend.msg, internalAuto: !!pend.internalAuto, count: pend.count - 1, timer: null };
                 c.pendingBasic.timer = setTimeout(fire, Math.max(0, (c.attackReadyAt || 0) - Date.now()));
                 if (c.pendingBasic.timer.unref) c.pendingBasic.timer.unref();
               }
             };
-            c.pendingBasic = { msg, count: 0, timer: setTimeout(fire, c.attackReadyAt - now) };
+            c.pendingBasic = { msg, internalAuto: !!internalAuto, count: 0, timer: setTimeout(fire, c.attackReadyAt - now) };
             if (c.pendingBasic.timer.unref) c.pendingBasic.timer.unref();
           } else if (c.pendingBasic.count < 2) {
-            c.pendingBasic.count++; c.pendingBasic.msg = msg; // mira mais fresca
+            c.pendingBasic.count++; c.pendingBasic.msg = msg; c.pendingBasic.internalAuto = !!internalAuto; // mira mais fresca
           }
         }
         return;
@@ -10130,7 +10352,7 @@ export function createGameServer(options = {}) {
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : (c.player.aimAngle || 0);
       c.player.aimAngle = aim; c.player.facing = aim;
       let boltTarget = netId ? monsters.get(netId) : null;
-      const boltOk = o => o && now >= o.deadUntil && !domeGate(c, o) && !(inDome(c.player) && !o.boss)
+      const boltOk = o => o && now >= o.deadUntil && (!((autoLimiterLevel && (o.level||1) > autoLimiterLevel) || (autoNoUncommon && (o.category || 'common') !== 'common')) || o.netId === autoDefendNetId) && !domeGate(c, o) && !(inDome(c.player) && !o.boss)
         && Math.hypot(o.x - origin.x, o.y - origin.y) <= CLASSES.priest.range + o.radius
         && (Math.hypot(o.x - origin.x, o.y - origin.y) <= 50 || angleDiff(aim, Math.atan2(o.y - origin.y, o.x - origin.x)) <= 0.55);
       if (boltTarget && !boltOk(boltTarget)) boltTarget = null;
@@ -10158,6 +10380,9 @@ export function createGameServer(options = {}) {
       c.player.aimAngle = aim; c.player.facing = aim;
       spawnServerProjectile({
         kind: 'player', owner: c, r: cls.projectileR, mapId: clientMapId(c),
+        autoLimiterLevel,
+        autoNoUncommon,
+        autoDefendNetId,
         x: origin.x + Math.cos(aim) * PROJECTILE_SPAWN_OFFSET,
         y: origin.y + Math.sin(aim) * PROJECTILE_SPAWN_OFFSET,
         vx: Math.cos(aim) * cls.projectile, vy: Math.sin(aim) * cls.projectile,
@@ -10207,6 +10432,8 @@ export function createGameServer(options = {}) {
       const arcTargets = [];
       for (const o of monsters.values()) {
         if (now < o.deadUntil) continue;
+        if (autoLimiterLevel && (o.level || 1) > autoLimiterLevel && o.netId !== autoDefendNetId) continue; // limitador no arco (revide so agressor)
+        if (autoNoUncommon && (o.category || 'common') !== 'common' && o.netId !== autoDefendNetId) continue; // incomum fora do arco automatico
         const dx = o.x - origin.x, dy = o.y - origin.y;
         if (dx > 600 || dx < -600 || dy > 600 || dy < -600) continue; // arco 273 + excecao do alvo mirado
         if (domeGate(c, o) || (playerInDome && !o.boss)) continue;
@@ -10371,6 +10598,7 @@ export function createGameServer(options = {}) {
     }
   }
   function handleSkill(c, msg) {
+    stopAutoAttack(c, 'manual'); invalidateUpdateRejoin(c);
     const char = storedChar(c); if (!char || !c.player || c.dead || c.ghostUntil || c.superseded || c.player.hp <= 0) return; // morto/ghost nao conjura
     const skillIndex = int(msg.skillIndex ?? msg.index, 0, 3, -1);
     if (skillIndex < 0) return;
@@ -10549,8 +10777,12 @@ export function createGameServer(options = {}) {
     if (!isObj(account.server.itemActions)) account.server.itemActions = {};
     if (requestId && account.server.lastItemAction?.requestId === requestId && !account.server.itemActions[requestId])
       account.server.itemActions[requestId] = { at: account.server.lastItemAction.at || Date.now(), result: account.server.lastItemAction.result || null };
-    if (requestId && account.server.itemActions[requestId])
+    if (requestId && account.server.itemActions[requestId]) {
+      const prevAction = account.server.itemActions[requestId].action;
+      if (prevAction && prevAction !== action)
+        return fail('Pedido repetido com ação diferente. Tente de novo.');
       return reply({ ok: true, duplicate: true, result: account.server.itemActions[requestId].result || null });
+    }
     account.server.pets = normalizePets(account.server.pets);
     const pets = account.server.pets;
     if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr', 'petResetAttrs'].includes(action) && !requestId)
@@ -10695,6 +10927,26 @@ export function createGameServer(options = {}) {
       c.player.hp = Math.min(c.player.maxHp, c.player.hp + c.player.maxHp * 0.55);
       char.hp = Math.round(c.player.hp);
       result = { ok: true, hp: Math.round(c.player.hp) };
+    } else if (action === 'useReturnScroll') {
+      if (!requestId) return fail('Uso do pergaminho precisa de confirmação. Tente de novo.');
+      // Consome o item CLICADO: itemId precisa existir na mochila, ser
+      // Pergaminho de Retorno e estar destravado. Travado, inexistente,
+      // no bau ou no pet recusa sem consumir outro stack destravado.
+      const found = findOwned(msg.itemId);
+      if (!found || found.where !== 'inventory' || found.item.kind !== 'return_scroll')
+        return fail('Pergaminho de Retorno não encontrado na mochila. Nada foi consumido.');
+      if (found.item.locked)
+        return fail('Pergaminho de Retorno travado. Destrave para usar. Nada foi consumido.');
+      const clicked = found.item;
+      const used = useReturnScrollFor(c, () => {
+        if (!char.inventory.includes(clicked) || clicked.locked || (clicked.count || 1) < 1) return false;
+        lowerLootGuardsForStack(c.accountKey, clicked, 1);
+        if ((clicked.count || 1) > 1) clicked.count -= 1;
+        else char.inventory.splice(char.inventory.indexOf(clicked), 1);
+        return true;
+      });
+      if (!used.ok) return fail(used.message);
+      result = { ok: true, teleported: true, x: used.x, y: used.y, phase: used.phase, cityName: used.cityName };
     } else if (action === 'storePotion') {
       const found = findOwned(msg.itemId);
       if (!found || (found.item.kind !== 'potion_hp' && found.item.kind !== 'potion_mp') || found.where !== 'inventory') return fail('Poção não encontrada na mochila.');
@@ -10803,6 +11055,19 @@ export function createGameServer(options = {}) {
     if (instanceSuperseded) { send(c, { type: 'serverRestart', reason: 'canal-unico' }); try { c.socket.destroy(); } catch {} return; }
     if (c.superseded) return;
     if (c.player) return; // join repetido no mesmo socket nao reseta nem duplica
+    c.clientBuildId = typeof msg.buildId === 'string' ? msg.buildId.slice(0, 80) : null;
+    c.clientBuildSeq = parseBuildSeq(msg.buildId, msg.buildSeq);
+    if (clientBuildOutdated(msg.buildId, msg.buildSeq)) {
+      // Sem substituir sessao, sem criar player, sem efeito economico.
+      // O welcome minimo e o sinal que o cliente antigo (4.8) ja escuta
+      // para recarregar sozinho; o cliente novo agenda em momento seguro.
+      outdatedRefusals.join++;
+      send(c, { type: 'welcome', buildId: BUILD_ID, buildSeq: BUILD_SEQ, version: GAME_VERSION,
+        clientUpdateRequired: true, code: 'client_outdated', message: CLIENT_OUTDATED_MESSAGE });
+      send(c, { type: 'clientUpdateRequired', buildId: BUILD_ID, buildSeq: BUILD_SEQ,
+        code: 'client_outdated', message: CLIENT_OUTDATED_MESSAGE });
+      return;
+    }
     // Socket ja amarrado no pre-join a uma conta nao troca de conta no
     // join: token de outra conta aqui e recusado sem sobrescrever nada.
     if ((c.accountKey || c.sessionHash) && (!msg.token || tokenHash(msg.token) !== c.sessionHash)) {
@@ -10849,6 +11114,22 @@ export function createGameServer(options = {}) {
     // liberacao (ex.: vendeu outro Espadachim e a classe saiu da
     // conta, Marcelo 2026-12-21). A liberacao barra criar/comprar
     // outro, nunca tranca personagem existente: progresso nao se perde.
+    // Reentrada pos-update (Beta 4.9): intencao de uso unico gravada pelo
+    // prepareClientUpdate, valida 2min, mesmo slot, token conferido por
+    // hash. Consome sempre que apresentada, valida ou nao: sem retry.
+    let updateRejoin = null;
+    if (typeof msg.updateRejoinToken === 'string' && msg.updateRejoinToken &&
+        isObj(account.server) && isObj(account.server.updateRejoin)) {
+      const saved = account.server.updateRejoin;
+      delete account.server.updateRejoin;
+      const givenHash = crypto.createHash('sha256').update(msg.updateRejoinToken).digest('hex');
+      if (saved.slotIndex === slot && (saved.charCreatedAt ?? null) === (char.createdAt ?? null)
+          && Number.isFinite(saved.expiresAt) && saved.expiresAt > Date.now() &&
+          typeof saved.tokenHash === 'string' && saved.tokenHash.length === givenHash.length &&
+          crypto.timingSafeEqual(Buffer.from(saved.tokenHash), Buffer.from(givenHash)))
+        updateRejoin = saved;
+      saveSoon(true);
+    }
     // sessao duplicada do mesmo personagem: substitui, herdando fantasma em combate
     let inherited = null;
     for (const other of [...clients.values()]) {
@@ -10921,19 +11202,24 @@ export function createGameServer(options = {}) {
     c.skillReadyAt = [0, 1, 2, 3].map(i => Math.max(inherited?.skillReadyAt?.[i] || 0, char.skillReadyAt?.[i] || 0));
     c.player = {
       account: account.login, name: char.name, classId: char.classId, priestBranch: priestBranchOf(char), level: char.level,
-      x: inherited ? inherited.x : CITY_CENTER.x + (slot - 1) * 140,
-      y: inherited ? inherited.y : CITY_CENTER.y + 360,
-      hp: clamp(inherited ? inherited.hp : (char.hp || d.maxHp), 1, effectiveMaxHp(c, char)), maxHp: effectiveMaxHp(c, char),
-      mana: clamp(inherited ? inherited.mana : char.mana, 0, d.maxMana), maxMana: d.maxMana,
+      x: inherited ? inherited.x : (updateRejoin && Number.isFinite(updateRejoin.x) ? updateRejoin.x : CITY_CENTER.x + (slot - 1) * 140),
+      y: inherited ? inherited.y : (updateRejoin && Number.isFinite(updateRejoin.y) ? updateRejoin.y : CITY_CENTER.y + 360),
+      hp: clamp(inherited ? inherited.hp : (updateRejoin && Number.isFinite(updateRejoin.hp) ? Math.min(updateRejoin.hp, char.hp || updateRejoin.hp) : (char.hp || d.maxHp)), 1, effectiveMaxHp(c, char)), maxHp: effectiveMaxHp(c, char),
+      mana: clamp(inherited ? inherited.mana : (updateRejoin && Number.isFinite(updateRejoin.mana) ? Math.min(updateRejoin.mana, char.mana ?? updateRejoin.mana) : char.mana), 0, d.maxMana), maxMana: d.maxMana,
       facing: char.facing || Math.PI / 2, moveAngle: char.moveAngle || Math.PI / 2, aimAngle: char.aimAngle || Math.PI / 2,
       moving: false, dashing: false, attacking: false,
       petType: null, petX: CITY_CENTER.x, petY: CITY_CENTER.y, petFacing: 0, petMoving: false, petAttacking: false,
     };
+    // PT nao e restaurada pelo rejoin de update (P0): expulsao ou
+    // dissolucao durante o reload nao e furada; volta para a PT pelo
+    // convite normal. Fase guardada so vale se a conta ainda acessa.
+    if (!inherited && updateRejoin && updateRejoin.phase === 2 && c.map2Access) c.phase = 2;
+    if (!inherited && updateRejoin && updateRejoin.phase === 1) c.phase = 1;
     applyPetState(c, { petType: account.server.pets.active });
     refreshGuildMember(accountKey, slot);
     observeOnlinePeak(); // pico nasce no join, nao em leitura de health/dashboard
     send(c, {
-      type: 'welcome', buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, instanceId: INSTANCE_ID, bootAt: BOOT_AT, singleChannel: true, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: unlockedMapForClient(c), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: !c.map2Access, map2Access: !!c.map2Access, attackSpeedCap: attackSpeedCapForMap(unlockedMapForClient(c)), kaitoDeadUntil: bossMonster?.deadUntil || 0, kaitoRespawnSeconds: bossRespawnMs / 1000, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, map2AccessCity: 'Vila Alta de Aurum', ...levelCapState(), phase: c.phase === 2 ? 2 : 1, permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true,
+      type: 'welcome', buildId: BUILD_ID, buildSeq: BUILD_SEQ, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, instanceId: INSTANCE_ID, bootAt: BOOT_AT, singleChannel: true, protocol: 2, capabilities: CAPABILITIES, id: c.id, accountId: account.id, unlockedMap: unlockedMapForClient(c), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: !c.map2Access, map2Access: !!c.map2Access, attackSpeedCap: attackSpeedCapForMap(unlockedMapForClient(c)), kaitoDeadUntil: bossMonster?.deadUntil || 0, kaitoRespawnSeconds: bossRespawnMs / 1000, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, map2AccessCity: 'Vila Alta de Aurum', ...levelCapState(), phase: c.phase === 2 ? 2 : 1, permadeathEnabled: PERMADEATH_ENABLED, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true,
       mapId: clientMapId(c), player: publicPlayer(c),
       players: [...clients.values()].filter(o => o.player && clientMapId(o) === clientMapId(c) && (!o.superseded || o.ghostUntil) && (o === c || o.accountKey !== accountKey)).map(publicPlayer).filter(Boolean),
       monsters: [...monsters.values()].filter(m => monsterMapId(m) === clientMapId(c)).map(monsterWelcomePublic),
@@ -10942,7 +11228,7 @@ export function createGameServer(options = {}) {
       drops: Object.values(store.pendingDrops).filter(d => {
         if (dropMapId(d) !== clientMapId(c)) return false;
         const own = (d.reservedFor || d.ownerAccountKey) === accountKey;
-        if (d.bossChest || d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock')) return own && d.expiresAt > Date.now();
+        if (d.bossChest || d.protectedOwner || (d.item?.kind === 'character_slot' || d.item?.kind === 'dualblade_unlock' || d.item?.kind === 'return_scroll')) return own && d.expiresAt > Date.now();
         if (d.expiresAt <= Date.now()) return false;
         if (own) return true;
         if (d.reservedFor && d.reservedUntil > Date.now()) return false;
@@ -10953,7 +11239,7 @@ export function createGameServer(options = {}) {
       market: marketStateFor(accountKey),
       chat: chatHistory.slice(-CHAT_HISTORY_LIMIT),
       memorial: store.memorial.slice(-50).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, at: m.at })),
-      profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), dailyXpBonus: ensureDailyXpBonus(Date.now()), buffs: buffStateFor(c), skillReadyAt: [...(c.skillReadyAt || [0, 0, 0, 0])], petState: petStateFor(c),
+      profile: publicProfile(accountKey), revision: account.revision || 0, serverTime: Date.now(), dailyXpBonus: ensureDailyXpBonus(Date.now()), buffs: buffStateFor(c), skillReadyAt: [...(c.skillReadyAt || [0, 0, 0, 0])], petState: petStateFor(c), autoAttack: autoAttackStateFor(c),
     });
     c.mapId = clientMapId(c); broadcastMap(c.mapId, { type: 'playerJoined', player: publicPlayer(c), mapId: c.mapId, onlineCount: onlineCount() }, c.id);
     broadcastOnlineCount(c.id); // quem esta em outro mapa ve o total novo na hora
@@ -11001,6 +11287,86 @@ export function createGameServer(options = {}) {
     }
     sendParty(party);
     return;
+  }
+  // Pocao autoritativa (manual e automatica do Pro usam o MESMO
+  // caminho: estoque do personagem, cooldown de 10s por tipo gravado
+  // no personagem, cura 32% HP / 40% mana). Retorna {ok} ou {ok:false,
+  // reason}; quem chama decide se avisa (manual avisa, automatica nao
+  // spamma erro quando esta sem pocao ou em cooldown).
+  function usePotionFor(c, kind) {
+    const char = storedChar(c);
+    if (!char || !c.player || c.dead || c.ghostUntil || c.player.hp <= 0) return { ok: false, reason: 'dead' };
+    const now = Date.now();
+    c.potReadyAt = c.potReadyAt || {};
+    if (!isObj(char.potReadyAt)) char.potReadyAt = {};
+    c.potReadyAt[kind] = Math.max(c.potReadyAt[kind] || 0, char.potReadyAt[kind] || 0);
+    const vitalsNow = rejected => ({ type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, potHp: char.potHp || 0, potMp: char.potMp || 0, potionKind: kind, potionRejected: !!rejected });
+    if (now < (c.potReadyAt[kind] || 0)) { send(c, vitalsNow(true)); return { ok: false, reason: 'cooldown' }; }
+    if ((char[kind] || 0) < 1) { send(c, vitalsNow(true)); return { ok: false, reason: 'empty' }; }
+    char[kind]--;
+    lowerLootGuardsForPotion(c.accountKey, c.slotIndex, kind, char[kind]);
+    c.potReadyAt[kind] = now + 10000; char.potReadyAt[kind] = c.potReadyAt[kind];
+    if (kind === 'potHp') c.player.hp = Math.min(c.player.maxHp, c.player.hp + c.player.maxHp * 0.32);
+    else c.player.mana = Math.min(c.player.maxMana, c.player.mana + c.player.maxMana * 0.4);
+    bumpRevisionLight(c.accountKey, 'potion');
+    saveSoon();
+    send(c, vitalsNow(false));
+    broadcastState(c, true);
+    return { ok: true };
+  }
+  // Coleta autoritativa (manual e automatica do Pro usam o MESMO
+  // caminho: reserva do dono, mesmo mapa/fase, proximidade 140, entrega
+  // mochila/bau; cheio deixa o drop no chao sem perder). requestId so
+  // ecoa na resposta; automatica manda null.
+  function pickupDropFor(c, drop, { isChestClaim = false, requestId = null } = {}) {
+    const accountKey = c.accountKey;
+    const fail = (message, code = null) => {
+      send(c, { type: isChestClaim ? 'error' : 'dropRejected', requestId: requestId || null, dropId: drop?.id || null, message });
+      return { ok: false, reason: message, code };
+    };
+    if (!drop) return fail(isChestClaim ? 'Baú do Chefe não encontrado ou já aberto.' : 'Drop não encontrado.', 'gone');
+    // Claim atomico (item 4): cache do autoataque/manual atrasado nunca
+    // entrega de novo. So o objeto vivo em pendingDrops pode ser pego,
+    // e ele sai do mapa ANTES da entrega (volta se mochila/bau cheios).
+    if (store.pendingDrops[drop.id] !== drop) return fail('Drop já coletado.', 'gone');
+    if (isChestClaim && !drop.bossChest) return fail('Esse drop não é o Baú do Chefe.');
+    const protectedKey = drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock' || drop.item?.kind === 'return_scroll');
+    if (!protectedKey && drop.expiresAt < Date.now()) { delete store.pendingDrops[drop.id]; recomputeLedger(); return fail('Drop expirou.'); }
+    if (protectedKey && (drop.reservedFor || drop.ownerAccountKey) !== accountKey) return fail('Chave do Novo Herói protegida para o dono do drop.');
+    if (drop.reservedUntil > Date.now() && drop.reservedFor && drop.reservedFor !== accountKey) return fail('Drop reservado para o dono dele.');
+    if (drop.bossChest && drop.reservedFor !== accountKey) return fail('Baú individual de outro jogador.');
+    if (!isChestClaim && dropMapId(drop) !== clientMapId(c)) return fail('Drop em outro mapa.');
+    if (!isChestClaim && Math.hypot(drop.x - c.player.x, drop.y - c.player.y) > 140) return fail('Longe demais do drop.');
+    const char = storedChar(c); if (!char) return fail('Personagem não encontrado.');
+    delete store.pendingDrops[drop.id]; // claim: ninguem mais pega este drop
+    let reward, destination = 'counter';
+    if (drop.type === 'potHp' || drop.type === 'potMp') {
+      char[drop.type] = (char[drop.type] || 0) + 1;
+      reward = { rewardId: 'drop:' + drop.id, potions: { [drop.type]: 1 } };
+    } else {
+      destination = deliverToAccount(accountKey, drop.item, drop.item.count || 1, c.slotIndex);
+      if (!destination) { store.pendingDrops[drop.id] = drop; return fail('Mochila e baú cheios. O drop continua no chão até expirar.', 'full'); }
+      char.stats = char.stats || {};
+      if (['rare', 'epic', 'legendary', 'mythic'].includes(drop.item.rarity)) char.stats.rareItems = (char.stats.rareItems || 0) + 1;
+      reward = { rewardId: (isChestClaim ? 'boss-chest:' : 'drop:') + drop.id, items: [clone(drop.item)] };
+    }
+    char.stats = char.stats || {}; char.stats.drops = (char.stats.drops || 0) + 1;
+    const account = store.accounts[accountKey];
+    account.revision = (account.revision || 0) + 1;
+    account.updatedAt = Date.now();
+    const guard = recordLootGuard(accountKey, c.slotIndex, drop, char);
+    syncSummaries(accountKey);
+    recomputeLedger();
+    saveSoon();
+    const claimed = { requestId: requestId || null, dropId: drop.id, label: drop.label, destination, reward,
+      profile: publicProfile(accountKey), revision: account.revision, slotIndex: c.slotIndex,
+      potHp: char.potHp || 0, potMp: char.potMp || 0, lootGuardId: guard?.id || null };
+    broadcastMap(dropMapId(drop), { type: 'dropRemoved', dropId: drop.id, pickerId: c.id });
+    send(c, { type: 'dropPicked', dropId: drop.id, label: drop.label, destination });
+    if (isChestClaim) send(c, { type: 'bossChestClaimed', chestId: drop.id, ...claimed });
+    else send(c, { type: 'dropClaimed', ...claimed });
+    notifyProfile(accountKey, 'drop', c);
+    return { ok: true, destination };
   }
   async function handle(c, msg) {
     await ready;
@@ -11054,10 +11420,74 @@ export function createGameServer(options = {}) {
       if (msg.requestId) send(c, { type: specificType, requestId: msg.requestId, message });
       else send(c, { type: 'error', message });
     };
+    // Fiscalizacao de build (Beta 4.9): operacao economica de cliente
+    // velho/sem build e recusada ANTES de qualquer efeito, mesmo com a
+    // aba oculta ou poll morto. Cancelar anuncio fica liberado: e
+    // protetivo e devolve o item ao dono, nao opera mercado novo.
+    const ECONOMIC_WS_TYPES = ['marketCreate', 'marketBuy', 'npcBuyPotion',
+      'itemAction', 'partyItemSend', 'partyItemRespond',
+      'useCharacterSlotItem', 'useDualbladeUnlockItem', 'useElixir',
+      'autoAttackBuyPro', 'guildCreate', 'guildInvite', 'guildRespond',
+      'guildLeave', 'guildRole', 'guildKick', 'guildTransfer',
+      'guildDissolve', 'guildPromote', 'guildDemote'];
+    if (ECONOMIC_WS_TYPES.includes(msg.type)) {
+      const msgBuild = typeof msg.buildId === 'string' ? msg.buildId : c.clientBuildId;
+      const msgSeq = msg.buildId ? msg.buildSeq : c.clientBuildSeq;
+      if (clientBuildOutdated(msgBuild, msgSeq)) {
+        outdatedRefusals.wsEconomic++;
+        const errType = ['marketCreate', 'marketBuy', 'npcBuyPotion'].includes(msg.type) ? 'marketError'
+          : msg.type === 'itemAction' ? 'itemActionResult'
+          : msg.type.startsWith('partyItem') ? 'partyItemResult' : 'error';
+        send(c, { type: errType, requestId: msg.requestId || null, ok: false,
+          code: 'client_outdated', buildId: BUILD_ID, buildSeq: BUILD_SEQ,
+          message: CLIENT_OUTDATED_MESSAGE });
+        send(c, { type: 'clientUpdateRequired', buildId: BUILD_ID, buildSeq: BUILD_SEQ,
+          code: 'client_outdated', message: CLIENT_OUTDATED_MESSAGE });
+        return;
+      }
+      if (typeof msg.buildId === 'string') { c.clientBuildId = msg.buildId.slice(0, 80); c.clientBuildSeq = parseBuildSeq(msg.buildId, msg.buildSeq); }
+    }
+    if (msg.type === 'prepareClientUpdate') {
+      // Reentrada pos-update endurecida (P0, Beta 4.9): prepare NAO e
+      // teleporte/cura sob demanda. So aceita cliente que o servidor
+      // sabe desatualizado (build declarada mais velha que a do
+      // servidor), validade curta de 20s, uso unico, amarrado a conta +
+      // slot + createdAt do personagem. Mover, atacar, conjurar ou
+      // tomar dano depois do prepare invalida. HP/mana restaurados
+      // nunca passam do persistido atual e PT nao e restaurada (nao
+      // fura expulsao nem dissolucao durante o reload).
+      const declaredBuild = typeof msg.buildId === 'string' ? msg.buildId : c.clientBuildId;
+      const outdated = clientBuildOutdated(declaredBuild, null);
+      let prepared = false;
+      if (outdated && c.player && !c.dead && !c.ghostUntil && c.player.hp > 0
+          && typeof msg.rejoinToken === 'string' && msg.rejoinToken.length >= 8 && msg.rejoinToken.length <= 120
+          && !c.updatePrepareUsed) {
+        const account = store.accounts[accountKey];
+        const char = storedChar(c);
+        if (account && char) {
+          c.updatePrepareUsed = true;
+          if (!isObj(account.server)) account.server = {};
+          persistLiveChar(c); // HP/mana persistidos sao o teto da restauracao
+          account.server.updateRejoin = {
+            slotIndex: c.slotIndex, charCreatedAt: char.createdAt ?? null,
+            x: c.player.x, y: c.player.y,
+            hp: Math.min(c.player.hp, char.hp || c.player.hp),
+            mana: Math.min(c.player.mana, char.mana ?? c.player.mana),
+            phase: c.phase === 2 ? 2 : 1,
+            tokenHash: crypto.createHash('sha256').update(msg.rejoinToken).digest('hex'),
+            expiresAt: Date.now() + 20000, buildId: BUILD_ID };
+          saveSoon(true);
+          prepared = true;
+        }
+      }
+      send(c, { type: 'clientUpdatePrepared', prepared, buildId: BUILD_ID, buildSeq: BUILD_SEQ });
+      return;
+    }
     switch (msg.type) {
       case 'move': return handleMove(c, msg);
       case 'state': return handleLegacyState(c, msg);
       case 'dash': {
+        stopAutoAttack(c, 'manual');
         if (startDash(c, Number.isFinite(+msg.angle) ? +msg.angle : c.player.aimAngle)) broadcastState(c, true);
         else send(c, { type: 'error', message: 'Dash em cooldown (15s).', dashReadyAt: c.dashReadyAt });
         return;
@@ -11092,24 +11522,11 @@ export function createGameServer(options = {}) {
         return;
       }
       case 'usePotion': {
-        const char = storedChar(c); if (!char) return;
+        if (!storedChar(c)) return;
         const kind = msg.kind === 'mp' || msg.kind === 'potMp' ? 'potMp' : 'potHp';
-        const now = Date.now();
-        c.potReadyAt = c.potReadyAt || {};
-        if (!isObj(char.potReadyAt)) char.potReadyAt = {};
-        c.potReadyAt[kind] = Math.max(c.potReadyAt[kind] || 0, char.potReadyAt[kind] || 0);
-        const vitalsNow = rejected => ({ type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, potHp: char.potHp || 0, potMp: char.potMp || 0, potionKind: kind, potionRejected: !!rejected });
-        if (now < (c.potReadyAt[kind] || 0)) { send(c, vitalsNow(true)); return send(c, { type: 'error', message: 'Poção em cooldown (10s).' }); }
-        if ((char[kind] || 0) < 1) { send(c, vitalsNow(true)); return send(c, { type: 'error', message: 'Sem poção.' }); }
-        char[kind]--;
-        lowerLootGuardsForPotion(accountKey, c.slotIndex, kind, char[kind]);
-        c.potReadyAt[kind] = now + 10000; char.potReadyAt[kind] = c.potReadyAt[kind];
-        if (kind === 'potHp') c.player.hp = Math.min(c.player.maxHp, c.player.hp + c.player.maxHp * 0.32);
-        else c.player.mana = Math.min(c.player.maxMana, c.player.mana + c.player.maxMana * 0.4);
-        bumpRevisionLight(accountKey, 'potion');
-        saveSoon();
-        send(c, vitalsNow(false));
-        broadcastState(c, true);
+        const result = usePotionFor(c, kind);
+        if (!result.ok && result.reason === 'cooldown') return send(c, { type: 'error', message: 'Poção em cooldown (10s).' });
+        if (!result.ok && result.reason === 'empty') return send(c, { type: 'error', message: 'Sem poção.' });
         return;
       }
       case 'useElixir': {
@@ -11143,52 +11560,13 @@ export function createGameServer(options = {}) {
       case 'pickupDrop': case 'dropPickup': case 'bossChestClaim': {
         const isChestClaim = msg.type === 'bossChestClaim';
         const drop = store.pendingDrops[clean(msg.dropId || msg.chestId, 80)];
-        const fail = message => {
-          // Nenhuma rejeicao de coleta silenciosa, mesmo sem requestId.
-          send(c, { type: isChestClaim ? 'error' : 'dropRejected', requestId: msg.requestId || null, dropId: msg.dropId || msg.chestId || null, message });
-        };
-        if (!drop) return fail(isChestClaim ? 'Baú do Chefe não encontrado ou já aberto.' : 'Drop não encontrado.');
-        if (isChestClaim && !drop.bossChest) return fail('Esse drop não é o Baú do Chefe.');
-        const protectedKey = drop.protectedOwner || (drop.item?.kind === 'character_slot' || drop.item?.kind === 'dualblade_unlock');
-        if (!protectedKey && drop.expiresAt < Date.now()) { delete store.pendingDrops[drop.id]; recomputeLedger(); return fail('Drop expirou.'); }
-        if (protectedKey && (drop.reservedFor || drop.ownerAccountKey) !== accountKey) return fail('Chave do Novo Herói protegida para o dono do drop.');
-        if (drop.reservedUntil > Date.now() && drop.reservedFor && drop.reservedFor !== accountKey) return fail('Drop reservado para o dono dele.');
-        if (drop.bossChest && drop.reservedFor !== accountKey) return fail('Baú individual de outro jogador.');
-        // bau do Boss abre pelo painel (individual e reservado); drop comum exige proximidade
-        if (!isChestClaim && dropMapId(drop) !== clientMapId(c)) return fail('Drop em outro mapa.');
-        if (!isChestClaim && Math.hypot(drop.x - c.player.x, drop.y - c.player.y) > 140) return fail('Longe demais do drop.');
-        const char = storedChar(c); if (!char) return fail('Personagem não encontrado.');
-        let reward, destination = 'counter';
-        if (drop.type === 'potHp' || drop.type === 'potMp') {
-          char[drop.type] = (char[drop.type] || 0) + 1;
-          reward = { rewardId: 'drop:' + drop.id, potions: { [drop.type]: 1 } };
-        } else {
-          destination = deliverToAccount(accountKey, drop.item, drop.item.count || 1, c.slotIndex);
-          if (!destination) return fail('Mochila e baú cheios.');
-          char.stats = char.stats || {};
-          if (['rare', 'epic', 'legendary', 'mythic'].includes(drop.item.rarity)) char.stats.rareItems = (char.stats.rareItems || 0) + 1;
-          reward = { rewardId: (isChestClaim ? 'boss-chest:' : 'drop:') + drop.id, items: [clone(drop.item)] };
+        if (!drop) {
+          send(c, { type: isChestClaim ? 'error' : 'dropRejected', requestId: msg.requestId || null,
+            dropId: msg.dropId || msg.chestId || null,
+            message: isChestClaim ? 'Baú do Chefe não encontrado ou já aberto.' : 'Drop não encontrado.' });
+          return;
         }
-        char.stats = char.stats || {}; char.stats.drops = (char.stats.drops || 0) + 1;
-        delete store.pendingDrops[drop.id];
-        // Revisao avanca junto com o perfil completo no dropClaimed: cliente
-        // aplica o estado autoritativo uma vez, sem duplicar reward nem usar
-        // snapshot velho com revisao nova para apagar o loot.
-        const account = store.accounts[accountKey];
-        account.revision = (account.revision || 0) + 1;
-        account.updatedAt = Date.now();
-        const guard = recordLootGuard(accountKey, c.slotIndex, drop, char);
-        syncSummaries(accountKey);
-        recomputeLedger();
-        saveSoon();
-        const claimed = { requestId: msg.requestId || null, dropId: drop.id, label: drop.label, destination, reward,
-          profile: publicProfile(accountKey), revision: account.revision, slotIndex: c.slotIndex,
-          potHp: char.potHp || 0, potMp: char.potMp || 0, lootGuardId: guard?.id || null };
-        broadcastMap(dropMapId(drop), { type: 'dropRemoved', dropId: drop.id, pickerId: c.id });
-        send(c, { type: 'dropPicked', dropId: drop.id, label: drop.label, destination });
-        if (isChestClaim) send(c, { type: 'bossChestClaimed', chestId: drop.id, ...claimed });
-        else send(c, { type: 'dropClaimed', ...claimed });
-        notifyProfile(accountKey, 'drop', c);
+        pickupDropFor(c, drop, { isChestClaim, requestId: msg.requestId || null });
         return;
       }
       case 'chat': {
@@ -11309,6 +11687,7 @@ export function createGameServer(options = {}) {
         const duel = { id: 'duel' + (nextId++), a: from.id, b: c.id, startedAt: Date.now() };
         duels.set(duel.id, duel);
         from.duelId = duel.id; c.duelId = duel.id;
+        stopAutoAttack(from, 'duel'); stopAutoAttack(c, 'duel');
         send(from, { type: 'duelStart', duelId: duel.id, opponentId: c.id, opponentName: c.player.name });
         send(c, { type: 'duelStart', duelId: duel.id, opponentId: from.id, opponentName: from.player.name });
         send(from, { type: 'duelState', duel: duelStateFor(from) });
@@ -11403,7 +11782,7 @@ export function createGameServer(options = {}) {
           if (c.superseded || !sessionStillValid(c.sessionHash, accountKey)) return { ok: false, reason: sessionReplacedMessage('session-ended') };
           if (msg.type === 'marketCreate') return marketCreateListing(accountKey, { slotIndex: msg.sourceType === 'character' ? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null) : (c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null)), sourceType: msg.sourceType, itemId: msg.itemId || msg.item?.id, quantity: msg.quantity, priceGlorys: msg.priceGlorys, requestId: msg.requestId || null });
           if (msg.type === 'marketCancel') return marketCancelListing(accountKey, clean(msg.listingId, 80));
-          return marketBuyListing(accountKey, { listingId: clean(msg.listingId, 80), slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null) });
+          return marketBuyListing(accountKey, { listingId: clean(msg.listingId, 80), slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null), requestId: msg.requestId || null });
         }, { marketTransaction: true, accountKey });
         if (!result.ok) return sendSpecificError('marketError', result.reason);
         const listings = marketListingsPublic();
@@ -11434,6 +11813,25 @@ export function createGameServer(options = {}) {
           kind: result.kind, quantity: result.quantity, priceGlorys: result.priceGlorys,
           glorys: result.glorys, potHp: result.potHp, potMp: result.potMp });
         send(c, { type: 'marketState', ...marketStateFor(accountKey) });
+        return;
+      }
+      case 'autoAttack': {
+        if (!rateAllow(c, 'autoAttack', 30, 60000)) return send(c, { type: 'error', message: 'Autoataque: pedidos demais. Espere um pouco.' });
+        setAutoAttack(c, msg);
+        return;
+      }
+      case 'autoAttackBuyPro': {
+        if (!rateAllow(c, 'autoAttackBuy', 10, 60000)) return sendSpecificError('autoAttackError', 'Compra do Pro rápida demais. Espere um pouco.');
+        const result = await commit(() => {
+          if (c.superseded || !sessionStillValid(c.sessionHash, accountKey)) return { ok: false, reason: sessionReplacedMessage('session-ended') };
+          return buyAutoAttackPro(accountKey, { requestId: msg.requestId || null });
+        }, { marketTransaction: true, accountKey });
+        if (!result.ok) { sendAutoAttackState(c, true, 'rejected'); return sendSpecificError('autoAttackError', result.reason); }
+        send(c, { type: 'autoAttackProBought', requestId: msg.requestId || null, duplicate: !!result.duplicate,
+          autoAttackPro: true, priceGlorys: result.priceGlorys, glorys: result.glorys,
+          profile: result.profile, revision: result.revision });
+        sendAutoAttackState(c, true);
+        notifyProfile(accountKey, 'autoattack-pro', c);
         return;
       }
       case 'useCharacterSlotItem': {
@@ -11482,7 +11880,7 @@ export function createGameServer(options = {}) {
     clearMonsterRespawn(m);
     m.pendingSpawn = null; m.deathX = null; m.deathY = null; m.respawnRetries = 0; m.state = 'idle'; m.wanderTarget = null; m.wanderTargetAt = 0; m.wanderMoving = false; m.returnStuckMs = 0; m.wanderPauseUntil = Date.now() + 400 + rng() * 3000; // respawn com pausa aleatoria
     m.syncGen = (m.syncGen || 0) + 1; // identidade nova: proximo sync vai cheio
-    m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear(); m.threat = new Map(); m.tauntUntil = 0; m.tauntTargetId = null; m.slowUntil = 0; m.petRootUntil = 0; m.petMarkUntil = 0; m.petVenomUntil = 0; m.petSkillTauntOwnerId = null; m.petSkillTauntUntil = 0; m.dashHitAt = 0; m.dashHitBy = null;
+    m.contribAccount.clear(); m.contribParty.clear(); m.participants.clear(); m.threat = new Map(); m.tauntUntil = 0; m.tauntTargetId = null; m.slowUntil = 0; m.petRootUntil = 0; m.petMarkUntil = 0; m.petVenomUntil = 0; m.petSkillTauntOwnerId = null; m.petSkillTauntUntil = 0; m.petTauntOwnerId = null; m.petTauntUntil = 0; m.petAggroOwnerId = null; m.petAggroUntil = 0; m.dashHitAt = 0; m.dashHitBy = null;
   }
   // ---------- Tick autoritativo: monstros, regen, expiracoes, fantasma ----------
   // Projéteis autoritativos: mesmo modelo do solo (segmento do passo, raio,
@@ -11504,6 +11902,8 @@ export function createGameServer(options = {}) {
     };
     for (const m of monsters.values()) {
       if (now < m.deadUntil || monsterMapId(m) !== mapId) continue;
+      if (pr.autoLimiterLevel && (m.level || 1) > pr.autoLimiterLevel && m.netId !== pr.autoDefendNetId) continue; // limitador: proibido nao recebe dano nem consome o tiro
+      if (pr.autoNoUncommon && (m.category || 'common') !== 'common' && m.netId !== pr.autoDefendNetId) continue; // incomum nao apanha nem consome o tiro automatico
       if (pr.kind === 'enemy' && m.netId === pr.monsterNetId) continue; // atirador nao se bloqueia
       consider('monster', m.x, m.y, m.radius || 22, m);
     }
@@ -11592,6 +11992,409 @@ export function createGameServer(options = {}) {
   if (projectileTimer.unref) projectileTimer.unref();
   let lastTickAt = Date.now(), tickCount = 0;
   const aggroCount = new Map(); // reusado por tick, sem alloc novo
+
+  // ===== Autoataque (Beta 4.9): servidor autoritativo =====
+  // Cliente manda so intencao (ligar/desligar/opcoes/comprar Pro). Alvo,
+  // movimento, ataque, pocao e coleta sao do servidor, reusando
+  // handleAttack (alcance/mira/projétil da classe), stepPlayerMovement
+  // (velocidade/colisao), usePotionFor (estoque/cooldown) e
+  // pickupDropFor (reserva/mapa/proximidade). Nunca mira player/NPC/pet:
+  // alvo sai so da lista de monstros do servidor, mesmo mapa/fase.
+  function autoAttackProOf(c) {
+    return accountAutoAttackPro(store.accounts[c?.accountKey]);
+  }
+  function autoAttackOptionsOf(c) {
+    return normalizeAutoAttackOptions(store.accounts[c?.accountKey]?.server?.autoAttackOptions);
+  }
+  function autoAttackStateFor(c, reason = null) {
+    const aa = c.autoAttack || {};
+    const char = storedChar(c);
+    return { type: 'autoAttackState', enabled: !!aa.enabled, pro: autoAttackProOf(c),
+      minLevel: AUTO_ATTACK_MIN_LEVEL, level: char?.level || c.player?.level || 1,
+      basicRadius: AUTO_ATTACK_BASIC_RADIUS, priceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS,
+      options: autoAttackOptionsOf(c), targetNetId: aa.targetNetId || null,
+      suspended: !!aa.suspended, potionWarning: !!aa.potionWarning,
+      dest: aa.dest ? { x: Math.round(aa.dest.x), y: Math.round(aa.dest.y),
+        stopDist: Math.round(aa.dest.stopDist || 0), kind: aa.dest.kind || 'mob' } : null,
+      anchor: aa.anchor ? { x: Math.round(aa.anchor.x), y: Math.round(aa.anchor.y) } : null,
+      reason: reason || aa.reason || null, serverTime: Date.now() };
+  }
+  function sendAutoAttackState(c, force = false, reason = null) {
+    if (!c || c.superseded) return;
+    const state = autoAttackStateFor(c, reason);
+    const sig = [state.enabled, state.pro, state.level, state.targetNetId,
+      state.dest ? state.dest.x + ':' + state.dest.y + ':' + state.dest.kind : '',
+      state.options.autoPotionHp, state.options.levelLimiter, state.options.collectItems, state.options.wholeMap, state.options.autoReturnScroll, state.options.noUncommon, state.suspended, state.potionWarning,
+      state.reason || ''].join('|');
+    if (!force && sig === c.autoAttackSig) return;
+    c.autoAttackSig = sig;
+    send(c, state);
+  }
+  function invalidateUpdateRejoin(c) {
+    const account = store.accounts[c?.accountKey];
+    if (account?.server?.updateRejoin && account.server.updateRejoin.slotIndex === c.slotIndex) {
+      delete account.server.updateRejoin;
+      saveSoon(true);
+    }
+  }
+  function stopAutoAttack(c, reason = 'off', notify = true) {
+    if (!c?.autoAttack?.enabled) { if (c?.autoAttack) { c.autoAttack.dest = null; c.autoAttack.targetNetId = null; } return false; }
+    // Qualquer parada limpa a fila: golpe enfileirado nao dispara
+    // depois que o automatico desligou (manual/cidade/mapa/morte/...).
+    if (c.pendingBasic) { clearTimeout(c.pendingBasic.timer); c.pendingBasic = null; }
+    if (c.pendingSkills) { for (const t of c.pendingSkills) if (t) clearTimeout(t); c.pendingSkills = [null, null, null, null]; }
+    c.autoAttack.enabled = false;
+    c.autoAttack.targetNetId = null;
+    c.autoAttack.dest = null;
+    c.autoAttack.reason = reason;
+    if (c.player) c.player.moving = false;
+    if (notify) sendAutoAttackState(c, true, reason);
+    return true;
+  }
+  function setAutoAttack(c, msg) {
+    const char = storedChar(c);
+    const reply = (ok, message = null) => {
+      sendAutoAttackState(c, true, ok ? null : 'rejected');
+      if (message) send(c, { type: 'error', message });
+      return { ok };
+    };
+    if (!char || !c.player || c.dead || c.ghostUntil || c.player.hp <= 0)
+      return reply(false, 'Autoataque indisponível agora.');
+    // Opcoes sao do Pro: basico nao liga vantagem nenhuma pelo cliente.
+    if (isObj(msg.options)) {
+      if (!autoAttackProOf(c)) {
+        const wanted = AUTO_ATTACK_OPTION_KEYS.some(k => msg.options[k] === true);
+        // Recusa inteira, mesmo junto de enabled:true: basico nao
+        // liga vantagem nenhuma nem em silencio. Desligar opcao
+        // (tudo false) junto do basico continua aceito.
+        if (wanted)
+          return reply(false, 'Opções do Autoataque Pro (bioma inteiro, poção de HP automática, limitador de nível, coleta, fuga com pergaminho e não atacar incomuns) são do Pro: 10.000 Glorys, vitalício na conta. Nada foi ligado.');
+      } else {
+        const account = store.accounts[c.accountKey];
+        const current = autoAttackOptionsOf(c);
+        for (const k of AUTO_ATTACK_OPTION_KEYS)
+          if (typeof msg.options[k] === 'boolean') current[k] = msg.options[k];
+        account.server.autoAttackOptions = current;
+        saveSoon(true);
+      }
+    }
+    if (msg.enabled === false) { stopAutoAttack(c, 'off', false); return reply(true); } // desligar vence suspensao
+    if (c.autoAttack?.enabled && msg.enabled === true) {
+      // Religar ja ligado e idempotente: ancora nao move (senao
+      // encadeava o mapa inteiro no basico gratis). So suspensao muda.
+      if (typeof msg.suspended === 'boolean') {
+        c.autoAttack.suspended = msg.suspended;
+        if (msg.suspended) { c.autoAttack.dest = null; c.autoAttack.targetNetId = null; }
+      }
+      return reply(true);
+    }
+    if (typeof msg.suspended === 'boolean' && c.autoAttack?.enabled) {
+      // Painel aberto suspende: servidor nao farma em silencio atras
+      // de menu. Fecha o painel, volta so se estava ligado.
+      c.autoAttack.suspended = msg.suspended;
+      if (msg.suspended) { c.autoAttack.dest = null; c.autoAttack.targetNetId = null; }
+      return reply(true);
+    }
+    if (msg.enabled !== true) return reply(true); // so opcoes/consulta
+    if ((char.level || 1) < AUTO_ATTACK_MIN_LEVEL)
+      return reply(false, 'Autoataque libera no nível ' + AUTO_ATTACK_MIN_LEVEL + '.');
+    if (c.duelId) return reply(false, 'Autoataque não funciona em duelo.');
+    if (inCity(c.player)) return reply(false, 'Autoataque fora da cidade: saia para um bioma e ligue lá.');
+    c.autoAttack = { enabled: true, suspended: msg.suspended === true, targetNetId: null, dest: null, reason: null,
+      anchor: { x: c.player.x, y: c.player.y, mapId: clientMapId(c), phase: c.phase === 2 ? 2 : 1 },
+      blacklist: c.autoAttack?.blacklist || new Map(), fullDrops: c.autoAttack?.fullDrops || new Map(),
+      stuckAt: Date.now(), stuckX: c.player.x, stuckY: c.player.y };
+    sendAutoAttackState(c, true);
+    return { ok: true };
+  }
+  function autoAttackWeaponStopDist(char) {
+    const range = CLASSES[char.classId]?.range || 168;
+    return (char.classId === 'warrior' || char.classId === 'dualblade')
+      ? Math.max(110, range - 18) : Math.max(220, range - 110);
+  }
+  function tickAutoAttack(c, dt, now = Date.now()) {
+    const aa = c.autoAttack;
+    if (!aa?.enabled) return;
+    const char = storedChar(c);
+    if (!char || !c.player || c.dead || c.ghostUntil || c.superseded || c.player.hp <= 0)
+      return stopAutoAttack(c, 'dead');
+    if ((char.level || 1) < AUTO_ATTACK_MIN_LEVEL) return stopAutoAttack(c, 'level');
+    if (c.duelId) return stopAutoAttack(c, 'duel');
+    if (inCity(c.player)) return stopAutoAttack(c, 'city');
+    if (clientMapId(c) !== aa.anchor.mapId || (c.phase === 2 ? 2 : 1) !== aa.anchor.phase)
+      return stopAutoAttack(c, 'map');
+    const pro = autoAttackProOf(c);
+    const options = pro ? autoAttackOptionsOf(c)
+      : { autoPotionHp: false, levelLimiter: false, collectItems: false, wholeMap: false, autoReturnScroll: false, noUncommon: false };
+    // Painel aberto (suspenso): caca/movimento/coleta pausam, mas a
+    // PROTECAO (pocao/pergaminho abaixo) continua valendo.
+    // Pocao HP automatica (Pro): so HP, abaixo de 50%, contador potHp
+    // (tecla Q), nao item potion_hp da mochila; mesmo cooldown de 10s
+    // do uso manual. Pre-checa para nao spammar vitals.
+    if (options.autoPotionHp && c.player.hp > 0 && c.player.hp < c.player.maxHp * 0.5) {
+      if ((char.potHp || 0) <= 0) {
+        if (!aa.potionWarning) { aa.potionWarning = true;
+          send(c, { type: 'error', message: 'Autoataque Pro: sem poção de HP no contador (Q). Poção item na mochila precisa ser guardada no contador. Autoataque continua sem poção automática.' });
+          sendAutoAttackState(c, true); }
+      } else if (now >= Math.max(c.potReadyAt?.potHp || 0, char.potReadyAt?.potHp || 0)) {
+        aa.potionWarning = false;
+        usePotionFor(c, 'potHp');
+      }
+    } else if (aa.potionWarning && ((char.potHp || 0) > 0 || c.player.hp >= c.player.maxHp * 0.5)) {
+      aa.potionWarning = false; // repôs ou curou: aviso e HUD limpam
+      sendAutoAttackState(c, true);
+    }
+    if (!c.player || c.player.hp <= 0) return stopAutoAttack(c, 'dead');
+    // Pergaminho automatico (Pro, toggle proprio): HP estritamente
+    // abaixo de 20% (exatamente 20% nao usa), depois da pocao de HP
+    // acima: pocao primeiro se tiver estoque/cooldown; se ainda ficar
+    // abaixo de 20% ou nao tiver pocao, foge para a cidade. Episodio
+    // unico: teleportou, autoataque desliga e nao religa sozinho.
+    if (options.autoReturnScroll && c.player.hp > 0
+        && c.player.hp < c.player.maxHp * 0.2 && !c.duelId && !inCity(c.player)) {
+      const stock = (char.inventory || []).filter(i => i.kind === 'return_scroll' && !i.locked)
+        .reduce((sum, i) => sum + (i.count || 1), 0);
+      // Rearme: por tempo (15s) ou na hora se o estoque apareceu depois
+      // de uma falha sem pergaminho. Aviso especifico, sem spam.
+      const rearmed = now >= (aa.scrollRetryAt || 0)
+        || (stock > 0 && aa.scrollFailedNoStock);
+      if (rearmed) {
+        const used = useReturnScrollFor(c, () => consumeReturnScrollFromBackpack(c));
+        if (used.ok) {
+          send(c, { type: 'error', message: 'Autoataque Pro: vida abaixo de 20%, Pergaminho de Retorno usado. Você voltou para ' + used.cityName + '.' });
+          // Proprio cliente recebe o perfil completo (mochila ja sem o
+          // pergaminho) e as outras sessoes da conta tambem: sem isso a
+          // tela mantinha o item e um snapshot velho podia ressuscita-lo.
+          notifyProfile(c.accountKey, 'return-scroll');
+          return; // useReturnScrollFor ja desligou o autoataque e salvou
+        }
+        aa.scrollRetryAt = now + 15000;
+        aa.scrollFailedNoStock = stock <= 0;
+        if (now >= (aa.scrollWarnAt || 0)) {
+          aa.scrollWarnAt = now + 15000;
+          send(c, { type: 'error', message: 'Autoataque Pro: vida abaixo de 20%, mas não deu para fugir: '
+            + (stock <= 0 ? 'sem Pergaminho de Retorno destravado na mochila.'
+              : now < (c.returnScrollReadyAt || 0) ? 'pergaminho em cooldown de alguns segundos.'
+              : used.message) + ' Nova tentativa em até 15s se continuar abaixo de 20%.' });
+        }
+      }
+    }
+    if (c.player.hp >= c.player.maxHp * 0.2) { aa.scrollRetryAt = 0; aa.scrollWarnAt = 0; aa.scrollFailedNoStock = false; }
+    if (aa.suspended) { // protecao feita; sem movimento/ataque/coleta
+      aa.dest = null; aa.targetNetId = null;
+      stepPlayerMovement(c, 0, 0, dt, now); c.player.moving = false;
+      sendAutoAttackState(c);
+      return;
+    }
+    const mapId = clientMapId(c);
+    const wholeMap = pro && options.wholeMap;
+    const inScope = (x, y) => wholeMap || Math.hypot(x - aa.anchor.x, y - aa.anchor.y) <= AUTO_ATTACK_BASIC_RADIUS;
+    const forbidden = m => autoMobForbidden(c, m, options, char.level || 1);
+    const mobValid = m => !!m && now >= (m.deadUntil || 0)
+      && monsterMapId(m) === mapId
+      && inScope(m.x, m.y)
+      // Limitador/nao-incomum: nunca INICIA contra proibido; revide so
+      // o agressor atual que ja esta batendo (nao morrer AFK).
+      && (!forbidden(m) || autoMobAggressor(c, m, now))
+      && !(aa.blacklist.get(m.netId) > now)
+      // Kaito/Seraphina (Chefe do Mapa) nunca sao alvo do autoataque,
+      // nem dentro do domo: raid e manual. Mob voltando (return) e
+      // mob de domo errado tambem ficam fora.
+      && !m.boss && m.state !== 'return' && !inDome(m) && !inDome(c.player)
+      && !inCity(m);
+    let target = aa.targetNetId ? monsters.get(aa.targetNetId) : null;
+    if (target && !mobValid(target)) target = null;
+    if (!target && now >= (aa.searchAt || 0)) {
+      aa.searchAt = now + 400; // alvo sticky; rebusca no maximo 2,5x/s
+      if (!aa.biomeIndex || now - aa.biomeIndexAt > 1000) {
+        aa.biomeIndex = monstersByBiome[mapId] || [];
+        aa.biomeIndexAt = now;
+      }
+      let best = Infinity;
+      for (const m of aa.biomeIndex) {
+        if (!mobValid(m)) continue;
+        // Agressor proibido tem prioridade de revide sobre alvo comum.
+        const d = Math.hypot(m.x - c.player.x, m.y - c.player.y)
+          - (forbidden(m) && autoMobAggressor(c, m, now) ? 100000 : 0);
+        if (d < best) { best = d; target = m; }
+      }
+      aa.targetNetId = target?.netId || null;
+    }
+    // Coleta (Pro): so drop proprio/reservado para esta conta (drop de
+    // PT nasce reservado por membro), mesmo mapa/fase e dentro do
+    // alcance. Entre lutas: se ja esta no alcance da arma de um mob,
+    // luta primeiro. Bau do chefe nao entra (abre pelo painel).
+    let drop = null;
+    if (options.collectItems) {
+      const stopDist = autoAttackWeaponStopDist(char);
+      const fighting = target && Math.hypot(target.x - c.player.x, target.y - c.player.y) <= stopDist + 60;
+      if (!fighting) {
+        let best = Infinity;
+        if (!aa.ownDrops || now - aa.ownDropsAt > 1000) {
+          aa.ownDrops = Object.values(store.pendingDrops)
+            .filter(d => (d.reservedFor || d.ownerAccountKey) === c.accountKey);
+          aa.ownDropsAt = now;
+        }
+        for (const d of aa.ownDrops) {
+          if (store.pendingDrops[d.id] !== d) continue; // cache velho: ja coletado/expirado
+          if (d.bossChest) continue;
+          if ((d.reservedFor || d.ownerAccountKey) !== c.accountKey) continue;
+          if (dropMapId(d) !== mapId || !inScope(d.x, d.y)) continue;
+          if (!d.protectedOwner && d.expiresAt <= now + 800) continue;
+          if ((aa.fullDrops.get(d.id) || 0) > now) continue;
+          if ((aa.blacklist.get('drop:' + d.id) || 0) > now) continue;
+          const dist = Math.hypot(d.x - c.player.x, d.y - c.player.y);
+          if (dist < best) { best = dist; drop = d; }
+        }
+      }
+    }
+    const goal = drop
+      ? { x: drop.x, y: drop.y, stopDist: 56, kind: 'drop', id: 'drop:' + drop.id }
+      : target
+        ? { x: target.x, y: target.y, stopDist: autoAttackWeaponStopDist(char), kind: 'mob', id: target.netId }
+        : null;
+    aa.dest = goal;
+    if (!goal) {
+      // Sem alvo no alcance: volta para a ancora e espera respawn ali,
+      // sem vagar pelo mapa nem encadear bioma vizinho.
+      const backDist = Math.hypot(aa.anchor.x - c.player.x, aa.anchor.y - c.player.y);
+      if (!wholeMap && backDist > 70) {
+        const backAim = Math.atan2(aa.anchor.y - c.player.y, aa.anchor.x - c.player.x);
+        aa.dest = { x: aa.anchor.x, y: aa.anchor.y, stopDist: 70, kind: 'anchor' };
+        stepPlayerMovement(c, Math.cos(backAim), Math.sin(backAim), dt, now);
+        if (!c.player) return stopAutoAttack(c, 'dead');
+        c.player.moveAngle = backAim; c.player.facing = backAim;
+        if (checkPortalTeleport(c)) return stopAutoAttack(c, 'map');
+        broadcastState(c, true);
+      } else {
+        stepPlayerMovement(c, 0, 0, dt, now);
+        c.player.moving = false;
+        aa.dest = null;
+      }
+      aa.stuckAt = now; aa.stuckX = c.player.x; aa.stuckY = c.player.y;
+      sendAutoAttackState(c);
+      return;
+    }
+    const dx = goal.x - c.player.x, dy = goal.y - c.player.y;
+    const dist = Math.hypot(dx, dy);
+    const aim = Math.atan2(dy, dx);
+    c.player.aimAngle = aim; c.player.facing = aim;
+    if (dist > goal.stopDist) {
+      const scale = Math.min(1, (dist - goal.stopDist) / 140 + 0.3);
+      stepPlayerMovement(c, dx / dist * scale, dy / dist * scale, dt, now);
+      if (!c.player) return stopAutoAttack(c, 'dead');
+      c.player.moveAngle = aim;
+      // Portal no caminho (ponte/fase): teleporte do servidor vale e o
+      // autoataque desliga na troca de mapa, sem atravessar sozinho.
+      if (checkPortalTeleport(c)) return stopAutoAttack(c, 'map');
+      if (inCity(c.player)) return stopAutoAttack(c, 'city');
+      // Travou (agua, decor, mob inacessivel): abandona este alvo por
+      // 20s e escolhe outro, sem ficar preso empurrando parede.
+      if (now - aa.stuckAt > 2500) {
+        if (Math.hypot(c.player.x - aa.stuckX, c.player.y - aa.stuckY) < 10) {
+          if (!aa.sidestepUntil || now > aa.sidestepUntil) {
+            // Primeiro tenta contornar pela tangente; nunca teleporta.
+            aa.sidestepUntil = now + 700;
+            aa.sidestepAngle = aim + (aa.sidestepSide = -(aa.sidestepSide || 1)) * Math.PI / 2;
+          } else {
+            aa.blacklist.set(goal.id, now + 20000);
+            if (goal.kind === 'mob') aa.targetNetId = null;
+            aa.sidestepUntil = 0;
+          }
+        }
+        aa.stuckAt = now; aa.stuckX = c.player.x; aa.stuckY = c.player.y;
+      }
+      if (aa.sidestepUntil > now) {
+        stepPlayerMovement(c, Math.cos(aa.sidestepAngle), Math.sin(aa.sidestepAngle), dt, now);
+        if (!c.player) return stopAutoAttack(c, 'dead');
+        broadcastState(c, true);
+        sendAutoAttackState(c);
+        return;
+      }
+    } else {
+      stepPlayerMovement(c, 0, 0, dt, now);
+      c.player.moving = false;
+      aa.stuckAt = now; aa.stuckX = c.player.x; aa.stuckY = c.player.y;
+      if (goal.kind === 'drop') {
+        const result = pickupDropFor(c, drop, {});
+        aa.ownDrops = null; // invalida cache: nunca tenta o mesmo drop 2x
+        if (!result.ok && result.code === 'full')
+          aa.fullDrops.set(drop.id, now + 15000); // cheio: retry em 15s, antes de expirar se der
+        else if (!result.ok && result.code !== 'gone')
+          aa.fullDrops.set(drop.id, now + 5000);
+        aa.dest = null;
+      } else if (target && now >= (c.attackReadyAt || 0)) {
+        // Ataque basico da classe pelo caminho manual autoritativo:
+        // melee em arco, projétil que pode errar, raio do Sacerdote.
+        handleAttack(c, { netId: target.netId, aimAngle: aim, __autoAttack: true,
+          __autoLimiterLevel: options.levelLimiter ? (char.level || 1) : null,
+          __autoNoUncommon: !!options.noUncommon,
+          __autoDefendNetId: forbidden(target) ? target.netId : null }, true);
+      }
+    }
+    broadcastState(c, true);
+    sendAutoAttackState(c);
+  }
+  function consumeReturnScrollFromBackpack(c) {
+    const char = storedChar(c); if (!char) return false;
+    const item = (char.inventory || []).find(i => i.kind === 'return_scroll' && !i.locked && (i.count || 1) >= 1);
+    if (!item) return false;
+    lowerLootGuardsForStack(c.accountKey, item, 1);
+    if ((item.count || 1) > 1) item.count -= 1;
+    else char.inventory.splice(char.inventory.indexOf(item), 1);
+    return true;
+  }
+  // Pergaminho de Retorno: teleporte instantaneo para a cidade da fase
+  // atual. Consome 1 so depois de validar tudo (morto/cidade/duelo nao
+  // consome); combate/sufoco pode usar (regra do Marcelo), so duelo
+  // bloqueia. Destino fora do portal da fase (centro+360, igual respawn).
+  function useReturnScrollFor(c, consume) {
+    const char = storedChar(c);
+    if (!char || !c.player || c.dead || c.ghostUntil || c.superseded || c.player.hp <= 0)
+      return { ok: false, message: 'Pergaminho de Retorno não funciona morto.' };
+    if (c.duelId) return { ok: false, message: 'Pergaminho de Retorno não funciona em duelo.' };
+    if (inCity(c.player)) return { ok: false, message: 'Você já está na cidade. O pergaminho não foi consumido.' };
+    const now = Date.now();
+    if (now < (c.returnScrollReadyAt || 0))
+      return { ok: false, message: 'Aguarde alguns segundos para usar outro Pergaminho de Retorno.' };
+    if (!consume()) return { ok: false, message: 'Sem Pergaminho de Retorno na mochila.' };
+    c.returnScrollReadyAt = now + RETURN_SCROLL_COOLDOWN_MS;
+    stopAutoAttack(c, 'scroll');
+    const dest = { x: CITY_CENTER.x, y: CITY_CENTER.y + 360 };
+    c.player.x = dest.x; c.player.y = dest.y;
+    c.player.petX = dest.x - 54; c.player.petY = dest.y + 34;
+    c.player.petVx = 0; c.player.petVy = 0; c.player.petMoving = false; c.petSettled = true;
+    c.petTeleportSeq = (c.petTeleportSeq || 0) + 1;
+    c.petOwnerPrev = { x: dest.x, y: dest.y, map: c.phase === 2 ? 'city2' : 'city' };
+    c.moveVx = 0; c.moveVy = 0; c.lastDx = 0; c.lastDy = 0;
+    c.portalCooldownUntil = now + 1600;
+    if (c.pendingBasic) { clearTimeout(c.pendingBasic.timer); c.pendingBasic = null; }
+    if (c.pendingSkills) { for (const t of c.pendingSkills) if (t) clearTimeout(t); c.pendingSkills = [null, null, null, null]; }
+    c.dashUntil = 0; c.dashStartAt = 0; if (c.player) c.player.dashing = false;
+    for (const pr of serverProjectiles) if (pr.owner === c) pr.life = 0; // projetil proprio nao acerta apos teleportar
+    // Aggro limpo: nenhum monstro continua mirando quem teleportou.
+    for (const m of monsters.values()) {
+      if (m.targetId === c.id) { m.targetId = null; if (m.state === 'chase') m.state = 'return'; }
+      m.threat?.delete(c.id);
+      if (m.tauntTargetId === c.id) { m.tauntTargetId = null; m.tauntUntil = 0; }
+      if (m.petTauntOwnerId === c.id) { m.petTauntOwnerId = null; m.petTauntUntil = 0; }
+      if (m.petAggroOwnerId === c.id) { m.petAggroOwnerId = null; m.petAggroUntil = 0; }
+      if (m.petSkillTauntOwnerId === c.id) { m.petSkillTauntOwnerId = null; m.petSkillTauntUntil = 0; }
+    }
+    char.x = Math.round(dest.x); char.y = Math.round(dest.y);
+    char.hp = Math.round(c.player.hp); char.mana = Math.round(c.player.mana);
+    // Consumo + teleporte gravam ja (revision + save forcado): deploy
+    // logo depois nao ressuscita pergaminho nem devolve o jogador.
+    bumpRevisionLight(c.accountKey, 'return-scroll');
+    saveSoon(true);
+    send(c, { type: 'correction', teleport: true, x: dest.x, y: dest.y,
+      hp: Math.round(c.player.hp), maxHp: c.player.maxHp,
+      mana: Math.round(c.player.mana), maxMana: c.player.maxMana, level: c.player.level });
+    broadcastState(c, true);
+    sendPetState(c, true);
+    return { ok: true, x: dest.x, y: dest.y, phase: c.phase === 2 ? 2 : 1,
+      cityName: c.phase === 2 ? 'Vila Alta de Aurum' : 'Cidade Central' };
+  }
   function tick() {
     // Cork: monsterSync/telegraph/vitals do mesmo tick saem em menos
     // pacotes TCP por cliente (protocolo e mensagens identicos).
@@ -11633,7 +12436,7 @@ export function createGameServer(options = {}) {
       for (const c of clients.values()) {
         if (c.ghostUntil || c.superseded || c.socket?.destroyed) continue;
         try { c.socket.write(encodeControl(9)); } catch {}
-        if (isOnlineClient(c, now)) send(c, { type: 'onlineCount', onlineCount: onlineNow });
+        if (isOnlineClient(c, now)) send(c, { type: 'onlineCount', buildId: BUILD_ID, buildSeq: BUILD_SEQ, onlineCount: onlineNow });
       }
       if (onlineChanged) broadcastOnlineCount();
     }
@@ -11685,6 +12488,7 @@ export function createGameServer(options = {}) {
       }
     }
     for (const c of players) if (!c.superseded) tickPet(c, dt, now);
+    for (const c of players) if (!c.superseded && !c.ghostUntil) tickAutoAttack(c, dt, now);
     // monstros
     aggroCount.clear();
     for (const m of monsters.values()) if (m.targetId && !m.boss) aggroCount.set(m.targetId, (aggroCount.get(m.targetId) || 0) + 1);
@@ -11708,7 +12512,10 @@ export function createGameServer(options = {}) {
         const c = [...clients.values()].find(o => o.accountKey === accountKey);
         add(c);
         const party = c ? partyOf(c) : null;
-        if (party) for (const id of party.members) add(clients.get(id));
+        // Incomum neutro: so quem contribuiu/ameacou/provocou pode ser
+        // retarget; membro limpo da party nao vira alvo por distancia.
+        if (party && (m.boss || (m.category || 'common') === 'common'))
+          for (const id of party.members) add(clients.get(id));
       }
       let best = null, bestScore = -Infinity;
       for (const c of candidates.values()) {
@@ -11818,10 +12625,16 @@ export function createGameServer(options = {}) {
             for (const c of inside) { const dx = c.player.x - m.x, dy = c.player.y - m.y, d2 = dx * dx + dy * dy; if (d2 < bestD2) { bestD2 = d2; target = c; } }
           }
         }
-      } else if (!target && m.state !== 'return' && m.level > 20) {
+      } else if (!target && m.state !== 'return' && m.level > 20 && (m.category || 'common') === 'common') {
         // Marcelo 2026-12-15: ate nivel 20 nenhum mob agra por proximidade;
         // so persegue quem bateu nele primeiro. Acima de 20 mantem o aggro
         // por proximidade com teto de 3. Retornando nao agra passante.
+        // Marcelo 2026-12-21 (Beta 4.9): mob INCOMUM (elite/mini/boss de
+        // bioma, categoria diferente de comum) e NEUTRO em qualquer mapa:
+        // nao agra por proximidade, passagem, buff ou cura. So persegue
+        // depois de dano/ataque valido de jogador, pet ou PT (targetId/
+        // threat/taunt gravados pelo dano), e volta a neutro no respawn
+        // e no reset/leash (clearMonsterReset limpa alvo e ameaca).
         let bestD2 = Infinity;
         for (const c of players) {
           if (!c.player || inCity(c.player) || inDome(c.player) || clientMapId(c) !== monsterMapId(m) || (aggroCount.get(c.id) || 0) >= 3) continue;
@@ -11859,7 +12672,7 @@ export function createGameServer(options = {}) {
           // spawn com HP cheio, limpando ameaca/taunt/contribuicao.
           const entering = prevState !== 'return';
           m.state = 'return'; m.wanderTarget = null; m.wanderMoving = false;
-          m.tauntUntil = 0; m.tauntTargetId = null; m.petTauntOwnerId = null; m.petTauntUntil = 0; m.petAggroOwnerId = null; m.petAggroUntil = 0;
+          m.tauntUntil = 0; m.tauntTargetId = null; m.petTauntOwnerId = null; m.petTauntUntil = 0; m.petAggroOwnerId = null; m.petAggroUntil = 0; m.petSkillTauntOwnerId = null; m.petSkillTauntUntil = 0; // reset/leash volta neutro: rugido velho nao reabre chase
           m.hp = Math.min(m.maxHp, m.hp + m.maxHp * (m.boss ? .34 : .16) * dt);
           let moved = 0, snapped = false;
           if (homeDist > 14) {
@@ -12053,7 +12866,7 @@ export function createGameServer(options = {}) {
       for (const offer of [...partyItemOffers.values()]) if (offer.status === 'pending' && offer.expiresAt < now) finishPartyItemOffer(offer, 'expired', 'O envio expirou sem confirmação.');
       for (const [id, inv] of duelInvites) if (inv.expiresAt < now) duelInvites.delete(id);
       let dirty = false;
-      for (const [id, drop] of Object.entries(store.pendingDrops)) if (!drop.protectedOwner && drop.item?.kind !== 'character_slot' && drop.item?.kind !== 'dualblade_unlock' && drop.expiresAt < now) { delete store.pendingDrops[id]; broadcastMap(dropMapId(drop), { type: 'dropRemoved', dropId: id, expired: true }); dirty = true; }
+      for (const [id, drop] of Object.entries(store.pendingDrops)) if (!drop.protectedOwner && drop.item?.kind !== 'character_slot' && drop.item?.kind !== 'dualblade_unlock' && drop.item?.kind !== 'return_scroll' && drop.expiresAt < now) { delete store.pendingDrops[id]; broadcastMap(dropMapId(drop), { type: 'dropRemoved', dropId: id, expired: true }); dirty = true; }
       for (const guild of Object.values(store.guilds)) for (const [id, inv] of Object.entries(guild.invites || {})) if (inv.expiresAt < now) { delete guild.invites[id]; dirty = true; }
       if (dirty) { recomputeLedger(); saveSoon(); }
     }
@@ -13826,7 +14639,7 @@ export function createGameServer(options = {}) {
           at: new Date(m.at).toISOString(), day: m.day, sellerLogin: m.login,
           buyerLogin: m.counterpartyLogin, itemName: m.itemName,
           priceGlorys: m.priceGlorys, feeGlorys: Math.abs(m.amount), reference: m.reference })) },
-      systemRevenue: (() => { const sales = store.glorysLedger.movements.filter(m => m.type === 'npc_potion_sale' || m.type === 'system_market_sale');
+      systemRevenue: (() => { const sales = store.glorysLedger.movements.filter(m => m.type === 'npc_potion_sale' || m.type === 'system_market_sale' || m.type === 'autoattack_pro_sale');
         const byDay = new Map(); for (const m of sales) { const e = byDay.get(m.day) || { day: m.day, glorys: 0, sales: 0 };
           e.glorys += Math.abs(m.amount); e.sales++; byDay.set(m.day, e); }
         return { total: reconciliation.counters.systemRevenue || 0, count: sales.length,
@@ -14523,9 +15336,9 @@ export function createGameServer(options = {}) {
       // Toda resposta HTTP carrega o build: handshake do login (e de
       // qualquer chamada) nao depende da rota lembrar de incluir.
       if (payload && typeof payload === 'object' && !Array.isArray(payload) && !payload.buildId)
-        payload = { ...payload, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER };
+        payload = { ...payload, buildId: BUILD_ID, buildSeq: BUILD_SEQ, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER };
       if (res.destroyed || res.writableEnded) return;
-      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'cdn-cache-control': 'no-store', 'surrogate-control': 'no-store', ...headers });
       res.end(JSON.stringify(payload));
     };
     const readBody = (maxBytes = 3_000_000) => new Promise((resolve, reject) => {
@@ -14565,7 +15378,19 @@ export function createGameServer(options = {}) {
       req.on('error', reject);
     });
     const bearer = () => String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    // Gate de build HTTP (Beta 4.9): mutacao economica exige header
+    // x-wohg-build atual (sem header = cliente velho, 426 antes do
+    // efeito). Login/cadastro/perfil so barram header divergente
+    // presente: cliente antigo sem header nao duplica efeito (conta
+    // unica, pedido idempotente) e recarrega pela buildId da resposta.
+    const httpClientOutdated = strict => {
+      const b = req.headers['x-wohg-build'];
+      if (!b) return !!strict;
+      return clientBuildOutdated(String(b), Number(req.headers['x-wohg-build-seq']) || null);
+    };
+    const outdatedJson = () => { outdatedRefusals.httpEconomic++;
+      return json(426, { ok: false, code: 'client_outdated', reason: CLIENT_OUTDATED_MESSAGE }); };
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), outdatedRefusals: { ...outdatedRefusals }, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, autoAttackMinLevel: AUTO_ATTACK_MIN_LEVEL, autoAttackProPriceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, autoAttackBasicRadius: AUTO_ATTACK_BASIC_RADIUS, returnScrollPriceGlorys: RETURN_SCROLL_PRICE_GLORYS, returnScrollSystemStock: RETURN_SCROLL_SYSTEM_STOCK, returnScrollStackCap: RETURN_SCROLL_STACK_CAP, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -14573,7 +15398,7 @@ export function createGameServer(options = {}) {
       // protegidas pelo token existente.
       try {
         const html = fs.readFileSync(path.join(ROOT, 'dashboard.html'));
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'cdn-cache-control': 'no-store', 'surrogate-control': 'no-store',
           'content-length': html.length });
         return res.end(req.method === 'HEAD' ? undefined : html);
       } catch { res.writeHead(404); return res.end('Não encontrado'); }
@@ -14624,7 +15449,7 @@ export function createGameServer(options = {}) {
             if (gate) return json(403, { ok: false, code: 'account_completion_required', missingFields: gate.missingFields, reason: 'Complete seu cadastro para jogar.' });
           }
         }
-        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, buildId: BUILD_ID, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, protocol: 2, capabilities: CAPABILITIES, passwordResetConfigured: passwordResetEmailConfigured, termsVersion: TERMS_VERSION, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
+        if (req.method === 'GET' && url.pathname === '/api/auth/status') return json((storageError || sessionsLoadError) ? 503 : 200, { ok: !storageError && !sessionsLoadError, ready: readyState, serverAccounts: true, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, protocol: 2, capabilities: CAPABILITIES, passwordResetConfigured: passwordResetEmailConfigured, termsVersion: TERMS_VERSION, storage: storageMode, persistent: storageMode === 'external', reason: storageError ? 'Banco de contas indisponível no momento.' : sessionsLoadError ? 'Sessões indisponíveis no momento.' : undefined });
         if (url.pathname.startsWith('/api/admin/')) {
           if (req.method === 'POST' && url.pathname === '/api/admin/login') {
             if (!adminLoginConfigured) return json(503, { ok: false, code: 'admin_login_not_configured',
@@ -15438,6 +16263,7 @@ export function createGameServer(options = {}) {
           return json(200, { ok: true, reason: 'Senha trocada. Entre com seu nome ou email e a senha nova.' });
         }
         if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
+          if (httpClientOutdated(false)) return outdatedJson();
           // Corpo de auth e pequeno de proposito (nome/email/senha/CPF).
           const body = await readBody(16_384);
           if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
@@ -15876,6 +16702,7 @@ export function createGameServer(options = {}) {
           return json(200, result);
         }
         if (req.method === 'PUT' && url.pathname === '/api/profile') {
+          if (httpClientOutdated(false)) return outdatedJson();
           if (!rateAllowAccount(accountKey, 'http-profile', 240, 60000)) return json(429, { ok: false, reason: 'Muitos salvamentos. Espere um pouco.' });
           const body = await readBody();
           if (sessionGone()) return sessionGoneJson();
@@ -15941,6 +16768,7 @@ export function createGameServer(options = {}) {
           return json(200, { ok: true, guild: guildSummary(guildOfAccount(accountKey)), result: { ...result, guild: undefined } });
         }
         if (req.method === 'POST' && url.pathname === '/api/character-slot/use') {
+          if (httpClientOutdated(true)) return outdatedJson();
           if (!rateAllowAccount(accountKey, 'http-slot', 30, 60000)) return json(429, { ok: false, reason: 'Muitas operações. Espere um pouco.' });
           const body = await readBody(16_384);
           if (sessionGone()) return sessionGoneJson();
@@ -15953,6 +16781,7 @@ export function createGameServer(options = {}) {
           return json(200, { ok: true, duplicate: !!result.duplicate, requestId: result.requestId, characterSlotsUnlocked: result.characterSlotsUnlocked, characterSlotsMax: result.characterSlotsMax, profile: result.profile, revision: result.revision });
         }
         if (req.method === 'POST' && url.pathname === '/api/dualblade/use') {
+          if (httpClientOutdated(true)) return outdatedJson();
           if (!rateAllowAccount(accountKey, 'http-dualblade', 30, 60000)) return json(429, { ok: false, reason: 'Muitas operações. Espere um pouco.' });
           const body = await readBody(16_384);
           if (sessionGone()) return sessionGoneJson();
@@ -16001,6 +16830,7 @@ export function createGameServer(options = {}) {
               pixConfigured: pixProviderEnabled });
           }
           if (req.method === 'POST' && (url.pathname === '/api/glorys/buy/quote' || url.pathname === '/api/glorys/buy/orders')) {
+            if (httpClientOutdated(true)) return outdatedJson();
             const body = await readBody(16_384);
             if (sessionGone()) return sessionGoneJson();
             if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
@@ -16095,6 +16925,7 @@ export function createGameServer(options = {}) {
               conversionStatus: 'decided', glorysPerUsd: GLORYS_WITHDRAWAL_PER_USD, feePercent: GLORYS_WITHDRAWAL_FEE_PERCENT, manualPayment: true });
           }
           if (req.method === 'POST' && url.pathname === '/api/glorys/withdrawals') {
+            if (httpClientOutdated(true)) return outdatedJson();
             const body = await readBody(16_384);
             if (sessionGone()) return sessionGoneJson();
             if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
@@ -16166,6 +16997,8 @@ export function createGameServer(options = {}) {
           return json(404, { ok: false, reason: 'Rota não encontrada.' });
         }
         if ((req.method === 'POST' || req.method === 'DELETE') && url.pathname.startsWith('/api/market')) {
+          const isMarketCancel = req.method === 'DELETE' || /\/cancel$/.test(url.pathname);
+          if (!isMarketCancel && httpClientOutdated(true)) return outdatedJson();
           if (!rateAllowAccount(accountKey, 'http-market', 90, 60000)) return json(429, { ok: false, reason: 'Muitas operações. Espere um pouco.' });
           const body = req.method === 'POST' ? await readBody() : {};
           if (sessionGone()) return sessionGoneJson();
@@ -16177,7 +17010,7 @@ export function createGameServer(options = {}) {
             if (parts[2] === 'listings' && parts[3] && (req.method === 'DELETE' || parts[4] === 'cancel'))
               return marketCancelListing(accountKey, clean(parts[3], 80));
             if (req.method === 'POST' && parts[2] === 'listings' && parts[3] && parts[4] === 'buy')
-              return marketBuyListing(accountKey, { listingId: clean(parts[3], 80), slotIndex: Number.isInteger(body.slotIndex) ? body.slotIndex : null });
+              return marketBuyListing(accountKey, { listingId: clean(parts[3], 80), slotIndex: Number.isInteger(body.slotIndex) ? body.slotIndex : null, requestId: body.requestId || null });
             if (parts[2] === 'offers' || parts[4] === 'offers')
               return { ok: false, status: 410, reason: 'Troca item por item acabou. O Vendedor agora vende em Glorys.' };
             return { ok: false, reason: 'Rota não encontrada.', status: 404 };
@@ -16230,6 +17063,7 @@ export function createGameServer(options = {}) {
       'cache-control': cacheControl,
       etag,
     };
+    if (isIndex || ext === '.js' || ext === '.html') { headers['cdn-cache-control'] = 'no-store'; headers['surrogate-control'] = 'no-store'; }
     if (COMPRESSIBLE_EXT.has(ext)) headers.vary = 'Accept-Encoding';
     const ifNoneMatch = String(req.headers['if-none-match'] || '');
     if (!isIndex && ifNoneMatch && ifNoneMatch.split(',').some(tag => { const t = tag.trim().replace(/^W\//, ''); return t === '*' || t === etag; })) {
