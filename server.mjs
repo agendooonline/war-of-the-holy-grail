@@ -1980,8 +1980,8 @@ const SPECIAL_ITEM_DEFS = {
   elixir_damage: { name: '⚗️ Elixir de Dano', desc: 'Aumenta o dano de todas as fontes em 30% por 30 minutos. Usar de novo renova o prazo, não acumula.', rarity: 'uncommon' },
   food: { name: '🍖 Banquete de Caçador', desc: 'Recupera 55% do HP fora de combate.', rarity: 'uncommon' },
   pliers: { name: '🗜️ Alicate Imperfeito', desc: 'Remove gema de socket com 40% de sucesso.', rarity: 'rare' },
-  potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP de drop. Use para guardar no contador e beber com Q.', rarity: 'common' },
-  potion_mp: { name: '🔵 Poção de Mana', desc: 'Poção de Mana de drop. Use para guardar no contador e beber com R.', rarity: 'common' },
+  potion_hp: { name: '🧪 Poção de HP', desc: 'Poção de HP na mochila. Bebe com Q, empilha até 100.', rarity: 'common' },
+  potion_mp: { name: '🔵 Poção de Mana', desc: 'Poção de Mana na mochila. Bebe com R, empilha até 100.', rarity: 'common' },
   return_scroll: { name: '🌀 Pergaminho de Retorno', desc: 'Uso instantâneo, sem canalização: volta na hora para a cidade da fase atual (Cidade Central no mapa 1, Vila Alta de Aurum no mapa 2). Consome 1 pergaminho. Não funciona em duelo nem já dentro da cidade. Empilha até 5. Recarga de 5 segundos entre usos. Drop raríssimo do bioma 3 em diante e vendável no Vendedor em Glorys.', rarity: 'legendary' },
 };
 // Marcelo 2026-12-19: sem selo PT e sem regra de transferencia da PT.
@@ -2041,14 +2041,14 @@ function normalizeItem(raw) {
     item.gem = raw.gem; item.gemLevel = int(raw.gemLevel, 1, 10, 1);
     item.name = `💎 Gema de ${item.gem} Nv ${item.gemLevel}`;
     item.rarity = item.gemLevel >= 5 ? 'legendary' : item.gemLevel >= 3 ? 'epic' : 'rare';
-    item.stackable = true; item.count = int(raw.count, 1, 100, 1);
+    item.stackable = true; item.count = int(raw.count, 1, 100000, 1); // teto da pilha e do normalizeStackList, nao daqui
   } else if (item.kind === 'potion_hp' || item.kind === 'potion_mp') {
-    item.stackable = true; item.count = int(raw.count, 1, 100, 1);
+    item.stackable = true; item.count = int(raw.count, 1, 100000, 1); // 146 reparte 100+46 no normalizeStackList
     const def = SPECIAL_ITEM_DEFS[item.kind];
     item.name = def.name; item.desc = def.desc; item.rarity = def.rarity;
   } else {
     item.stackable = STACKABLE_KINDS.has(item.kind);
-    item.count = item.stackable ? int(raw.count, 1, stackCapOf(item), 1) : 1;
+    item.count = item.stackable ? int(raw.count, 1, 100000, 1) : 1; // normalizeStackList reparte acima do teto sem perder resto
     const def = SPECIAL_ITEM_DEFS[item.kind];
     if (def) { item.name = def.name; item.desc = def.desc; item.rarity = def.rarity; }
     if (isMaterialKind(item) || item.kind === 'return_scroll') item.level = 1; // nivel de drop nao separa material nem pergaminho (pilha e reanuncio iguais)
@@ -2145,6 +2145,69 @@ function normalizeProfileStacks(profile) {
     profile.chest.items = normalizeStackList(profile.chest.items.map(normalizeItem).filter(Boolean));
   return profile;
 }
+// Beta 4.16 (Marcelo: "Tira isso, e só deixar a poção no inventario!"):
+// nao existe contador Q/R. Poção e item de mochila em pilhas de ate
+// 100; Q/R e o Automatico Pro bebem da mochila (pilha destravada).
+// potHp/potMp sobrevivem so como identificador de tipo (drop, preco
+// NPC, cooldown potReadyAt e anuncio legado), nunca campo do personagem.
+const POTION_COUNTER_KINDS = ['potHp', 'potMp'];
+const potionItemKindOf = kind => kind === 'potHp' ? 'potion_hp' : kind === 'potMp' ? 'potion_mp' : (kind === 'potion_hp' || kind === 'potion_mp' ? kind : null);
+const potionCounterKindOf = itemKind => itemKind === 'potion_hp' ? 'potHp' : itemKind === 'potion_mp' ? 'potMp' : null;
+function makePotionItem(kind, quantity = 1) {
+  const itemKind = potionItemKindOf(kind);
+  if (!itemKind) return null;
+  return normalizeItem({ id: newId('item'), kind: itemKind, level: 1, count: Math.max(1, Math.min(100, Math.floor(quantity) || 1)) });
+}
+// Total usavel da mochila (HUD Q/R): so pilha destravada, nunca bau.
+function potionBagQty(char, kind) {
+  const itemKind = potionItemKindOf(kind);
+  return (char?.inventory || []).filter(i => i.kind === itemKind && !i.locked)
+    .reduce((n, i) => n + (i.count || 1), 0);
+}
+const potionTotalsOf = char => ({ potHp: potionBagQty(char, 'potHp'), potMp: potionBagQty(char, 'potMp') });
+const potionStacksOf = char => (char?.inventory || []).filter(i => i.kind === 'potion_hp' || i.kind === 'potion_mp').map(i => clone(i));
+// Entrega quantidade numa lista fundindo so em pilha destravada do
+// mesmo tipo (entrega nunca nasce travada nem funde na travada) e
+// criando pilhas de ate 100 ate a capacidade fisica. Retorna quanto
+// entrou; o resto e do chamador (bau/overflow), nunca some aqui.
+function addPotionToList(list, kind, quantity, capacity = Infinity) {
+  const itemKind = potionItemKindOf(kind);
+  let remaining = Math.max(0, Math.floor(quantity) || 0);
+  if (!itemKind || !remaining || !Array.isArray(list)) return 0;
+  const wanted = remaining;
+  for (const ex of list) {
+    if (!remaining) break;
+    if (ex.kind === itemKind && !ex.locked && (ex.count || 1) < 100) {
+      const add = Math.min(100 - (ex.count || 1), remaining);
+      ex.count = (ex.count || 1) + add; remaining -= add;
+    }
+  }
+  while (remaining > 0 && physicalCount(list) < capacity) {
+    const chunk = Math.min(100, remaining);
+    list.push(makePotionItem(kind, chunk));
+    remaining -= chunk;
+  }
+  const normalized = normalizeStackList(list.map(normalizeItem).filter(Boolean));
+  list.splice(0, list.length, ...normalized);
+  return wanted - remaining;
+}
+// Bebe da mochila: so pilha destravada. Retorna [{item,take}] p/ o
+// chamador baixar guarda, ou null sem consumir nada.
+function consumePotionFromBag(char, kind, quantity = 1) {
+  const itemKind = potionItemKindOf(kind);
+  if (!char || !itemKind || potionBagQty(char, kind) < quantity) return null;
+  let need = quantity; const taken = [];
+  for (const item of [...(char.inventory || [])]) {
+    if (!need) break;
+    if (item.kind !== itemKind || item.locked) continue;
+    const take = Math.min(item.count || 1, need);
+    taken.push({ item, take }); need -= take;
+    if ((item.count || 1) > take) item.count -= take;
+    else { const at = char.inventory.indexOf(item); if (at >= 0) char.inventory.splice(at, 1); }
+  }
+  return taken;
+}
+const stripPotionCounter = obj => { if (obj && typeof obj === 'object') { delete obj.potHp; delete obj.potMp; } return obj; };
 const itemCore = item => item.kind === 'equipment'
   ? { kind: item.kind, slot: item.slot, classReq: itemClassRequirement(item), rarity: item.rarity, perfect: item.perfect, level: item.level, name: item.name, desc: item.desc || null, damage: item.damage, defense: item.defense, hp: item.hp, mana: item.mana, main: item.main, crit: item.crit, extraStats: clone(item.extraStats || []), socketCap: (item.sockets || []).length }
   : { kind: item.kind, slot: item.slot || null, visualType: item.kind === 'visual_boss' ? visualTypeOf(item) : null, rarity: item.rarity, level: item.level, name: item.name, desc: item.desc || null, gem: item.gem || null, gemLevel: item.gemLevel || null };
@@ -2734,7 +2797,6 @@ function normalizeCharacter(raw, slotIndex) {
     attrResetId: /^attrreset-[A-Za-z0-9-]{8,60}$/.test(String(raw.attrResetId || '')) ? String(raw.attrResetId) : null,
     x: clamp(num(raw.x, CITY_CENTER.x), 30, WORLD.w - 30), y: clamp(num(raw.y, CITY_CENTER.y + 360), 30, WORLD.h - 30),
     radius: 23, hp: clamp(num(raw.hp, 1), 0, 10_000_000), mana: clamp(num(raw.mana, 0), 0, 10_000_000),
-    potHp: int(raw.potHp, 0, 100000, 0), potMp: int(raw.potMp, 0, 100000, 0),
     skillReadyAt: Array.from({ length: 4 }, (_, i) => { const v = Array.isArray(raw.skillReadyAt) ? +raw.skillReadyAt[i] : 0; return Number.isFinite(v) && v > 0 ? Math.min(v, Date.now() + 240000) : 0; }),
     potReadyAt: isObj(raw.potReadyAt) ? { potHp: Math.min(Math.max(0, +raw.potReadyAt.potHp || 0), Date.now() + 10000), potMp: Math.min(Math.max(0, +raw.potReadyAt.potMp || 0), Date.now() + 10000) } : {},
     inventory, equipment,
@@ -3615,7 +3677,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.15-20261222-inventario-abre';
+  const COMPILED_BUILD_ID = 'v4.16-20261222-pocao-inventario';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -4085,7 +4147,7 @@ export function createGameServer(options = {}) {
     const sellerClassId = sellerClassOfListing(l); // sem nome do player na vitrine (Marcelo 2026-12-21)
     if (l.systemSeed === true && l.sellerAccountKey === MARKET_SEED_SELLER_KEY)
       return { id: l.id, ownerId: MARKET_SEED_SELLER_KEY, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, systemSeed: true, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: 0, sellerNetGlorys: 0, feePercent: 0, createdAt: l.createdAt, status: l.status };
-    const pub = { id: l.id, ownerId: l.sellerAccountId, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
+    const pub = { id: l.id, ownerId: l.sellerAccountId, sellerClassId, ownerClassId: sellerClassId, sellerAccountKey: undefined, simulated: false, sourceType: (l.sourceType === 'potHp' || l.sourceType === 'potMp') ? 'item' : l.sourceType, item, quantity: l.quantity, priceGlorys, feeGlorys: priceGlorys ? marketFeeGlorys(priceGlorys) : null, sellerNetGlorys: priceGlorys ? marketSellerNetGlorys(priceGlorys) : null, feePercent: MARKET_FEE_PERCENT, createdAt: l.createdAt, status: l.status };
     // Reconciliacao de escrow (Beta 4.9): so o dono ve o requestId que
     // criou o anuncio, para fechar pending sem duplicar item apos reload.
     if (viewerAccountKey && l.sellerAccountKey === viewerAccountKey && l.createRequestId)
@@ -4097,8 +4159,11 @@ export function createGameServer(options = {}) {
   const itemLabelOf = (item, quantity) => item ? ((quantity || item.count || 1) > 1 ? (quantity || item.count) + 'x ' : '') + String(item.name || item.kind || 'item') : 'item';
   function bundleOfListing(listing) {
     if (listing.sourceType === 'character') return { character: characterListingSummary(listing.character) };
-    if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') return { potions: { [listing.sourceType]: listing.quantity } };
-    const item = clone(listing.item); delete item.ptDrop; item.count = listing.quantity;
+    // Anuncio legado do contador entrega item de pocao, igual item normal.
+    const item = listing.item ? clone(listing.item)
+      : makePotionItem(listing.sourceType, Math.min(100, listing.quantity || 1));
+    if (!item) return { items: [] };
+    delete item.ptDrop; item.count = listing.quantity;
     return { items: [item] };
   }
   function duelStateFor(c) {
@@ -4218,6 +4283,147 @@ export function createGameServer(options = {}) {
   // overflow no bau). Se a conta do dono sumiu, o anuncio fica fechado
   // (closed-legacy) com o item recuperavel, nunca some nem vira venda.
   // Anuncio ja com preco em Glorys segue aberto, sem want/offers.
+  // Beta 4.16: migra o contador Q/R de TODOS os personagens (online,
+  // offline, outros slots), memorial e personagem anunciado para item
+  // de mochila, na carga do store. Marcador duravel em account.server
+  // (fora do perfil sincronizavel): crash entre creditar e gravar
+  // relê o store antigo e migra igual; marcador ja gravado nunca
+  // reconverte contador que instancia 4.15 gravou por cima, e snapshot
+  // PUT nunca converte (normalizeCharacter ignora o campo). Mochila
+  // cheia: bau da conta; bau cheio: overflow do bau em pilhas de 100,
+  // igual devolucao de escrow. Nunca perde, nunca duplica.
+  let potionMigrationChangedOnLoad = false;
+  function potionMigrationMarker(account) {
+    if (!isObj(account.server)) account.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+    if (!isObj(account.server.potionInventoryMigration))
+      account.server.potionInventoryMigration = { version: 1, at: Date.now(), chars: {}, memorial: {}, listings: {} };
+    const marker = account.server.potionInventoryMigration;
+    if (!isObj(marker.chars)) marker.chars = {};
+    if (!isObj(marker.memorial)) marker.memorial = {};
+    if (!isObj(marker.listings)) marker.listings = {};
+    return marker;
+  }
+  function migratePotionCounterForAccount(accountKey) {
+    const account = store.accounts[accountKey];
+    if (!account || !isObj(account.profile)) return false;
+    const profile = account.profile;
+    if (!isObj(profile.chest)) profile.chest = { items: [], capacity: CHEST_BASE_CAP };
+    if (!Array.isArray(profile.chest.items)) profile.chest.items = [];
+    const marker = potionMigrationMarker(account);
+    let changed = false;
+    const deliveredKinds = new Set();
+    const deliverQty = (char, kind, qty, slot) => {
+      if (!(qty > 0)) return;
+      let remaining = qty;
+      if (char) {
+        if (!Array.isArray(char.inventory)) char.inventory = [];
+        remaining -= addPotionToList(char.inventory, kind, remaining, INVENTORY_CAP);
+      }
+      if (remaining > 0)
+        remaining -= addPotionToList(profile.chest.items, kind, remaining, profile.chest.capacity || CHEST_BASE_CAP);
+      if (remaining > 0)
+        remaining -= addPotionToList(profile.chest.items, kind, remaining, Infinity); // overflow seguro do bau
+      deliveredKinds.add(kind);
+      changed = true;
+    };
+    (profile.characters || []).forEach((char, slot) => {
+      if (!char) return;
+      const hp = int(char.potHp, 0, 100000, 0), mp = int(char.potMp, 0, 100000, 0);
+      const prev = marker.chars[String(slot)];
+      const sameIdentity = !!prev && prev.createdAt === (char.createdAt || null) && prev.name === char.name;
+      if (!sameIdentity) {
+        deliverQty(char, 'potHp', hp, slot);
+        deliverQty(char, 'potMp', mp, slot);
+        marker.chars[String(slot)] = { createdAt: char.createdAt || null, name: char.name, potHp: hp, potMp: mp, at: Date.now() };
+        changed = true;
+      }
+      // sameIdentity com contador de volta = instancia 4.15 gravou por
+      // cima: baseline ja virou item, nao reconverte (excesso provado
+      // por guarda so entra no merge CAS).
+      if ('potHp' in char || 'potMp' in char) { stripPotionCounter(char); changed = true; }
+    });
+    for (const entry of store.memorial || []) {
+      if (!entry || entry.accountKey !== accountKey) continue;
+      const snap = entry.snapshot?.character || entry.snapshot;
+      if (!snap || typeof snap !== 'object') continue;
+      const hp = int(snap.potHp, 0, 100000, 0), mp = int(snap.potMp, 0, 100000, 0);
+      if (!marker.memorial[entry.id]) {
+        if (hp > 0 || mp > 0) {
+          if (!Array.isArray(snap.inventory)) snap.inventory = [];
+          addPotionToList(snap.inventory, 'potHp', hp, Infinity);
+          addPotionToList(snap.inventory, 'potMp', mp, Infinity);
+          changed = true;
+        }
+        marker.memorial[entry.id] = { potHp: hp, potMp: mp, at: Date.now() };
+        changed = true;
+      }
+      if ('potHp' in snap || 'potMp' in snap) { stripPotionCounter(snap); changed = true; }
+    }
+    for (const listing of Object.values(store.market?.listings || {})) {
+      if (!listing || listing.sellerAccountKey !== accountKey || listing.sourceType !== 'character' || !listing.character) continue;
+      const stash = isObj(listing.characterPotionCounter) ? listing.characterPotionCounter : listing.character;
+      const hp = int(stash.potHp, 0, 100000, 0), mp = int(stash.potMp, 0, 100000, 0);
+      if (!marker.listings[listing.id]) {
+        // Personagem anunciado continua vazio: pocao do contador dele
+        // volta p/ mochila do mesmo personagem ou bau/overflow do vendedor.
+        const slot = Number.isInteger(listing.characterSlotIndex) ? listing.characterSlotIndex : null;
+        const sellerChar = slot !== null ? profile.characters[slot] : null;
+        const target = sellerChar && characterIdentityMatches(sellerChar, listing.character) ? sellerChar : null;
+        deliverQty(target, 'potHp', hp, target ? slot : null);
+        deliverQty(target, 'potMp', mp, target ? slot : null);
+        marker.listings[listing.id] = { potHp: hp, potMp: mp, at: Date.now() };
+        changed = true;
+      }
+      if ('potHp' in listing.character || 'potMp' in listing.character) { stripPotionCounter(listing.character); changed = true; }
+      if (listing.characterPotionCounter) { delete listing.characterPotionCounter; changed = true; }
+    }
+    // Guarda antiga do contador vira guarda de stack com o total atual
+    // do perfil+escrow: snapshot velho nao apaga nem ressuscita contador.
+    if (Array.isArray(account.server.lootGuards)) {
+      for (const guard of account.server.lootGuards) {
+        if (!guard) continue;
+        for (const kind of POTION_COUNTER_KINDS) {
+          if (!Number.isFinite(guard[kind])) continue;
+          const itemKind = potionItemKindOf(kind);
+          const total = collectItems(profile)
+            .filter(({ item }) => item.stackable && stackKeyOf(item) === itemKind)
+            .reduce((n, { item }) => n + (item.count || 1), 0)
+            + escrowItems().filter(({ item, owner }) => owner === accountKey && item.stackable && stackKeyOf(item) === itemKind)
+              .reduce((n, { item }) => n + (item.count || 1), 0);
+          guard.stackKey = itemKind;
+          guard.stackQty = Math.max(guard.stackQty || 0, total);
+          guard.item = makePotionItem(kind, 1);
+          delete guard[kind];
+          changed = true;
+        }
+      }
+    }
+    // Guarda de stack da migracao, uma por tipo com o total final da
+    // conta: PUT velho pre-migracao (sem as pilhas, com contador) nao
+    // apaga o migrado nem desloca entre slots; sai por ack/snapshot bom.
+    for (const kind of deliveredKinds) {
+      const itemKind = potionItemKindOf(kind);
+      const total = collectItems(profile)
+        .filter(({ item }) => item.stackable && stackKeyOf(item) === itemKind)
+        .reduce((n, { item }) => n + (item.count || 1), 0)
+        + escrowItems().filter(({ item, owner }) => owner === accountKey && item.stackable && stackKeyOf(item) === itemKind)
+          .reduce((n, { item }) => n + (item.count || 1), 0);
+      if (!(total > 0)) continue;
+      if (!Array.isArray(account.server.lootGuards)) account.server.lootGuards = [];
+      account.server.lootGuards.push({ id: 'loot:delivery-potion-migration-' + kind + '-' + newId('guard'),
+        revision: account.revision || 0, slotIndex: -1, createdAt: Date.now(), charCreatedAt: null,
+        stackKey: itemKind, stackQty: total, item: makePotionItem(kind, 1) });
+    }
+    if (changed) potionMigrationChangedOnLoad = true;
+    return changed;
+  }
+  function migratePotionCountersAll() {
+    let changed = false;
+    for (const key of Object.keys(store.accounts || {}))
+      if (migratePotionCounterForAccount(key)) changed = true;
+    if (changed) recomputeLedger(); // ledger inclui as pilhas migradas: primeiro PUT nao corta
+    return changed;
+  }
   function migrateLegacyMarketListings() {
     for (const listing of Object.values(store.market.listings)) {
       const offers = Object.values(listing.offers || {}).filter(o => isObj(o) && ['pending', 'accepted'].includes(o.status));
@@ -4501,7 +4707,7 @@ export function createGameServer(options = {}) {
           item.count = l.quantity;
         } else l.quantity = int(l.quantity, 1, 100, 1);
         if (!['item', 'potHp', 'potMp', 'character'].includes(l.sourceType)) l.sourceType = 'item';
-        if (l.sourceType === 'character') { l.character = normalizeCharacter(l.character, int(l.characterSlotIndex, 0, 12, 0)); l.quantity = 1; delete l.item; }
+        if (l.sourceType === 'character') { const rawCounter = { potHp: int(l.character?.potHp, 0, 100000, 0), potMp: int(l.character?.potMp, 0, 100000, 0) }; l.character = normalizeCharacter(l.character, int(l.characterSlotIndex, 0, 12, 0)); if (rawCounter.potHp > 0 || rawCounter.potMp > 0) l.characterPotionCounter = rawCounter; l.quantity = 1; delete l.item; }
         if (!validGlorysPrice(l.priceGlorys)) delete l.priceGlorys; // antigo de troca: migra abaixo
         if (l.status !== 'open' && l.status !== 'closed-legacy') l.status = 'open';
         for (const [oid, offer] of Object.entries(l.offers)) {
@@ -4595,6 +4801,7 @@ export function createGameServer(options = {}) {
       migrateWorldScale(s); migrateCityScale(s);
       migrateLegacyMarketListings();
       migrateVisualSlotUnlock(s); removeGuardianMantleFromMarcelo(s);
+      migratePotionCountersAll(); // Beta 4.16: contador -> mochila/bau, todas as contas/slots
       for (const key of Object.keys(s.accounts)) syncSummaries(key);
       recomputeLedger();
       return s;
@@ -4625,11 +4832,18 @@ export function createGameServer(options = {}) {
         ...(normalizeTermsAcceptance(rawAccount.terms) ? { terms: normalizeTermsAcceptance(rawAccount.terms) } : {}),
         ...(normalizePasswordReset(rawAccount.passwordReset) ? { passwordReset: normalizePasswordReset(rawAccount.passwordReset) } : {}),
         ...(rawAccount.mustChangePassword === true ? { mustChangePassword: true } : {}),
-        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, autoAttackPro: rawAccount.server?.autoAttackPro === true, autoAttackProAt: Number.isFinite(rawAccount.server?.autoAttackProAt) ? rawAccount.server.autoAttackProAt : null, autoAttackProSource: ['purchase','admin-grant'].includes(rawAccount.server?.autoAttackProSource) ? rawAccount.server.autoAttackProSource : null, autoAttackProRevokedAt: Number.isFinite(rawAccount.server?.autoAttackProRevokedAt) ? rawAccount.server.autoAttackProRevokedAt : null, characterLevelAdminAudit: Array.isArray(rawAccount.server?.characterLevelAdminAudit) ? rawAccount.server.characterLevelAdminAudit.slice(-20) : [], autoAttackProAdminAudit: Array.isArray(rawAccount.server?.autoAttackProAdminAudit) ? rawAccount.server.autoAttackProAdminAudit.slice(-20) : [], autoAttackOptions: normalizeAutoAttackOptions(rawAccount.server?.autoAttackOptions), slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, migratedFrom: parsed.kind },
+        server: { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: normalizeGlorysBalance(rawAccount.server?.glorys), glorysHeld: normalizeGlorysBalance(rawAccount.server?.glorysHeld), characterSlotsUnlocked: rawAccount.server?.characterSlotsUnlocked, dualbladeUnlocked: rawAccount.server?.dualbladeUnlocked === true, dualbladeUnlockedAt: Number.isFinite(rawAccount.server?.dualbladeUnlockedAt) ? rawAccount.server.dualbladeUnlockedAt : null, dualbladeRevokedAt: Number.isFinite(rawAccount.server?.dualbladeRevokedAt) ? rawAccount.server.dualbladeRevokedAt : null, autoAttackPro: rawAccount.server?.autoAttackPro === true, autoAttackProAt: Number.isFinite(rawAccount.server?.autoAttackProAt) ? rawAccount.server.autoAttackProAt : null, autoAttackProSource: ['purchase','admin-grant'].includes(rawAccount.server?.autoAttackProSource) ? rawAccount.server.autoAttackProSource : null, autoAttackProRevokedAt: Number.isFinite(rawAccount.server?.autoAttackProRevokedAt) ? rawAccount.server.autoAttackProRevokedAt : null, characterLevelAdminAudit: Array.isArray(rawAccount.server?.characterLevelAdminAudit) ? rawAccount.server.characterLevelAdminAudit.slice(-20) : [], autoAttackProAdminAudit: Array.isArray(rawAccount.server?.autoAttackProAdminAudit) ? rawAccount.server.autoAttackProAdminAudit.slice(-20) : [], autoAttackOptions: normalizeAutoAttackOptions(rawAccount.server?.autoAttackOptions), slotAdminAudit: normalizeSlotAdminAudit(rawAccount.server?.slotAdminAudit), petAdminAudit: normalizePetAdminAudit(rawAccount.server?.petAdminAudit), legacyMigrationDone: rawAccount.server?.legacyMigrationDone === true, potionInventoryMigration: isObj(rawAccount.server?.potionInventoryMigration) ? clone(rawAccount.server.potionInventoryMigration) : undefined, lootGuards: Array.isArray(rawAccount.server?.lootGuards) ? clone(rawAccount.server.lootGuards) : undefined, migratedFrom: parsed.kind },
       };
       s.accounts[key] = account;
       const profile = emptyProfile();
       profile.characters = Array.from({ length: MAX_CHARACTER_SLOTS }, (_, i) => normalizeCharacter(Array.isArray(rp.characters) ? rp.characters[i] : null, i));
+      // Contador cru do salvamento antigo volta so p/ a migracao da
+      // carga converter em item (normalizeCharacter ignora o campo).
+      profile.characters.forEach((char, i) => {
+        if (!char) return;
+        const rawChar = Array.isArray(rp.characters) ? rp.characters[i] : null;
+        if (rawChar && (rawChar.potHp || rawChar.potMp)) { char.potHp = int(rawChar.potHp, 0, 100000, 0); char.potMp = int(rawChar.potMp, 0, 100000, 0); }
+      });
       // Indice 3 sem marca preservado como personagem normal existente.
       account.profile = profile;
       characterSlotsUnlockedOf(account); // conta antiga com 1, 2 ou mais personagens mantem todos jogaveis
@@ -4646,6 +4860,14 @@ export function createGameServer(options = {}) {
       for (const m of Array.isArray(rp.memorial) ? rp.memorial.slice(-100) : []) {
         if (!isObj(m) || !m.name) continue;
         const entry = { id: newId('memorial'), accountKey: key, accountId: account.id, name: clean(m.name, 24), classId: CLASSES[m.classId] ? m.classId : 'warrior', level: int(m.level, 1, currentLevelCap(), 1), cause: clean(m.cause, 80) || 'morte', seconds: int(m.seconds, 0, 100_000_000, 0), at: clean(m.at, 40) || new Date().toISOString(), reservedUntil: int(m.reservedUntil, 0, Date.now() + 86400000, 0), createdAt: null, slotIndex: null, migrated: true };
+        const rawSnap = m.snapshot?.character || m.snapshot;
+        if (isObj(rawSnap) && clean(rawSnap.name, 24).toLowerCase() === entry.name.toLowerCase() && rawSnap.classId === entry.classId) {
+          const snap = normalizeCharacter(rawSnap, 0);
+          if (snap) {
+            if (rawSnap.potHp || rawSnap.potMp) { snap.potHp = int(rawSnap.potHp, 0, 100000, 0); snap.potMp = int(rawSnap.potMp, 0, 100000, 0); }
+            entry.snapshot = snap; entry.createdAt = snap.createdAt || null;
+          }
+        }
         s.memorial.push(entry);
         s.tombstones.push({ ...entry, reason: 'death' });
       }
@@ -4775,6 +4997,7 @@ export function createGameServer(options = {}) {
     ensureGlorysLedger(s);
     migrateWorldScale(s); migrateCityScale(s);
     migrateVisualSlotUnlock(s); removeGuardianMantleFromMarcelo(s);
+    migratePotionCountersAll(); // Beta 4.16: contador -> mochila/bau, todas as contas/slots
     for (const key of Object.keys(s.accounts)) syncSummaries(key);
     recomputeLedger();
     return s;
@@ -5087,6 +5310,13 @@ export function createGameServer(options = {}) {
       // de loot/entrega nova da instancia que perdeu o CAS). Total local
       // maior sem guarda e snapshot velho de item vendido/consumido na
       // instancia fresca: nao ressuscita.
+      if (!isObj(a.server)) a.server = { deaths: 0, pets: emptyPets(), bossVisualGranted: false, glorys: 0 };
+      if (!isObj(a.server.potionInventoryMigration) && isObj(la.server?.potionInventoryMigration))
+        a.server.potionInventoryMigration = clone(la.server.potionInventoryMigration);
+      const potionMarker = potionMigrationMarker(a);
+      if (isObj(la.server?.potionInventoryMigration?.chars))
+        for (const [slotKey, entry] of Object.entries(la.server.potionInventoryMigration.chars))
+          if (!potionMarker.chars[slotKey]) potionMarker.chars[slotKey] = clone(entry);
       const freshGuardIds = new Set((Array.isArray(a.server?.lootGuards) ? a.server.lootGuards : []).map(g => g.id));
       const newGuards = (Array.isArray(la.server?.lootGuards) ? la.server.lootGuards : []).filter(g => g && !freshGuardIds.has(g.id));
       const provenItemIds = new Set(newGuards.map(g => g.itemId).filter(Boolean));
@@ -5195,6 +5425,28 @@ export function createGameServer(options = {}) {
         for (const [rid, rec] of Object.entries(la.server.slotUseRequests))
           if (!a.server.slotUseRequests[rid]) a.server.slotUseRequests[rid] = clone(rec);
       }
+      // Instancia 4.15 que perdeu o CAS: contador acima do baseline
+      // migrado so vira item com guarda nova provando o ganho (drop/
+      // compra na instancia velha). Sem guarda, nao reconverte nada.
+      const creditOldPotionCounter = (slot, lc) => {
+        if (!lc) return;
+        const excludedPots = exclusion?.potions?.[key] || {};
+        for (const kind of POTION_COUNTER_KINDS) {
+          const prev = potionMarker.chars[String(slot)];
+          const sameIdentity = !!prev && prev.createdAt === (lc.createdAt || null) && prev.name === lc.name;
+          const baseline = sameIdentity ? (prev[kind] || 0) : 0;
+          const excess = Math.max(0, (lc[kind] || 0) - baseline - (excludedPots[kind] || 0));
+          const proven = Math.max(0, (provenPotionQty[slot + ':' + kind] || 0) - baseline);
+          const credit = Math.min(excess, proven);
+          if (credit > 0) {
+            deliverOrOverflow(key, kind, credit, slot);
+            const entry = sameIdentity ? prev : { createdAt: lc.createdAt || null, name: lc.name, potHp: 0, potMp: 0 };
+            entry[kind] = (entry[kind] || 0) + credit;
+            entry.at = Date.now();
+            potionMarker.chars[String(slot)] = entry;
+          }
+        }
+      };
       let mergeNormalCount = normalCharacterCount(p.characters);
       for (let slot = 0; slot < MAX_CHARACTER_SLOTS; slot++) {
         const lc = lp.characters?.[slot], c = p.characters?.[slot];
@@ -5208,14 +5460,16 @@ export function createGameServer(options = {}) {
           for (const equipSlot of Object.keys(mergedChar.equipment || {}))
             if (mergedChar.equipment[equipSlot] && (!provenItemIds.has(mergedChar.equipment[equipSlot].id) || excludedIds.has(mergedChar.equipment[equipSlot].id) || escrowById.has(mergedChar.equipment[equipSlot].id) || freshItemIds.has(mergedChar.equipment[equipSlot].id)))
               delete mergedChar.equipment[equipSlot];
-          p.characters[slot] = mergedChar; mergeNormalCount++; continue;
+          stripPotionCounter(mergedChar);
+          p.characters[slot] = mergedChar; mergeNormalCount++;
+          creditOldPotionCounter(slot, lc);
+          continue;
         }
         if (!lc || !c || lc.createdAt !== c.createdAt) continue;
         if (totalXp(lc) > totalXp(c)) { c.level = lc.level; c.xp = migrateXpToCurrent(lc.level || 1, lc.xp, lc.xpCurveVersion); c.xpCurveVersion = XP_CURVE_VERSION; }
         c.kills = Math.max(c.kills || 0, lc.kills || 0);
-        const excludedPots = exclusion?.potions?.[key] || {};
-        c.potHp = Math.max(c.potHp || 0, Math.min((lc.potHp || 0) - (excludedPots.potHp || 0), provenPotionQty[slot + ':potHp'] || 0));
-        c.potMp = Math.max(c.potMp || 0, Math.min((lc.potMp || 0) - (excludedPots.potMp || 0), provenPotionQty[slot + ':potMp'] || 0));
+        stripPotionCounter(c);
+        creditOldPotionCounter(slot, lc);
         c.playSeconds = Math.max(c.playSeconds || 0, lc.playSeconds || 0);
         c.skillReadyAt = [0, 1, 2, 3].map(i => Math.max(c.skillReadyAt?.[i] || 0, lc.skillReadyAt?.[i] || 0)); // cooldown nao zera no merge CAS
         c.stats = c.stats || {};
@@ -5257,7 +5511,7 @@ export function createGameServer(options = {}) {
           if (missing <= 0) continue;
           for (const ex of p.chest.items) {
             if (!missing) break;
-            if (ex.stackable && stackKeyOf(ex) === k && (ex.count || 1) < stackCapOf(ex)) { const add = Math.min(stackCapOf(ex) - (ex.count || 1), missing); ex.count = (ex.count || 1) + add; missing -= add; freshStacks[k] = (freshStacks[k] || 0) + add; }
+            if (ex.stackable && stackKeyOf(ex) === k && (isMaterialKind(ex) || !!ex.locked === !!item.locked) && (ex.count || 1) < stackCapOf(ex)) { const add = Math.min(stackCapOf(ex) - (ex.count || 1), missing); ex.count = (ex.count || 1) + add; missing -= add; freshStacks[k] = (freshStacks[k] || 0) + add; }
           }
           while (missing > 0) { const chunk = Math.min(stackCapOf(item), missing); p.chest.items.push({ ...clone(item), id: newId('item'), count: chunk }); missing -= chunk; freshStacks[k] = (freshStacks[k] || 0) + chunk; }
         }
@@ -5292,6 +5546,7 @@ export function createGameServer(options = {}) {
         a.server.lootGuards = [...byId.values()].filter(g => !excludedIds.has(g.itemId)); // guarda nao evicta: evictar reabria sumico de loot
         for (const g of a.server.lootGuards) if (g.stackKey) g.stackKey = canonicalStackKey(g.stackKey);
       }
+      migratePotionCounterForAccount(key); // memorial/anuncio/guarda do contador vindos do merge
       if (la.server?.pets && a.server?.pets) {
         a.server.pets = normalizePets(a.server.pets);
         const localPets = normalizePets(la.server.pets);
@@ -5575,11 +5830,6 @@ export function createGameServer(options = {}) {
           byKey[k] = (byKey[k] || 0) + (item.count || 1);
         }
       }
-      if (bundle.potions) {
-        const pots = exclusion.potions[key] || (exclusion.potions[key] = {});
-        for (const kind of ['potHp', 'potMp'])
-          if (bundle.potions[kind]) pots[kind] = (pots[kind] || 0) + bundle.potions[kind];
-      }
     };
     if (result?.listing?.item) exclusion.itemIds.push(result.listing.item.id);
     if (result?.returned) addBundle(accountKey, result.returned);
@@ -5667,7 +5917,7 @@ export function createGameServer(options = {}) {
           catch (err) { if (!err || err.code !== 'STORE_CONFLICT') throw err; }
           return true;
         }
-        if (parsed.migrated) {
+        if (parsed.migrated || potionMigrationChangedOnLoad) {
           storageMigrated = true;
           try {
             await persistStore({ forceBackup: true }); // backup do texto original antes do envelope novo
@@ -6559,7 +6809,12 @@ export function createGameServer(options = {}) {
   function recordLootGuard(accountKey, slotIndex, drop, char) {
     const account = store.accounts[accountKey]; if (!account || !char) return null;
     const guard = { id: 'loot:' + drop.id, revision: account.revision || 0, slotIndex, createdAt: Date.now(), charCreatedAt: char.createdAt || null };
-    if (drop.type === 'potHp' || drop.type === 'potMp') guard[drop.type] = char[drop.type] || 0;
+    if (drop.type === 'potHp' || drop.type === 'potMp') {
+      guard.stackKey = potionItemKindOf(drop.type);
+      guard.stackQty = collectItems(account.profile).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
+        .reduce((n, { item }) => n + (item.count || 1), 0);
+      guard.item = drop.item?.kind === guard.stackKey ? clone(drop.item) : makePotionItem(drop.type, 1);
+    }
     else if (drop.item?.stackable) {
       guard.stackKey = stackKeyOf(drop.item);
       guard.stackQty = collectItems(account.profile).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
@@ -6582,16 +6837,22 @@ export function createGameServer(options = {}) {
     const account = store.accounts[accountKey]; if (!account || !delivered) return null;
     const slot = Number.isInteger(slotIndex) && account.profile.characters[slotIndex]
       ? slotIndex : account.profile.characters.findIndex(Boolean);
-    if (slot < 0) return null;
-    const char = account.profile.characters[slot];
-    if (delivered === 'potHp' || delivered === 'potMp') return recordLootGuard(accountKey, slot, { id: newId('delivery'), type: delivered }, char);
+    const char = slot >= 0 ? account.profile.characters[slot] : null;
+    if (delivered === 'potHp' || delivered === 'potMp') delivered = makePotionItem(delivered, 1);
+    if (!char) {
+      // Sem personagem (so bau): guarda de stack mesmo assim, snapshot
+      // velho nao apaga a entrega que foi p/ o bau/overflow.
+      if (!delivered.stackable) return null;
+      const guard = { id: 'loot:' + newId('delivery'), revision: account.revision || 0, slotIndex: -1, createdAt: Date.now(), charCreatedAt: null,
+        stackKey: stackKeyOf(delivered),
+        stackQty: collectItems(account.profile).filter(({ item }) => item.stackable && stackKeyOf(item) === stackKeyOf(delivered))
+          .reduce((n, { item }) => n + (item.count || 1), 0),
+        item: clone(delivered) };
+      account.server.lootGuards = [...lootGuards(account), guard];
+      return guard;
+    }
     if (delivered.stackable) return recordLootGuard(accountKey, slot, { id: newId('delivery'), type: 'item', item: delivered }, char);
     return recordLootGuard(accountKey, slot, { id: newId('delivery'), type: 'item', item: delivered }, char);
-  }
-  function lowerLootGuardsForPotion(accountKey, slotIndex, kind, currentQty) {
-    const account = store.accounts[accountKey]; if (!account) return;
-    for (const guard of lootGuards(account))
-      if (guard.slotIndex === slotIndex && Number.isFinite(guard[kind])) guard[kind] = Math.min(guard[kind], currentQty);
   }
   // Saida autoritativa de stack (venda/troca): baixa a guarda na mesma
   // quantidade, senao snapshot velho ressuscita o que foi vendido.
@@ -6623,12 +6884,8 @@ export function createGameServer(options = {}) {
     // Entrega item/poção: mochila do personagem preferido, senao bau. Sem moeda.
     const account = store.accounts[accountKey]; if (!account) return false;
     const profile = account.profile;
-    if (item === 'potHp' || item === 'potMp') {
-      const char = (preferredSlot !== null && profile.characters[preferredSlot]) || profile.characters.find(Boolean);
-      if (!char) return false;
-      char[item] = (char[item] || 0) + quantity;
-      return 'counter';
-    }
+    if (item === 'potHp' || item === 'potMp') item = makePotionItem(item, Math.min(100, quantity));
+    if (!item) return false;
     const copy = clone(item); copy.count = quantity;
     // Viabilidade ANTES de mutar: rollback trocando account.profile por um
     // clone desanexava o personagem vivo (stats do pickup no bau sumiam).
@@ -6640,14 +6897,14 @@ export function createGameServer(options = {}) {
       const physical = physicalCount(rows);
       if (!copy.stackable) return physical < cap ? 1 : 0;
       let room = Math.max(0, cap - physical) * stackCapOf(copy);
-      for (const ex of rows) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy)) room += Math.max(0, stackCapOf(copy) - (ex.count || 1));
+      for (const ex of rows) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (isMaterialKind(copy) || !!ex.locked === !!copy.locked)) room += Math.max(0, stackCapOf(copy) - (ex.count || 1));
       return room;
     };
     const applyAmount = (list, amount, keepId) => {
       // Chamador ja provou que cabe (roomOf); aqui so muta.
       if (!copy.stackable) { list.push(copy); return; }
       let remaining = amount, firstChunk = keepId;
-      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (ex.count || 1) < stackCapOf(copy)) {
+      for (const ex of list) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(copy) && (isMaterialKind(copy) || !!ex.locked === !!copy.locked) && (ex.count || 1) < stackCapOf(copy)) {
         const add = Math.min(stackCapOf(copy) - (ex.count || 1), remaining);
         if (isMaterialKind(copy)) ex.locked = !!ex.locked || !!copy.locked; // mesma assinatura: marca intacta
         ex.count = (ex.count || 1) + add; remaining -= add; if (!remaining) break;
@@ -6959,7 +7216,7 @@ export function createGameServer(options = {}) {
           corr(`criacao recusada: conta tem ${characterSlotsUnlocked} slot(s) de personagem liberado(s); use uma Chave do Novo Heroi para liberar outro; slot extra so nasce por revive administrativo`);
           continue;
         }
-        const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.potHp === 0 && inc.potMp === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
+        const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
         if (!classAllowedForAccount(account, inc.classId)) {
           incoming.characters[slot] = null;
           corr('criacao recusada: Espadachim precisa do Juramento do Espadachim (drop do bioma 3 em diante)');
@@ -6986,7 +7243,7 @@ export function createGameServer(options = {}) {
         if (!fresh && !legacyMigrationAccepted) {
           corr(`personagem novo no slot ${slot} resetado para nivel 1: progressao so com credito do servidor`);
           const d = derived({ ...inc, level: 1, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), equipment: {} });
-          incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 360, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
+          incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 360, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
         }
         const createdChar = incoming.characters[slot]; if (createdChar) { createdChar.priestFreeRespec = legacyMigrationAccepted && createdChar.classId === 'priest' && !priestBranchOf(createdChar); createdChar.priestBuildVersion = createdChar.classId === 'priest' ? 4 : 0; createdChar.accelerated = false; if (!legacyMigrationAccepted) { createdChar.friendCode = null; createdChar.friends = []; } createdChar.worldScale170 = true; createdChar.cityScale2 = true; } // codigo de amigo e do servidor (ensureFriendCodes), amigo so por comando
         normalCharactersCreated++;
@@ -7031,14 +7288,14 @@ export function createGameServer(options = {}) {
             || incoming.characters.some((c, i) => c && i !== slot && c.name.toLowerCase() === inc.name.toLowerCase());
           if (nameTaken) { rejectNew(`nome ${inc.name} ja usado por outro personagem vivo`); continue; }
           recordOld();
-          const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.potHp === 0 && inc.potMp === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
+          const fresh = inc.level === 1 && inc.xp === 0 && inc.kills === 0 && inc.inventory.length === 0 && Object.keys(inc.equipment).length === 0 && ATTRS.every(k => inc.attrs[k] === 5);
           inc.stats = { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 };
           inc.bestiary = {}; inc.playSeconds = 0; inc.x = CITY_CENTER.x; inc.y = CITY_CENTER.y + 360;
           inc.reviveExtra = false;
           if (!fresh) {
             corr(`personagem recriado no slot ${slot} resetado para nivel 1: progressao so com credito do servidor`);
             const d = derived({ ...inc, level: 1, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), equipment: {} });
-            incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, potHp: 0, potMp: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 360, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
+            incoming.characters[slot] = { ...inc, level: 1, xp: 0, kills: 0, inventory: [], equipment: {}, attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), points: 5, hp: d.maxHp, mana: d.maxMana, x: CITY_CENTER.x, y: CITY_CENTER.y + 360, bestiary: {}, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 } };
           }
           const createdChar = incoming.characters[slot];
           if (createdChar) { createdChar.priestFreeRespec = false; createdChar.priestBuildVersion = createdChar.classId === 'priest' ? 4 : 0; createdChar.accelerated = false; createdChar.friendCode = null; createdChar.friends = []; createdChar.worldScale170 = true; createdChar.cityScale2 = true; }
@@ -7100,19 +7357,9 @@ export function createGameServer(options = {}) {
         while (attrSum > budget) { const k = ATTRS.reduce((a, b) => inc.attrs[a] >= inc.attrs[b] ? a : b); if (inc.attrs[k] <= 5) break; inc.attrs[k]--; attrSum--; }
       }
       inc.points = Math.max(0, budget - attrSum);
-      // pocoes: so diminuem sem credito do servidor. Snapshot velho sem ack
-      // do pickup nao apaga potion recem-coletada; com ack, consumo vale.
-      if (inc.potHp > old.potHp || inc.potMp > old.potMp) corr(`pocoes do slot ${slot} limitadas ao servidor`);
-      inc.potHp = Math.min(inc.potHp, old.potHp); inc.potMp = Math.min(inc.potMp, old.potMp);
-      for (const guard of guards) {
-        if (guard.slotIndex !== slot || lootAcks.has(guard.id)) continue;
-        for (const kind of ['potHp', 'potMp']) {
-          if (Number.isFinite(guard[kind]) && inc[kind] < guard[kind]) {
-            inc[kind] = guard[kind];
-            corr(`potion coletada preservada no slot ${slot}: snapshot velho nao apaga drop`);
-          }
-        }
-      }
+      // Beta 4.16: contador vindo de snapshot/PUT e ignorado sempre
+      // (normalizeCharacter nem traz o campo). Pocao e item: pilha
+      // migrada/coletada e protegida pela guarda de stack abaixo.
       // hp/mana/posicao: online manda o servidor; offline, regen plausivel
       const online = [...clients.values()].find(c => c.accountKey === accountKey && c.slotIndex === slot && c.player);
       const d = derived(inc, effectiveUnlockedMap());
@@ -7166,6 +7413,22 @@ export function createGameServer(options = {}) {
       // Migracao autorizada de conta pre-corte vazia: itens que ja existiam
       // no salvamento antigo entram no registro, sem apagar nada. Item de
       // outra conta ganha id novo no registro, nunca rouba identidade.
+      // Contador antigo vira item aqui, uma vez, com marcador: e a unica
+      // conversao de snapshot, porque a conta estava vazia no servidor.
+      const legacyMarker = potionMigrationMarker(account);
+      incoming.characters.forEach((char, slot) => {
+        if (!char) return;
+        const rawChar = Array.isArray(incomingRaw.characters) ? incomingRaw.characters[slot] : null;
+        const hp = int(rawChar?.potHp, 0, 100000, 0), mp = int(rawChar?.potMp, 0, 100000, 0);
+        for (const [kind, qty] of [['potHp', hp], ['potMp', mp]]) {
+          if (!(qty > 0)) continue;
+          let remaining = qty - addPotionToList(char.inventory, kind, qty, INVENTORY_CAP);
+          if (remaining > 0) remaining -= addPotionToList(incoming.chest.items, kind, remaining, incoming.chest.capacity || CHEST_BASE_CAP);
+          if (remaining > 0) addPotionToList(incoming.chest.items, kind, remaining, Infinity);
+          explainedGain[potionItemKindOf(kind)] = (explainedGain[potionItemKindOf(kind)] || 0) + qty;
+        }
+        legacyMarker.chars[String(slot)] = { createdAt: char.createdAt || null, name: char.name, potHp: hp, potMp: mp, at: Date.now() };
+      });
       for (const { item } of collectItems(incoming)) registerItem(accountKey, item, 'legacy-migration');
       for (const k of Object.keys(afterAgg.byStack)) explainedGain[k] = Math.max(explainedGain[k] || 0, gainedStack(k));
     }
@@ -7321,7 +7584,7 @@ export function createGameServer(options = {}) {
               for (const list of lists) {
                 for (const ex of list) {
                   if (!missing) break;
-                  if (ex.stackable && stackKeyOf(ex) === guard.stackKey && (ex.count || 1) < stackCapOf(ex)) {
+                  if (ex.stackable && stackKeyOf(ex) === guard.stackKey && (isMaterialKind(ex) || !!ex.locked === !!template.locked) && (ex.count || 1) < stackCapOf(ex)) {
                     const add = Math.min(stackCapOf(ex) - (ex.count || 1), missing);
                     ex.count = (ex.count || 1) + add; missing -= add;
                   }
@@ -7361,10 +7624,6 @@ export function createGameServer(options = {}) {
           const qty = collectItems(incoming).filter(({ item }) => item.stackable && stackKeyOf(item) === guard.stackKey)
             .reduce((n, { item }) => n + (item.count || 1), 0) + (escrowStackQty[guard.stackKey] || 0);
           if (qty >= guard.stackQty && incomingRaw.__lootAcks) return false;
-        }
-        if ((Number.isFinite(guard.potHp) || Number.isFinite(guard.potMp)) && incomingRaw.__lootAcks) {
-          const ch = incoming.characters[guard.slotIndex];
-          if (ch && (!Number.isFinite(guard.potHp) || ch.potHp >= guard.potHp) && (!Number.isFinite(guard.potMp) || ch.potMp >= guard.potMp)) return false;
         }
         return true;
       });
@@ -7697,20 +7956,7 @@ export function createGameServer(options = {}) {
     if (deliverToAccount(accountKey, item, quantity, preferredSlot)) return recordDeliveryGuard(accountKey, preferredSlot, item) || true;
     const account = store.accounts[accountKey];
     if (!account) return false;
-    if (item === 'potHp' || item === 'potMp') {
-      // Sem personagem o contador nao existe: guarda como item de pocao no
-      // bau (usavel depois, volta ao contador). Escrow nunca some.
-      // Excedente acima de 100 entra em chunks, nunca corta na normalizacao.
-      let remaining = quantity;
-      while (remaining > 0) {
-        const chunk = Math.min(100, remaining);
-        const potionItem = normalizeItem({ id: newId('item'), kind: item === 'potHp' ? 'potion_hp' : 'potion_mp', level: 1, count: chunk });
-        account.profile.chest.items.push(potionItem);
-        registerItem(accountKey, potionItem, 'deliver-overflow-potion');
-        remaining -= chunk;
-      }
-      return true;
-    }
+    if (item === 'potHp' || item === 'potMp') item = makePotionItem(item, Math.min(100, quantity));
     let remaining = quantity, firstChunk = true, lastCopy = null;
     while (remaining > 0) {
       const chunk = Math.min(stackCapOf(item), remaining);
@@ -7767,7 +8013,7 @@ export function createGameServer(options = {}) {
     const sellerChar = (slotIndex !== null && account.profile.characters[slotIndex]) || account.profile.characters.find(Boolean);
     if (sourceType === 'character') {
       // Venda de personagem (Marcelo 2026-12-21): so vazio, sem nada
-      // equipado, nada no inventario e nenhuma pocao no contador.
+      // equipado e nada no inventario (pocao mora na mochila).
       // Personagem fica travado no perfil do vendedor (slot e nome
       // reservados) ate vender ou cancelar; nao entra no jogo.
       const slot = account.profile.characters.indexOf(sellerChar);
@@ -7781,7 +8027,6 @@ export function createGameServer(options = {}) {
       if (online) return { ok: false, reason: 'Saia do jogo com esse personagem para anunciar.' };
       if (Object.values(sellerChar.equipment || {}).some(Boolean)) return { ok: false, reason: 'Para vender o personagem, tire tudo que está equipado.' };
       if ((sellerChar.inventory || []).length) return { ok: false, reason: 'Para vender o personagem, esvazie o inventário dele.' };
-      if ((sellerChar.potHp || 0) > 0 || (sellerChar.potMp || 0) > 0) return { ok: false, reason: 'Para vender o personagem, zere as poções dele.' };
       const lid = newId('listing');
       store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar.name, sellerClassId: validClassId(sellerChar.classId), sourceType, character: clone(sellerChar), characterSlotIndex: slot, quantity: 1, priceGlorys, status: 'open', createdAt: Date.now(), createRequestId: rid };
       bumpRevision(accountKey, 'market'); recomputeLedger();
@@ -7791,11 +8036,28 @@ export function createGameServer(options = {}) {
     }
     let item;
     if (sourceType === 'potHp' || sourceType === 'potMp') {
-      if (!sellerChar || (sellerChar[sourceType] || 0) < quantity) return { ok: false, reason: 'Poções insuficientes.' };
-      sellerChar[sourceType] -= quantity;
-      lowerLootGuardsForPotion(accountKey, account.profile.characters.indexOf(sellerChar), sourceType, sellerChar[sourceType]);
-      item = normalizeItem({ id: newId('item'), kind: sourceType === 'potHp' ? 'potion_hp' : 'potion_mp', name: sourceType === 'potHp' ? '🧪 Poção de HP' : '🔵 Poção de Mana', rarity: 'common', level: 1, count: quantity });
+      // Cliente velho anunciando pelo contador: debita pilha destravada
+      // da mochila (depois bau), nunca contador. Anuncio nasce item.
+      const itemKind = potionItemKindOf(sourceType);
+      const lists = [sellerChar?.inventory || [], account.profile.chest.items || []];
+      const available = lists.flat().filter(i => i.kind === itemKind && !i.locked)
+        .reduce((n, i) => n + (i.count || 1), 0);
+      if (!sellerChar || available < quantity) return { ok: false, reason: 'Poções insuficientes na mochila.' };
+      let need = quantity;
+      for (const list of lists) {
+        for (const stack of [...list]) {
+          if (!need) break;
+          if (stack.kind !== itemKind || stack.locked) continue;
+          const take = Math.min(stack.count || 1, need);
+          lowerLootGuardsForStack(accountKey, stack, take);
+          if ((stack.count || 1) > take) stack.count -= take;
+          else list.splice(list.indexOf(stack), 1);
+          need -= take;
+        }
+      }
+      item = makePotionItem(sourceType, quantity);
       registerItem(accountKey, item, 'market-potion');
+      sourceType = 'item';
     } else {
       const found = findOwnedItem(accountKey, itemId ? sanitizedItemId(itemId) : '', slotIndex);
       if (!found) return { ok: false, reason: 'Item não encontrado na mochila ou no baú.' };
@@ -7828,9 +8090,8 @@ export function createGameServer(options = {}) {
       bumpRevision(accountKey, 'market'); recomputeLedger();
       return { ok: true, cancelled: listingId, listingId, returned, characterReturned: true, glorys: gloryBalanceOf(store.accounts[accountKey]) };
     }
-    const guard = (listing.sourceType === 'potHp' || listing.sourceType === 'potMp')
-      ? deliverOrOverflow(accountKey, listing.sourceType, listing.quantity)
-      : deliverOrOverflow(accountKey, listing.item, listing.quantity);
+    const guard = deliverOrOverflow(accountKey,
+      listing.item || makePotionItem(listing.sourceType, Math.min(100, listing.quantity || 1)), listing.quantity);
     const returned = bundleOfListing(listing);
     delete store.market.listings[listingId];
     bumpRevision(accountKey, 'market');
@@ -7874,7 +8135,7 @@ export function createGameServer(options = {}) {
       const sellerSlot = listing.characterSlotIndex;
       const char = seller.profile.characters[sellerSlot];
       if (!char || !characterIdentityMatches(char, listing.character)) return { ok: false, reason: 'Personagem do anúncio não está mais disponível; anúncio mantido.' };
-      if (Object.values(char.equipment || {}).some(Boolean) || (char.inventory || []).length || (char.potHp || 0) > 0 || (char.potMp || 0) > 0)
+      if (Object.values(char.equipment || {}).some(Boolean) || (char.inventory || []).length)
         return { ok: false, reason: 'Personagem anunciado não está vazio; compra recusada.' };
       if (char.classId === 'dualblade' && (char.level || 1) < 50)
         return { ok: false, reason: 'Espadachim só vende no nível 50; compra recusada.' };
@@ -7892,7 +8153,7 @@ export function createGameServer(options = {}) {
       moved.x = CITY_RESPAWN.x; moved.y = CITY_RESPAWN.y;
       moved.hp = moved.maxHp || moved.hp; moved.mana = moved.maxMana || moved.mana;
       moved.equipment = Object.fromEntries(Object.keys(moved.equipment || {}).map(k => [k, null]));
-      moved.inventory = []; moved.potHp = 0; moved.potMp = 0;
+      moved.inventory = []; stripPotionCounter(moved);
       seller.profile.characters[sellerSlot] = null;
       if (isObj(seller.server?.buffsBySlot)) delete seller.server.buffsBySlot[sellerSlot];
       // Marcelo 2026-12-21: vendeu o Espadachim, nao tem mais a classe
@@ -7908,17 +8169,17 @@ export function createGameServer(options = {}) {
         if (c && Array.isArray(c.friends)) c.friends = c.friends.filter(f => !(f.accountKey === listing.sellerAccountKey && f.slotIndex === sellerSlot));
     }
     // Entrega primeiro: se nao couber, saldo e anuncio ficam intactos.
-    if (listing.sourceType === 'potHp' || listing.sourceType === 'potMp') {
-      deliverOrOverflow(accountKey, listing.sourceType, listing.quantity, slotIndex);
-    } else if (listing.sourceType === 'character') {
+    // Anuncio legado do contador compra igual item: mochila/bau ou recusa.
+    if (listing.sourceType === 'character') {
       // personagem ja transferido acima, na mesma transacao
     } else {
-      registerItem(listing.sellerAccountKey, listing.item, 'market-buy', { transfer: true });
-      if (!deliverToAccount(accountKey, listing.item, listing.quantity, slotIndex)) {
+      const buyItem = listing.item || makePotionItem(listing.sourceType, Math.min(100, listing.quantity || 1));
+      registerItem(listing.sellerAccountKey, buyItem, 'market-buy', { transfer: true });
+      if (!deliverToAccount(accountKey, buyItem, listing.quantity, slotIndex)) {
         return { ok: false, reason: 'Comprador sem espaço na mochila e no baú.', glorys: gloryBalanceOf(buyer), priceGlorys };
       }
-      buyerGuard = recordDeliveryGuard(accountKey, slotIndex, listing.item);
-      lowerLootGuardsForStack(listing.sellerAccountKey, listing.item, listing.quantity);
+      buyerGuard = recordDeliveryGuard(accountKey, slotIndex, buyItem);
+      lowerLootGuardsForStack(listing.sellerAccountKey, buyItem, listing.quantity);
     }
     ensureGlorysLedger(store); // baseline antes de qualquer saldo mexer
     const buyerBeforeGlorys = gloryBalanceOf(buyer);
@@ -7979,9 +8240,9 @@ export function createGameServer(options = {}) {
   }
 
   // Compra de pocao no Vendedor NPC (estoque do sistema, infinito):
-  // atomica e idempotente por requestId. Debita Glorys, entrega no
-  // contador do personagem e grava receita do sistema no livro razao,
-  // separada da taxa de venda entre jogadores. Saldo insuficiente: nada muda.
+  // atomica e idempotente por requestId. Entrega item na mochila/bau e
+  // debita Glorys, gravando receita do sistema no livro razao, separada
+  // da taxa de venda entre jogadores. Saldo ou espaco insuficiente: nada muda.
   function npcBuyPotion(accountKey, { kind = null, quantity = 1, slotIndex = null, requestId = null } = {}) {
     const account = store.accounts[accountKey];
     if (!account) return { ok: false, reason: 'Conta não encontrada.' };
@@ -7993,19 +8254,23 @@ export function createGameServer(options = {}) {
     const rid = typeof requestId === 'string' && /^[A-Za-z0-9_.:-]{1,100}$/.test(requestId) ? requestId : null;
     if (rid && account.server.npcPotionRequests[rid]) {
       const rec = account.server.npcPotionRequests[rid];
+      const dupChar = account.profile.characters[slotIndex] || account.profile.characters.find(Boolean);
       return { ok: true, duplicate: true, requestId: rid, kind: rec.kind, quantity: rec.quantity,
         priceGlorys: rec.priceGlorys, glorys: gloryBalanceOf(account),
-        potHp: account.profile.characters[slotIndex]?.potHp ?? null, potMp: account.profile.characters[slotIndex]?.potMp ?? null };
+        ...potionTotalsOf(dupChar), potionStacks: potionStacksOf(dupChar) };
     }
     const priceGlorys = NPC_POTION_PRICES[kind] * qty;
     if (gloryBalanceOf(account) < priceGlorys)
       return { ok: false, reason: 'Saldo de Glorys insuficiente.', glorys: gloryBalanceOf(account), priceGlorys };
     const char = (Number.isInteger(slotIndex) && account.profile.characters[slotIndex]) || account.profile.characters.find(Boolean);
     if (!char) return { ok: false, reason: 'Personagem não encontrado.' };
+    const potionItem = makePotionItem(kind, qty);
+    const destination = deliverToAccount(accountKey, potionItem, qty, account.profile.characters.indexOf(char));
+    if (!destination) return { ok: false, reason: 'Mochila e baú cheios. Libere espaço para comprar a poção. Nada foi debitado.', glorys: gloryBalanceOf(account), priceGlorys };
+    const guard = recordDeliveryGuard(accountKey, account.profile.characters.indexOf(char), potionItem);
     ensureGlorysLedger(store);
     const before = gloryBalanceOf(account);
     account.server.glorys = before - priceGlorys;
-    char[kind] = (char[kind] || 0) + qty;
     const saleId = newId('npcpotion');
     recordGlorysMovement(store, { id: saleId, type: 'npc_potion_sale', accountKey, account,
       amount: -priceGlorys, availableDelta: -priceGlorys, availableAfter: before - priceGlorys,
@@ -8020,7 +8285,8 @@ export function createGameServer(options = {}) {
     bumpRevision(accountKey, 'npc-potion');
     recomputeLedger();
     return { ok: true, duplicate: false, requestId: rid, kind, quantity: qty, priceGlorys,
-      glorys: account.server.glorys, potHp: char.potHp || 0, potMp: char.potMp || 0, saleId };
+      glorys: account.server.glorys, ...potionTotalsOf(char), potionStacks: potionStacksOf(char),
+      destination, lootGuardId: guard?.id || null, saleId };
   }
 
   // Autoataque Pro (Beta 4.9): desbloqueio vitalicio da CONTA por
@@ -8319,7 +8585,7 @@ export function createGameServer(options = {}) {
     const physical = physicalCount(rows);
     if (!item.stackable) return physical < INVENTORY_CAP;
     let room = Math.max(0, INVENTORY_CAP - physical) * stackCapOf(item);
-    for (const ex of rows) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(item)) room += Math.max(0, stackCapOf(item) - (ex.count || 1));
+    for (const ex of rows) if (ex.stackable && stackKeyOf(ex) === stackKeyOf(item) && (isMaterialKind(item) || !!ex.locked === !!item.locked)) room += Math.max(0, stackCapOf(item) - (ex.count || 1));
     return room >= quantity;
   }
   function validatePartyItemSend(sender, target, itemId) {
@@ -10841,7 +11107,7 @@ export function createGameServer(options = {}) {
   // ---------- Acoes de item autoritativas (Marcelo 2026-12-16) ----------
   // Navegador so manda a intencao; quem consome, rola RNG e aplica e o
   // servidor. Fortify (falha 15%/30%, cai p/ +9 acima de +10), alicate
-  // (40%), socket, sintese, comida, pocao p/ contador e expansao de bau
+  // (40%), socket, sintese, comida e expansao de bau
   // nao acontecem mais no cliente nem pelo snapshot PUT.
   function handleItemAction(c, msg) {
     const char = storedChar(c); if (!char || !c.player) return;
@@ -10869,7 +11135,7 @@ export function createGameServer(options = {}) {
     }
     account.server.pets = normalizePets(account.server.pets);
     const pets = account.server.pets;
-    if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr', 'petResetAttrs', 'storePotion', 'withdrawPotion'].includes(action) && !requestId)
+    if (['expandPetInventory', 'petDeposit', 'petWithdraw', 'petAllocateAttr', 'petResetAttrs'].includes(action) && !requestId)
       return fail('Ação do pet precisa de confirmação. Tente de novo.');
     const findOwned = id => {
       const cleanId = sanitizedItemId(id || '');
@@ -11032,52 +11298,9 @@ export function createGameServer(options = {}) {
       if (!used.ok) return fail(used.message);
       result = { ok: true, teleported: true, x: used.x, y: used.y, phase: used.phase, cityName: used.cityName };
     } else if (action === 'storePotion' || action === 'withdrawPotion') {
-      // Beta 4.14 (Marcelo): contador Q/R nao e beco sem saida. Retirar
-      // do contador para a mochila em pilhas (teto 100) e devolver da
-      // mochila para o contador, parcial ou tudo, HP e mana separados.
-      // Servidor manda nas quantidades; requestId torna duplo clique e
-      // retry idempotentes; mochila cheia recusa sem perder nada.
-      const kind = (msg.kind === 'potHp' || msg.kind === 'potMp') ? msg.kind : null;
-      if (action === 'withdrawPotion') {
-        if (!kind) return fail('Poção inválida.');
-        const qty = Number(msg.quantity);
-        if (!Number.isInteger(qty) || qty < 1) return fail('Quantidade inválida para retirar do contador.');
-        if ((char[kind] || 0) < qty) return fail('Contador sem poções suficientes. Nada foi retirado.');
-        const item = normalizeItem({ id: newId('item'), kind: kind === 'potHp' ? 'potion_hp' : 'potion_mp', level: 1, count: Math.min(100, qty) });
-        if (!roomForItem(char.inventory, INVENTORY_CAP, item, qty))
-          return fail('Mochila cheia para essa quantidade. Libere espaço ou retire menos. Nada saiu do contador.');
-        char[kind] -= qty;
-        lowerLootGuardsForPotion(c.accountKey, c.slotIndex, kind, char[kind]);
-        registerItem(c.accountKey, item, 'potion-counter-withdraw');
-        addItemToList(char.inventory, item, qty);
-        recordDeliveryGuard(c.accountKey, c.slotIndex, item);
-        result = { ok: true, kind, quantity: qty, potHp: char.potHp || 0, potMp: char.potMp || 0 };
-      } else if (kind) {
-        const itemKind = kind === 'potHp' ? 'potion_hp' : 'potion_mp';
-        const available = countStack(itemKind); // pilha travada nunca entra
-        const qty = msg.quantity === undefined ? available : Number(msg.quantity);
-        if (!available) return fail('Sem poção destravada na mochila para guardar no contador.');
-        if (!Number.isInteger(qty) || qty < 1 || qty > available)
-          return fail('Quantidade inválida: a mochila tem ' + available + ' destravadas. Nada foi guardado.');
-        consumeStack(itemKind, qty);
-        char[kind] = (char[kind] || 0) + qty;
-        recordDeliveryGuard(c.accountKey, c.slotIndex, kind);
-        result = { ok: true, kind, quantity: qty, potHp: char.potHp || 0, potMp: char.potMp || 0 };
-      } else {
-        const found = findOwned(msg.itemId);
-        if (!found || (found.item.kind !== 'potion_hp' && found.item.kind !== 'potion_mp') || found.where !== 'inventory') return fail('Poção não encontrada na mochila.');
-        if (found.item.locked) return fail('Poção travada. Destrave para guardar no contador.');
-        const k2 = found.item.kind === 'potion_hp' ? 'potHp' : 'potMp';
-        const qty = msg.quantity === undefined ? (found.item.count || 1) : Number(msg.quantity);
-        if (!Number.isInteger(qty) || qty < 1 || qty > (found.item.count || 1))
-          return fail('Quantidade inválida para essa pilha. Nada foi guardado.');
-        lowerLootGuardsForStack(c.accountKey, found.item, qty);
-        if (qty >= (found.item.count || 1)) char.inventory = char.inventory.filter(i => i.id !== found.item.id);
-        else found.item.count -= qty;
-        char[k2] = (char[k2] || 0) + qty;
-        recordDeliveryGuard(c.accountKey, c.slotIndex, k2);
-        result = { ok: true, kind: k2, quantity: qty, potHp: char.potHp || 0, potMp: char.potMp || 0 };
-      }
+      // Beta 4.16: contador aposentado. Cliente velho recebe recusa
+      // clara e nada se move; pocao mora na mochila e bebe com Q/R.
+      return fail('Poção agora mora na mochila: Q bebe HP e R bebe mana direto do inventário. Nada foi movido.');
     } else if (action === 'expandChest') {
       if (countStack('chest_expansion') < 1) return fail('Sem Expansão de Baú na mochila.');
       consumeStack('chest_expansion', 1);
@@ -11412,8 +11635,8 @@ export function createGameServer(options = {}) {
     return;
   }
   // Pocao autoritativa (manual e automatica do Pro usam o MESMO
-  // caminho: estoque do personagem, cooldown de 10s por tipo gravado
-  // no personagem, cura 32% HP / 40% mana). Retorna {ok} ou {ok:false,
+  // caminho: pilha destravada da mochila, cooldown de 10s por tipo
+  // gravado no personagem, cura 32% HP / 40% mana). Retorna {ok} ou {ok:false,
   // reason}; quem chama decide se avisa (manual avisa, automatica nao
   // spamma erro quando esta sem pocao ou em cooldown).
   function usePotionFor(c, kind) {
@@ -11423,11 +11646,15 @@ export function createGameServer(options = {}) {
     c.potReadyAt = c.potReadyAt || {};
     if (!isObj(char.potReadyAt)) char.potReadyAt = {};
     c.potReadyAt[kind] = Math.max(c.potReadyAt[kind] || 0, char.potReadyAt[kind] || 0);
-    const vitalsNow = rejected => ({ type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, potHp: char.potHp || 0, potMp: char.potMp || 0, potionKind: kind, potionRejected: !!rejected });
+    const vitalsNow = rejected => ({ type: 'vitals', hp: Math.round(c.player.hp), maxHp: c.player.maxHp, mana: Math.round(c.player.mana), maxMana: c.player.maxMana, ...potionTotalsOf(char), potionStacks: potionStacksOf(char), potionKind: kind, potionRejected: !!rejected });
     if (now < (c.potReadyAt[kind] || 0)) { send(c, vitalsNow(true)); return { ok: false, reason: 'cooldown' }; }
-    if ((char[kind] || 0) < 1) { send(c, vitalsNow(true)); return { ok: false, reason: 'empty' }; }
-    char[kind]--;
-    lowerLootGuardsForPotion(c.accountKey, c.slotIndex, kind, char[kind]);
+    const taken = consumePotionFromBag(char, kind, 1);
+    if (!taken) {
+      send(c, vitalsNow(true));
+      const onlyLocked = (char.inventory || []).some(i => i.kind === potionItemKindOf(kind) && i.locked);
+      return { ok: false, reason: onlyLocked ? 'locked' : 'empty' };
+    }
+    for (const { item, take } of taken) lowerLootGuardsForStack(c.accountKey, item, take);
     c.potReadyAt[kind] = now + 10000; char.potReadyAt[kind] = c.potReadyAt[kind];
     if (kind === 'potHp') c.player.hp = Math.min(c.player.maxHp, c.player.hp + c.player.maxHp * 0.32);
     else c.player.mana = Math.min(c.player.maxMana, c.player.mana + c.player.maxMana * 0.4);
@@ -11462,10 +11689,12 @@ export function createGameServer(options = {}) {
     if (!isChestClaim && Math.hypot(drop.x - c.player.x, drop.y - c.player.y) > 140) return fail('Longe demais do drop.');
     const char = storedChar(c); if (!char) return fail('Personagem não encontrado.');
     delete store.pendingDrops[drop.id]; // claim: ninguem mais pega este drop
-    let reward, destination = 'counter';
+    let reward, destination;
     if (drop.type === 'potHp' || drop.type === 'potMp') {
-      char[drop.type] = (char[drop.type] || 0) + 1;
-      reward = { rewardId: 'drop:' + drop.id, potions: { [drop.type]: 1 } };
+      drop.item = makePotionItem(drop.type, 1);
+      destination = deliverToAccount(accountKey, drop.item, 1, c.slotIndex);
+      if (!destination) { delete drop.item; store.pendingDrops[drop.id] = drop; return fail('Mochila e baú cheios. O drop continua no chão até expirar.', 'full'); }
+      reward = { rewardId: (isChestClaim ? 'boss-chest:' : 'drop:') + drop.id, items: [clone(drop.item)] };
     } else {
       destination = deliverToAccount(accountKey, drop.item, drop.item.count || 1, c.slotIndex);
       if (!destination) { store.pendingDrops[drop.id] = drop; return fail('Mochila e baú cheios. O drop continua no chão até expirar.', 'full'); }
@@ -11483,7 +11712,7 @@ export function createGameServer(options = {}) {
     saveSoon();
     const claimed = { requestId: requestId || null, dropId: drop.id, label: drop.label, destination, reward,
       profile: publicProfile(accountKey), revision: account.revision, slotIndex: c.slotIndex,
-      potHp: char.potHp || 0, potMp: char.potMp || 0, lootGuardId: guard?.id || null };
+      ...potionTotalsOf(char), potionStacks: potionStacksOf(char), lootGuardId: guard?.id || null };
     broadcastMap(dropMapId(drop), { type: 'dropRemoved', dropId: drop.id, pickerId: c.id });
     send(c, { type: 'dropPicked', dropId: drop.id, label: drop.label, destination });
     if (isChestClaim) send(c, { type: 'bossChestClaimed', chestId: drop.id, ...claimed });
@@ -11649,7 +11878,8 @@ export function createGameServer(options = {}) {
         const kind = msg.kind === 'mp' || msg.kind === 'potMp' ? 'potMp' : 'potHp';
         const result = usePotionFor(c, kind);
         if (!result.ok && result.reason === 'cooldown') return send(c, { type: 'error', message: 'Poção em cooldown (10s).' });
-        if (!result.ok && result.reason === 'empty') return send(c, { type: 'error', message: 'Sem poção.' });
+        if (!result.ok && result.reason === 'locked') return send(c, { type: 'error', message: kind === 'potHp' ? 'Poção de HP travada na mochila. Destrave para beber com Q.' : 'Poção de Mana travada na mochila. Destrave para beber com R.' });
+        if (!result.ok && result.reason === 'empty') return send(c, { type: 'error', message: kind === 'potHp' ? 'Sem Poção de HP na mochila.' : 'Sem Poção de Mana na mochila.' });
         return;
       }
       case 'useElixir': {
@@ -11934,7 +12164,10 @@ export function createGameServer(options = {}) {
         if (!result.ok) return sendSpecificError('marketError', result.reason);
         send(c, { type: 'npcPotionBought', requestId: msg.requestId || null, duplicate: !!result.duplicate,
           kind: result.kind, quantity: result.quantity, priceGlorys: result.priceGlorys,
-          glorys: result.glorys, potHp: result.potHp, potMp: result.potMp });
+          glorys: result.glorys, potHp: result.potHp, potMp: result.potMp,
+          potionStacks: result.potionStacks || [], destination: result.destination || null,
+          lootGuardId: result.lootGuardId || null,
+          profile: publicProfile(accountKey), revision: store.accounts[accountKey]?.revision || 0 });
         send(c, { type: 'marketState', ...marketStateFor(accountKey) });
         return;
       }
@@ -12243,23 +12476,22 @@ export function createGameServer(options = {}) {
       : { autoPotionHp: false, levelLimiter: false, collectItems: false, wholeMap: false, autoReturnScroll: false, noUncommon: false };
     // Beta 4.14: painel aberto nao pausa nada. Caca, movimento,
     // coleta e PROTECAO (pocao/pergaminho abaixo) seguem valendo.
-    // Pocao HP automatica (Pro): so HP, abaixo de 50%, contador potHp
-    // (tecla Q), nao item potion_hp da mochila; mesmo cooldown de 10s
-    // do uso manual. Pre-checa para nao spammar vitals.
+    // Pocao HP automatica (Pro): so HP, abaixo de 50% (exatamente 50%
+    // nao bebe), pilha destravada da mochila, mesmo cooldown de 10s do
+    // Q manual. Pre-checa para nao spammar vitals.
     if (options.autoPotionHp && c.player.hp > 0 && c.player.hp < c.player.maxHp * 0.5) {
-      if ((char.potHp || 0) <= 0) {
+      if (potionBagQty(char, 'potHp') <= 0) {
         if (!aa.potionWarning) { aa.potionWarning = true;
-          const naMochila = (char.inventory || []).filter(i => i.kind === 'potion_hp' && !i.locked)
-            .reduce((n, i) => n + (i.count || 1), 0);
-          send(c, { type: 'error', message: 'Autoataque Pro: contador de HP (Q) zerado'
-            + (naMochila ? ', mas há ' + naMochila + ' Poção de HP na mochila. Abra o inventário e use Guardar no contador: a mochila não é consumida escondida.' : ' e sem Poção de HP na mochila.')
+          const travada = (char.inventory || []).some(i => i.kind === 'potion_hp' && i.locked);
+          send(c, { type: 'error', message: 'Autoataque Pro: sem Poção de HP destravada na mochila'
+            + (travada ? ' (a que tem está travada, destrave para o automático beber).' : '.')
             + ' Autoataque continua sem poção automática.' });
           sendAutoAttackState(c, true); }
       } else if (now >= Math.max(c.potReadyAt?.potHp || 0, char.potReadyAt?.potHp || 0)) {
         aa.potionWarning = false;
         usePotionFor(c, 'potHp');
       }
-    } else if (aa.potionWarning && ((char.potHp || 0) > 0 || c.player.hp >= c.player.maxHp * 0.5)) {
+    } else if (aa.potionWarning && (potionBagQty(char, 'potHp') > 0 || c.player.hp >= c.player.maxHp * 0.5)) {
       aa.potionWarning = false; // repôs ou curou: aviso e HUD limpam
       sendAutoAttackState(c, true);
     }
@@ -13028,14 +13260,16 @@ export function createGameServer(options = {}) {
       if (int(snap.level, 1, currentLevelCap(), 0) !== level) return null;
       const attrSum = ATTRS.reduce((sum, k) => sum + int(snap.attrs?.[k], 5, 100000, 5), 0);
       if (attrSum > attrBudget(level)) return null;
+      const localCounter = { potHp: int(snap.potHp, 0, 999, 0), potMp: int(snap.potMp, 0, 999, 0) };
       snapshot = normalizeCharacter({ ...snap, name, classId: raw.classId, level,
         createdAt: createdAt || atMs, reviveExtra: false, friendCode: null, friends: [],
-        potHp: int(snap.potHp, 0, 999, 0), potMp: int(snap.potMp, 0, 999, 0),
         kills: int(snap.kills, 0, 1000000, 0),
         playSeconds: int(snap.playSeconds, 0, LOCAL_MEMORIAL_MAX_AGE_MS / 1000, 0),
         inventory: (Array.isArray(snap.inventory) ? snap.inventory : []).slice(0, 40) },
         int(raw.slotIndex, 0, MAX_CHARACTER_SLOTS - 1, 0));
       if (!snapshot) return null;
+      addPotionToList(snapshot.inventory, 'potHp', localCounter.potHp, Infinity);
+      addPotionToList(snapshot.inventory, 'potMp', localCounter.potMp, Infinity);
       snapshot.hp = Math.max(1, snapshot.hp);
       // Item ja presente em qualquer perfil/escrow ou registrado p/ outra
       // conta nao entra: snapshot local nao clona item.
@@ -13318,7 +13552,7 @@ export function createGameServer(options = {}) {
       const base = best ? clone(best.char) : {
         name: entry.name, classId: entry.classId, level: entry.level, xp: 0,
         attrs: Object.fromEntries(ATTRS.map(k => [k, 5])), inventory: [], equipment: {},
-        potHp: 0, potMp: 0, kills: 0, playSeconds: entry.seconds || 0, createdAt: entry.createdAt || Date.now(),
+        kills: 0, playSeconds: entry.seconds || 0, createdAt: entry.createdAt || Date.now(),
         stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 }, bestiary: {},
       };
       base.name = entry.name; base.classId = entry.classId;
@@ -13332,7 +13566,14 @@ export function createGameServer(options = {}) {
         base.stats.rareItems = Math.max(base.stats.rareItems || 0, int(body.rareItems, 0, 10_000_000, 0));
       }
       base.x = CITY_CENTER.x; base.y = CITY_CENTER.y + 360; base.slotIndex = slot; base.reviveExtra = reviveIsExtra;
+      const reviveCounter = { potHp: int(base.potHp, 0, 100000, 0), potMp: int(base.potMp, 0, 100000, 0) };
       let char = normalizeCharacter(base, slot);
+      if (char && (reviveCounter.potHp > 0 || reviveCounter.potMp > 0)) {
+        addPotionToList(char.inventory, 'potHp', reviveCounter.potHp, Infinity);
+        addPotionToList(char.inventory, 'potMp', reviveCounter.potMp, Infinity);
+        const marker = potionMigrationMarker(currentAccount);
+        marker.chars[String(slot)] = { createdAt: char.createdAt || null, name: char.name, potHp: reviveCounter.potHp, potMp: reviveCounter.potMp, at: Date.now() };
+      }
       if (!char) return { ok: false, status: 422, reason: 'Snapshot/backup do personagem é inválido.' };
       // Item que ja esta no perfil/escrow/drop pendente nao volta duplicado,
       // nem item cujo registro ja e de outra conta (vendido do bau apos a
@@ -13367,7 +13608,7 @@ export function createGameServer(options = {}) {
       if (guild && (guildChanged || guildRestored)) for (const k of Object.keys(guild.members)) if (k !== entry.accountKey) bumpRevision(k, 'admin-revive-guild');
       recomputeLedger();
       return { ok: true, revived: true, alreadyAlive: false, partial: !exact, source: best?.source || 'memorial-partial', backupSlot: best?.backupSlot || null, backupStoreRevision: best?.storeRevision || null, skippedItems, guildPreserved: !!guild, guildRestored, guildName: guild?.name || null, partyRestored: false, slotIndex: slot, reviveExtra: !!char.reviveExtra, extraSlot: !!char.reviveExtra,
-        character: { name: char.name, classId: char.classId, level: char.level, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0, inventoryItems: char.inventory.length, equippedItems: Object.keys(char.equipment).length, potHp: char.potHp, potMp: char.potMp } };
+        character: { name: char.name, classId: char.classId, level: char.level, xp: Math.floor(char.xp || 0), kills: char.kills || 0, drops: char.stats?.drops || 0, rareItems: char.stats?.rareItems || 0, inventoryItems: char.inventory.length, equippedItems: Object.keys(char.equipment).length, ...potionTotalsOf(char) } };
     });
     if (result.ok && result.revived) { recoverableCache = { at: 0, entries: [], signature: '', diagnostics: null }; bumpRevision(entry.accountKey, 'admin-revive'); saveSoon(true); }
     return result;
@@ -14821,7 +15062,7 @@ export function createGameServer(options = {}) {
         attackSpeedVersion: ATTACK_SPEED_VERSION,
         attrs: Object.fromEntries(ATTRS.map(k => [k, 5])),
         x: CITY_CENTER.x, y: CITY_CENTER.y + 360,
-        hp: 1, mana: 1, potHp: 0, potMp: 0,
+        hp: 1, mana: 1,
         inventory: [], equipment: {}, createdAt: now, kills: 0,
         playSeconds: 0, stats: { elites: 0, bossKills: 0, bridges: {}, rareItems: 0, drops: 0, deaths: 0 },
         tutorial: { step: 0, done: false, skipped: false },
@@ -15688,7 +15929,7 @@ export function createGameServer(options = {}) {
     };
     const outdatedJson = () => { outdatedRefusals.httpEconomic++;
       return json(426, { ok: false, code: 'client_outdated', reason: CLIENT_OUTDATED_MESSAGE }); };
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), outdatedRefusals: { ...outdatedRefusals }, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, autoAttackMinLevel: AUTO_ATTACK_MIN_LEVEL, autoAttackPanel: true, autoAttackSwitchV2: true, autoAttackDefaults: { ...AUTO_ATTACK_DEFAULT_OPTIONS }, autoAttackProPriceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, autoAttackBasicRadius: AUTO_ATTACK_BASIC_RADIUS, returnScrollPriceGlorys: RETURN_SCROLL_PRICE_GLORYS, returnScrollSystemStock: RETURN_SCROLL_SYSTEM_STOCK, returnScrollStackCap: RETURN_SCROLL_STACK_CAP, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), outdatedRefusals: { ...outdatedRefusals }, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, autoAttackMinLevel: AUTO_ATTACK_MIN_LEVEL, autoAttackPanel: true, autoAttackSwitchV2: true, autoAttackDefaults: { ...AUTO_ATTACK_DEFAULT_OPTIONS }, autoAttackProPriceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, autoAttackBasicRadius: AUTO_ATTACK_BASIC_RADIUS, returnScrollPriceGlorys: RETURN_SCROLL_PRICE_GLORYS, returnScrollSystemStock: RETURN_SCROLL_SYSTEM_STOCK, returnScrollStackCap: RETURN_SCROLL_STACK_CAP, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, potionInventoryOnly: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda

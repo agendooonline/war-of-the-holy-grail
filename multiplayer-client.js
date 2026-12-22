@@ -395,7 +395,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.15-20261222-inventario-abre';
+  const BUILD_ID = 'v4.16-20261222-pocao-inventario';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -1257,8 +1257,10 @@
       merged.kills = Math.max(lc.kills || 0, sc.kills || 0);
       merged.playSeconds = Math.max(lc.playSeconds || 0, sc.playSeconds || 0);
       merged.stats = { ...(sc.stats || {}) }; for (const k of ['elites','bossKills','rareItems','drops']) merged.stats[k] = Math.max(lc.stats?.[k] || 0, sc.stats?.[k] || 0);
-      merged.potHp = Math.max(lc.potHp || 0, sc.potHp || 0);
-      merged.potMp = Math.max(lc.potMp || 0, sc.potMp || 0);
+      // Beta 4.16: contador do espelho local e descartado ao adotar o
+      // perfil do servidor (ele ja migrou para pilhas). Sem max(potHp),
+      // senao a pocao duplicava ou ressuscitava.
+      delete merged.potHp; delete merged.potMp; delete merged.potionOverflow;
       // Atributos: soma maior vence (pontos gastos nao somem), mas reset
       // local ainda nao confirmado tambem vence: soma menor com
       // pergaminho consumido, ou gratis usada, e intencao nova, nao
@@ -2265,12 +2267,39 @@
     return false;
   }
   function givePotions(kind, quantity) {
-    const qty = Math.max(0, Math.floor(num(quantity)));
+    // Beta 4.16: pocao de chefe/bundle legado entra como item da
+    // mochila ou do bau, em pilhas de ate 100. Nunca contador.
+    let qty = Math.max(0, Math.floor(num(quantity)));
     if (!qty) return true;
-    if (game && (kind === 'potHp' || kind === 'potMp')) { game.player[kind] = (game.player[kind] || 0) + qty; return true; }
-    const item = typeof potionListingItem === 'function' ? potionListingItem(kind, qty)
-      : { id: requestId('potion'), kind: kind === 'potHp' ? 'potion_hp' : 'potion_mp', name: kind === 'potHp' ? '🧪 Poção de HP' : '🔵 Poção de Mana', rarity: 'common', level: 1, count: qty, locked: false };
-    return giveItem(item);
+    while (qty > 0) {
+      const chunk = Math.min(100, qty);
+      const item = typeof potionListingItem === 'function' ? potionListingItem(kind, chunk)
+        : { id: requestId('potion'), kind: kind === 'potHp' ? 'potion_hp' : 'potion_mp', name: kind === 'potHp' ? '🧪 Poção de HP' : '🔵 Poção de Mana', rarity: 'common', level: 1, count: chunk, locked: false, stackable: true };
+      if (!giveItem(item)) return false;
+      qty -= chunk;
+    }
+    return true;
+  }
+  function bagPotionQty(kind) {
+    if (!game) return 0;
+    if (typeof potionBagQty === 'function') return potionBagQty(game.player, kind);
+    const itemKind = kind === 'potHp' ? 'potion_hp' : 'potion_mp';
+    return game.player.inventory.filter(i => i.kind === itemKind && !i.locked).reduce((n, i) => n + (i.count || 1), 0);
+  }
+  function consumeBagPotion(kind, quantity) {
+    if (!game) return false;
+    const itemKind = kind === 'potHp' ? 'potion_hp' : 'potion_mp';
+    if (typeof consumeFromInventory === 'function') return consumeFromInventory(game.player, i => i.kind === itemKind, quantity);
+    return false;
+  }
+  // Vitals/NPC mandam as pilhas destravadas autoritativas da mochila:
+  // troca so elas, preservando travada e o resto do inventario.
+  function reconcilePotionStacks(stacks) {
+    if (!game || !Array.isArray(stacks)) return;
+    const keep = game.player.inventory.filter(i => !((i.kind === 'potion_hp' || i.kind === 'potion_mp') && !i.locked));
+    const fresh = stacks.map(item => { const copy = clone(item); if (copy && typeof normalizeItem === 'function') normalizeItem(copy); return copy; }).filter(Boolean);
+    game.player.inventory = typeof normalizeStackList === 'function' ? normalizeStackList([...keep, ...fresh]) : [...keep, ...fresh];
+    delete game.player.potHp; delete game.player.potMp; delete game.player.potionOverflow;
   }
   function giveBundle(bundle) {
     if (!bundle) return true;
@@ -2316,7 +2345,7 @@
     if (escrowEmpty(escrow)) return true;
     if (!game) return false;
     const p = game.player;
-    if ((p.potHp || 0) < (escrow.potHp || 0) || (p.potMp || 0) < (escrow.potMp || 0)) return false;
+    if (bagPotionQty('potHp') < (escrow.potHp || 0) || bagPotionQty('potMp') < (escrow.potMp || 0)) return false;
     const trial = clone(p.inventory) || [];
     for (const wanted of escrow.items || []) {
       let remaining = wanted.stackable ? (wanted.count || 1) : 1;
@@ -2331,7 +2360,8 @@
       if (remaining > 0) return false;
     }
     p.inventory = trial.filter(item => !item.stackable || (item.count || 0) > 0);
-    p.potHp -= escrow.potHp || 0; p.potMp -= escrow.potMp || 0;
+    if (escrow.potHp && !consumeBagPotion('potHp', escrow.potHp)) return false;
+    if (escrow.potMp && !consumeBagPotion('potMp', escrow.potMp)) return false;
     if (typeof saveGame === 'function') saveGame();
     return true;
   }
@@ -2349,21 +2379,19 @@
     return { items: [item], potHp: 0, potMp: 0, sourceType: 'item', quantity: qty };
   }
   function takePotionEscrow(kind, quantity) {
+    // Beta 4.16: anuncia tirando das pilhas destravadas da mochila,
+    // anuncio nasce item normal. Nome mantido para os chamadores.
     if (!game || (kind !== 'potHp' && kind !== 'potMp')) return null;
     const qty = clampNum(Math.floor(num(quantity, 1)), 1, 100);
-    if ((game.player[kind] || 0) < qty) return null;
-    game.player[kind] -= qty;
+    if (bagPotionQty(kind) < qty) return null;
+    if (!consumeBagPotion(kind, qty)) return null;
     if (typeof saveGame === 'function') saveGame();
     const item = typeof potionListingItem === 'function' ? potionListingItem(kind, qty) : null;
-    return { items: [], payloadItem: item, potHp: kind === 'potHp' ? qty : 0, potMp: kind === 'potMp' ? qty : 0, sourceType: kind, quantity: qty };
+    return { items: item ? [item] : [], payloadItem: item, potHp: 0, potMp: 0, sourceType: 'item', quantity: qty };
   }
   function takePaymentEscrow(payment) {
     if (!game || !payment) return null;
-    if (payment.type === 'potion') {
-      const escrow = takePotionEscrow(payment.kind, payment.quantity);
-      if (escrow) { escrow.items = []; escrow.payloadItem = null; }
-      return escrow;
-    }
+    if (payment.type === 'potion') return takePotionEscrow(payment.kind, payment.quantity);
     const p = game.player, escrow = { items: [], potHp: 0, potMp: 0, sourceType: 'item', quantity: payment.quantity || 0 };
     const parts = [...(payment.parts || [])].sort((a, b) => b.index - a.index);
     for (const part of parts) {
@@ -2615,7 +2643,7 @@
   const marketFeeGlorysMp = price => Math.max(1, Math.floor(price * 5 / 100));
   const SAFE_LISTING_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
   function normalizeServerListing(raw) {
-    if (!raw || (!raw.item && raw.sourceType !== 'character')) return null;
+    if (!raw || (!raw.item && raw.sourceType !== 'character' && raw.sourceType !== 'potHp' && raw.sourceType !== 'potMp')) return null;
     const rawId = raw.id || raw.listingId;
     if (typeof rawId !== 'string' || !SAFE_LISTING_ID_RE.test(rawId)) return null; // id fora da whitelist: descarta
     const listing = clone(raw);
@@ -2630,12 +2658,15 @@
     listing.mine = raw.mine === true || raw.isMine === true ||
       (!!myAccountId && listing.ownerId === myAccountId) ||
       (!!game && !!game.account && listing.ownerId === game.account.ownerId);
-    listing.sourceType = ['potHp', 'potMp', 'character'].includes(raw.sourceType) ? raw.sourceType : 'item';
+    listing.sourceType = raw.sourceType === 'character' ? 'character' : 'item'; // legado do contador vira item
     listing.quantity = clampNum(Math.floor(num(raw.quantity, raw.item?.count || 1)), 1, 100);
     listing.priceGlorys = Number.isInteger(raw.priceGlorys) && raw.priceGlorys > 0 ? raw.priceGlorys : null;
     delete listing.want; delete listing.offers;
     listing.character = raw.character || null;
-    listing.item = raw.item ? clone(raw.item) : { id: 'char-' + rawId, kind: 'character', name: '👤 ' + (raw.character?.name || 'Personagem') + ' · ' + (raw.character?.className || '') + ' Nv ' + (raw.character?.level || 1), desc: 'Personagem vazio: sem equipamento, sem inventário e sem poções. Pets, guild, baú e Glorys não vão junto.', rarity: 'mythic', level: raw.character?.level || 1 };
+    listing.item = raw.item ? clone(raw.item) : (raw.sourceType === 'potHp' || raw.sourceType === 'potMp')
+      ? (typeof potionListingItem === 'function' ? potionListingItem(raw.sourceType, listing.quantity)
+        : { id: 'potion-' + rawId, kind: raw.sourceType === 'potHp' ? 'potion_hp' : 'potion_mp', name: raw.sourceType === 'potHp' ? '🧪 Poção de HP' : '🔵 Poção de Mana', rarity: 'common', level: 1, locked: false, stackable: true })
+      : { id: 'char-' + rawId, kind: 'character', name: '👤 ' + (raw.character?.name || 'Personagem') + ' · ' + (raw.character?.className || '') + ' Nv ' + (raw.character?.level || 1), desc: 'Personagem vazio: sem equipamento, sem inventário e sem poções. Pets, guild, baú e Glorys não vão junto.', rarity: 'mythic', level: raw.character?.level || 1 };
     listing.item.count = listing.quantity; listing.item.locked = false;
     if (typeof normalizeItem === 'function') normalizeItem(listing.item);
     listing.createdAt = raw.createdAt || Date.now();
@@ -2751,6 +2782,8 @@
       else {
         const idx = game?.player?.inventory?.findIndex(i => i && wanted && i.id === wanted.id && !i.locked);
         if (idx >= 0) fresh = takeInventoryEscrow(idx, quantity);
+        else if (wanted && (wanted.kind === 'potion_hp' || wanted.kind === 'potion_mp'))
+          fresh = takePotionEscrow(wanted.kind === 'potion_hp' ? 'potHp' : 'potMp', quantity);
       }
       if (!fresh) { toastSafe('Item não está mais disponível para anunciar. Nada foi anunciado.', 5200); renderPanel(true); return; }
       const req = requestId('market');
@@ -2802,7 +2835,7 @@
     if ([...pendingOps.values()].some(o => o.kind === 'npcPotion')) return true;
     const req = requestId('npc-potion');
     startPendingOp({ requestId: req, kind: 'npcPotion', timeoutMs: 14000,
-      timeoutMessage: 'Servidor não confirmou a poção. Confira saldo e contador antes de tentar de novo.' });
+      timeoutMessage: 'Servidor não confirmou a poção. Confira saldo e inventário antes de tentar de novo.' });
     if (!sendGuarded({ type: 'npcBuyPotion', requestId: req, kind, quantity, slotIndex: game.player.slotIndex ?? null })) {
       finishPendingOp(req); return false;
     }
@@ -2955,7 +2988,7 @@
     const partySig = party ? party.members.map(m => [m.id, Math.round(num(m.hp)), m.contributionPct || ''].join(':')).join('|') + partyTarget?.netId : '';
     const guildSig = guildState ? guildState.id + guildState.members.map(m => m.name + m.role + m.online).join('|') : (game?.guild?.name || '');
     const marketSig = currentListings().map(l => l.id + l.mine).join('|') +
-      (game ? game.player.inventory.map(i => i.id + (i.count || 1)).join('|') + game.player.potHp + '/' + game.player.potMp : '');
+      (game ? game.player.inventory.map(i => i.id + (i.count || 1)).join('|') : '');
     const duelSig = activeDuel ? activeDuel.duelId + Math.round(activeDuel.myHp) + Math.round(activeDuel.opponentHp) : (pendingDuelOut?.targetId || '');
     const bossSig = bossChest ? bossChest.chestId + bossChest.claimed + bossChest.eligible : (bossContribution ? Math.round(bossContribution.partyPct) : '');
     return [myId, connectionStatus, panelOpen, online, serverOnlineCount, partySig, guildSig, marketSig, duelSig, bossSig, syncStatus, pendingOps.size].join('#');
@@ -3285,8 +3318,8 @@
       '<div class="mpRow"><label>Qtd <input id="mpMarketQty" type="number" min="1" max="100" value="1" style="width:58px"></label>' +
       '<label>Preço em Glorys <input id="mpMarketPrice" type="number" min="1" step="1" value="100" style="width:92px"></label></div>' +
       '<button id="mpCreateListing"' + (game.player.inventory.length ? '' : ' disabled') + '>Anunciar venda</button>' +
-      '<div class="mpRow"><span>🧪 Poção HP: ' + game.player.potHp + '</span><button id="mpCreatePotHp"' + (game.player.potHp ? '' : ' disabled') + '>Anunciar 1</button></div>' +
-      '<div class="mpRow"><span>🔵 Poção Mana: ' + game.player.potMp + '</span><button id="mpCreatePotMp"' + (game.player.potMp ? '' : ' disabled') + '>Anunciar 1</button></div>' +
+      '<div class="mpRow"><span>🧪 Poção HP na mochila: ' + bagPotionQty('potHp') + '</span><button id="mpCreatePotHp"' + (bagPotionQty('potHp') ? '' : ' disabled') + '>Anunciar 1</button></div>' +
+      '<div class="mpRow"><span>🔵 Poção Mana na mochila: ' + bagPotionQty('potMp') + '</span><button id="mpCreatePotMp"' + (bagPotionQty('potMp') ? '' : ' disabled') + '>Anunciar 1</button></div>' +
       '<div class="mpSmall" id="mpMarketPreview" role="status"></div>' +
       '<div class="mpSmall">Poções usam o preço em Glorys acima. Você escolhe o preço; taxa de 5% (mínimo de 1 Glory) sai do vendedor.</div></div>';
 
@@ -3607,8 +3640,8 @@
       p.mana = clampNum(+msg.mana, 0, maxMana);
     }
     if (msg.buffs) applyBuffSync(msg);
-    if (msg.potHp !== undefined && Number.isFinite(+msg.potHp)) p.potHp = Math.max(0, Math.floor(+msg.potHp));
-    if (msg.potMp !== undefined && Number.isFinite(+msg.potMp)) p.potMp = Math.max(0, Math.floor(+msg.potMp));
+    if (Array.isArray(msg.potionStacks)) reconcilePotionStacks(msg.potionStacks);
+    delete p.potHp; delete p.potMp;
     if (msg.potionKind === 'potHp' || msg.potionKind === 'potMp') {
       const cdKey = msg.potionKind === 'potHp' ? 'potHpCd' : 'potMpCd';
       game[cdKey] = msg.potionRejected ? 0 : Math.max(game[cdKey] || 0, 10);
@@ -4463,8 +4496,6 @@
       else if (msg.action === 'synthesize') toastSafe('Gema sintetizada para o nível ' + r.gemLevel + '!', 3500);
       else if (msg.action === 'food') toastSafe('Banquete: +55% de HP.', 3500);
       else if (msg.action === 'useReturnScroll' && !msg.duplicate) toastSafe('Pergaminho de Retorno: você voltou para ' + (r.cityName || 'a cidade') + '.', 4000);
-      else if (msg.action === 'storePotion') toastSafe((r.quantity || 1) + ' poção(ões) guardada(s) no contador (' + (r.kind === 'potMp' ? 'R' : 'Q') + '). Contador agora: ' + (r.kind === 'potMp' ? r.potMp : r.potHp) + '.', 3500);
-      else if (msg.action === 'withdrawPotion') toastSafe((r.quantity || 1) + ' poção(ões) retirada(s) do contador para a mochila. Contador agora: ' + (r.kind === 'potMp' ? r.potMp : r.potHp) + '.', 3500);
       else if (msg.action === 'expandChest') toastSafe('Baú expandido para ' + r.capacity + ' espaços!', 3500);
       else if (msg.action === 'expandPetInventory') toastSafe('Inventário do pet expandido para ' + r.capacity + ' espaços!', 3500);
       else if (msg.action === 'petDeposit') toastSafe('Item guardado no inventário seguro do pet.', 3000);
@@ -4623,14 +4654,16 @@
       const op = findPendingOp(o => msg.requestId && o.requestId === msg.requestId);
       if (op) finishPendingOp(op.requestId);
       applyGlorysBalance(msg.glorys);
+      if (msg.profile) { applyAuthoritativeProfile(msg.profile, { scope: profileScope }); if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision; }
+      else if (Array.isArray(msg.potionStacks)) reconcilePotionStacks(msg.potionStacks);
+      if (msg.lootGuardId) recordLootAck(msg.lootGuardId);
       if (game?.player) {
-        if (Number.isInteger(msg.potHp)) game.player.potHp = msg.potHp;
-        if (Number.isInteger(msg.potMp)) game.player.potMp = msg.potMp;
         if (typeof saveGame === 'function') saveGame(true);
         if (typeof updateHud === 'function') updateHud();
+        refreshInventoryPanels();
       }
       toastSafe((msg.kind === 'potMp' ? 'Poção de Mana' : 'Poção de HP') + ' x' + msg.quantity +
-        ' comprada por ' + msg.priceGlorys + ' Glorys. Saldo: ' + msg.glorys + ' Glorys.', 5200);
+        ' comprada por ' + msg.priceGlorys + ' Glorys' + (msg.destination === 'chest' ? ' (foi para o baú)' : msg.destination === 'inventory+chest' ? ' (dividido entre mochila e baú)' : '') + '. Saldo: ' + msg.glorys + ' Glorys.', 5200);
       if (typeof sfx === 'function') sfx('trade');
       if (typeof renderService === 'function' && game?.serviceId === 'vendor' &&
           !document.getElementById('servicePanel')?.classList.contains('hidden')) renderService('vendor');
@@ -4668,10 +4701,6 @@
         recordLootAck(msg.lootGuardId);
         const rewardId = msg.reward?.rewardId || msg.rewardId || (msg.chestId ? 'boss-chest:' + msg.chestId : null);
         if (rewardId) markRewardApplied(rewardId);
-        if (game && msg.slotIndex === game.player.slotIndex) {
-          if (Number.isFinite(+msg.potHp)) game.player.potHp = Math.max(0, Math.floor(+msg.potHp));
-          if (Number.isFinite(+msg.potMp)) game.player.potMp = Math.max(0, Math.floor(+msg.potMp));
-        }
         if (typeof saveGame === 'function') saveGame(true);
         refreshInventoryPanels(); queueProfileSync();
       } else {
@@ -4689,10 +4718,6 @@
         if (authScopeIsCurrent(profileScope) && Number.isInteger(msg.revision)) serverRevision = msg.revision;
         recordLootAck(msg.lootGuardId);
         if (msg.reward?.rewardId) markRewardApplied(msg.reward.rewardId);
-        if (game && msg.slotIndex === game.player.slotIndex) {
-          if (Number.isFinite(+msg.potHp)) game.player.potHp = Math.max(0, Math.floor(+msg.potHp));
-          if (Number.isFinite(+msg.potMp)) game.player.potMp = Math.max(0, Math.floor(+msg.potMp));
-        }
         if (typeof saveGame === 'function') saveGame(true);
         if (typeof updateHud === 'function') updateHud();
         refreshInventoryPanels(); queueProfileSync();
@@ -4705,8 +4730,8 @@
         refreshInventoryPanels();
       }
       const label = msg.label || msg.reward?.items?.[0]?.name || 'Drop';
-      const potionCount = /Poção de HP/.test(label) && game ? ' Agora você tem ' + game.player.potHp + '.' :
-        /Poção de Mana/.test(label) && game ? ' Agora você tem ' + game.player.potMp + '.' : '';
+      const potionCount = /Poção de HP/.test(label) && game ? ' Agora você tem ' + bagPotionQty('potHp') + ' na mochila.' :
+        /Poção de Mana/.test(label) && game ? ' Agora você tem ' + bagPotionQty('potMp') + ' na mochila.' : '';
       const destinationText = msg.destination === 'chest' ? ' Foi para o baú da cidade.' :
         msg.destination === 'inventory+chest' ? ' Dividido entre mochila e baú.' :
         msg.destination === 'inventory' ? ' Foi para a mochila.' : '';
@@ -5100,25 +5125,28 @@
     if (typeof updateHud === 'function') updateHud();
   };
   const originalUsePotion = usePotion;
+  function sendUsePotion(kind) {
+    if (!game || game.paused) return;
+    const key = kind === 'mp' || kind === 'potMp' ? 'potMp' : 'potHp';
+    const cdKey = key === 'potHp' ? 'potHpCd' : 'potMpCd';
+    if ((game[cdKey] || 0) > 0) return toastSafe('Poção em cooldown (10s).');
+    // Previsao sobre a pilha destravada da mochila; vitals do servidor
+    // reconcilia as pilhas exatas se o espelho local estiver velho.
+    if (consumeBagPotion(key, 1)) {
+      game[cdKey] = 10;
+      if (typeof saveGame === 'function') saveGame(true);
+      if (typeof updateHud === 'function') updateHud();
+      refreshInventoryPanels();
+    } else {
+      const itemKind = key === 'potHp' ? 'potion_hp' : 'potion_mp';
+      const locked = game.player.inventory.some(i => i.kind === itemKind && i.locked);
+      toastSafe(locked ? 'Poção travada na mochila. Destrave para beber.' : (key === 'potHp' ? 'Sem Poção de HP na mochila.' : 'Sem Poção de Mana na mochila.'));
+    }
+    sendGuarded({ type: 'usePotion', kind, seq: ++seq });
+  }
   usePotion = function (kind) {
     if (painelAberto()) return;
-    if (serverProtocol >= 2 && isOnline()) {
-      if (!game || game.paused) return;
-      const key = kind === 'mp' || kind === 'potMp' ? 'potMp' : 'potHp';
-      const cdKey = key === 'potHp' ? 'potHpCd' : 'potMpCd';
-      if ((game[cdKey] || 0) > 0) return toastSafe('Poção em cooldown (10s).');
-      // Decrementa na hora para HUD/inventario nao mentirem; vitals do
-      // servidor corrige o contador exato se o espelho local estiver velho.
-      if ((game.player[key] || 0) > 0) {
-        game.player[key]--;
-        game[cdKey] = 10;
-        if (typeof saveGame === 'function') saveGame(true);
-        if (typeof updateHud === 'function') updateHud();
-        refreshInventoryPanels();
-      }
-      sendGuarded({ type: 'usePotion', kind, seq: ++seq });
-      return;
-    }
+    if (serverProtocol >= 2 && isOnline()) return sendUsePotion(kind);
     return originalUsePotion(kind);
   };
   const originalUseInventoryItem = useInventoryItem;
@@ -5139,7 +5167,7 @@
     return originalUseInventoryItem(index);
   };
   // Marcelo 2026-12-16: navegador so manda intencao. Fortify, alicate,
-  // socket, sintese, comida, pocao p/ contador e expansao rodam no
+  // socket, sintese, comida e expansao rodam no
   // servidor (RNG e consumo la); nada muda local antes da resposta.
   function sendItemAction(action, fields = {}) {
     if (itemActionInFlight) { toastSafe('Aguardando confirmação do servidor.'); return false; }
@@ -5169,14 +5197,6 @@
     if (isOnline() || isConnecting()) { toastSafe('Conecte ao servidor para mexer no pet.'); return true; }
     return false;
   };
-  globalThis.__MP_POTION_COUNTER__ = function (action, fields = {}) {
-    // Contador Q/R <-> mochila (Beta 4.14): online so o servidor move,
-    // com requestId idempotente do sendItemAction. Sem conexao nao cai
-    // no caminho local, para nao duplicar nem perder pocao.
-    if (serverProtocol >= 2 && isOnline()) { sendItemAction(action, fields); return true; }
-    if (isOnline() || isConnecting()) { toastSafe('Conecte ao servidor para mover poções do contador. Nada foi movido.'); return true; }
-    return false;
-  };
   globalThis.__MP_PET_COMMAND__ = function (command, fields = {}) {
     if (serverProtocol >= 2 && isOnline()) return send({ type: 'petCommand', command, ...fields });
     if (isOnline() || isConnecting()) { toastSafe('Conecte ao servidor para comandar o pet.'); return true; }
@@ -5190,7 +5210,7 @@
       if (item.kind === 'return_scroll') return sendItemAction('useReturnScroll', { itemId: item.id });
       if (item.kind === 'chest_expansion') return sendItemAction('expandChest');
       if (item.kind === 'pet_inventory_expansion') return sendItemAction('expandPetInventory');
-      if (item.kind === 'potion_hp' || item.kind === 'potion_mp') return sendItemAction('storePotion', { itemId: item.id });
+      if (item.kind === 'potion_hp' || item.kind === 'potion_mp') return sendUsePotion(item.kind === 'potion_hp' ? 'hp' : 'mp'); // clique bebe 1 igual Q/R
     }
     // Pergaminho nunca cai no uso local com conexao em andamento ou
     // protocolo antigo: local nao sabe de duelo e consumiria/teleportaria

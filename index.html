@@ -1445,9 +1445,6 @@ html[data-vl-quality="low"] #identity:before{box-shadow:none}
 .dollRotateControls button{width:38px;height:38px;min-height:38px;padding:0!important;font-size:19px;border-radius:12px!important}
 /* Mochila: grade de quadradinhos */
 .bagHead{display:flex;align-items:baseline;gap:10px;margin:8px 2px 6px}
-.potCounter{margin:8px 2px;padding:8px 10px;border:1px solid rgba(201,162,78,.45);border-radius:10px;background:rgba(0,0,0,.28)}
-.potCounter h3{margin:0 0 2px;font-size:14px}
-.potCounter .small{opacity:.85}
 .potRow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px}
 .potRow .potName{min-width:118px;font-weight:700}
 .potRow input{width:64px;padding:5px 6px;border-radius:7px;border:1px solid rgba(201,162,78,.55);background:rgba(0,0,0,.45);color:inherit}
@@ -3423,7 +3420,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.15</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.16</div>
   </div>
 </section>
 
@@ -5570,7 +5567,7 @@ function aimTarget(){
 }
 function newPlayer(name,classId,accelerated,priestBranch=null){
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=5);
- const p={name,classId,accelerated,level:1,xp:0,worldScale170:true,cityScale2:true,xpCurveVersion:XP_CURVE_VERSION,attackSpeedVersion:ATTACK_SPEED_VERSION,priestBuildVersion:classId==='priest'?4:0,priestBranch:classId==='priest'?normalizePriestBranch(priestBranch):null,priestFreeRespec:false,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+360,radius:23,hp:1,mana:1,potHp:0,potMp:0,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,skillReadyAt:[0,0,0,0],potReadyAt:{},playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
+ const p={name,classId,accelerated,level:1,xp:0,worldScale170:true,cityScale2:true,xpCurveVersion:XP_CURVE_VERSION,attackSpeedVersion:ATTACK_SPEED_VERSION,priestBuildVersion:classId==='priest'?4:0,priestBranch:classId==='priest'?normalizePriestBranch(priestBranch):null,priestFreeRespec:false,points:5,attrs,x:CITY_CENTER.x,y:CITY_CENTER.y+360,radius:23,hp:1,mana:1,inventory:[],equipment:{},createdAt:Date.now(),kills:0,buffUntil:0,skillReadyAt:[0,0,0,0],potReadyAt:{},playSeconds:0,stats:{elites:0,bossKills:0,bridges:{},rareItems:0,drops:0,deaths:0},tutorial:{step:0,done:false,skipped:false},slotIndex:null,facing:Math.PI/2,aimAngle:Math.PI/2,moveAngle:Math.PI/2};
  const d=derived(p);p.hp=d.maxHp;p.mana=d.maxMana;return p;
 }
 function makeWorld(){
@@ -5673,7 +5670,9 @@ function normalizePlayer(player){
  p.level=clamp(Math.floor(finite(p.level,1))||1,1,levelCap);if(!(p.xpCurveVersion>=XP_CURVE_VERSION)){const oldCoeff=p.xpCurveVersion>=22?50:p.xpCurveVersion>=21?500:p.xpCurveVersion>=20?2000:1200;const newCoeff=xpCoeffForLevel(p.level);p.xp=p.level>=50?Math.min(MAX_XP_ACCUMULATED,Math.round(Math.max(0,finite(p.xp))*XP_COEFF_LATE/oldCoeff)):Math.min(xpForLevel(p.level)-1,Math.round(clamp(finite(p.xp),0,Math.round(oldCoeff*Math.pow(p.level,1.35))-1)*newCoeff/oldCoeff));p.xpCurveVersion=XP_CURVE_VERSION}p.xp=Math.min(MAX_XP_ACCUMULATED,Math.max(0,finite(p.xp)));p.points=p.points??5;
  p.inventory=Array.isArray(p.inventory)?p.inventory:[];p.equipment=plain(p.equipment);
  delete p['gold'];delete p.quests;delete p.petSpeedUntil;delete p.visualType; // visual vem do equipamento, nunca de campo velho do espelho
- p.potHp=Math.max(0,Math.floor(finite(p.potHp)));p.potMp=Math.max(0,Math.floor(finite(p.potMp)));p.kills=Math.max(0,Math.floor(finite(p.kills)));p.radius=23;p.playSeconds=Math.max(0,finite(p.playSeconds));
+ const potionCounter={potHp:Math.min(100000,Math.max(0,Math.floor(finite(p.potHp)))),potMp:Math.min(100000,Math.max(0,Math.floor(finite(p.potMp))))};
+ delete p.potHp;delete p.potMp; // Beta 4.16: sem contador, pocao e item da mochila
+ p.kills=Math.max(0,Math.floor(finite(p.kills)));p.radius=23;p.playSeconds=Math.max(0,finite(p.playSeconds));
  p.x=finite(p.x,CITY_CENTER.x);p.y=finite(p.y,CITY_CENTER.y+360);
  p.hp=finite(p.hp,1);p.mana=Math.max(0,finite(p.mana));
  p.createdAt=Number.isFinite(p.createdAt)&&p.createdAt>0?p.createdAt:null;
@@ -5684,6 +5683,13 @@ function normalizePlayer(player){
  p.tutorial={step:0,done:!!(p.level>1||p.kills>0),skipped:false,...plain(p.tutorial)};
  const safeItem=item=>{try{const out=normalizeItem(item);return out&&typeof out==='object'&&!Array.isArray(out)?out:null}catch{return null}};
  p.inventory=normalizeStackList(p.inventory.map(safeItem).filter(Boolean));Object.keys(p.equipment).forEach(k=>{const item=p.equipment[k]?safeItem(p.equipment[k]):null;if(item)p.equipment[k]=item;else delete p.equipment[k]});
+ // Migracao solo: contador antigo + pendencia anterior entram na
+ // mochila em pilhas de 100; o que nao couber fica em potionOverflow
+ // (fila segura no proprio personagem) e entrega ao bau ao entrar.
+ const potionPending={potHp:potionCounter.potHp+Math.max(0,Math.floor(finite(p.potionOverflow?.potHp))),potMp:potionCounter.potMp+Math.max(0,Math.floor(finite(p.potionOverflow?.potMp)))};
+ const potionOverflow={potHp:0,potMp:0};
+ for(const kind of ['potHp','potMp'])if(potionPending[kind]>0)potionOverflow[kind]=potionPending[kind]-addPotionQtyToList(p.inventory,kind,potionPending[kind],40);
+ if(potionOverflow.potHp>0||potionOverflow.potMp>0)p.potionOverflow=potionOverflow;else delete p.potionOverflow;
  const attrs={};ATTRS.forEach(([k])=>attrs[k]=Math.max(5,Math.floor(finite(p.attrs&&p.attrs[k],5))||5));p.attrs=attrs;
  // Contagem de pontos: pontos livres recalculados do nivel
  // e do ja distribuido, sem perder ponto nem nivel e sem tocar nos attrs.
@@ -5699,7 +5705,9 @@ function startGame(player){
  normalizePlayer(player);
  // Personagem salvo antigo ou fora da cidade volta para a Cidade Central, sem quebrar.
  if(!inCity(player)||!isWalkable(player.x,player.y)){player.x=CITY_CENTER.x;player.y=CITY_CENTER.y+360}
- const chestData=loadChestData();game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:[],projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/CAMERA_ZOOM/2,0,Math.max(0,WORLD.w-innerWidth/CAMERA_ZOOM)),y:clamp(player.y-innerHeight/CAMERA_ZOOM/2,0,Math.max(0,WORLD.h-innerHeight/CAMERA_ZOOM))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:(player.skillReadyAt||[0,0,0,0]).map(v=>Math.max(0,(+v||0)-Date.now())/1000),inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
+ const chestData=loadChestData();
+ if(player.potionOverflow){for(const kind of ['potHp','potMp']){let qty=Math.max(0,Math.floor(player.potionOverflow[kind]||0));if(qty>0){qty-=addPotionQtyToList(chestData.items,kind,qty,chestData.capacity);if(qty>0)addPotionQtyToList(chestData.items,kind,qty,Infinity)}}delete player.potionOverflow;try{localStorage.setItem(profileKey(CHEST_KEY),JSON.stringify({items:chestData.items,capacity:chestData.capacity}))}catch{}}
+ game={player,chest:chestData.items,chestCapacity:chestData.capacity,world:makeWorld(),monsters:[],projectiles:[],enemyProjectiles:[],particles:[],texts:[],drops:[],telegraphs:[],hazardZones:[],mobCorpses:[],counterUntil:0,playerStillFor:0,lastPlayerX:player.x,lastPlayerY:player.y,hitStop:0,combo:0,comboUntil:0,bestCombo:0,rings:[],camera:{x:clamp(player.x-innerWidth/CAMERA_ZOOM/2,0,Math.max(0,WORLD.w-innerWidth/CAMERA_ZOOM)),y:clamp(player.y-innerHeight/CAMERA_ZOOM/2,0,Math.max(0,WORLD.h-innerHeight/CAMERA_ZOOM))},attackTimer:0,attackAnim:0,attackKind:'basic',dashCd:0,dashTime:0,dashDir:0,skillCds:(player.skillReadyAt||[0,0,0,0]).map(v=>Math.max(0,(+v||0)-Date.now())/1000),inputQueue:[],inputBuffer:null,readyFlash:{},deniedFlash:null,deniedAt:0,deniedShown:0,potHpCd:0,potMpCd:0,lastCombat:0,saveTimer:0,paused:false,startedAt:Date.now(),market:loadMarketData(),guild:loadGuildData(),
  account:loadAccount(),settings:loadSettings(),dome:{inside:false,active:false,countdown:BOSS_DOME.countdownSeconds,event:'outside'},shake:0,skillSplashUntil:0,skillSplashCooldownUntil:0,trail:[],footprints:[],npcAnim:null,stepTimer:0,ambientTimer:0,lastZoneLoadingId:null,zoneLoading:false,loadedBiomes:{},activeMapId:null,lastBiomeId:biomeAt(player.x,player.y).id};activateMap('city',true);
  setPlayerPhase(1); // troca de personagem na mesma aba nao vaza fase do anterior; welcome do servidor corrige
  $('startScreen').classList.add('hidden');$('deathScreen').classList.add('hidden');
@@ -6541,7 +6549,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.15';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.16';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -6714,7 +6722,7 @@ function buildSkills(){
  // tremida denied aparecerem e sumirem sem escrita.
  const fxSig=[...Object.entries(game.readyFlash||{}).filter(([,t])=>performance.now()-t<600).map(([k])=>k+'R'),(game.inputQueue||[]).map(q=>q.action+'Q').join(','),game.deniedFlash&&performance.now()-game.deniedFlash.at<500?game.deniedFlash.slot+'D':''].join(',');
  const aaState=window.__WOHG_AUTOATTACK_STATE__||{};
- const skillsSignature=[p.classId,p.level,p.attrs.fe,p.attrs.devocao,p.potHp,p.potMp,aaState.enabled?1:0,aaState.pro?1:0,aaState.potionWarning?1:0,game.skillCds[0]>0?1:0,game.skillCds[1]>0?1:0,game.skillCds[2]>0?1:0,(game.skillCds[3]||0)>0?1:0,game.dashCd>0?1:0,game.potHpCd>0?1:0,game.potMpCd>0?1:0,fxSig].join('|');
+ const skillsSignature=[p.classId,p.level,p.attrs.fe,p.attrs.devocao,potionBagQty(p,'potHp'),potionBagQty(p,'potMp'),aaState.enabled?1:0,aaState.pro?1:0,aaState.potionWarning?1:0,game.skillCds[0]>0?1:0,game.skillCds[1]>0?1:0,game.skillCds[2]>0?1:0,(game.skillCds[3]||0)>0?1:0,game.dashCd>0?1:0,game.potHpCd>0?1:0,game.potMpCd>0?1:0,fxSig].join('|');
  if(game.skillsSignature===skillsSignature&&game._skillCdEls){
   const els=game._skillCdEls;
   if(els.every(e=>!e))return; // DOM sem nos de cooldown (ex.: teste): nada a atualizar
@@ -6733,8 +6741,8 @@ function buildSkills(){
  $('skills').innerHTML=autoTile+SKILLS[p.classId].map((s,i)=>{const unlock=skillUnlockLevel(i,p.accelerated),locked=p.level<unlock;
  return`<div class="skill ${locked?'locked':'ready'}${slotFxClass('skill'+i)}" role="button" tabindex="0" onclick="pressSkill(${i})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressSkill(${i})}" aria-label="${s.name}. ${skillDescFor(p,i)} ${s.passive?'Passiva, sem mana nem cooldown.':`Mana ${s.mana}, cooldown ${s.cd} segundos.`} Libera nível ${unlock}." title="${s.name}: ${skillDescFor(p,i)} ${s.passive?'Passiva, sem mana nem cooldown.':`Mana ${s.mana}, cooldown ${s.cd}s.`} Libera nível ${unlock}."><span class="key">${i+1}</span>${skillArtHtml(p.classId,i)}<div class="name">${s.name}</div>${locked?`<div class="cd"><b>Nv ${unlock}</b></div>`:s.passive?'':game.skillCds[i]>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${clamp(game.skillCds[i]/s.cd*100,0,100)}%,transparent 0)"><b>${game.skillCds[i].toFixed(1)}</b></div>`:''}</div>`}).join('')+
  `<div class="skill ready${slotFxClass('dash')}" role="button" tabindex="0" onclick="pressDash()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pressDash()}" aria-label="Dash. Direção do cursor, distância média, cooldown 15 segundos." title="Dash igual para todas as classes: direção do cursor, distância média, cooldown 15s. Atravessa monstros, mas contato causa dano."><span class="key">␣</span><span class="skillArt dashArt" aria-hidden="true"></span><div class="name">Dash</div>${game.dashCd>0?`<div class="cd" style="background:conic-gradient(rgba(5,4,2,.82) ${game.dashCd/15*100}%,transparent 0)"><b>${game.dashCd.toFixed(0)}</b></div>`:''}</div>`+
- `<div class="skill potionSlot" role="button" tabindex="0" onclick="usePotion('hp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('hp')}" aria-label="Poção de HP, tecla Q. Você tem ${p.potHp}." title="Poção de HP (Q). Vem de drop, do Vendedor NPC ou de outro player."><span class="key">Q</span><span class="skillArt potionArt" aria-hidden="true">${splashArtHtml('potionHp')}</span><span class="iconQty">${p.potHp}</span><div class="name">Poção HP</div>${game.potHpCd>0?`<div class="cd" style="height:${game.potHpCd/10*100}%">${game.potHpCd.toFixed(0)}</div>`:''}</div>`+
- `<div class="skill potionSlot" role="button" tabindex="0" onclick="usePotion('mp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('mp')}" aria-label="Poção de mana, tecla R. Você tem ${p.potMp}." title="Poção de mana (R). Vem de drop ou de outro player."><span class="key">R</span><span class="skillArt potionArt" aria-hidden="true">${splashArtHtml('potionMp')}</span><span class="iconQty">${p.potMp}</span><div class="name">Poção Mana</div>${game.potMpCd>0?`<div class="cd" style="height:${game.potMpCd/10*100}%">${game.potMpCd.toFixed(0)}</div>`:''}</div>`;
+ `<div class="skill potionSlot" role="button" tabindex="0" onclick="usePotion('hp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('hp')}" aria-label="Poção de HP, tecla Q. Você tem ${potionBagQty(p,'potHp')} na mochila." title="Poção de HP (Q): bebe 1 da mochila. Vem de drop, do Vendedor NPC ou de outro player."><span class="key">Q</span><span class="skillArt potionArt" aria-hidden="true">${splashArtHtml('potionHp')}</span><span class="iconQty">${potionBagQty(p,'potHp')}</span><div class="name">Poção HP</div>${game.potHpCd>0?`<div class="cd" style="height:${game.potHpCd/10*100}%">${game.potHpCd.toFixed(0)}</div>`:''}</div>`+
+ `<div class="skill potionSlot" role="button" tabindex="0" onclick="usePotion('mp')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();usePotion('mp')}" aria-label="Poção de mana, tecla R. Você tem ${potionBagQty(p,'potMp')} na mochila." title="Poção de mana (R): bebe 1 da mochila. Vem de drop, do Vendedor NPC ou de outro player."><span class="key">R</span><span class="skillArt potionArt" aria-hidden="true">${splashArtHtml('potionMp')}</span><span class="iconQty">${potionBagQty(p,'potMp')}</span><div class="name">Poção Mana</div>${game.potMpCd>0?`<div class="cd" style="height:${game.potMpCd/10*100}%">${game.potMpCd.toFixed(0)}</div>`:''}</div>`;
 
  try{const nodes=$('skills').querySelectorAll?$('skills').querySelectorAll('.skill'):[];game._skillCdEls=[1,2,3,4,5,6,7].map /* F=0 fora; skills 1-4, dash 5, Q 6, R 7 */(i=>nodes[i]&&nodes[i].querySelector?nodes[i].querySelector('.cd'):null)}catch{game._skillCdEls=null}
 }
@@ -7006,11 +7014,23 @@ function basicAttack(){
 function tryDash(){
  if(!game||game.dashCd>0||manualInputBlocked())return;const p=game.player,target=screenToWorld();game.dashDir=Math.hypot(target.x-p.x,target.y-p.y)<28?(p.moveAngle??p.facing??0):angleTo(p,target);p.facing=game.dashDir;p.moveAngle=game.dashDir;p.dashAngle=game.dashDir;game.dashTime=.24;game.dashCd=15;game.dashStartedAt=Date.now();game.attackAnim=0;game.trail=[];burst(p.x,p.y,(CHARACTER_ART[p.classId]||CHARACTER_ART.warrior).accent,fxCount(14,6));sfx('dash');buildSkills();
 }
-function usePotion(kind){
- if(manualInputBlocked())return;const p=game.player,d=derived(p);
- if(kind==='hp'){if(p.potHp<=0||game.potHpCd>0)return toast('Sem poção de HP ou em cooldown.');p.potHp--;game.potHpCd=10;p.hp=clamp(p.hp+d.maxHp*.32,0,d.maxHp);addText(p.x,p.y-45,'+HP','#4ade80')}
- else{if(p.potMp<=0||game.potMpCd>0)return toast('Sem poção de mana ou em cooldown.');p.potMp--;game.potMpCd=10;p.mana=clamp(p.mana+d.maxMana*.4,0,d.maxMana);addText(p.x,p.y-45,'+Mana','#60a5fa')}
+function drinkPotion(kind){
+ if(!game)return false;const p=game.player,d=derived(p);
+ const counterKind=kind==='hp'?'potHp':'potMp',itemKind=kind==='hp'?'potion_hp':'potion_mp';
+ if(game[counterKind+'Cd']>0){toast('Poção em cooldown (10s).');return false}
+ if(!consumeFromInventory(p,i=>i.kind===itemKind,1)){
+  const locked=p.inventory.some(i=>i.kind===itemKind&&i.locked);
+  toast(locked?(kind==='hp'?'Poção de HP travada na mochila. Destrave para beber com Q.':'Poção de Mana travada na mochila. Destrave para beber com R.'):(kind==='hp'?'Sem Poção de HP na mochila.':'Sem Poção de Mana na mochila.'));
+  return false;
+ }
+ game[counterKind+'Cd']=10;
+ if(kind==='hp'){p.hp=clamp(p.hp+d.maxHp*.32,0,d.maxHp);addText(p.x,p.y-45,'+HP','#4ade80')}
+ else{p.mana=clamp(p.mana+d.maxMana*.4,0,d.maxMana);addText(p.x,p.y-45,'+Mana','#60a5fa')}
  saveGame(true);updateHud();if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();
+ return true;
+}
+function usePotion(kind){
+ if(manualInputBlocked())return;drinkPotion(kind);
 }
 function addToInventory(p,item){return addStackToList(p.inventory,item,40)}
 function pickupDrop(targetDrop=null){
@@ -7022,25 +7042,24 @@ function pickupDrop(targetDrop=null){
  // entre os dois. Drop so sai do chao depois que o item entrou de verdade;
  // recusado continua no chao para tentar de novo.
  let stored=null;
- if(best.type==='item'){
-   if(addToInventory(p,best.item))stored='mochila';
-   else if(addStackToList(game.chest,best.item,game.chestCapacity)){stored='bau';saveChest()}
-   else if(best.item.stackable){
-     const roomIn=list=>list.filter(i=>stackMergeCompatible(i,best.item)).reduce((n,i)=>n+Math.max(0,stackCapOf(best.item)-(i.count||1)),0)+Math.max(0,(list===game.chest?game.chestCapacity:40)-physicalCount(list))*stackCapOf(best.item); // visual nao ocupa capacidade
-     const invRoom=roomIn(p.inventory),chestRoom=roomIn(game.chest),qty=best.item.count||1;
+ const dropItem=best.type==='item'?best.item:(best.type==='potHp'||best.type==='potMp'?potionListingItem(best.type,1):null);
+ if(dropItem){
+   if(addToInventory(p,dropItem))stored='mochila';
+   else if(addStackToList(game.chest,dropItem,game.chestCapacity)){stored='bau';saveChest()}
+   else if(dropItem.stackable){
+     const roomIn=list=>list.filter(i=>stackMergeCompatible(i,dropItem)).reduce((n,i)=>n+Math.max(0,stackCapOf(dropItem)-(i.count||1)),0)+Math.max(0,(list===game.chest?game.chestCapacity:40)-physicalCount(list))*stackCapOf(dropItem); // visual nao ocupa capacidade
+     const invRoom=roomIn(p.inventory),chestRoom=roomIn(game.chest),qty=dropItem.count||1;
      if(invRoom>0&&chestRoom>0&&invRoom+chestRoom>=qty){
-       addStackToList(p.inventory,{...best.item,count:invRoom},40);
-       addStackToList(game.chest,{...best.item,id:Date.now()+'-'+Math.random().toString(16).slice(2),count:qty-invRoom},game.chestCapacity);
+       addStackToList(p.inventory,{...dropItem,count:invRoom},40);
+       addStackToList(game.chest,{...dropItem,id:Date.now()+'-'+Math.random().toString(16).slice(2),count:qty-invRoom},game.chestCapacity);
        stored='mochila+bau';saveChest();
      }
    }
-   if(!stored)return toast('Mochila e baú cheios.');
+   if(!stored)return toast('Mochila e baú cheios. O drop continua no chão.');
  }
  game.drops=game.drops.filter(d=>d!==best);p.stats=p.stats||{};p.stats.drops=(p.stats.drops||0)+1;
- if(best.type==='potHp'){p.potHp++;toast('Pegou Poção de HP.')}
- if(best.type==='potMp'){p.potMp++;toast('Pegou Poção de Mana.')}
- if(best.type==='item'){toast(`<span class="lootToast"><span class="lootTile">${itemTileHtml(best.item,{staticTile:true})}</span><span>Pegou ${escapeHtml(best.item.name)}${best.item.fortify?' +'+best.item.fortify:''}${stored==='bau'?' (foi para o baú)':stored==='mochila+bau'?' (dividido entre mochila e baú)':' (foi para a mochila)'}</span></span>`,3200,null,{html:true});
-   if(['rare','epic','legendary','mythic'].includes(best.item.rarity)){p.stats.rareItems=(p.stats.rareItems||0)+1;unlockAchievement('first_rare')}}
+ if(dropItem){toast(`<span class="lootToast"><span class="lootTile">${itemTileHtml(dropItem,{staticTile:true})}</span><span>Pegou ${escapeHtml(dropItem.name)}${dropItem.fortify?' +'+dropItem.fortify:''}${stored==='bau'?' (foi para o baú)':stored==='mochila+bau'?' (dividido entre mochila e baú)':' (foi para a mochila)'}</span></span>`,3200,null,{html:true});
+   if(['rare','epic','legendary','mythic'].includes(dropItem.rarity)){p.stats.rareItems=(p.stats.rareItems||0)+1;unlockAchievement('first_rare')}}
  if(advanceTutorial(p,'loot'))renderTutorial();
  burst(best.x,best.y-16,dropRarityStyle(best).color,18);sfx('pickup');saveGame(true);updateHud();
  if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();
@@ -10396,7 +10415,7 @@ function bagTileActions(item,index,context){
   if(item.kind==='equipment')acts.push({label:'Equipar',disabled:!!item.locked,onclick:`hideItemTooltip(true);equipItem(${index},'${onclickArg(item.id)}')`},{label:'Sockets',onclick:`hideItemTooltip(true);selectSocketItem('${onclickArg(item.id)}')`});
   if(isVisualItem(item))acts.push({label:'Equipar visual',disabled:!!item.locked,onclick:`hideItemTooltip(true);equipItem(${index},'${onclickArg(item.id)}')`});
   if(usable)acts.push({label:'Usar',disabled:!!item.locked,onclick:`hideItemTooltip(true);useInventoryItem(${index},'${onclickArg(item.id)}')`});
-  if(item.kind==='potion_hp'||item.kind==='potion_mp')acts.push({label:'Guardar pilha no contador',disabled:!!item.locked,onclick:`hideItemTooltip(true);useInventoryItem(${index},'${onclickArg(item.id)}')`});
+  if(item.kind==='potion_hp'||item.kind==='potion_mp')acts.push({label:item.kind==='potion_hp'?'Beber 1 (Q)':'Beber 1 (R)',disabled:!!item.locked,onclick:`hideItemTooltip(true);useInventoryItem(${index},'${onclickArg(item.id)}')`});
   if(item.kind==='gem'&&item.gemLevel<10)acts.push({label:'Sintetizar 3 → Nv '+(item.gemLevel+1),disabled:(item.count||1)<3,onclick:`hideItemTooltip(true);doSynthesize(${index},'${onclickArg(item.id)}')`});
  }
  if(context==='bag'){
@@ -10534,12 +10553,23 @@ function cosmeticsHtml(p){
  <div class="bagHead"><h3>Coleção de cosméticos</h3></div>
  ${collection?`<div class="cosmeticGrid">${collection}</div>`:'<div class="emptyState">Nenhum cosmético ainda.</div>'}`;
 }
-// Beta 4.14 (Marcelo): contador Q/R <-> mochila em pilhas de ate 100,
-// parcial ou tudo, HP e mana separados. Online quem move e o servidor
-// (ponte __MP_POTION_COUNTER__, requestId idempotente); local so solo.
-function potionBagQty(p,kind){const itemKind=kind==='potHp'?'potion_hp':'potion_mp';return (p.inventory||[]).filter(i=>i.kind===itemKind&&!i.locked).reduce((n,i)=>n+(i.count||1),0)}
+// Beta 4.16 (Marcelo): sem contador Q/R, pocao mora na mochila em
+// pilhas de ate 100. HUD Q/R soma so pilha destravada da mochila.
+function potionBagQty(p,kind){const itemKind=kind==='potHp'?'potion_hp':'potion_mp';return (p?.inventory||[]).filter(i=>i.kind===itemKind&&!i.locked).reduce((n,i)=>n+(i.count||1),0)}
+function potionTotals(p){return{potHp:potionBagQty(p,'potHp'),potMp:potionBagQty(p,'potMp')}}
+// Entrega quantidade numa lista fundindo so em pilha destravada e
+// criando pilhas de ate 100 ate a capacidade. Retorna quanto entrou.
+function addPotionQtyToList(list,kind,quantity,capacity){
+ const itemKind=kind==='potHp'?'potion_hp':'potion_mp';
+ const qty=Math.max(0,Math.floor(quantity)||0);if(!qty||!Array.isArray(list))return 0;
+ const template=potionListingItem(kind,1);
+ const fuseRoom=list.filter(i=>i.kind===itemKind&&!i.locked).reduce((n,i)=>n+Math.max(0,100-(i.count||1)),0);
+ const room=capacity===Infinity?qty:fuseRoom+Math.max(0,capacity-physicalCount(list))*100;
+ const add=Math.min(qty,room);if(add<=0)return 0;
+ return addStackToList(list,{...template,count:add},capacity===Infinity?physicalCount(list)+Math.ceil(add/100)+1:capacity)?add:0;
+}
 // Redraw por coleta/compra nao pode apagar o que o jogador esta digitando:
-// quantidade da pocao, preco e busca vivem no uiState e o foco volta.
+// preco e busca vivem no uiState e o foco volta.
 function capturePanelInput(){const el=document.activeElement;if(!el||!el.id||(el.tagName!=='INPUT'&&el.tagName!=='TEXTAREA'))return null;return{id:el.id,start:el.selectionStart,end:el.selectionEnd}}
 function restorePanelInput(cap){if(!cap)return;const el=document.getElementById(cap.id);if(!el)return;el.focus();try{el.setSelectionRange(cap.start,cap.end)}catch{}}
 // Acao mira item por id: coleta/compra redesenha e muda indices; resolver
@@ -10549,52 +10579,6 @@ function resolveIndexById(list,index,expectedId){
  const found=(list||[]).findIndex(i=>i&&i.id===expectedId);
  if(found<0){toast('A lista mudou e esse item não está mais aí. Nada foi feito, confira e clique de novo.');return -1}
  return found;
-}
-function potionCounterMove(kind,dir,all){
- if(!game)return;const p=game.player;
- const disponivel=dir==='withdraw'?(p[kind]||0):potionBagQty(p,kind);
- const qty=all?disponivel:Math.floor(Number(document.getElementById('potQty-'+kind)?.value));
- if(!Number.isInteger(qty)||qty<1)return toast('Informe a quantidade de poções para mover.');
- if(qty>disponivel)return toast(dir==='withdraw'?'Contador tem só '+disponivel+'. Nada foi retirado.':'Mochila tem só '+disponivel+' destravadas. Nada foi guardado.');
- if(all&&dir==='withdraw'){
-  // Aviso claro antes de zerar: mochila nao alimenta protecao nem Q/R,
-  // e permadeath perde mochila e contador do personagem.
-  return uxConfirm('Retirar tudo do contador?',
-   'As '+qty+' poções vão para a mochila em pilhas de até 100. Atenção: poção na mochila NÃO alimenta a proteção automática do Pro nem bebe com '+(kind==='potHp'?'Q':'R')+': só o contador protege. E se o personagem morrer, permadeath apaga mochila e contador. Para voltar a proteger, use Guardar no contador.',
-   'Retirar tudo',()=>potionCounterMoveConfirmed(kind,dir,qty));
- }
- return potionCounterMoveConfirmed(kind,dir,qty);
-}
-function potionCounterMoveConfirmed(kind,dir,qty){
- const p=game.player;
- const action=dir==='withdraw'?'withdrawPotion':'storePotion';
- if(typeof globalThis.__MP_POTION_COUNTER__==='function'&&globalThis.__MP_POTION_COUNTER__(action,{kind,quantity:qty}))return;
- if(dir==='withdraw'){
-  // Solo: pilhas de ate 100 conservando o total (101 vira 100+1, 250
-  // vira 100+100+50). Espaco conferido antes: nao cabe, nada sai.
-  const itemKind=kind==='potHp'?'potion_hp':'potion_mp';
-  const room=p.inventory.filter(i=>i.kind===itemKind&&!i.locked).reduce((n,i)=>n+Math.max(0,100-(i.count||1)),0)
-   +Math.max(0,40-physicalCount(p.inventory))*100;
-  if(room<qty)return toast('Mochila cheia para essa quantidade. Nada saiu do contador.');
-  let falta=qty;
-  while(falta>0){
-   const chunk=Math.min(100,falta);
-   const item=normalizeItem({id:Date.now()+'-'+Math.random().toString(16).slice(2)+'-'+falta,kind:itemKind,level:1,count:chunk,stackable:true});
-   if(!addStackToList(p.inventory,item,40))return toast('Mochila cheia para essa quantidade. Nada saiu do contador.');
-   falta-=chunk;
-  }
-  p[kind]-=qty;
- }else{
-  let falta=qty;const itemKind=kind==='potHp'?'potion_hp':'potion_mp';
-  for(const item of [...p.inventory]){if(!falta)break;if(item.kind!==itemKind||item.locked)continue;const take=Math.min(item.count||1,falta);item.count=(item.count||1)-take;falta-=take;if(item.count<=0)p.inventory.splice(p.inventory.indexOf(item),1)}
-  p[kind]=(p[kind]||0)+qty;
- }
- saveGame(true);renderInventory();updateHud();
- toast(dir==='withdraw'?qty+' poção(ões) retirada(s) do contador para a mochila. Contador agora: '+(p[kind]||0)+'.':qty+' poção(ões) guardada(s) no contador. Contador agora: '+(p[kind]||0)+'.');
-}
-function potionCounterHtml(p){
- const row=(kind,art,label,tecla)=>{const bag=potionBagQty(p,kind);return `<div class="potRow"><span class="potName">${typeArtHtml(art)} ${label} (${tecla})</span><span>contador: <b>${p[kind]||0}</b> • mochila: <b>${bag}</b></span><input id="potQty-${kind}" type="number" min="1" step="1" value="${escapeHtml(uiState.potQty?.[kind]??'1')}" oninput="uiState.potQty=uiState.potQty||{};uiState.potQty['${kind}']=this.value" aria-label="Quantidade de ${label} para mover"><button onclick="potionCounterMove('${kind}','withdraw',false)" ${(p[kind]||0)<1?'disabled':''}>Retirar p/ mochila</button><button onclick="potionCounterMove('${kind}','withdraw',true)" ${(p[kind]||0)<1?'disabled':''}>Retirar tudo</button><button onclick="potionCounterMove('${kind}','store',false)" ${bag<1?'disabled':''}>Guardar no contador</button><button onclick="potionCounterMove('${kind}','store',true)" ${bag<1?'disabled':''}>Guardar tudo</button></div>`};
- return `<div class="potCounter"><h3>Poções do contador (Q/R)</h3><span class="small">Retire para a mochila em pilhas de até 100 para guardar no baú, anunciar no mercado ou transferir. Devolva quando quiser beber com Q/R. Pilha travada não entra no contador. Poção na mochila não alimenta a proteção automática do Pro, só o contador protege. Se morrer, permadeath apaga mochila e contador.</span>${row('potHp','potionHp','Poção de HP','Q')}${row('potMp','potionMp','Poção de Mana','R')}</div>`;
 }
 function renderInventory(keepSearchFocus){
  if(!game)return;
@@ -10607,7 +10591,7 @@ function renderInventory(keepSearchFocus){
  const empties=showEmpties?Array.from({length:Math.max(0,40-visibleRows.length)},()=>emptyTileHtml({drop:'bag'})).join(''):'';
  $('inventoryPanel').innerHTML=`
  <div class="heroHead"><span class="rewardTile">${typeArtHtml('bag')}</span><span class="heroHeadSpacer"></span>
- <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${p.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${p.potMp}</span></span></span>
+ <span class="flaskTiles"><span class="rewardTile" title="Poções de HP na mochila">${typeArtHtml('potionHp')}<span class="iconQty">${potionBagQty(p,'potHp')}</span></span><span class="rewardTile" title="Poções de Mana na mochila">${typeArtHtml('potionMp')}<span class="iconQty">${potionBagQty(p,'potMp')}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>
  <div class="invTabs" role="tablist" aria-label="Abas do inventário"><button class="invTab" role="tab" aria-selected="${uiState.invTab!=='cosmetics'}" onclick="setInventoryTab('hero')">Herói</button><button class="invTab" role="tab" aria-selected="${uiState.invTab==='cosmetics'}" onclick="setInventoryTab('cosmetics')">✦ Cosméticos</button></div>
  ${uiState.invTab==='cosmetics'?cosmeticsHtml(p):`
@@ -10617,7 +10601,6 @@ function renderInventory(keepSearchFocus){
   ${DISPLAY_SLOTS.map(([slot,label])=>dollSlotHtml(slot,label)).join('')}
   <div class="dollName">${escapeHtml(p.name)} • Lv. ${p.level}</div>
  </div>
- ${potionCounterHtml(p)}
  ${filterBarHtml(uiState.invFilter,'setInventoryFilter','invSearch',uiState.invSearch,"uiState.invSearch=this.value;renderInventory(true)",'<button class="sortBtn" title="Ordenar por raridade" aria-label="Ordenar mochila" onclick="sortInventory()">⇅</button>')}
  <div class="bagHead"><h3>Mochila ${visibleRows.length}/40</h3></div>
  <div class="bagGrid" data-drop="bag">${tiles}${empties}${!filtered.length&&!showEmpties?'<div class="emptyState" style="grid-column:1/-1">Nada neste filtro. <button onclick="uiState.invSearch=\'\';uiState.invFilter=\'all\';renderInventory()">Limpar busca</button></div>':''}</div>
@@ -10995,8 +10978,8 @@ function tradeValueEstimate(item,quantity=1){
 }
 function potionListingItem(kind,quantity){
  return kind==='potHp'
-  ?{id:'potion-hp-'+Date.now()+'-'+Math.random().toString(16).slice(2),kind:'potion_hp',name:'🧪 Poção de HP',desc:'Poção de HP de drop, para vender entre players. Q usa.',rarity:'common',level:1,count:quantity,stackable:true,locked:false}
-  :{id:'potion-mp-'+Date.now()+'-'+Math.random().toString(16).slice(2),kind:'potion_mp',name:'🔵 Poção de Mana',desc:'Poção de Mana de drop, para vender entre players. R usa.',rarity:'common',level:1,count:quantity,stackable:true,locked:false};
+  ?{id:'potion-hp-'+Date.now()+'-'+Math.random().toString(16).slice(2),kind:'potion_hp',name:'🧪 Poção de HP',desc:'Poção de HP na mochila. Bebe com Q, empilha até 100.',rarity:'common',level:1,count:quantity,stackable:true,locked:false}
+  :{id:'potion-mp-'+Date.now()+'-'+Math.random().toString(16).slice(2),kind:'potion_mp',name:'🔵 Poção de Mana',desc:'Poção de Mana na mochila. Bebe com R, empilha até 100.',rarity:'common',level:1,count:quantity,stackable:true,locked:false};
 }
 function isServerMarketListing(listing){return !!(listing&&(listing.serverListing||listing.status==='open'||listing.status==='closed-legacy'))}
 function normalizeMarketListing(listing){
@@ -11011,7 +10994,8 @@ function normalizeMarketListing(listing){
  delete listing.sellerName;
  listing.ownerId=listing.ownerId||null;
  listing.simulated=!!listing.simulated;
- listing.sourceType=['potHp','potMp','character'].includes(listing.sourceType)?listing.sourceType:'item';
+ if((listing.sourceType==='potHp'||listing.sourceType==='potMp')&&!listing.item)listing.item=potionListingItem(listing.sourceType,clamp(Math.floor(listing.quantity||1),1,100));
+ listing.sourceType=listing.sourceType==='character'?'character':'item'; // legado do contador vira item
  listing.quantity=clamp(Math.floor(listing.quantity||listing.item.count||1),1,100);
  // Anuncio antigo de troca (want, sem preco valido) nao vira venda:
  // fica marcado legacy p/ o item voltar ao dono na carga, sem credito.
@@ -11030,8 +11014,8 @@ function makeSimulatedListing(ownerName,item,sourceType='item',sellerClassId=nul
 }
 function seedSimulatedMarketListings(){
  const listings=[];
- listings.push(makeSimulatedListing('Player teste: Lina',potionListingItem('potHp',3),'potHp','archer'));
- listings.push(makeSimulatedListing('Player teste: Rafa',potionListingItem('potMp',2),'potMp','warrior'));
+ listings.push(makeSimulatedListing('Player teste: Lina',potionListingItem('potHp',3),'item','archer'));
+ listings.push(makeSimulatedListing('Player teste: Rafa',potionListingItem('potMp',2),'item','warrior'));
  const equipment=makeItem(8,'common',null,()=>.42);equipment.rarity='uncommon';equipment.name=equipment.name.replace('do Aprendiz','da Floresta');
  listings.push(makeSimulatedListing('Player teste: Bia',equipment,'item','mage'));
  listings.push(makeSimulatedListing('Player teste: Caio',makeGemItem('Rubi',1),'item','priest'));
@@ -11109,10 +11093,10 @@ function createMarketListing(player,market,options={}){
  if(!validGlorysPrice(options.priceGlorys))return{ok:false,reason:'preço em Glorys inválido, use número inteiro maior que zero'};
  let item,sourceType='item';
  if(options.sourceType==='potHp'||options.sourceType==='potMp'){
-   sourceType=options.sourceType;
-   if((player[sourceType]||0)<quantity)return{ok:false,reason:'poções insuficientes'};
-   player[sourceType]-=quantity;
-   item=potionListingItem(sourceType,quantity);
+   const itemKind=options.sourceType==='potHp'?'potion_hp':'potion_mp';
+   if(potionBagQty(player,options.sourceType)<quantity)return{ok:false,reason:'poções insuficientes na mochila'};
+   consumeFromInventory(player,i=>i.kind===itemKind,quantity);
+   item=potionListingItem(options.sourceType,quantity);
  }else{
    const index=options.index;
    const original=player.inventory[index];
@@ -11134,10 +11118,8 @@ function cancelMarketListing(player,market,listingId,ownerId=null){
  const listing=market.listings[index];
  if(isServerMarketListing(listing))return{ok:false,reason:'anúncio do servidor só cancela online, com confirmação do servidor'};
  if(listing.simulated||!ownerId||listing.ownerId!==ownerId)return{ok:false,reason:'anúncio de outro player'};
- if(listing.sourceType==='potHp'||listing.sourceType==='potMp'){
-   player[listing.sourceType]=(player[listing.sourceType]||0)+listing.quantity;
- }else{
-   const item=JSON.parse(JSON.stringify(listing.item));item.count=listing.quantity;
+ {
+   const item=JSON.parse(JSON.stringify(listing.item||potionListingItem(listing.sourceType,listing.quantity)));item.count=listing.quantity;
    if(!canAddToInventory(player,item)){
      // Mochila cheia nao prende o item: volta pelo bau (overflow local).
      if(game&&game.market===market){game.chest=normalizeStackList([...game.chest,item]);market.listings.splice(index,1);return{ok:true,listing,returnedToChest:true}}
@@ -11149,11 +11131,7 @@ function cancelMarketListing(player,market,listingId,ownerId=null){
  return{ok:true,listing};
 }
 function giveListingToPlayer(player,listing){
- if(listing.sourceType==='potHp'||listing.sourceType==='potMp'){
-   player[listing.sourceType]=(player[listing.sourceType]||0)+listing.quantity;
-   return true;
- }
- const item=JSON.parse(JSON.stringify(listing.item));item.count=listing.quantity;
+ const item=JSON.parse(JSON.stringify(listing.item||potionListingItem(listing.sourceType,listing.quantity)));item.count=listing.quantity;
  if(!canAddToInventory(player,item))return false;
  return addToInventory(player,item);
 }
@@ -11169,9 +11147,9 @@ function buyMarketListing(player,market,listingId,ownerId=null){
  if(!validGlorysPrice(listing.priceGlorys))return{ok:false,reason:'anúncio antigo encerrado'};
  market.glorys=normalizeGlorysBalance(market.glorys);
  if(market.glorys<listing.priceGlorys)return{ok:false,reason:'saldo de Glorys insuficiente',glorys:market.glorys,priceGlorys:listing.priceGlorys};
- const trial=JSON.parse(JSON.stringify({inventory:player.inventory,potHp:player.potHp,potMp:player.potMp}));
+ const trial=JSON.parse(JSON.stringify({inventory:player.inventory}));
  if(!giveListingToPlayer(trial,listing))return{ok:false,reason:'mochila cheia',glorys:market.glorys,priceGlorys:listing.priceGlorys};
- player.inventory=trial.inventory;player.potHp=trial.potHp;player.potMp=trial.potMp;
+ player.inventory=trial.inventory;
  market.glorys-=listing.priceGlorys;
  market.listings.splice(index,1);
  return{ok:true,listing,priceGlorys:listing.priceGlorys,feeGlorys:marketFeeGlorys(listing.priceGlorys),sellerNetGlorys:marketSellerNetGlorys(listing.priceGlorys),glorys:market.glorys};
@@ -11413,7 +11391,7 @@ function setSmithTab(id){uiState.smithTab=id;uiState.smithArmedId=null;renderSer
 function serviceHeader(npc){
  const iconType={chest:'chest',smith:'smith',guild:'guild',vendor:'market'}[npc.id]||'bag';
  return `<div class="heroHead">${npcPortraitSvg(iconType)}<div><h2 style="text-transform:none;letter-spacing:0">${npcName(npc)}</h2></div><span class="heroHeadSpacer"></span>
- <span class="flaskTiles"><span class="rewardTile" title="Poções de HP">${typeArtHtml('potionHp')}<span class="iconQty">${game.player.potHp}</span></span><span class="rewardTile" title="Poções de Mana">${typeArtHtml('potionMp')}<span class="iconQty">${game.player.potMp}</span></span></span>
+ <span class="flaskTiles"><span class="rewardTile" title="Poções de HP na mochila">${typeArtHtml('potionHp')}<span class="iconQty">${potionBagQty(game.player,'potHp')}</span></span><span class="rewardTile" title="Poções de Mana na mochila">${typeArtHtml('potionMp')}<span class="iconQty">${potionBagQty(game.player,'potMp')}</span></span></span>
  <button class="heroClose" onclick="closePanels()" aria-label="Fechar painel">×</button></div>`;
 }
 function listingTileHtml(listing,source,actions){
@@ -11767,10 +11745,10 @@ function doCreateSelectedListing(){
  const qty=Number($('marketQtySel')?.value||1);
  const priceRaw=$('marketPriceSel')?.value;
  const priceGlorys=priceRaw===''||priceRaw===undefined?NaN:Number(priceRaw);
- const selItem=sel.kind==='potion'?potionListingItem(sel.potion,1):game.player.inventory[sel.index];
+ const selItem=game.player.inventory[sel.index];
  if(!selItem)return toast('Não deu para anunciar: item não encontrado.');
  const create=()=>{
-  const options=sel.kind==='potion'?{sourceType:sel.potion,quantity:qty,priceGlorys,ownerId:game.account.ownerId}:{index:sel.index,quantity:qty,priceGlorys,ownerId:game.account.ownerId};
+  const options={index:sel.index,quantity:qty,priceGlorys,ownerId:game.account.ownerId};
   const result=createMarketListing(game.player,game.market,options);
   toast(result.ok?`Anúncio à venda por ${priceGlorys} Glorys.`:'Não deu para anunciar: '+result.reason+'.');
   if(result.ok){sfx('ui');uiState.marketTab='mine'}
@@ -11878,7 +11856,7 @@ function smithFortifyPreviewHtml(item,req){
 //   tile). Sem raridade válida, cai na raridade canônica do kind
 //   (SPECIAL_ITEM_DEFS do servidor, gema por gemLevel, visual
 //   mítico, poção comum) e por último 'common'.
-// - Consumível: pots (potion_hp/potion_mp e sourceType potHp/potMp),
+// - Consumível: pots (potion_hp/potion_mp; sourceType legado potHp/potMp vira item),
 //   buffs (elixir_damage, food), materials (material_tear,
 //   material_sun, pliers, igual ao itemCategory atual), gems (gem).
 //   Utilitários (reset, chest_expansion, pet_inventory_expansion,
@@ -12125,7 +12103,7 @@ function marketStackKey(listing, cls) {
   // sem dono/nome. Equipamento so agrupa com todos os campos iguais
   // (status, sockets completos, linhas extras como multiset ordenado
   // em copia, fortify, perfect); gema por tipo e nivel; poção do
-  // contador (potHp) separada da poção item (potion_hp) pelo sourceType.
+  // legado do contador ja vira item na normalizacao, sem chave separada.
   return JSON.stringify([
     listing.systemSeed === true ? 'system' : listing.simulated ? 'simulated' : 'player',
     listing.feePercent != null ? listing.feePercent : (listing.systemSeed === true ? 0 : 5),
@@ -12244,7 +12222,7 @@ function setMarketPage(p){uiState.marketPage=p;renderService('vendor')}
 function marketFilterState(glorys){return{category:uiState.marketCat||'all',classId:uiState.marketClass||'all',rarities:uiState.marketRarities||[],consumable:uiState.marketConsumable||'all',search:uiState.marketSearch||'',onlyAffordable:!!uiState.marketOnlyAffordable,balance:glorys,sort:uiState.marketSort||'priceAsc',page:uiState.marketPage||1,pageSize:18}}
 function npcPotionStripHtml(glorys){
  const tile=(kind,art,name,unit,have)=>`<span class="mk2Pot" aria-label="${name}, ${unit} Glorys cada, você tem ${have}"><span class="itemArt">${typeArtHtml(art)}</span><b>${unit} G</b>${[1,5,10].map(q=>`<button type="button" ${glorys<unit*q?'disabled':''} onclick="buyNpcPotion('${kind}',${q})" title="Comprar ${q} ${name} por ${unit*q} Glorys">x${q}</button>`).join('')}</span>`;
- return `<span class="mk2Pots">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,game.player.potMp)}</span>`;
+ return `<span class="mk2Pots">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,potionBagQty(game.player,'potHp'))}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,potionBagQty(game.player,'potMp'))}</span>`;
 }
 function renderService(id){
  const focusCap=capturePanelInput();
@@ -12437,12 +12415,12 @@ function renderService(id){
   }else if(uiState.marketTab==='create'){
    const sel=uiState.marketCreate||{kind:'item',index:0};
    if(sel.kind==='item'&&sel.id)sel.index=p.inventory.findIndex(i=>i.id===sel.id);
-   const selItem=sel.kind==='potion'?potionListingItem(sel.potion,1):p.inventory[sel.index];
-   const maxQty=sel.kind==='potion'?(sel.potion==='potHp'?p.potHp:p.potMp):(selItem?.stackable||selItem?.kind==='potion_hp'||selItem?.kind==='potion_mp'?(selItem.count||1):1);
+   const selItem=p.inventory[sel.index];
+   const maxQty=selItem?.stackable||selItem?.kind==='potion_hp'||selItem?.kind==='potion_mp'?(selItem.count||1):1;
    const suggestedUnit=selItem?Math.max(1,tradeValueEstimate(selItem,1)):1;const suggestedQty=Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty));const suggested=suggestedUnit*suggestedQty;
    const bagRows=[...visibleBagRows(p),...cosmeticRows(p)];
    const bagTiles=bagRows.map(({item,index})=>itemTileHtml(item,{source:'marketCreate',noDrag:true,index,selected:sel.kind==='item'&&(sel.id?sel.id===item.id:sel.index===index),actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index},'${onclickArg(item.id)}')`}]})).join('');
-   const empties=Array.from({length:Math.max(0,40-2-bagRows.length)},()=>emptyTileHtml({})).join('');
+   const empties=Array.from({length:Math.max(0,40-bagRows.length)},()=>emptyTileHtml({})).join('');
    const sideHtml=selItem?`${itemTileHtml(selItem,{staticTile:true})}
      <h3>${escapeHtml(cleanItemName(selItem))}</h3>${selItem.locked?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
      <div><label>Quantidade<input id="marketQtySel" type="number" min="1" max="${Math.max(1,maxQty)}" value="${suggestedQty}" data-suggested-unit="${suggestedUnit}" oninput="uiState.marketQty=Number(this.value)||1;if(uiState.marketPrice===null||uiState.marketPrice===undefined){const priceInput=document.getElementById('marketPriceSel');if(priceInput)priceInput.value=Number(this.dataset.suggestedUnit||1)*Math.max(1,Number(this.value)||1)}updateMarketPricePreview()"></label></div>
@@ -12450,12 +12428,10 @@ function renderService(id){
      <div class="small mkCreateInfo" id="marketPricePreview" role="status">${escapeHtml(marketFeePreviewText(Number(uiState.marketPrice??suggested),Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty))))}</div>
      <div class="small">Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory. Você só recebe quando outro jogador comprar.</div>
      <button ${(selItem.locked)||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar venda</button>`
-    :'<h3>Anunciar item</h3><div class="emptyState">Mochila vazia. Escolha uma poção ou item ao lado quando tiver.</div>';
+    :'<h3>Anunciar item</h3><div class="emptyState">Mochila vazia. Escolha um item ao lado quando tiver.</div>';
    html+=`<div class="mkCreateLayout"><aside class="mkCreateSide" aria-label="Preço e informações do anúncio">${sideHtml}</aside>
     <section class="mkCreateBag" aria-label="Inventário para anunciar"><h3>Mochila ${bagRows.length}/40</h3>
      <div class="stashGrid mkCreateGrid">
-     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potHp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de HP, você tem ${p.potHp}" onclick="selectMarketCreatePotion('potHp')"><span class="itemArt">${typeArtHtml('potionHp')}</span><span class="tileQty">${p.potHp}</span></article>
-     <article class="itemTile common${sel.kind==='potion'&&sel.potion==='potMp'?' selected':''}" tabindex="0" role="button" aria-label="Anunciar Poção de Mana, você tem ${p.potMp}" onclick="selectMarketCreatePotion('potMp')"><span class="itemArt">${typeArtHtml('potionMp')}</span><span class="tileQty">${p.potMp}</span></article>
      ${bagTiles}${empties}
      </div></section></div>`;
   }else if(uiState.marketTab==='createChar'){
@@ -12472,7 +12448,7 @@ function renderService(id){
  $('servicePanel').innerHTML=html;
  restorePanelInput(focusCap);
 }
-function selectMarketCreatePotion(potion){uiState.marketCreate={kind:'potion',potion};uiState.marketQty=1;uiState.marketPrice=null;renderService('vendor')}
+function selectMarketCreatePotion(potion){const itemKind=potion==='potHp'?'potion_hp':'potion_mp';const index=game.player.inventory.findIndex(i=>i.kind===itemKind&&!i.locked);if(index<0)return toast('Sem poção destravada na mochila para anunciar.');selectMarketCreate('item',index,game.player.inventory[index].id)}
 function setChestFilter(id){uiState.chestFilter=id;uiState.chestPage=1;renderService('chest')}
 
 function refreshService(id){saveGame(true);saveChest(); // guardar/retirar salva mochila+bau na hora: throttle deixava item nos dois e o sync devolvia
@@ -12575,14 +12551,18 @@ function buyNpcPotion(kind,quantity=1){
    if(window.__WOHG_NPC_POTION__?.buy(kind,quantity))return;
    return toast('Sem conexão com o servidor para comprar a poção.');
  }
+ const potionItem=potionListingItem(kind,quantity);
+ let destination=null;
+ if(addToInventory(game.player,potionItem))destination='mochila';
+ else if(addStackToList(game.chest,potionItem,game.chestCapacity)){destination='bau';saveChest()}
+ if(!destination)return toast('Mochila e baú cheios. Libere espaço para comprar a poção. Nada foi debitado.');
  game.market.glorys=normalizeGlorysBalance(game.market.glorys)-price;
- game.player[kind]=(game.player[kind]||0)+quantity;
- sfx('trade');toast((kind==='potMp'?'Poção de Mana':'Poção de HP')+' x'+quantity+' comprada por '+price+' Glorys. Saldo: '+game.market.glorys+' Glorys.');
+ sfx('trade');toast((kind==='potMp'?'Poção de Mana':'Poção de HP')+' x'+quantity+' comprada por '+price+' Glorys'+(destination==='bau'?' (foi para o baú)':'')+'. Saldo: '+game.market.glorys+' Glorys.');
  refreshService('vendor');
 }
 function npcPotionShopHtml(glorys){
  const tile=(kind,art,name,unit,have)=>`<article class="npcPotionCard" aria-label="${name}, ${unit} Glorys cada, você tem ${have}"><button type="button" class="npcPotionArt" ${glorys<unit?'disabled':''} onclick="buyNpcPotion('${kind}',1)" title="Comprar 1 ${name} por ${unit} Glorys" aria-label="Comprar 1 ${name} por ${unit} Glorys"><span class="itemArt">${typeArtHtml(art)}</span><span class="tileQty">${have}</span></button><div class="npcPotionName">${name}</div><div class="npcPotionQty">${[1,5,10].map(q=>`<button type="button" ${glorys<unit*q?'disabled':''} onclick="buyNpcPotion('${kind}',${q})">x${q} · ${unit*q} Glorys</button>`).join('')}</div></article>`;
- return `<h3>🧪 Poções do Vendedor</h3><div class="npcPotionGrid">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,game.player.potHp)}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,game.player.potMp)}</div><h3>🏪 Anúncios de jogadores</h3>`;
+ return `<h3>🧪 Poções do Vendedor</h3><div class="npcPotionGrid">${tile('potHp','potionHp','Poção de HP',NPC_POTION_PRICES.potHp,potionBagQty(game.player,'potHp'))}${tile('potMp','potionMp','Poção de Mana',NPC_POTION_PRICES.potMp,potionBagQty(game.player,'potMp'))}</div><h3>🏪 Anúncios de jogadores</h3>`;
 }
 function doBuyListing(id){
  const listing=game.market.listings.find(l=>l.id===id);
@@ -12756,7 +12736,7 @@ function renderHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.15'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.16'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -12776,7 +12756,7 @@ function renderHelp(){
     ${npcRow('guild','Mestre das Guildas','Criar e cuidar da sua guilda.')}
     ${npcRow('vendor','Vendedor','Poção de HP por 3 Glorys, mana por 4 Glorys e estoque do sistema.')}
    </div>
-   <div class="helpChips"><span class="helpChip">Mercado: <b>só venda</b>, sem troca item por item</span><span class="helpChip">Taxa <b>5%</b> só em anúncio de jogador, mínimo 1</span><span class="helpChip">Poção empilha <b>100</b></span><span class="helpChip">Personagem vende <b>vazio</b></span><span class="helpChip">Vendedor tem <b>estoque do sistema</b>: equipamentos e consumíveis</span></div></article>
+   <div class="helpChips"><span class="helpChip">Mercado: <b>só venda</b>, sem troca item por item</span><span class="helpChip">Taxa <b>5%</b> só em anúncio de jogador, mínimo 1</span><span class="helpChip">Poção mora na <b>mochila</b>, empilha <b>100</b>, Q/R bebe</span><span class="helpChip">Personagem vende <b>vazio</b></span><span class="helpChip">Vendedor tem <b>estoque do sistema</b>: equipamentos e consumíveis</span></div></article>
    <article class="helpCard"><h3>Fortificação e gemas</h3><div class="helpChips" style="margin-top:0">
     <span class="helpChip">+1 a +9 Lágrima <b>85%</b></span><span class="helpChip">+10 a +15 Sol <b>70%</b></span><span class="helpChip">Alicate <b>40%</b></span><span class="helpChip"><b>3 gemas iguais</b> sintetizam</span></div>
     <p style="margin-top:8px">Falha perde o material. <b>+12+ cai para +9</b>. Item <b>sem nível mínimo</b>, só arma pede classe.</p></article>
@@ -13049,7 +13029,7 @@ function autoAttackSettingsHtml(){
 const AUTO_ATTACK_DEFAULT_OPTIONS={wholeMap:true,autoPotionHp:true,levelLimiter:true,collectItems:true,noUncommon:true,autoReturnScroll:false};
 const AUTO_ATTACK_OPTION_DEFS=[
  ['wholeMap','orb','Bioma inteiro','Caça o bioma todo.','Nasce ligado. Desligado caça num raio de 900 da âncora. Nunca atravessa para outro bioma, cidade, ponte ou fase.'],
- ['autoPotionHp','potionHp','Poção de HP','Abaixo de 50%: contador (Q).','Nasce ligado. Só HP, cooldown de 10s. Poção item na mochila não é usada: guarde no contador.'],
+ ['autoPotionHp','potionHp','Poção de HP','Abaixo de 50%: bebe da mochila (Q).','Nasce ligado. Só HP, cooldown de 10s. Bebe pilha destravada da mochila; travada ou no baú não usa.'],
  ['levelLimiter','shield','Limitador de nível','Não inicia em mob mais forte.','Nasce ligado. Não inicia em mob acima do seu nível, nem no arco, projétil, raio ou pet. Se um mob mais forte já estiver batendo em você, o automático revida só esse agressor.'],
  ['collectItems','chestExpand','Coletar drops','Só drop seu ou reservado.','Nasce ligado. Mochila e baú cheios deixam o item no chão e tenta de novo em 15s, mas drop no chão expira: pode perder se não liberar espaço.'],
  ['noUncommon','crown','Não atacar incomuns','Nunca inicia em incomum.','Nasce ligado. Nunca inicia em elite, mini ou boss, nem no arco, projétil, raio ou pet. Se um incomum já estiver batendo em você, revida só esse agressor.'],
@@ -13168,10 +13148,8 @@ function useInventoryItem(index,expectedId){
    if(Date.now()-game.lastCombat<7000&&!inCity(p))return toast('Banquete só fora de combate.');
    const d=derived(p);p.hp=clamp(p.hp+d.maxHp*.55,0,d.maxHp);consume();toast('HP recuperado.');sfx('trade');
  }else if(item.kind==='potion_hp'||item.kind==='potion_mp'){
-   const qty=Math.max(1,item.count||1);
-   if(item.kind==='potion_hp')p.potHp=(p.potHp||0)+qty;else p.potMp=(p.potMp||0)+qty;
-   p.inventory.splice(index,1);
-   toast('Poção guardada no contador. Use com '+(item.kind==='potion_hp'?'Q':'R')+'.');sfx('pickup');
+   drinkPotion(item.kind==='potion_hp'?'hp':'mp'); // bebe 1 igual Q/R, nunca guarda pilha
+   return;
  }else return toast('Este item é para anunciar para venda em Glorys ou guardar no baú.');
  saveGame(true);renderInventory();updateHud();
 }
@@ -13231,10 +13209,12 @@ function normalizeItem(item){
    else{item.name='👑 Coroa Carmesim do Primeiro Abate';item.desc='Item visual exclusivo da primeira derrota do Chefe do Mapa. Skin cosmética: equipa na aba Cosméticos, sem atributo de combate. Vendável entre jogadores.'}
  }
  if(['material_tear','material_sun','gem','reset','chest_expansion','pet_inventory_expansion','character_slot','dualblade_unlock','elixir_damage','food','pliers','potion_hp','potion_mp','return_scroll'].includes(item.kind))item.stackable=true; // igual STACKABLE_KINDS do servidor: item antigo sem flag funde
- if(item.stackable)item.count=clamp(item.count||1,1,stackCapOf(item)); // pergaminho corta em 5, material 50, resto 100
+ if(item.stackable)item.count=clamp(Math.floor(item.count||1),1,100000); // normalizeStackList reparte acima do teto (146 vira 100+46)
  if(item.kind==='pet_inventory_expansion'){item.name='🎒 Mochila do Companheiro';item.desc='Use para liberar +1 espaço permanente no inventário seguro do pet, até 20 espaços. O item é consumido e também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
  if(item.kind==='dualblade_unlock'){item.name='⚔️ Juramento do Espadachim';item.desc='Use no inventário para liberar a classe Espadachim nesta conta. O item é consumido. Se vender ou morrer seu personagem Espadachim, a classe sai da conta e precisa de outro Juramento. Dropa só do bioma 3 em diante e pode ser vendido no Vendedor em Glorys.';item.rarity='mythic';item.stackable=true}
  if(item.kind==='return_scroll'){item.level=1;item.name='🌀 Pergaminho de Retorno';item.desc='Uso instantâneo, sem canalização: volta na hora para a cidade da fase atual (Cidade Central no mapa 1, Vila Alta de Aurum no mapa 2). Consome 1 pergaminho. Não funciona em duelo nem já dentro da cidade. Empilha até 5. Recarga de 5 segundos entre usos. Drop raríssimo do bioma 3 em diante e vendável no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
+ if(item.kind==='potion_hp'){item.name='🧪 Poção de HP';item.desc='Poção de HP na mochila. Bebe com Q, empilha até 100.';item.rarity='common';item.stackable=true}
+ if(item.kind==='potion_mp'){item.name='🔵 Poção de Mana';item.desc='Poção de Mana na mochila. Bebe com R, empilha até 100.';item.rarity='common';item.stackable=true}
  if(item.kind==='character_slot'){item.name='🗝️ Chave do Novo Herói';item.desc='Use no inventário para liberar +1 slot de personagem permanente na conta, até o limite de 5 slots. O item é consumido. Também pode ser vendido no Vendedor em Glorys.';item.rarity='legendary';item.stackable=true}
  return item;
 }
@@ -13420,7 +13400,21 @@ function unlockAchievement(id,account=game?game.account:null){
  // sem toast/banner e sem som interrompendo o jogo.
  return true;
 }
-function loadMemorial(){try{return JSON.parse(localStorage.getItem(profileKey(MEMORIAL_KEY)))||[]}catch{return[]}}
+function loadMemorial(){
+ try{
+  const memorial=JSON.parse(localStorage.getItem(profileKey(MEMORIAL_KEY)))||[];
+  let changed=false;
+  for(const entry of memorial){
+   const snap=entry?.snapshot?.character||entry?.snapshot;
+   if(!snap||typeof snap!=='object')continue;
+   const hp=Math.max(0,Math.floor(snap.potHp||0)),mp=Math.max(0,Math.floor(snap.potMp||0));
+   if(hp>0||mp>0){if(!Array.isArray(snap.inventory))snap.inventory=[];addPotionQtyToList(snap.inventory,'potHp',hp,Infinity);addPotionQtyToList(snap.inventory,'potMp',mp,Infinity);changed=true}
+   if('potHp' in snap||'potMp' in snap){delete snap.potHp;delete snap.potMp;changed=true}
+  }
+  if(changed)try{localStorage.setItem(profileKey(MEMORIAL_KEY),JSON.stringify(memorial))}catch{}
+  return memorial;
+ }catch{return[]}
+}
 function nameReservationStatus(name,now=Date.now(),ownerId=null){
  const clean=String(name||'').trim().toLowerCase();
  const entry=[...loadMemorial()].reverse().find(m=>String(m.name||'').trim().toLowerCase()===clean&&m.reservedUntil&&m.reservedUntil>now);
@@ -13479,7 +13473,7 @@ const TUTORIAL_STEPS=[
  {id:'market',text:'🏪 Vendedor: poção de HP 3 Glorys, mana 4 Glorys. Também anuncia item para outro player, taxa de 5% de quem vende.'},
  {id:'bridge',text:'🌉 Saia pela ponte da Floresta Verde, ao norte. Cada bioma fica numa ilha e só se chega por ponte.'},
  {id:'kill',text:'⚔️ Farme monstros do seu nível. Segure o clique para atacar, mire com o mouse e use Espaço para dash.'},
- {id:'loot',text:'🎒 Pegue drops com E. Item caído ganha estrela pulsante no mundo, no minimapa e no mapa grande (M), na cor da raridade. Poção tem 10% de chance nos biomas 1 e 2 e 6,67% do bioma 3 em diante, sem garantia. Equipamento cerca de 1 a cada 317 nos biomas 1 e 2 e 1 a cada 475 no resto, no mesmo nível. Q usa poção de HP e R usa mana.'},
+ {id:'loot',text:'🎒 Pegue drops com E. Item caído ganha estrela pulsante no mundo, no minimapa e no mapa grande (M), na cor da raridade. Poção tem 10% de chance nos biomas 1 e 2 e 6,67% do bioma 3 em diante, sem garantia. Equipamento cerca de 1 a cada 317 nos biomas 1 e 2 e 1 a cada 475 no resto, no mesmo nível. Q bebe poção de HP da mochila e R bebe mana da mochila.'},
  {id:'inventory',text:'🎒 Aperte I para inventário e C para atributos. O baú da cidade guarda itens entre personagens da conta.'},
  {id:'done',text:'✅ Tutorial concluído. Respeite a parede de nível: monstro acima de você não é desafio, é morte.'}];
 function advanceTutorial(player,stepId){
@@ -13511,7 +13505,7 @@ function filterItems(items,search='',filter='all'){
  });
 }
 function toggleItemLock(item){item.locked=!item.locked;return item.locked}
-const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,potQty:{potHp:'1',potMp:'1'},glorysBuyUsd:'1,50',glorysBuyPhone:'',glorysBuyHasPhone:false,glorysBuyPhoneMasked:'',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
+const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyPhone:'',glorysBuyHasPhone:false,glorysBuyPhoneMasked:'',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
 function findPlayerItemById(id){
  if(!game)return null;
  const inv=game.player.inventory.find(i=>i.id===id);if(inv)return{source:'inventory',item:inv};
@@ -15287,12 +15281,12 @@ drawMobFrame=function(type,frame,x,y,size,flip=false,alpha=1,hurt=false,biomeId=
 };
 
 
-window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,resetPetAttrs,executeResetPetAttrs,petAllocatedPoints,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,petTooltipHtml,showPetTooltip,petMiniPrimary,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,PET_HP_PER_LEVEL,PET_MANA_PER_LEVEL,PET_MANA_GROWTH_PER_LEVEL,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILLS,petSkillFor,petSkillManaCost,petDropBonusActive,petSpeedBonusActive,applyPetVenom,petVenomMoveMult,petVenomAttackCooldownMult,petCritBonus,petReflectAmount,consumePetFreeSkill,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,DROP_RATE_MULT_EARLY,DROP_RATE_MULT_LATE,dropRateMultForBiome,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,XP_COEFF_EARLY,XP_COEFF_LATE,xpCoeffForLevel,dropChanceAtLeastOne,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_DAMAGE_MULT,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BIOMES2,ALL_BIOMES,biomeById,PHASE_PORTAL,setLevelCap,setPlayerPhase,getLevelCap:()=>levelCap,getPlayerPhase:()=>playerPhase,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
+window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_DAMAGE_RATIO,PET_BOSS_DAMAGE_RATIO,PET_ATTACK_COOLDOWN,PET_DEFS,petKeyForMonster,normalizePetProgress,petXpForLevel,petDerivedAttrs,petCanGainXp,grantPetXp,allocatePetAttr,resetPetAttrs,executeResetPetAttrs,petAllocatedPoints,depositPetItem,withdrawPetItem,expandPetInventoryFromPet,PET_MAX_LEVEL,PET_INVENTORY_BASE_CAP,PET_INVENTORY_MAX_CAP,petUnlockedCount,petXpBonus,petXpMultiplier,applyPetXp,recordPetKill,selectPet,renderPets,petTooltipHtml,showPetTooltip,petMiniPrimary,activePetType,petMilestone,closestLockedPet,setPetFilter,recallPet,ensurePetState,petTarget,petTargetByMode,petDamageAmount,petVitalsDerived,PET_HP_PER_LEVEL,PET_MANA_PER_LEVEL,PET_MANA_GROWTH_PER_LEVEL,petDamageAfterDefense,PET_DEFENSE_PER_VITALITY,PET_DEFENSE_MAX_REDUCTION,PLAYER_DEFENSE_MAX_REDUCTION,WARRIOR_DEFENSE_MAX_REDUCTION,DEFENSE_REDUCTION_PER_POINT,PLAYER_DEFENSE_FOR_CAP,WARRIOR_DEFENSE_FOR_CAP,PET_VITALITY_FOR_CAP,PET_DEFENSE_FOR_CAP,PET_DEFENSE_REDUCTION_PER_POINT,defenseReductionCapForClass,defenseDamageMultFor,normalizePetMode,setPetMode,castPetSkill,petUseSkill,damagePet,updatePetHud,PET_MODES,PET_SKILLS,petSkillFor,petSkillManaCost,petDropBonusActive,petSpeedBonusActive,applyPetVenom,petVenomMoveMult,petVenomAttackCooldownMult,petCritBonus,petReflectAmount,consumePetFreeSkill,PET_SKILL_DAMAGE_RATIO,PET_SKILL_MANA,PET_ATTACK_RANGE,updatePet,drawPet,petInterpPos,petPushSnapshot,gainXp,DAILY_XP_BONUS_MULT,DAILY_XP_BONUS_DURATION_MS,currentDailyXpBonus,dailyXpBonusMultiplier,setDailyXpBonusServerState,renderDailyXpBonusBanner,ensureSoloDailyXpBonus,loadAccount,saveAccount,xpForLevel,totalXpOf,MAX_XP_ACCUMULATED,XP_CURVE_VERSION,XP_DIFFICULTY,normalizePlayer,newPlayer,MAX_LEVEL,MAP_LEVEL_CAP_STEP,MAP_CAP_AURA_TIERS,mapCapAuraForLevel,normalizeAuraMode,auraDisplayMode,drawMapCapAura,skillUnlockLevel,SKILL_DETAILS,SKILL_SPLASH_DATA,skillSplashPos,skillArtHtml,skillBaseDamageFor,skillDamageEstimate,renderSkillsPanel,toggleSkillsPanel,setSkillsPanelClass,makeItem,makeSpecialItem,itemClassRequirement,canEquipItem,EXTRA_STAT_DEFS,EXTRA_STAT_RARITY,extraStatPool,extraStatBestForSlot,normalizeExtraStats,rollExtraStats,itemExtraStats,characterExtraStats,RARITIES,rollRarity,RARITY_ORDER,BIOME_RARITY_CAPS,biomeRarityCap,capRarityForBiome,DROP_DIFFICULTY,DROP_RATE_MULT,DROP_RATE_MULT_EARLY,DROP_RATE_MULT_LATE,dropRateMultForBiome,POTION_DROP_RATE,EQUIPMENT_DROP_RATE,dropRates,XP_COEFF_EARLY,XP_COEFF_LATE,xpCoeffForLevel,dropChanceAtLeastOne,rollDrop,rollDrops,MAX_DROPS_PER_PLAYER_PER_MOB,newPlayer,normalizePlayer,derived,attributeHint,skillDescFor,formatPriestPct,mergeBuff,buffBarEntries,updateBuffBar,CLASSES,SKILLS,MONSTER_TYPES,levelDiffModifiers,monsterStats,monsterCombatModifiers,MONSTER_CATEGORIES,KAITO_HP,KAITO_DEFENSE,KAITO_DAMAGE_MULT,KAITO_RESPAWN_SECONDS,MONSTER_HIT_TARGET,MONSTER_HP_MULT,SPECIAL_HP_MULT,SPECIAL_EXTRA_HP_MULT,SPECIAL_DAMAGE_MULT,BIOME_BOSS_HP_MULT,BIOME_BOSS_DEFENSE_MULT,referenceHitDamage,referenceGearFactor,referenceCritFactor,referencePlayer,simulateDuel,RAID_BOSS,raidParticipants,scaleBossForRaid,simulateBossEncounter,AGGRO_PROFILES,aggressionFor,pointInCity,canDetectMonster,monsterDecision,spawnMonster,WORLD,WORLD_SCALE,CITY_SCALE,migrateWorldScalePoint,migrateCityScalePoint,NON_SOLID_DECOR,rollRespawnIdentity,chooseRespawnPoint,respawnDelaySeconds,SPAWN_CATEGORY_QUOTA,SPAWN_LEVEL_WEIGHTS,CITY_CENTER,CENTRAL_ISLAND,BIOME_ISLAND_RADIUS,BIOME_CENTER_DISTANCE,BIOMES,BIOMES2,ALL_BIOMES,biomeById,PHASE_PORTAL,setLevelCap,setPlayerPhase,getLevelCap:()=>levelCap,getPlayerPhase:()=>playerPhase,BRIDGES,WANDER_RADIUS,WANDER_SPEED,wanderStep,wanderPauseMs,decorSolids,pointInDecorSolid,tryMoveMonster,clampBossDomePoint,spawnPointValid,spawnPlanForBiome,SPAWN_PER_BIOME,biomeAt,mapIdAt,currentMapId,activateMap,unloadBiomeAssets,islandAt,isLand,isWalkable,bridgeAt,levelAtPoint,distanceFromCity,makeWorld,initialMonsters,routeAggroCounts,MAX_COMMON_AGGRO,NPCS,nearestNpc,CHEST_KEY,CHEST_BASE_CAPACITY,loadChest,loadChestData,saveChest,transferToChest,transferFromChest,MARKET_KEY,GUILD_KEY,MARKET_FEE_PERCENT,validGlorysPrice,marketFeeGlorys,marketSellerNetGlorys,marketGlorysBalance,buyMarketListing,NPC_POTION_PRICES,buyNpcPotion,npcPotionShopHtml,acceptOwnListingBySimulated,potionListingItem,normalizeMarketListing,seedSimulatedMarketListings,loadMarketData,saveMarketData,canAddToInventory,createMarketListing,cancelMarketListing,potionBagQty,potionTotals,addPotionQtyToList,drinkPotion,GUILD_EMBLEMS,guildEmblem,normalizeGuild,loadGuildData,saveGuildData,createGuild,joinGuild,addGuildTestMember,removeGuildTestMember,leaveGuild,dissolveGuild,addToInventory,
  SLOT_SOCKET_CAPACITY,totalSocketCapacity,socketCapacity,socketCountForItem,normalizeItem,GEM_DEFS,gemBonus,itemGemTotals,itemEffectiveStats,socketGem,removeGemWithPliers,makeGemItem,isMaterialKind,stackKey,stackMergeCompatible,stackCapOf,normalizeStackList,addStackToList,consumeFromInventory,countInventory,synthesizeGems,fortifyRequirement,fortifyItem,
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,pushMeleeArcFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.15-20261222-inventario-abre"></script>
+<script src="multiplayer-client.js?v=v4.16-20261222-pocao-inventario"></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
