@@ -337,6 +337,8 @@
   .mkCreateLayout{grid-template-columns:280px minmax(0,1fr)!important;gap:10px!important}
   .mkCreateSide{padding:11px!important;gap:8px!important}
   .mkCreateSide .itemTile{width:72px!important;height:72px!important}
+  /* Anunciar venda sempre visivel no celular, sem rolar a coluna */
+  .mkCreateSubmit{position:sticky!important;bottom:0!important;z-index:2;min-height:48px!important}
   .mkCreateGrid{grid-template-columns:repeat(8,minmax(44px,1fr))!important;gap:6px!important}
   .marketGrid{grid-template-columns:repeat(8,minmax(44px,1fr))!important;gap:6px!important}
   .npcPotionGrid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px}

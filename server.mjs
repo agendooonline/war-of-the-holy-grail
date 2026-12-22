@@ -1292,8 +1292,6 @@ const glorysOrderPublic = (order, now = Date.now()) => {
   return {
     id: order.id, status,
     usdCents: order.usdCents, glorys: order.glorys, brlCents: order.brlCents,
-    ptaxSellRate: order.ptaxSellRate, spreadPercent: order.spreadPercent,
-    finalRate: order.finalRate, quoteSource: order.quoteSource,
     quoteAt: order.quoteAt, quoteFetchedAt: order.quoteFetchedAt,
     quoteStaleFallback: !!order.quoteStaleFallback,
     createdAt: order.createdAt, expiresAt: order.expiresAt,
@@ -3676,7 +3674,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.20-20261222-pocao-hp-5s';
+  const COMPILED_BUILD_ID = 'v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -3855,7 +3853,7 @@ export function createGameServer(options = {}) {
   const glorysWithdrawalTtlMs = Number.isFinite(options.glorysWithdrawalTtlMs) && options.glorysWithdrawalTtlMs > 0
     ? options.glorysWithdrawalTtlMs : GLORYS_WITHDRAWAL_TTL_MS;
 
-  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [] }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, mapRelease: normalizeMapRelease(null), guardianMantleRemoval: null, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null, onlinePeak: null, marketSeedV1: null, alphaOrbs: normalizeAlphaOrbs(null), levelCap: null, boss2: normalizeBoss2(null), profitDailyLog: {} } });
+  const emptyStore = () => ({ version: 2, accounts: {}, guilds: {}, market: { listings: {}, transactions: [], glorysCredits: [], seq: 0 }, glorysOrders: {}, glorysWithdrawals: {}, glorysLedger: null, memorial: [], tombstones: [], deathLogs: [], items: {}, stackTotals: {}, pendingDrops: {}, boss: { firstKillAt: null, tribute: [], deadUntil: 0 }, world: { unlockedMap: 1, mapRelease: normalizeMapRelease(null), guardianMantleRemoval: null, scaleVersion: 170, wipeId: null, monsterRespawns: {}, dailyXpBonus: null, onlinePeak: null, marketSeedV1: null, alphaOrbs: normalizeAlphaOrbs(null), levelCap: null, boss2: normalizeBoss2(null), profitDailyLog: {} } });
   let store = emptyStore();
   let storeRevision = 0;
   let lastBackupAt = 0;
@@ -4153,7 +4151,17 @@ export function createGameServer(options = {}) {
       pub.createRequestId = l.createRequestId;
     return pub;
   }
-  const marketStateFor = accountKey => ({ buildId: BUILD_ID, buildSeq: BUILD_SEQ, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(l => listingPublic(l, accountKey)), glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT });
+  // Sequencia do mercado (Beta 4.21 tempo real): numero crescente
+  // persistido em store.market.seq, sobe a cada anuncio que entra,
+  // sai ou vende. Cliente ignora estado com seq menor, entao perfil
+  // velho em voo nunca apaga anuncio novo da tela.
+  const marketSeqOf = () => (Number.isInteger(store.market?.seq) && store.market.seq >= 0 ? store.market.seq : 0);
+  const bumpMarketSeq = () => {
+    if (!isObj(store.market)) store.market = { listings: {}, transactions: [], glorysCredits: [], seq: 0 };
+    store.market.seq = marketSeqOf() + 1;
+    return store.market.seq;
+  };
+  const marketStateFor = accountKey => ({ buildId: BUILD_ID, buildSeq: BUILD_SEQ, marketSeq: marketSeqOf(), seq: marketSeqOf(), listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(l => listingPublic(l, accountKey)), glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT });
   const marketListingsPublic = () => Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic);
   const itemLabelOf = (item, quantity) => item ? ((quantity || item.count || 1) > 1 ? (quantity || item.count) + 'x ' : '') + String(item.name || item.kind || 'item') : 'item';
   function bundleOfListing(listing) {
@@ -4225,7 +4233,7 @@ export function createGameServer(options = {}) {
     // e reconstruir listings clonados + filtrar memorial era custo por kill.
     // publicProfile/join/login usam a versao completa e refrescam tudo.
     if (!light || !isObj(p.market))
-      p.market = { seeded: true, listings: cachedPublicListings(), glorys, glorysHeld, feePercent: MARKET_FEE_PERCENT };
+      p.market = { seeded: true, listings: cachedPublicListings(), glorys, glorysHeld, feePercent: MARKET_FEE_PERCENT, marketSeq: marketSeqOf(), seq: marketSeqOf() };
     if (!light || !Array.isArray(p.memorial))
       p.memorial = cachedMemorialSummary(accountKey);
     // Lapides de exclusao da propria conta vao no perfil: aparelho com
@@ -4667,6 +4675,7 @@ export function createGameServer(options = {}) {
       changed = true;
     }
     if (!changed && marker) return false;
+    if (changed) bumpMarketSeq();
     store.world.marketSeedV1 = { at: marker?.at || now, listingIds: [...seededListings], itemIds: [...seededItems] };
     recomputeLedger();
     return true;
@@ -4684,7 +4693,8 @@ export function createGameServer(options = {}) {
         ? Object.fromEntries(Object.entries(raw.market.listings).filter(([, l]) => isObj(l) && (l.item || l.sourceType === 'potHp' || l.sourceType === 'potMp' || (l.sourceType === 'character' && isObj(l.character)))))
         : {},
         transactions: isObj(raw.market) && Array.isArray(raw.market.transactions) ? raw.market.transactions.filter(isObj).slice(-10000) : [],
-        glorysCredits: isObj(raw.market) && Array.isArray(raw.market.glorysCredits) ? raw.market.glorysCredits.filter(isObj).slice(-10000) : [] };
+        glorysCredits: isObj(raw.market) && Array.isArray(raw.market.glorysCredits) ? raw.market.glorysCredits.filter(isObj).slice(-10000) : [],
+        seq: isObj(raw.market) && Number.isInteger(raw.market.seq) && raw.market.seq >= 0 ? raw.market.seq : 0 };
       {
         const rekeyed = {};
         for (const [key, l] of Object.entries(s.market.listings)) {
@@ -5703,8 +5713,13 @@ export function createGameServer(options = {}) {
             itemIds: [...new Set([...(freshSeed?.itemIds || []), ...(localSeed?.itemIds || [])])],
           };
         }
+        if (isObj(local.market)) {
+          if (!isObj(store.market)) store.market = { listings: {}, transactions: [], glorysCredits: [], seq: 0 };
+          const localSeq = Number.isInteger(local.market.seq) && local.market.seq >= 0 ? local.market.seq : 0;
+          if (localSeq > marketSeqOf()) store.market.seq = localSeq; // seq nunca volta no merge
+        }
         if (isObj(local.market?.listings)) {
-          if (!isObj(store.market)) store.market = { listings: {}, transactions: [], glorysCredits: [] };
+          if (!isObj(store.market)) store.market = { listings: {}, transactions: [], glorysCredits: [], seq: 0 };
           if (!isObj(store.market.listings)) store.market.listings = {};
           const soldSeed = new Set([...(store.market.transactions || []), ...(local.market.transactions || [])]
             .map(t => t?.listingId).filter(id => typeof id === 'string' && id.startsWith('listing-seed-v1-')));
@@ -6611,6 +6626,28 @@ export function createGameServer(options = {}) {
   function broadcast(msg, exceptId = null) {
     const frame = encodeFrame(JSON.stringify(msg));
     for (const c of clients.values()) if (c.id !== exceptId && c.player && !c.ghostUntil && !c.superseded) sendFrame(c, frame);
+  }
+  // Mercado tempo real (Beta 4.21): broadcast proprio do Vendedor.
+  // Alcanca todo cliente autenticado, inclusive pre-join/selecao de
+  // personagem (sem c.player), sem mexer no broadcast geral do mundo.
+  // Estado personalizado por conta: dono ve createRequestId e cada um
+  // ve o proprio saldo de Glorys, nunca o do outro.
+  function broadcastMarketState(exceptId = null) {
+    // Vitrine publica montada uma vez; por cliente so muda saldo e o
+    // createRequestId dos proprios anuncios (reconciliacao do dono).
+    const listings = marketListingsPublic();
+    const seq = marketSeqOf();
+    for (const c of clients.values()) {
+      if (c.id === exceptId || !c.accountKey || c.superseded || c.socket?.destroyed) continue;
+      let mine = null;
+      for (const l of Object.values(store.market.listings))
+        if (l.status === 'open' && l.sellerAccountKey === c.accountKey && l.createRequestId)
+          (mine ||= {})[l.id] = l.createRequestId;
+      send(c, { type: 'marketState', buildId: BUILD_ID, buildSeq: BUILD_SEQ,
+        marketSeq: seq, seq,
+        listings: mine ? listings.map(l => mine[l.id] ? { ...l, createRequestId: mine[l.id] } : l) : listings,
+        glorys: gloryBalanceOf(store.accounts[c.accountKey]), feePercent: MARKET_FEE_PERCENT });
+    }
   }
   // Canal unico: a instancia mais nova grava epoch no Redis; a antiga
   // ve em ate 3s, avisa, fecha os WS (cliente reconecta na nova) e sai
@@ -7895,6 +7932,7 @@ export function createGameServer(options = {}) {
       if (tx.sellerAccountKey === accountKey) { tx.sellerAccountKey = anonKey; tx.sellerAccountId = null; tx.sellerName = null; }
       if (tx.buyerAccountKey === accountKey) { tx.buyerAccountKey = anonKey; tx.buyerAccountId = null; tx.buyerName = null; }
     }
+    if (listings > 0) bumpMarketSeq(); // vitrine mudou: seq sobe p/ ninguem ficar com anuncio fantasma
     store.market.glorysCredits = (store.market.glorysCredits || []).filter(c => c.accountKey !== accountKey);
     // Pedidos/retiradas guardam destino de pagamento: apaga, nao anonimiza.
     for (const [id, order] of Object.entries(store.glorysOrders || {}))
@@ -8004,7 +8042,7 @@ export function createGameServer(options = {}) {
     if (rid && account.server.marketCreateRequests[rid]) {
       const prev = account.server.marketCreateRequests[rid];
       const open = store.market.listings[prev.listingId];
-      return { ok: true, duplicate: true, requestId: rid, listing: open ? listingPublic(open) : prev.listing, glorys: gloryBalanceOf(account) };
+      return { ok: true, duplicate: true, requestId: rid, listing: open ? listingPublic(open, accountKey) : prev.listing, glorys: gloryBalanceOf(account), marketSeq: marketSeqOf() };
     }
     quantity = int(quantity, 1, 100, 1);
     if (Object.values(store.market.listings).filter(l => l.sellerAccountKey === accountKey && l.status === 'open').length >= 20)
@@ -8028,8 +8066,9 @@ export function createGameServer(options = {}) {
       if ((sellerChar.inventory || []).length) return { ok: false, reason: 'Para vender o personagem, esvazie o inventário dele.' };
       const lid = newId('listing');
       store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar.name, sellerClassId: validClassId(sellerChar.classId), sourceType, character: clone(sellerChar), characterSlotIndex: slot, quantity: 1, priceGlorys, status: 'open', createdAt: Date.now(), createRequestId: rid };
+      bumpMarketSeq();
       bumpRevision(accountKey, 'market'); recomputeLedger();
-      const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid]), glorys: gloryBalanceOf(account) };
+      const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid], accountKey), glorys: gloryBalanceOf(account), marketSeq: marketSeqOf() };
       if (rid) { account.server.marketCreateRequests[rid] = { listingId: lid, listing: created.listing, at: Date.now() }; }
       return created;
     }
@@ -8067,9 +8106,10 @@ export function createGameServer(options = {}) {
     }
     const lid = newId('listing');
     store.market.listings[lid] = { id: lid, sellerAccountKey: accountKey, sellerAccountId: account.id, sellerName: sellerChar?.name || account.login, sellerClassId: validClassId(sellerChar?.classId), sourceType, item, quantity, priceGlorys, status: 'open', createdAt: Date.now(), createRequestId: rid };
+    bumpMarketSeq();
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid]), glorys: gloryBalanceOf(account) };
+    const created = { ok: true, duplicate: false, requestId: rid, listing: listingPublic(store.market.listings[lid], accountKey), glorys: gloryBalanceOf(account), marketSeq: marketSeqOf() };
     if (rid) { account.server.marketCreateRequests[rid] = { listingId: lid, listing: created.listing, at: Date.now() };
       const keys = Object.keys(account.server.marketCreateRequests); if (keys.length > 200) for (const k of keys.slice(0, keys.length - 200)) delete account.server.marketCreateRequests[k]; }
     return created;
@@ -8086,16 +8126,18 @@ export function createGameServer(options = {}) {
     if (listing.sourceType === 'character') {
       const returned = bundleOfListing(listing);
       delete store.market.listings[listingId];
+      bumpMarketSeq();
       bumpRevision(accountKey, 'market'); recomputeLedger();
-      return { ok: true, cancelled: listingId, listingId, returned, characterReturned: true, glorys: gloryBalanceOf(store.accounts[accountKey]) };
+      return { ok: true, cancelled: listingId, listingId, returned, characterReturned: true, glorys: gloryBalanceOf(store.accounts[accountKey]), marketSeq: marketSeqOf() };
     }
     const guard = deliverOrOverflow(accountKey,
       listing.item || makePotionItem(listing.sourceType, Math.min(100, listing.quantity || 1)), listing.quantity);
     const returned = bundleOfListing(listing);
     delete store.market.listings[listingId];
+    bumpMarketSeq();
     bumpRevision(accountKey, 'market');
     recomputeLedger();
-    return { ok: true, cancelled: listingId, listingId, returned, lootGuardId: guard?.id || null, glorys: gloryBalanceOf(store.accounts[accountKey]) };
+    return { ok: true, cancelled: listingId, listingId, returned, lootGuardId: guard?.id || null, glorys: gloryBalanceOf(store.accounts[accountKey]), marketSeq: marketSeqOf() };
   }
   // Compra em Glorys, atomica e idempotente: o anuncio fecha na primeira
   // compra; clique duplo/reconexao na segunda nao debita nem duplica item.
@@ -8225,6 +8267,7 @@ export function createGameServer(options = {}) {
     }
     const sellerAccountKey = listing.sellerAccountKey;
     delete store.market.listings[listing.id];
+    bumpMarketSeq();
     if (!systemSeed) bumpRevision(sellerAccountKey, 'market');
     bumpRevision(accountKey, 'market');
     recomputeLedger();
@@ -8235,7 +8278,7 @@ export function createGameServer(options = {}) {
       const buyKeys = Object.keys(buyer.server.marketBuyRequests);
       if (buyKeys.length > 200) for (const k of buyKeys.slice(0, buyKeys.length - 200)) delete buyer.server.marketBuyRequests[k];
     }
-    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: systemSeed ? 0 : MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: systemSeed ? 0 : seller.server.glorys, systemSeed, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id, sellerDualbladeRevoked };
+    return { ok: true, completed: true, sold: true, listingId: listing.id, buyerAccountKey: accountKey, sellerAccountKey, priceGlorys, feeGlorys, sellerNetGlorys, feePercent: systemSeed ? 0 : MARKET_FEE_PERCENT, buyerGlorys: buyer.server.glorys, sellerGlorys: systemSeed ? 0 : seller.server.glorys, systemSeed, glorys: buyer.server.glorys, buyerReceived, lootGuardId: buyerGuard?.id || null, itemLabel: transaction.item.name, characterSlotIndex: boughtCharacterSlot, transactionId: transaction.id, sellerDualbladeRevoked, marketSeq: marketSeqOf() };
   }
 
   // Compra de pocao no Vendedor NPC (estoque do sistema, infinito):
@@ -12140,18 +12183,17 @@ export function createGameServer(options = {}) {
         }, { marketTransaction: true, accountKey });
         if (!result.ok) return sendSpecificError('marketError', result.reason);
         const listings = marketListingsPublic();
-        send(c, { type: 'market', listings, glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT, result });
+        send(c, { type: 'market', listings, glorys: gloryBalanceOf(store.accounts[accountKey]), feePercent: MARKET_FEE_PERCENT, marketSeq: marketSeqOf(), seq: marketSeqOf(), result });
         if (msg.type === 'marketCreate' && result.listing)
-          send(c, { type: 'marketCreated', requestId: msg.requestId || null, listing: result.listing, glorys: result.glorys });
+          send(c, { type: 'marketCreated', requestId: msg.requestId || null, listing: result.listing, glorys: result.glorys, marketSeq: marketSeqOf(), seq: marketSeqOf() });
         if (msg.type === 'marketCancel')
-          send(c, { type: 'marketCancelled', requestId: msg.requestId || null, listingId: result.listingId, returned: result.returned || null, lootGuardId: result.lootGuardId || null, glorys: result.glorys });
+          send(c, { type: 'marketCancelled', requestId: msg.requestId || null, listingId: result.listingId, returned: result.returned || null, lootGuardId: result.lootGuardId || null, glorys: result.glorys, marketSeq: marketSeqOf(), seq: marketSeqOf() });
         if (msg.type === 'marketBuy' && result.completed) {
-          send(c, { type: 'marketSold', requestId: msg.requestId || null, listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.buyerGlorys, received: result.buyerReceived, lootGuardId: result.lootGuardId || null, itemLabel: result.itemLabel });
+          send(c, { type: 'marketSold', requestId: msg.requestId || null, listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.buyerGlorys, received: result.buyerReceived, lootGuardId: result.lootGuardId || null, itemLabel: result.itemLabel, marketSeq: marketSeqOf(), seq: marketSeqOf() });
           if (result.sellerAccountKey && result.sellerAccountKey !== accountKey)
-            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel, dualbladeRevoked: !!result.sellerDualbladeRevoked, ...(result.sellerDualbladeRevoked ? { profile: publicProfile(result.sellerAccountKey) } : {}) });
+            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel, marketSeq: marketSeqOf(), seq: marketSeqOf(), dualbladeRevoked: !!result.sellerDualbladeRevoked, ...(result.sellerDualbladeRevoked ? { profile: publicProfile(result.sellerAccountKey) } : {}) });
         }
-        broadcast({ type: 'marketChanged' }, c.id);
-        broadcast({ type: 'marketState', listings, feePercent: MARKET_FEE_PERCENT }, c.id);
+        broadcastMarketState(c.id); // todos autenticados, pre-join incluso
         send(c, { type: 'marketState', ...marketStateFor(accountKey) });
         return;
       }
@@ -13680,11 +13722,7 @@ export function createGameServer(options = {}) {
     return {
     usdCents, glorys: glorysForUsdCents(usdCents),
     brlCents: brlCentsForGlorysOrder(usdCents, quote.sellRate, spreadPercent),
-    ptaxSellRate: quote.sellRate, spreadPercent,
-    spreadTiers: [...GLORYS_BUY_SPREAD_TIERS,
-      { maxUsdCents: null, spreadPercent: GLORYS_BUY_SPREAD_PERCENT }],
-    finalRate: glorysFinalRate(quote.sellRate, spreadPercent),
-    quoteSource: quote.source, quoteAt: quote.quotedAt,
+    quoteAt: quote.quotedAt,
     quoteFetchedAt: new Date(quote.fetchedAtMs).toISOString(),
     quoteStaleFallback: !!quote.staleFallback,
     quoteValidUntil: now + glorysOrderTtlMs, orderTtlMs: glorysOrderTtlMs,
@@ -14719,7 +14757,7 @@ export function createGameServer(options = {}) {
       }
       notifyProfile(result.accountKey, 'character-renamed-admin');
       for (const c of clients.values()) if (c.player && !c.superseded) sendFriends(c);
-      broadcast({ type: 'marketState', listings: marketListingsPublic(), feePercent: MARKET_FEE_PERCENT });
+      broadcastMarketState();
       saveSoon(true);
     }
     return result;
@@ -15222,7 +15260,7 @@ export function createGameServer(options = {}) {
     if (result.ok && !result.existing) {
       const account = store.accounts[result.accountKey];
       notifyAccount(result.accountKey, { type: 'glorysCredited', amount: result.amount, glorys: result.glorys, source: 'purchase' });
-      notifyAccount(result.accountKey, { type: 'marketState', listings: marketListingsPublic(), glorys: result.glorys, glorysHeld: account ? gloryHeldOf(account) : 0, feePercent: MARKET_FEE_PERCENT });
+      notifyAccount(result.accountKey, { type: 'marketState', listings: marketListingsPublic(), glorys: result.glorys, glorysHeld: account ? gloryHeldOf(account) : 0, feePercent: MARKET_FEE_PERCENT, marketSeq: marketSeqOf(), seq: marketSeqOf() });
     }
     return result;
   }
@@ -16118,7 +16156,7 @@ export function createGameServer(options = {}) {
             });
             if (result.ok && result.changed) {
               notifyAccount(result.accountKey, { type: 'marketState', listings: marketListingsPublic(),
-                glorys: result.glorys, glorysHeld: result.glorysHeld, feePercent: MARKET_FEE_PERCENT });
+                glorys: result.glorys, glorysHeld: result.glorysHeld, feePercent: MARKET_FEE_PERCENT, marketSeq: marketSeqOf(), seq: marketSeqOf() });
               saveSoon(true);
             }
             const { accountKey: _hiddenAccountKey, ...publicResult } = result;
@@ -16623,7 +16661,7 @@ export function createGameServer(options = {}) {
             if (result.ok && !result.existing) {
               // Jogador online ve na hora, sem relogar.
               notifyAccount(result.accountKey, { type: 'glorysCredited', amount: result.amount, glorys: result.glorys });
-              notifyAccount(result.accountKey, { type: 'marketState', listings: marketListingsPublic(), glorys: result.glorys, glorysHeld: result.glorysHeld, feePercent: MARKET_FEE_PERCENT });
+              notifyAccount(result.accountKey, { type: 'marketState', listings: marketListingsPublic(), glorys: result.glorys, glorysHeld: result.glorysHeld, feePercent: MARKET_FEE_PERCENT, marketSeq: marketSeqOf(), seq: marketSeqOf() });
               saveSoon(true);
             }
             const { accountKey: _hiddenCreditAccountKey, conflict: _hiddenCreditConflict, ...publicCredit } = result;
@@ -16731,7 +16769,7 @@ export function createGameServer(options = {}) {
         if (req.method === 'GET' && url.pathname === '/api/memorial') return json(200, { ok: true, memorial: store.memorial.slice(-200).map(m => ({ name: m.name, classId: m.classId, level: m.level, cause: m.cause, levelReached: m.level, at: m.at })) });
         if (req.method === 'GET' && url.pathname === '/api/ranking') return json(200, { ok: true, ranking: rankingPublic() });
         if (req.method === 'GET' && url.pathname === '/api/guilds') return json(200, { ok: true, guilds: Object.values(store.guilds).map(guildSummary) });
-        if (req.method === 'GET' && url.pathname === '/api/market/listings') return json(200, { ok: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(listingPublic), feePercent: MARKET_FEE_PERCENT });
+        if (req.method === 'GET' && url.pathname === '/api/market/listings') return json(200, { ok: true, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(l => listingPublic(l)), feePercent: MARKET_FEE_PERCENT, marketSeq: marketSeqOf(), seq: marketSeqOf() });
         if (req.method === 'POST' && (url.pathname === '/api/auth/forgot-password' || url.pathname === '/api/auth/reset-password')) {
           const body = await readBody(16_384);
           if (!isObj(body)) return json(400, { ok: false, reason: 'Pedido inválido.' });
@@ -17259,7 +17297,7 @@ export function createGameServer(options = {}) {
           bossState.domeEnteredAt.delete(accountKey);
           if (bossMonster) { bossMonster.contribAccount?.delete(accountKey); bossMonster.participants?.delete(accountKey); }
           try { await persistSessionsCapped(); } catch { /* conta apagada ja invalida o token */ }
-          broadcast({ type: 'marketState', listings: marketListingsPublic(), onlineCount: onlineCount() });
+          broadcastMarketState();
           for (const c of clients.values()) if (c.player && !c.superseded) { sendFriends(c); }
           return json(200, { ok: true, deleted: true,
             reason: 'Conta excluída. Seu CPF, email e login estão liberados para criar outra conta.' });
@@ -17599,9 +17637,9 @@ export function createGameServer(options = {}) {
           if (!result.ok) return result.sessionGone ? sessionGoneJson() : json(result.status || 400, { ok: false, reason: result.reason, glorys: gloryBalanceOf(store.accounts[accountKey] || account) });
           if (sessionGone()) return sessionGoneJson();
           if (result.completed && result.sellerAccountKey && result.sellerAccountKey !== accountKey)
-            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel, dualbladeRevoked: !!result.sellerDualbladeRevoked, ...(result.sellerDualbladeRevoked ? { profile: publicProfile(result.sellerAccountKey) } : {}) });
-          broadcast({ type: 'marketChanged' });
-          return json(200, { ok: true, result, listings: Object.values(store.market.listings).filter(l => l.status === 'open').map(listingPublic), glorys: gloryBalanceOf(account), feePercent: MARKET_FEE_PERCENT, profile: publicProfile(accountKey), revision: account.revision || 0 });
+            notifyAccount(result.sellerAccountKey, { type: 'marketSold', listingId: result.listingId, priceGlorys: result.priceGlorys, feeGlorys: result.feeGlorys, sellerNetGlorys: result.sellerNetGlorys, glorys: result.sellerGlorys, itemLabel: result.itemLabel, marketSeq: marketSeqOf(), seq: marketSeqOf(), dualbladeRevoked: !!result.sellerDualbladeRevoked, ...(result.sellerDualbladeRevoked ? { profile: publicProfile(result.sellerAccountKey) } : {}) });
+          broadcastMarketState(); // HTTP igual WS: marketState completo p/ todos autenticados
+          return json(200, { ok: true, result, listings: Object.values(store.market.listings).filter(l => l.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map(l => listingPublic(l, accountKey)), glorys: gloryBalanceOf(account), feePercent: MARKET_FEE_PERCENT, marketSeq: marketSeqOf(), seq: marketSeqOf(), profile: publicProfile(accountKey), revision: account.revision || 0 });
         }
         return json(404, { ok: false, reason: 'Rota não encontrada.' });
       } catch (err) {

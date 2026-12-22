@@ -14,8 +14,8 @@
 //   Sem troca item por item; taxa de 5% do vendedor (minimo de 1 Glory:
 //   max(1, floor(preco*5/100))), saldo comeca 0.
 // - Compra de Glorys: HTTP autenticado /api/glorys/buy/quote|orders
-//   (US$ 1 = 500 Glorys, PTAX + spread em escada 10/7/5/3,5%, pedido pending_payment; Pix ainda
-//   nao ativo, sem creditacao neste item).
+//   (US$ 1 = 500 Glorys, valor em real calculado pelo servidor na
+//   hora, pedido pending_payment).
 // - Party: partyInvite/partyRespond/partyLeave/partyTarget -> party/partyInvite.
 // - Duelo opt-in: duelInvite/duelRespond/duelCancel/duelAttack -> duelInvite/duelState/duelHp/duelEnded.
 // Campos legados damage/xp/maxHp no monsterHit e x/y no state existem so para o servidor atual
@@ -77,6 +77,30 @@
   }
   const onlineCountLabel = () => serverOnlineCount === null ? '–' : serverOnlineCount.toLocaleString('pt-BR');
   let guildState = null, serverGuildKnown = false, serverMarketKnown = false, marketListings = [];
+  // Mercado tempo real: maior seq ja aplicada e anuncios novos de
+  // outro jogador ainda nao vistos na aba A venda (selo NOVO/contador).
+  let marketSeqSeen = -1;
+  const marketNewIdSet = new Set();
+  function syncMarketNewUi() {
+    try { if (typeof uiState !== 'undefined') uiState.marketNewIds = [...marketNewIdSet]; } catch {}
+  }
+  // Banner "Ver anuncio novo" (index) limpa o contador depois de levar
+  // ao item; o destaque fica pelo marketHighlightId da tela.
+  try {
+    window.__WOHG_CLEAR_MARKET_NEW__ = ids => {
+      for (const id of ids || [...marketNewIdSet]) marketNewIdSet.delete(id);
+      syncMarketNewUi();
+    };
+  } catch {}
+  const marketSeqOfMsg = msg => {
+    const v = msg?.marketSeq ?? msg?.seq ?? msg?.market?.marketSeq ?? msg?.market?.seq;
+    return Number.isInteger(v) && v >= 0 ? v : null;
+  };
+  // marketSync com token: funciona tambem pre-join/selecao, onde o
+  // socket ainda nao esta amarrado a conta no servidor.
+  function requestMarketSync() {
+    return send({ type: 'marketSync', ...(serverToken ? { token: serverToken } : {}) });
+  }
   let activeDuel = null, pendingDuelOut = null, bossChest = null, bossContribution = null;
   let pendingDeath = null, applyingServerDeath = false, lastChatAt = 0, rateLimitedUntil = 0;
   let lastPanelSignature = '', lastToastKey = '', lastToastAt = 0, syncRequestedFor = null, serverProtocol = 1;
@@ -403,7 +427,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.20-20261222-pocao-hp-5s';
+  const BUILD_ID = 'v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -1559,8 +1583,20 @@
       }
       if (merged.chest) { game.chest = merged.chest.items || []; game.chestCapacity = merged.chest.capacity || 20; }
       if (merged.guild !== undefined) game.guild = merged.guild;
-      if (merged.market) { game.market = merged.market;
-        if (Array.isArray(merged.market.listings)) { marketListings = merged.market.listings.map(normalizeServerListing).filter(Boolean); serverMarketKnown = true; game.market.listings = marketListings; } }
+      if (merged.market) {
+        // Perfil velho nao apaga anuncio novo: market do perfil so
+        // entra se a seq dele nao for menor que a ja aplicada.
+        const profileMarketSeq = Number.isInteger(merged.market.marketSeq) ? merged.market.marketSeq
+          : Number.isInteger(merged.market.seq) ? merged.market.seq : null;
+        if (profileMarketSeq === null || profileMarketSeq >= marketSeqSeen) {
+          game.market = merged.market;
+          if (Array.isArray(merged.market.listings)) {
+            applyMarketState(merged.market.listings, merged.market.glorys, { marketSeq: profileMarketSeq });
+          }
+        } else if (game.market) {
+          game.market.listings = marketListings; // mantem a vitrine mais nova
+        }
+      }
       if (merged.account) game.account = merged.account;
       if (saved && saved.classId === game.player.classId && (saved.createdAt ?? null) === (game.player.createdAt ?? null) && typeof saveGame === 'function') saveGame(true); // recusado nao ressuscita no espelho
       if (preservedChestMove && typeof saveChest === 'function') saveChest();
@@ -1653,24 +1689,32 @@
       return { ok: false, reason: 'Aguarde a confirmação do servidor antes de trocar de personagem.' };
     return { ok: true };
   };
-  let syncInFlight = null, syncDirtyScope = null;
+  let syncInFlight = null, syncDirtyScope = null, syncGeneration = 0;
   async function syncProfileNow(token = serverToken, keepalive = false, explicitSnapshot = null, explicitUserId = null) {
-    if (syncInFlight && !explicitSnapshot) {
-      // Quem pediu de novo pode ser outra conta (troca no meio do sync
-      // de A): o requeue so vale se esse escopo ainda for o atual.
-      syncDirtyScope = captureAuthScope(explicitUserId || currentAuthUser()?.id);
-      return syncInFlight;
-    }
-    const run = syncProfileOnce(token, keepalive, explicitSnapshot, explicitUserId);
-    if (!explicitSnapshot) {
-      syncInFlight = run;
-      try { return await run; } finally {
-        if (syncInFlight === run) syncInFlight = null;
-        const dirtyScope = syncDirtyScope; syncDirtyScope = null;
-        if (dirtyScope && authScopeIsCurrent(dirtyScope)) queueProfileSync(true);
+    if (explicitSnapshot) return syncProfileOnce(token, keepalive, explicitSnapshot, explicitUserId);
+    // Sync em voo NAO serve para quem chamou agora: o snapshot dele
+    // nasceu antes desta chamada (ex.: anunciar devolve o escrow e
+    // sincroniza; snapshot velho sem o item fazia o servidor recusar
+    // o anuncio). Espera o em voo e roda um sync novo de verdade;
+    // se outro chamador ja comecou um sync depois desta chamada, o
+    // snapshot dele ja inclui o estado atual e basta esperar ele.
+    const generationAtCall = syncGeneration;
+    while (syncInFlight) {
+      const flight = syncInFlight, flightGeneration = syncGeneration;
+      try { await flight; } catch {}
+      if (flightGeneration > generationAtCall) return flight;
+      if (syncInFlight && syncInFlight !== flight && syncGeneration > generationAtCall) {
+        try { return await syncInFlight; } catch { return false; }
       }
     }
-    return run;
+    const run = syncProfileOnce(token, keepalive, null, explicitUserId);
+    syncGeneration++;
+    syncInFlight = run;
+    try { return await run; } finally {
+      if (syncInFlight === run) syncInFlight = null;
+      const dirtyScope = syncDirtyScope; syncDirtyScope = null;
+      if (dirtyScope && authScopeIsCurrent(dirtyScope)) queueProfileSync(true);
+    }
   }
   // PUT de perfil com conflito de revisao: mescla e tenta de novo ate
   // aplicar (coleta/compra durante a caca sobe a revisao no meio do
@@ -2693,7 +2737,13 @@
         && !document.getElementById('autoAttackPanel')?.classList.contains('hidden'))
       renderAutoAttackPanel();
   }
-  function applyMarketState(rawListings, glorys) {
+  function applyMarketState(rawListings, glorys, options = {}) {
+    // Sequencia: estado com seq menor que a ja aplicada e velho
+    // (perfil em voo, resposta atrasada) e nao sobrescreve a vitrine.
+    // Welcome usa force: reconexao/rollback do servidor manda de novo.
+    const incomingSeq = Number.isInteger(options.marketSeq) ? options.marketSeq
+      : Number.isInteger(options.seq) ? options.seq : null;
+    if (incomingSeq !== null && !options.force && incomingSeq < marketSeqSeen) return false;
     // Reconciliacao de anuncio: confirmacao perdida + reload nao duplica
     // item. Se o servidor ja tem anuncio meu com o requestId do pending,
     // o pending fecha sem devolver escrow (o item esta no anuncio).
@@ -2704,20 +2754,45 @@
         if (op && op.kind === 'marketCreate') finishPendingOp(op.requestId);
       }
     } catch {}
+    const wasKnown = serverMarketKnown;
+    const previousIds = new Set(marketListings.map(l => l.id));
     capabilities.add('market');
     serverMarketKnown = true;
     marketListings = (rawListings || []).map(normalizeServerListing).filter(Boolean);
+    if (incomingSeq !== null) marketSeqSeen = options.force ? incomingSeq : Math.max(marketSeqSeen, incomingSeq);
+    // Novidade visivel na hora: anuncio novo de outro jogador ganha
+    // selo NOVO + contador na aba A venda, sem relogar nem reabrir.
+    // Nao enterra em pagina/filtro: banner na aba leva direto ao item.
+    const presentIds = new Set(marketListings.filter(l => !l.mine).map(l => l.id));
+    for (const id of [...marketNewIdSet]) if (!presentIds.has(id)) marketNewIdSet.delete(id);
+    const freshListings = (wasKnown && !options.initial)
+      ? marketListings.filter(l => !l.mine && !previousIds.has(l.id)) : [];
+    for (const l of freshListings) marketNewIdSet.add(l.id);
+    syncMarketNewUi();
     applyGlorysBalance(glorys);
     if (game && game.market) {
       const serverIds = new Set(marketListings.map(l => l.id));
       const keptLocal = (game.market.listings || []).filter(l => !l.serverListing && l.status !== 'open' && !serverIds.has(l.id));
       game.market.listings = [...marketListings, ...keptLocal];
+      game.market.marketSeq = marketSeqSeen >= 0 ? marketSeqSeen : undefined;
       if (serverGlorys !== null) game.market.glorys = serverGlorys;
-      saveMarketData(game.market);
+      // Estado vindo do servidor nao agenda sync de perfil: era um
+      // PUT por cliente a cada anuncio alheio, e o perfil velho em
+      // voo ainda apagava a vitrine nova.
+      if (typeof originalSaveMarketData === 'function') originalSaveMarketData(game.market);
+      else saveMarketData(game.market);
       if (typeof renderService === 'function' && game.serviceId === 'vendor' &&
           !document.getElementById('servicePanel')?.classList.contains('hidden')) renderService('vendor');
     }
+    if (freshListings.length && game && game.serviceId === 'vendor' &&
+        !document.getElementById('servicePanel')?.classList.contains('hidden')) {
+      const first = freshListings[0];
+      toastSafe(freshListings.length === 1
+        ? 'Novo anúncio no Vendedor: ' + itemLabel(first.item, first.quantity) + ' por ' + first.priceGlorys + ' Glorys.'
+        : freshListings.length + ' anúncios novos no Vendedor. Veja o aviso na aba À venda.', 5200);
+    }
     renderPanel();
+    return true;
   }
   function currentListings() {
     if (serverMarketKnown) return marketListings;
@@ -2795,14 +2870,42 @@
       }
       if (!fresh) { toastSafe('Item não está mais disponível para anunciar. Nada foi anunciado.', 5200); renderPanel(true); return; }
       const req = requestId('market');
-      const item = fresh.payloadItem || fresh.items[0] || null;
-      startPendingOp({ requestId: req, kind: 'marketCreate', escrow: fresh, timeoutMs: 14000 });
-      const sent = sendGuarded({ type: 'marketCreate', requestId: req, sourceType: fresh.sourceType,
-        quantity: fresh.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, priceGlorys }, 'Anúncio não enviado.');
-      if (!sent) { finishPendingOp(req); restoreEscrow(fresh); renderPanel(true); return; }
-      toastSafe('Anúncio enviado por ' + priceGlorys + ' Glorys. Item reservado até o servidor confirmar.');
-      if (game && typeof updateHud === 'function') updateHud();
-      renderPanel(true);
+      const sendCreate = (escrowNow, retried) => {
+        const item = escrowNow.payloadItem || escrowNow.items[0] || null;
+        startPendingOp({ requestId: req, kind: 'marketCreate', escrow: escrowNow, timeoutMs: 14000,
+          onReject: message => {
+            // Servidor nao achou o item no perfil dele: escrow ja foi
+            // devolvido pelo reject. Sincroniza de verdade e tenta UMA
+            // vez com o MESMO requestId (idempotente: nunca duplica).
+            if (retried || !/Item não encontrado/.test(message || '')) return false;
+            (async () => {
+              if (game && typeof saveGame === 'function') saveGame(true);
+              if (typeof saveChest === 'function') saveChest();
+              let resynced = false;
+              try { resynced = await syncProfileNow(); } catch { resynced = false; }
+              if (!resynced) { toastSafe('Sem confirmação do servidor. Anúncio não enviado, item continua com você.', 5200); renderPanel(true); return; }
+              let again = null;
+              if (sourceType === 'potHp' || sourceType === 'potMp') again = takePotionEscrow(sourceType, quantity);
+              else {
+                const idx2 = game?.player?.inventory?.findIndex(i => i && wanted && i.id === wanted.id && !i.locked);
+                if (idx2 >= 0) again = takeInventoryEscrow(idx2, quantity);
+                else if (wanted && (wanted.kind === 'potion_hp' || wanted.kind === 'potion_mp'))
+                  again = takePotionEscrow(wanted.kind === 'potion_hp' ? 'potHp' : 'potMp', quantity);
+              }
+              if (!again) { toastSafe('Item não está mais disponível para anunciar. Nada foi anunciado.', 5200); renderPanel(true); return; }
+              sendCreate(again, true);
+            })();
+            return true; // tratado: sem toast de recusa da primeira tentativa
+          } });
+        const sent = sendGuarded({ type: 'marketCreate', requestId: req, sourceType: escrowNow.sourceType,
+          quantity: escrowNow.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, priceGlorys }, 'Anúncio não enviado.');
+        if (!sent) { finishPendingOp(req); restoreEscrow(escrowNow); renderPanel(true); return false; }
+        toastSafe('Anúncio enviado por ' + priceGlorys + ' Glorys. Item reservado até o servidor confirmar.');
+        if (game && typeof updateHud === 'function') updateHud();
+        renderPanel(true);
+        return true;
+      };
+      sendCreate(fresh, false);
     })();
     return true;
   }
@@ -2818,7 +2921,7 @@
   function cancelServerListing(listing) {
     if (!listing) return;
     if (isOnline() && !serverMarketKnown && !listing.simulated) {
-      send({ type: 'marketSync' });
+      requestMarketSync();
       toastSafe('Sincronizando mercado com o servidor antes de cancelar, para não duplicar item.');
       return;
     }
@@ -2857,7 +2960,7 @@
     if (!listing.serverListing) { toastSafe('Esse anúncio não é real do servidor. Compra online só com anúncio confirmado.'); return; }
     if (listing.mine) { toastSafe('Esse anúncio é seu.'); return; }
     if (isOnline() && !serverMarketKnown) {
-      send({ type: 'marketSync' });
+      requestMarketSync();
       toastSafe('Sincronizando mercado com o servidor antes de comprar.');
       return;
     }
@@ -2882,6 +2985,8 @@
     try { if (game && game.account) { game.account.dualbladeUnlocked = false; game.account.exclusiveDualblade = false; } } catch {}
   }
   function applyMarketSold(msg) {
+    const soldSeq = marketSeqOfMsg(msg);
+    if (soldSeq !== null && soldSeq > marketSeqSeen) marketSeqSeen = soldSeq;
     const rewardId = msg.listingId ? 'market-sold:' + msg.listingId + ':' + (msg.requestId || 'seller') : null;
     if (rewardId && rewardAlreadyApplied(rewardId)) return;
     const op = findPendingOp(o => (msg.requestId && o.requestId === msg.requestId) ||
@@ -2895,7 +3000,8 @@
       if (game && game.market) {
         game.market.listings = (game.market.listings || []).filter(l => l.id !== msg.listingId);
         if (serverGlorys !== null) game.market.glorys = serverGlorys;
-        saveMarketData(game.market);
+        if (typeof originalSaveMarketData === 'function') originalSaveMarketData(game.market);
+        else saveMarketData(game.market);
       }
     }
     // Item e saldo autoritativos chegam no profileSaved/marketState do
@@ -2903,7 +3009,7 @@
     if (msg.received) toastSafe('Compra confirmada: ' + msg.priceGlorys + ' Glorys. Saldo: ' + msg.glorys + ' Glorys.', 5200);
     else toastSafe('Seu item vendeu por ' + msg.priceGlorys + ' Glorys. Taxa ' + msg.feeGlorys + ', você recebeu ' + msg.sellerNetGlorys + ' Glorys.' + (msg.dualbladeRevoked ? ' A classe Espadachim saiu da sua conta: criar outro Espadachim do zero exige novo Juramento.' : ''), 7000);
     if (typeof sfx === 'function') sfx('trade');
-    send({ type: 'marketSync' });
+    requestMarketSync();
     if (game && typeof renderService === 'function' && game.serviceId === 'vendor' &&
         !document.getElementById('servicePanel')?.classList.contains('hidden')) renderService('vendor');
     renderPanel(true);
@@ -3346,7 +3452,7 @@
     const syncGuildBtn = document.getElementById('mpSyncGuild');
     if (syncGuildBtn) syncGuildBtn.onclick = () => { syncRequestedFor = null; sendGuarded({ type: 'guildSync' }); };
     const syncMarketBtn = document.getElementById('mpSyncMarket');
-    if (syncMarketBtn) syncMarketBtn.onclick = () => sendGuarded({ type: 'marketSync' });
+    if (syncMarketBtn) syncMarketBtn.onclick = () => requestMarketSync();
     const createGuildBtn = document.getElementById('mpCreateGuild');
     if (createGuildBtn) createGuildBtn.onclick = () => createServerGuild(document.getElementById('mpGuildName').value, document.getElementById('mpGuildEmblem').value);
     const guildInviteBtn = document.getElementById('mpGuildInviteBtn');
@@ -3962,7 +4068,7 @@
     syncRequestedFor = myId;
     // Servidor antigo ignora mensagens desconhecidas. Novo pode responder guildState/marketState/duelState.
     if (hasCap('syncRequest')) send({ type: 'syncRequest', systems: ['guild', 'market', 'duel', 'party', 'friends', 'bossChest'] });
-    else { send({ type: 'guildSync' }); send({ type: 'marketSync' }); send({ type: 'duelSync' }); }
+    else { send({ type: 'guildSync' }); requestMarketSync(); send({ type: 'duelSync' }); }
   }
   function applyCapabilities(raw) {
     const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? Object.keys(raw).filter(k => raw[k]) : [];
@@ -4217,11 +4323,11 @@
         if (typeof buildSkills === 'function') buildSkills();
       }
       if (msg.profile?.guild !== undefined && msg.guild === undefined) applyGuildState(msg.profile.guild);
-      if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market, msg.profile.market?.glorys ?? msg.profile.account?.glorys);
+      if (msg.profile?.market !== undefined && msg.market === undefined) applyMarketState(msg.profile.market?.listings || msg.profile.market, msg.profile.market?.glorys ?? msg.profile.account?.glorys, { marketSeq: marketSeqOfMsg(msg.profile), force: true });
       if (msg.party !== undefined) { party = msg.party; partyTarget = party?.target || null; }
       if (msg.friends !== undefined) friendsState = msg.friends || {code:null,friends:[]};
       if (msg.guild !== undefined) applyGuildState(msg.guild);
-      if (msg.market !== undefined) applyMarketState(msg.market?.listings || msg.market, msg.market?.glorys ?? msg.profile?.account?.glorys);
+      if (msg.market !== undefined) applyMarketState(msg.market?.listings || msg.market, msg.market?.glorys ?? msg.profile?.account?.glorys, { marketSeq: marketSeqOfMsg(msg), force: true });
       if (msg.duel !== undefined) applyDuelState(msg.duel);
       if (msg.bossContribution) applyContribution(msg.bossContribution);
       if (msg.bossChest) applyBossChest(msg.bossChest);
@@ -4624,7 +4730,13 @@
     else if (msg.type === 'marketState' || msg.type === 'marketListings') {
       if (msg.requestId) finishPendingOp(msg.requestId);
       applyOnlineCount(msg);
-      applyMarketState(msg.listings || msg.market?.listings || [], msg.glorys ?? msg.market?.glorys);
+      applyMarketState(msg.listings || msg.market?.listings || [], msg.glorys ?? msg.market?.glorys,
+        { marketSeq: marketSeqOfMsg(msg) });
+    }
+    else if (msg.type === 'marketChanged') {
+      // Rede de seguranca: aviso sem vitrine (caminho antigo) pede o
+      // estado completo na hora, sem relogar nem reabrir o Vendedor.
+      requestMarketSync();
     }
     else if (msg.type === 'marketCreated' || msg.type === 'listingCreated') {
       const listing = normalizeServerListing(msg.listing);
@@ -4637,21 +4749,27 @@
       if (op) finishPendingOp(op.requestId);
       if (listing) {
         marketListings = [listing, ...marketListings.filter(l => l.id !== listing.id)];
-        applyGlorysBalance(msg.glorys); applyMarketState(marketListings, msg.glorys);
+        applyGlorysBalance(msg.glorys);
+        applyMarketState(marketListings, msg.glorys, { marketSeq: marketSeqOfMsg(msg) });
         if (typeof uiState !== 'undefined') uiState.marketTab = 'mine';
-        toastSafe('Anúncio confirmado pelo servidor: ' + itemLabel(listing.item, listing.quantity) + '.');
+        toastSafe('Anúncio no ar: ' + itemLabel(listing.item, listing.quantity) + ' por ' + listing.priceGlorys +
+          ' Glorys. Já está em Meus anúncios e na vitrine À venda para os outros jogadores, em tempo real.', 6500);
         if (typeof renderService === 'function' && game?.serviceId === 'vendor') renderService('vendor');
       }
     }
     else if (msg.type === 'marketCancelled' || msg.type === 'listingCancelled') {
+      const cancelledSeq = marketSeqOfMsg(msg);
+      if (cancelledSeq !== null && cancelledSeq > marketSeqSeen) marketSeqSeen = cancelledSeq;
       const op = findPendingOp(o => o.requestId === msg.requestId || o.listingId === msg.listingId);
       if (op) finishPendingOp(op.requestId);
       if (msg.lootGuardId) recordLootAck(msg.lootGuardId);
       const listing = marketListings.find(l => l.id === msg.listingId) || normalizeServerListing(msg.listing);
       marketListings = marketListings.filter(l => l.id !== msg.listingId);
+      marketNewIdSet.delete(msg.listingId); syncMarketNewUi();
       if (game && game.market) {
         game.market.listings = (game.market.listings || []).filter(l => l.id !== msg.listingId);
-        saveMarketData(game.market);
+        if (typeof originalSaveMarketData === 'function') originalSaveMarketData(game.market);
+        else saveMarketData(game.market);
       }
       applyGlorysBalance(msg.glorys);
       toastSafe('Anúncio cancelado e item devolvido pelo servidor.');
@@ -5388,6 +5506,16 @@
     if (isConnecting()) { toastSafe('Reconectando. Ação real aguarda o servidor para não duplicar item ou guild.'); return true; }
     return false;
   }
+  // Abrir o Vendedor pede a vitrine atual na hora (tempo real tambem
+  // para quem estava pre-join ou com a tela fechada): sem relogar.
+  if (typeof openService === 'function') {
+    const originalOpenService = openService;
+    openService = function (id) {
+      const result = originalOpenService(id);
+      if (id === 'vendor' && (isOnline() || isConnecting() || serverToken)) requestMarketSync();
+      return result;
+    };
+  }
   if (typeof doCreateGuild === 'function') {
     const originalDoCreateGuild = doCreateGuild;
     doCreateGuild = function () {
@@ -5467,11 +5595,43 @@
       const sel = (typeof uiState !== 'undefined' && uiState.marketCreate) || { kind: 'item', index: 0 };
       const qty = Math.floor(num(document.getElementById('marketQtySel')?.value, 1));
       const priceGlorys = Number(document.getElementById('marketPriceSel')?.value);
-      const selItem = sel.kind === 'potion' ? null : game.player.inventory[sel.index];
+      // Painel nao pausa o automatico: a mochila muda entre escolher,
+      // clicar e confirmar. O id escolhido manda, nunca o indice
+      // velho (anunciava outro item ou nada).
+      const resolveSelIndex = () => {
+        if (sel.kind === 'potion') return -1;
+        if (sel.id) return game.player.inventory.findIndex(i => i && i.id === sel.id);
+        return Number.isInteger(sel.index) ? sel.index : -1;
+      };
+      const selIndex = resolveSelIndex();
+      const selItem = sel.kind === 'potion' ? null : game.player.inventory[selIndex];
+      if (sel.kind !== 'potion' && (!selItem || (sel.id && selItem.id !== sel.id))) {
+        toastSafe('O item escolhido não está mais na mochila. Nada foi anunciado. Escolha o item de novo.', 5200);
+        if (typeof renderService === 'function') renderService('vendor');
+        return;
+      }
+      if (selItem?.locked) {
+        toastSafe('Item travado não pode ser anunciado. Destrave antes. Nada foi anunciado.', 5200);
+        return;
+      }
       const label = sel.kind === 'potion' ? (sel.potion === 'potHp' ? 'Poção de HP' : 'Poção de Mana')
-        : (selItem ? itemLabel(selItem, qty).replace(/^\d+x /, '') : 'item');
+        : itemLabel(selItem, qty).replace(/^\d+x /, '');
       const run = () => {
-        const escrow = sel.kind === 'potion' ? takePotionEscrow(sel.potion, qty) : takeInventoryEscrow(sel.index, qty);
+        // Re-resolve pelo id DENTRO da confirmacao: coleta/compra com
+        // o modal aberto nao troca o item anunciado.
+        const freshIndex = resolveSelIndex();
+        const freshItem = sel.kind === 'potion' ? null : game.player.inventory[freshIndex];
+        if (sel.kind !== 'potion' && (!freshItem || (sel.id && freshItem.id !== sel.id) || freshItem.locked)) {
+          toastSafe('O item escolhido saiu da mochila ou travou antes de confirmar. Nada foi anunciado.', 5200);
+          if (typeof renderService === 'function') renderService('vendor');
+          return;
+        }
+        const escrow = sel.kind === 'potion' ? takePotionEscrow(sel.potion, qty) : takeInventoryEscrow(freshIndex, qty);
+        if (!escrow) {
+          toastSafe('Não deu para reservar o item escolhido. Nada foi anunciado.', 5200);
+          if (typeof renderService === 'function') renderService('vendor');
+          return;
+        }
         if (!createServerListing(escrow, priceGlorys) && escrow) restoreEscrow(escrow);
         if (typeof refreshService === 'function') refreshService('vendor');
       };
@@ -5734,6 +5894,9 @@
     get syncStatus() { return syncStatus; },
     get guild() { return guildState; },
     get marketListings() { return marketListings; },
+    get marketSeq() { return marketSeqSeen; },
+    get marketNewIds() { return [...marketNewIdSet]; },
+    applyMarketState, requestMarketSync,
     get duel() { return activeDuel; },
     get bossChest() { return bossChest; },
     get capabilities() { return [...capabilities]; },

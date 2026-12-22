@@ -1529,6 +1529,12 @@ html[data-mobile-perf="1"] *,html[data-vl-quality="low"] *{backdrop-filter:none!
 @media(max-width:560px){.glorysWithdrawBar .withdrawBank{grid-template-columns:1fr}}
 .priceSeal{position:absolute;left:50%;transform:translateX(-50%);bottom:23px;z-index:3;max-width:calc(100% - 6px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 6px;border-radius:999px;background:rgba(24,17,10,.88);border:1px solid rgba(242,201,109,.8);color:#ffe9ad;font-size:12px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
 .stackBadge{position:absolute;right:3px;top:3px;z-index:4;padding:1px 6px;border-radius:999px;background:rgba(24,17,10,.88);border:1px solid rgba(242,201,109,.8);color:#ffe9ad;font-size:12px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
+.newListingSeal{position:absolute;left:3px;bottom:44px;z-index:4;padding:1px 7px;border-radius:999px;background:#14532d;border:1px solid #4ade80;color:#dcfce7;font-size:11px;font-weight:900;letter-spacing:.04em;text-shadow:0 2px 3px #000;pointer-events:none}
+.ownListingSeal{position:absolute;right:3px;bottom:44px;z-index:4;padding:1px 7px;border-radius:999px;background:rgba(24,17,10,.92);border:1px solid #f2c96d;color:#ffe9ad;font-size:11px;font-weight:900;text-shadow:0 2px 3px #000;pointer-events:none}
+.listingWrap.mkHighlight .itemTile{outline:3px solid #4ade80;box-shadow:0 0 18px rgba(74,222,128,.75)}
+.mkNewBanner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px 12px;border:2px solid #4ade80;border-radius:14px;background:rgba(20,83,45,.45);color:#dcfce7;font-weight:800}
+.mkNewBanner button{min-height:40px;font-weight:900}
+.mkCreateSubmit{position:sticky;bottom:0;z-index:2}
 .listingWrap{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0}
 .listingTileBox{position:relative}
 .listingWrap .itemTile{width:100%}
@@ -3323,8 +3329,8 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
  .aaLock{width:20px;height:20px}
 }
 </style>
-<link rel="stylesheet" href="mobile-ui.css?v=v4.20-20261222-pocao-hp-5s">
-<link rel="stylesheet" href="mobile-controls.css?v=v4.20-20261222-pocao-hp-5s">
+<link rel="stylesheet" href="mobile-ui.css?v=v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real">
+<link rel="stylesheet" href="mobile-controls.css?v=v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real">
 <style>
 /* Beta 4.19: coluna lateral do PC nunca passa da altura da janela. */
 #topInfo .topActions{max-height:calc(100dvh - 224px);overflow-y:auto;scrollbar-width:thin;flex-wrap:nowrap}
@@ -3445,7 +3451,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.20</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.21</div>
   </div>
 </section>
 
@@ -6115,7 +6121,7 @@ function uxCloseConfirm(){
   if(uxConfirmRestoreFocus&&document.contains(uxConfirmRestoreFocus))uxConfirmRestoreFocus.focus();
   uxConfirmRestoreFocus=null;
 }
-function uxConfirm(title,text,actionLabel,onConfirm){
+function uxConfirm(title,text,actionLabel,onConfirm,options={}){
   uxCloseConfirm();
   uxConfirmRestoreFocus=document.activeElement;
   const wrap=document.createElement('div');wrap.id='uxConfirm';
@@ -6135,7 +6141,7 @@ function uxConfirm(title,text,actionLabel,onConfirm){
     const cur=btns.indexOf(document.activeElement);
     btns[(cur+(e.shiftKey?-1:1)+btns.length)%btns.length].focus();
   });
-  wrap.querySelector('.uxConfirmCancel').focus();
+  wrap.querySelector(options.focusConfirm?'.uxConfirmDanger':'.uxConfirmCancel').focus();
   return false;
 }
 window.uxConfirm=uxConfirm;window.uxCloseConfirm=uxCloseConfirm;
@@ -6592,7 +6598,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.20';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.21';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -11433,6 +11439,17 @@ function openService(id){
  if(id==='vendor'&&uiState.marketTab==='withdrawGlorys')loadGlorysWithdrawMine();
 }
 function setMarketTab(id){uiState.marketTab=id;renderService('vendor');if(id==='buyGlorys'){loadGlorysBuyMine();scheduleGlorysBuyQuote(0)}if(id==='withdrawGlorys')loadGlorysWithdrawMine()}
+// Anuncio novo chegou com o Vendedor aberto (tempo real): clique no
+// aviso limpa busca/filtro/pagina e mostra o item destacado, sem
+// enterrar na ordenacao por menor preco.
+function showNewMarketListings(){
+ const ids=(uiState.marketNewIds||[]).filter(id=>game.market.listings.some(l=>l.id===id));
+ uiState.marketHighlightId=ids[0]||uiState.marketHighlightId||null;
+ uiState.marketSearch='';uiState.marketCat='all';uiState.marketClass='all';uiState.marketRarities=[];uiState.marketConsumable='all';uiState.marketOnlyAffordable=false;
+ uiState.marketSort='recent';uiState.marketPage=1;uiState.marketTab='others';
+ if(window.__WOHG_CLEAR_MARKET_NEW__)window.__WOHG_CLEAR_MARKET_NEW__(ids);else uiState.marketNewIds=[];
+ renderService('vendor');
+}
 function setChestTab(id){uiState.chestTab=id;renderService('chest')}
 function setSmithTab(id){uiState.smithTab=id;uiState.smithArmedId=null;renderService('smith')}
 function serviceHeader(npc){
@@ -11448,7 +11465,10 @@ function listingTileHtml(listing,source,actions){
  const stack=Math.max(1,Math.floor(Number(listing.stackCount)||1));
  const extra=stack>1?`Estoque x${stack} · compra 1 por ${price} Glorys`:`${price} Glorys`;
  const badge=sellerClass?`<span class="sellerClassBadge" role="img" aria-label="Classe ${escapeHtml(sellerLabel)}" title="${escapeHtml(sellerLabel)}">${classSpriteHtml(sellerClassId,'seller')}</span>`:'';
- return `<div class="listingWrap" data-stack-count="${stack}"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}${stack>1?`<span class="stackBadge" aria-label="Estoque ${stack}, compra 1 por ${price} Glorys">x${stack}</span>`:''}<span class="priceSeal" aria-label="Preço ${price} Glorys${stack>1?' cada, estoque '+stack:''}">${price} G</span></div></div>`;
+ const stackIds=listing.stackListingIds||[listing.id];
+ const isNew=(uiState.marketNewIds||[]).some(id=>stackIds.includes(id))||stackIds.includes(uiState.marketHighlightId);
+ const isOwn=!!listing.mine;
+ return `<div class="listingWrap${isNew?' mkHighlight':''}" data-stack-count="${stack}" data-listing-id="${escapeHtml(listing.id)}"><div class="listingTileBox">${itemTileHtml(listing.item,{source,noDrag:true,index:0,id:listing.id,extra,actions})}${badge}${stack>1?`<span class="stackBadge" aria-label="Estoque ${stack}, compra 1 por ${price} Glorys">x${stack}</span>`:''}${isNew?'<span class="newListingSeal">NOVO</span>':''}${isOwn?'<span class="ownListingSeal">Seu anúncio</span>':''}<span class="priceSeal" aria-label="Preço ${price} Glorys${stack>1?' cada, estoque '+stack:''}">${price} G</span></div></div>`;
 }
 function selectSmithItem(id){uiState.smithItemId=id;uiState.smithTab='fortify';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
 function selectSmithGem(index,expectedId){index=resolveIndexById(game.player.inventory,index,expectedId);if(index<0)return;uiState.smithGemIndex=index;uiState.smithGemId=game.player.inventory[index]?.id||null;uiState.smithTab='gems';uiState.smithArmedId=null;sfx('ui');renderService('smith')}
@@ -11463,12 +11483,10 @@ function marketFeePreviewText(priceGlorys,quantity=1){
   (net===0?' Atenção: preço 1 tem líquido 0, a taxa mínima consome tudo.':'')+
   ` Saldo depois da venda: ${marketGlorysBalance()+net} Glorys.`;
 }
-// Comprar Glorys (Marcelo, 2026-12-16): taxa fixa US$ 1 = 500 Glorys,
-// valor digitado em dolar, preco em reais por PTAX de venda do Banco
-// Central + spread em escada pelo valor (ate US$ 10: 10%, ate US$ 20:
-// 7%, ate US$ 50: 5%, acima: 3,5%). O servidor manda na cotacao e no
-// spread aplicado; aqui so mostra o preco que ele devolveu. Pedido
-// trava a cotacao por 15 minutos.
+// Comprar Glorys (Marcelo, 2026-12-16): US$ 1 = 500 Glorys, valor
+// digitado em dolar. O calculo do preco em reais e interno do
+// servidor; aqui so mostra o valor calculado na hora e o valor em
+// real que ele devolveu. Pedido trava a cotacao por 15 minutos.
 // Com o Mercado Pago configurado no servidor, o Pix aparece aqui
 // dentro, sem outra aba e sem cartao; sem configuracao, aviso honesto
 // de Pix ainda nao ativo e nada e creditado. Estado do pedido atualiza
@@ -11518,22 +11536,7 @@ function glorysBuyPreviewText(){
  const glorys=cents*5,quote=uiState.glorysBuyQuote;
  const usd='US$'+(cents/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
  if(!quote||quote.usdCents!==cents)return `${usd} = ${glorys.toLocaleString('pt-BR')} Glorys`;
- const spread=Number.isFinite(quote.spreadPercent)?' (spread de '+String(quote.spreadPercent).replace('.',',')+'%)':'';
- // Penhasco da escada: logo acima da fronteira o spread cai e o total
- // pode sair menor. Avisa na previa para o valor redondo nao punir
- // quem nao sabe (verificador STI2 Beta 4.6). Preco da dica e
- // estimativa pela PTAX da cotacao; o servidor confirma ao digitar.
- let dica='';
- if(Array.isArray(quote.spreadTiers)&&Number.isFinite(quote.ptaxSellRate)){
-  const i=quote.spreadTiers.findIndex(t=>t.maxUsdCents!==null&&cents<=t.maxUsdCents);
-  const tier=i>=0?quote.spreadTiers[i]:null,next=i>=0?quote.spreadTiers[i+1]:null;
-  if(tier&&next){
-   const altCents=tier.maxUsdCents+1;
-   const altBrl=Math.round(altCents*quote.ptaxSellRate*(1+next.spreadPercent/100));
-   if(altBrl<quote.brlCents)dica=` Dica: por ${formatUsdCents(altCents)} você paga menos, ${formatBrlCents(altBrl)} (spread de ${String(next.spreadPercent).replace('.',',')}%).`;
-  }
- }
- return `${usd} = ${glorys.toLocaleString('pt-BR')} Glorys por ${formatBrlCents(quote.brlCents)}${spread}.${dica}`;
+ return `${usd} = ${glorys.toLocaleString('pt-BR')} Glorys por ${formatBrlCents(quote.brlCents)}.`;
 }
 function updateGlorysBuyPreview(){const el=$('glorysBuyPreview');if(el)el.innerHTML=glorysBuyPreviewText()}
 function onGlorysBuyPhoneInput(value){uiState.glorysBuyPhone=value;uiState.glorysBuyError='';const err=$('glorysBuyError');if(err)err.textContent=''}
@@ -11630,7 +11633,7 @@ function glorysBuyOrderHtml(order){
   pixHtml=`<div style="margin-top:10px"><button onclick="doRetryGlorysBuyPix()">Gerar o Pix de novo</button></div>`;
  }
  return `<div class="serviceNote" role="status"><b>${title}</b>: `+
-  `${order.glorys.toLocaleString('pt-BR')} Glorys por ${formatUsdCents(order.usdCents)} (${formatBrlCents(order.brlCents)}${Number.isFinite(order.spreadPercent)?', spread de '+String(order.spreadPercent).replace('.',',')+'%':''}). `+
+  `${order.glorys.toLocaleString('pt-BR')} Glorys por ${formatUsdCents(order.usdCents)} (${formatBrlCents(order.brlCents)}). `+
   `${expired?'Venceu em':'Cotação travada até'} ${until}. ${note}${pixHtml}</div>`;
 }
 function glorysBuyTabHtml(glorys){
@@ -11783,7 +11786,7 @@ function confirmMarketCreate(itemName,quantity,priceGlorys,onConfirm){
   `${quantity}x ${itemName} por ${priceGlorys} Glorys. Taxa de ${MARKET_FEE_PERCENT}% do vendedor (mínimo de 1 Glory): ${fee} Glorys. Você recebe ${net} Glorys se vender.`+
   (net===0?' Atenção: preço 1 tem líquido 0, a taxa mínima consome tudo.':'')+
   ` Seu saldo: ${balance} Glorys, depois da venda: ${balance+net} Glorys.`,
-  'Anunciar',onConfirm);
+  'Anunciar',onConfirm,{focusConfirm:true});
  return true;
 }
 function doCreateSelectedListing(){
@@ -11795,6 +11798,7 @@ function doCreateSelectedListing(){
  const selItem=game.player.inventory[sel.index];
  if(!selItem)return toast('Não deu para anunciar: item não encontrado.');
  const create=()=>{
+  if(sel.kind==='item'&&sel.id){sel.index=game.player.inventory.findIndex(i=>i.id===sel.id);if(sel.index<0)return toast('Não deu para anunciar: o item escolhido não está mais na mochila. Nada foi anunciado.')}
   const options={index:sel.index,quantity:qty,priceGlorys,ownerId:game.account.ownerId};
   const result=createMarketListing(game.player,game.market,options);
   toast(result.ok?`Anúncio à venda por ${priceGlorys} Glorys.`:'Não deu para anunciar: '+result.reason+'.');
@@ -12140,7 +12144,7 @@ const MARKET_STACK_KINDS = new Set(['equipment', 'material_tear', 'material_sun'
   'chest_expansion', 'pet_inventory_expansion', 'character_slot', 'dualblade_unlock',
   'elixir_damage', 'food', 'pliers', 'return_scroll', 'visual_boss', 'visual_boss2', 'potion_hp', 'potion_mp']); // return_scroll: 5 do sistema a 2.500 pilham x5
 function marketStackKey(listing, cls) {
-  if (!listing || cls.quantity !== 1 || listing.sourceType === 'character' || cls.kind === 'character'
+  if (!listing || listing.mine || cls.quantity !== 1 || listing.sourceType === 'character' || cls.kind === 'character'
     || !MARKET_STACK_KINDS.has(cls.kind))
     return 'unique:' + (listing && listing.id);
   const item = listing.item && typeof listing.item === 'object' ? listing.item : {};
@@ -12425,14 +12429,17 @@ function renderService(id){
   const glorys=marketGlorysBalance();
   const own=game.market.listings.filter(l=>(l.mine||l.ownerId===ownerId)&&!l.simulated);
   const rarityRank={mythic:6,legendary:5,epic:4,rare:3,uncommon:2,common:1};
-  const othersAll=game.market.listings.filter(l=>!((l.mine||l.ownerId===ownerId)&&!l.simulated)).filter(l=>!online||!l.simulated);
+  // Vitrine mostra tambem o proprio anuncio, marcado Seu anúncio e
+  // sem compra: quem anuncia ve na hora que entrou no mercado.
+  const othersAll=game.market.listings.filter(l=>!online||!l.simulated);
+  const marketNewCount=(uiState.marketNewIds||[]).filter(id=>game.market.listings.some(l=>l.id===id&&!l.mine)).length;
   const marketView=filterMarketListings(othersAll,marketFilterState(glorys));
   uiState.marketPage=marketView.page;
   const others=marketView.listings;
   uiState.marketStackIds=uiState.marketStackIds||{};
   for(const l of others)if(l.stackListingIds)for(const sid of l.stackListingIds)uiState.marketStackIds[sid]=l.stackListingIds;
   html+=`<div class="mk2Top"><div class="glorysBar"><span class="glorysCoin">${typeArtHtml('gem')}</span><span>Glorys</span><b>${glorys}</b></div>${uiState.marketTab==='others'?npcPotionStripHtml(glorys):''}</div>
-  ${tabsHtml([{id:'others',label:'À venda'},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'createChar',label:'Vender personagem'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}<div class="mk2Body">`;
+  ${tabsHtml([{id:'others',label:'À venda'+(marketNewCount?' ('+marketNewCount+' novo'+(marketNewCount>1?'s':'')+')':'')},{id:'mine',label:'Meus anúncios'},{id:'create',label:'Anunciar item'},{id:'createChar',label:'Vender personagem'},{id:'buyGlorys',label:'Comprar Glorys'},{id:'withdrawGlorys',label:'Retirada'}],uiState.marketTab,'setMarketTab')}<div class="mk2Body">`;
   if(uiState.marketTab==='others'){
    const catIcons={all:'chestExpand',weapons:'sword',armor:'armor',helmets:'helmet',gloves:'gloves',boots:'boots',accessories:'amulet',pet:'pets',consumables:'potionHp'};
    const rarityColors={common:'#9ca3af',uncommon:'#22c55e',rare:'#3b82f6',epic:'#a855f7',legendary:'#f59e0b',mythic:'#f43f5e'};
@@ -12444,6 +12451,7 @@ function renderService(id){
     <h3>Consumíveis</h3><div class="mk2Chips"><button type="button" class="mk2Chip${uiState.marketConsumable==='all'?' mk2On':''}" onclick="setMarketFilter('marketConsumable','all')">Todos</button>${MARKET_CONSUMABLE_IDS.map(id=>`<button type="button" class="mk2Chip${uiState.marketConsumable===id?' mk2On':''}" aria-pressed="${uiState.marketConsumable===id}" onclick="setMarketFilter('marketConsumable','${id}')">${MARKET_CONSUMABLE_LABELS[id]}</button>`).join('')}</div>
    </aside>`;
    html+=`<div class="mk2Layout">${filtersHtml}<div>
+    ${marketNewCount?`<div class="mkNewBanner" role="status"><span>${marketNewCount} anúncio${marketNewCount>1?'s novos chegaram':' novo chegou'} agora, em tempo real.</span><button type="button" onclick="showNewMarketListings()">Ver anúncio novo</button></div>`:''}
     <div class="mk2Bar"><span class="mk2Count">${marketView.total} itens · ${marketView.totalUnits} un.</span>
     <label>Ordenar <select aria-label="Ordenar anúncios" onchange="uiState.marketSort=this.value;uiState.marketPage=1;renderService('vendor')">
      <option value="priceAsc"${uiState.marketSort==='priceAsc'?' selected':''}>Menor preço</option>
@@ -12453,7 +12461,8 @@ function renderService(id){
     <label><input type="checkbox" ${uiState.marketOnlyAffordable?'checked':''} onchange="uiState.marketOnlyAffordable=this.checked;uiState.marketPage=1;renderService('vendor')"> Só o que meu saldo paga</label>
     <span class="small">Taxa de 5% do vendedor</span></div>
     <div class="mk2Grid">${others.map(listing=>listingTileHtml(listing,'marketOthers',
-      [{label:glorys>=listing.priceGlorys?(listing.stackCount>1?`Comprar 1 por ${listing.priceGlorys} Glorys`:`Comprar por ${listing.priceGlorys} Glorys`):'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="mk2Empty">Nenhum anúncio neste filtro.</div>'}</div>
+      listing.mine?[{label:'Seu anúncio',disabled:true,onclick:''}]
+      :[{label:glorys>=listing.priceGlorys?(listing.stackCount>1?`Comprar 1 por ${listing.priceGlorys} Glorys`:`Comprar por ${listing.priceGlorys} Glorys`):'Saldo insuficiente',disabled:glorys<listing.priceGlorys,onclick:`hideItemTooltip(true);doBuyListing('${onclickArg(listing.id)}')`}])).join('')||'<div class="mk2Empty">Nenhum anúncio neste filtro.</div>'}</div>
     <div class="mk2Pager"><button ${marketView.page<=1?'disabled':''} onclick="setMarketPage(${marketView.page-1})" aria-label="Página anterior">‹</button><span>${marketView.page} / ${marketView.pageCount}</span><button ${marketView.page>=marketView.pageCount?'disabled':''} onclick="setMarketPage(${marketView.page+1})" aria-label="Próxima página">›</button></div>
    </div></div>`;
   }else if(uiState.marketTab==='mine'){
@@ -12466,15 +12475,15 @@ function renderService(id){
    const maxQty=selItem?.stackable||selItem?.kind==='potion_hp'||selItem?.kind==='potion_mp'?(selItem.count||1):1;
    const suggestedUnit=selItem?Math.max(1,tradeValueEstimate(selItem,1)):1;const suggestedQty=Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty));const suggested=suggestedUnit*suggestedQty;
    const bagRows=[...visibleBagRows(p),...cosmeticRows(p)];
-   const bagTiles=bagRows.map(({item,index})=>itemTileHtml(item,{source:'marketCreate',noDrag:true,index,selected:sel.kind==='item'&&(sel.id?sel.id===item.id:sel.index===index),actions:[{label:'Anunciar este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index},'${onclickArg(item.id)}')`}]})).join('');
+   const bagTiles=bagRows.map(({item,index})=>itemTileHtml(item,{source:'marketCreate',noDrag:true,index,selected:sel.kind==='item'&&(sel.id?sel.id===item.id:sel.index===index),actions:[{label:'Escolher este',onclick:`hideItemTooltip(true);selectMarketCreate('item',${index},'${onclickArg(item.id)}')`}]})).join('');
    const empties=Array.from({length:Math.max(0,40-bagRows.length)},()=>emptyTileHtml({})).join('');
    const sideHtml=selItem?`${itemTileHtml(selItem,{staticTile:true})}
      <h3>${escapeHtml(cleanItemName(selItem))}</h3>${selItem.locked?'<div class="small">Travado: destrave na mochila para anunciar.</div>':''}
      <div><label>Quantidade<input id="marketQtySel" type="number" min="1" max="${Math.max(1,maxQty)}" value="${suggestedQty}" data-suggested-unit="${suggestedUnit}" oninput="uiState.marketQty=Number(this.value)||1;if(uiState.marketPrice===null||uiState.marketPrice===undefined){const priceInput=document.getElementById('marketPriceSel');if(priceInput)priceInput.value=Number(this.dataset.suggestedUnit||1)*Math.max(1,Number(this.value)||1)}updateMarketPricePreview()"></label></div>
      <div><label>Preço em Glorys<input id="marketPriceSel" type="number" min="1" step="1" value="${escapeHtml(uiState.marketPrice??suggested)}" oninput="uiState.marketPrice=this.value;updateMarketPricePreview()"></label></div>
      <div class="small mkCreateInfo" id="marketPricePreview" role="status">${escapeHtml(marketFeePreviewText(Number(uiState.marketPrice??suggested),Math.min(Math.max(1,uiState.marketQty||1),Math.max(1,maxQty))))}</div>
-     <div class="small">Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory. Você só recebe quando outro jogador comprar.</div>
-     <button ${(selItem.locked)||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar venda</button>`
+     <button class="mkCreateSubmit" ${(selItem.locked)||maxQty<1?'disabled':''} onclick="doCreateSelectedListing()">Anunciar venda</button>
+     <div class="small">Taxa de ${MARKET_FEE_PERCENT}% do vendedor, mínimo de 1 Glory. Você só recebe quando outro jogador comprar. O anúncio entra no mercado na hora, em tempo real para todos.</div>`
     :'<h3>Anunciar item</h3><div class="emptyState">Mochila vazia. Escolha um item ao lado quando tiver.</div>';
    html+=`<div class="mkCreateLayout"><aside class="mkCreateSide" aria-label="Preço e informações do anúncio">${sideHtml}</aside>
     <section class="mkCreateBag" aria-label="Inventário para anunciar"><h3>Mochila ${bagRows.length}/40</h3>
@@ -12783,7 +12792,7 @@ function renderHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.20'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.21'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -13552,7 +13561,7 @@ function filterItems(items,search='',filter='all'){
  });
 }
 function toggleItemLock(item){item.locked=!item.locked;return item.locked}
-const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,glorysBuyUsd:'1,50',glorysBuyPhone:'',glorysBuyHasPhone:false,glorysBuyPhoneMasked:'',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
+const uiState={invTab:'hero',invSearch:'',invFilter:'all',chestSearch:'',chestFilter:'all',chestPage:1,socketItemId:null,smithItemId:null,marketTab:'others',marketSearch:'',marketOnlyAffordable:false,marketCat:'all',marketClass:'all',marketRarities:[],marketConsumable:'all',marketSort:'priceAsc',marketPage:1,marketCreate:null,marketQty:1,marketPrice:null,marketNewIds:[],marketHighlightId:null,glorysBuyUsd:'1,50',glorysBuyPhone:'',glorysBuyHasPhone:false,glorysBuyPhoneMasked:'',glorysBuyQuote:null,glorysBuyOrder:null,glorysBuyBusy:false,glorysBuyError:'',glorysBuyKey:'',glorysBuyKeyCents:null,glorysBuyQuoteTimer:null,glorysBuyPollTimer:null,glorysBuyPixConfigured:false,glorysWithdrawAmount:'10000',glorysWithdrawDest:'pix_cpf',glorysWithdrawBank:'',glorysWithdrawAgency:'',glorysWithdrawAccount:'',glorysWithdrawAccountType:'checking',glorysWithdrawHolderCpf:'',glorysWithdrawOrder:null,glorysWithdrawHeld:0,glorysWithdrawCpfMasked:'',glorysWithdrawBusy:false,glorysWithdrawError:'',glorysWithdrawKey:'',glorysWithdrawKeyFor:'',chestTab:'deposit',smithTab:'fortify',smithGemIndex:-1,smithArmedId:null,smithFx:null};
 function findPlayerItemById(id){
  if(!game)return null;
  const inv=game.player.inventory.find(i=>i.id===id);if(inv)return{source:'inventory',item:inv};
@@ -15335,16 +15344,16 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,pushMeleeArcFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.20-20261222-pocao-hp-5s"></script>
-<script src="mobile-controls.js?v=v4.20-20261222-pocao-hp-5s"></script>
+<script src="multiplayer-client.js?v=v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real"></script>
+<script src="mobile-controls.js?v=v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real"></script>
 <script>try{window.WOHG_MOBILE_CONTROLS?.init({canvasHook:true})}catch{}</script>
-<script src="mobile-ui.js?v=v4.20-20261222-pocao-hp-5s" defer></script>
+<script src="mobile-ui.js?v=v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real" defer></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();
 </script>
 <script>
-// PWA Beta 4.20: registra o SW de arte. Sem controllerchange e sem
+// PWA Beta 4.21: registra o SW de arte. Sem controllerchange e sem
 // reload aqui: quem atualiza a build e a atualizacao automatica.
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
  addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{})});
