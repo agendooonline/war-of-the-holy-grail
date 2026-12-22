@@ -3603,7 +3603,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.10-20261221-hotbar-auto-esquerda';
+  const COMPILED_BUILD_ID = 'v4.11-20261221-tela-automatico';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -8177,7 +8177,7 @@ export function createGameServer(options = {}) {
       x: Math.round(p.x), y: Math.round(p.y),
       hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.round(p.mana), maxMana: p.maxMana,
       facing: round3(p.facing), moveAngle: round3(p.moveAngle), aimAngle: round3(p.aimAngle),
-      moving: !!p.moving, dashing: !!p.dashing, attacking: !!p.attacking,
+      moving: !!p.moving, dashing: !!p.dashing, attacking: !!p.attacking || Date.now() < (c.attackAnimUntil || 0),
       petType: p.petType || null, petX: Math.round(p.petX ?? p.x), petY: Math.round(p.petY ?? p.y),
       petFacing: round3(p.petFacing), petMoving: !!p.petMoving, petTeleportSeq: c.petTeleportSeq || 0, petAttacking: !!p.petAttacking, petMode: p.petMode || 'attack', petLevel: p.petLevel || 1, petHp: Math.round(p.petHp || 0), petMaxHp: p.petMaxHp || 0, petMana: Math.round(p.petMana || 0), petMaxMana: p.petMaxMana || 0, petDown: !!p.petDown,
       partyId: c.partyId || null, guildId: guild?.id || null, guildName: guild?.name || null, slotIndex: c.slotIndex, mapId: clientMapId(c),
@@ -9335,7 +9335,7 @@ export function createGameServer(options = {}) {
       dx = Math.cos(ang); dy = Math.sin(ang);
       c.player.moveAngle = ang; c.player.facing = ang;
     }
-    if (Number.isFinite(+msg.aimAngle)) c.player.aimAngle = +msg.aimAngle;
+    if (Number.isFinite(+msg.aimAngle) && !c.autoAttack?.enabled) c.player.aimAngle = +msg.aimAngle; // automatico: mira e do servidor (alvo), nao do cursor
     // O intervalo que acabou de passar foi vivido com a intencao ANTERIOR.
     // Integrar a intencao nova retroativamente fazia virar/parar andar
     // 50-150ms no passado (ate ~51px por curva): zigzag de WASD virava
@@ -9825,7 +9825,7 @@ export function createGameServer(options = {}) {
     sendNearby(drop.x, drop.y, { type: 'dropSpawned', drop: dropPublic(drop) }, 2600, drop.phase);
     return drop;
   }
-  function killMonster(m, killer) {
+  function killMonster(m, killer, hit = null) {
     const now = Date.now();
     m.hp = 0;
     m.deathX = m.x; m.deathY = m.y; m.respawnRetries = 0;
@@ -10022,7 +10022,7 @@ export function createGameServer(options = {}) {
     });
     if (m.boss) for (const member of clients.values()) if (member?.player && (m.contribAccount.has(member.accountKey) || inDome(member.player))) sendBossContribution(member, m);
     for (const p of parties.values()) if (p.target?.netId === m.netId) { p.target = null; sendParty(p); }
-    broadcastMap(monsterMapId(m), { type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, category: m.category, stars: m.stars, drops, bossChestFor, contribution, deadUntil: m.deadUntil, respawnAt: m.deadUntil, respawnSeconds: Math.max(0, (m.deadUntil - now) / 1000) });
+    broadcastMap(monsterMapId(m), { type: 'monsterDead', netId: m.netId, killerId: killer.id, xp: baseXp, xpById, x: Math.round(m.x), y: Math.round(m.y), partyXpIds, boss: m.boss, elite: m.elite, category: m.category, stars: m.stars, drops, bossChestFor, contribution, attackerId: killer.id, damage: hit ? Math.round(hit.amount) : 0, crit: !!hit?.crit, pet: !!hit?.pet, deadUntil: m.deadUntil, respawnAt: m.deadUntil, respawnSeconds: Math.max(0, (m.deadUntil - now) / 1000) });
     // Contador publico do respawn (Marcelo 2026-12-21): todo mundo ve
     // quando o Kaito volta, mesmo fora do mapa dele.
     if (m.type === 'ogre') broadcast({ type: 'kaitoDead', kaitoDeadUntil: m.deadUntil, respawnSeconds: Math.max(0, (m.deadUntil - now) / 1000) });
@@ -10090,7 +10090,7 @@ export function createGameServer(options = {}) {
         send(c, { type: 'monsterHp', netId: m.netId, hp: Math.round(m.hp), maxHp: m.maxHp, x: Math.round(m.x), y: Math.round(m.y), attackerId: c.id, damage: 0, contributionOnly: true, contribution: contributionForClient(c, m) });
         notifyBossContribution(c, m);
       }
-    } else killMonster(m, c);
+    } else killMonster(m, c, { amount, crit, pet });
   }
   function domeGate(c, m) {
     if (!m.boss) return null;
@@ -10169,6 +10169,20 @@ export function createGameServer(options = {}) {
       if (timer.unref) timer.unref();
       c.pendingSkillPoints.add(timer);
     }
+  }
+  // Evento visual do golpe basico ACEITO (modelo petAttack): dono e
+  // vizinhos recebem no disparo validado, nao no attackAck. Manual o
+  // dono ja previu localmente e dedupe por auto=false; automatico e
+  // remoto animam por este evento. Miss tambem anima no disparo.
+  function emitBasicAttackFx(c, char, msg, internalAuto, kind, origin, aim, extra = {}) {
+    c.player.aimAngle = aim; c.player.facing = aim; c.player.attacking = true;
+    const animMs = Math.round(Math.max(280, Math.min(420, derived(char, unlockedMapForClient(c)).rate * 720)));
+    c.attackAnimUntil = Date.now() + animMs;
+    sendNearby(c.player.x, c.player.y, { type: 'basicAttackFx', casterId: c.id,
+      classId: char.classId, kind, auto: !!internalAuto, seq: msg.seq ?? null,
+      x: Math.round(origin.x), y: Math.round(origin.y), cx: Math.round(c.player.x), cy: Math.round(c.player.y),
+      aimAngle: Math.round(aim * 1000) / 1000, animMs,
+      range: CLASSES[char.classId]?.range || 168, ...extra }, 2600, c.phase === 2 ? 2 : 1);
   }
   function handleAttack(c, msg, internalAuto = false) {
     // Item 4: limitador/nao-incomum viajam na msg interna do tick, nao
@@ -10250,6 +10264,21 @@ export function createGameServer(options = {}) {
             const fire = () => {
               const pend = c.pendingBasic; c.pendingBasic = null;
               if (!pend || !c.player || c.superseded || c.dead || c.ghostUntil || c.player.hp <= 0) return;
+              if (pend.internalAuto) {
+                // Suspender painel nao limpa a fila: revalida no disparo.
+                // Auto desligado/suspenso, alvo morto/fora do escopo (raio
+                // 900 da ancora ou bioma inteiro do Pro) = golpe descartado
+                // em silencio, mira recalculada para o alvo atual.
+                const aa = c.autoAttack;
+                const t = pend.msg.netId ? monsters.get(pend.msg.netId) : null;
+                const wholeMap = autoAttackProOf(c) && autoAttackOptionsOf(c).wholeMap;
+                const inScope = !!t && !!aa?.anchor && (wholeMap
+                  || Math.hypot(t.x - aa.anchor.x, t.y - aa.anchor.y) <= AUTO_ATTACK_BASIC_RADIUS);
+                if (!aa?.enabled || aa.suspended || c.duelId || inCity(c.player) || !t
+                  || Date.now() < t.deadUntil || t.boss || t.state === 'return'
+                  || monsterMapId(t) !== clientMapId(c) || !inScope) return;
+                pend.msg.aimAngle = Math.atan2(t.y - c.player.y, t.x - c.player.x);
+              }
               handleAttack(c, pend.msg, !!pend.internalAuto); // flag interna do servidor, nunca da msg do cliente
               if (c.pendingBasic) { c.pendingBasic.count += pend.count; return; } // timer adiantou 1ms e re-enfileirou
               if (pend.count > 0 && c.player) {
@@ -10270,7 +10299,7 @@ export function createGameServer(options = {}) {
       // pequeno: a cadencia media e a nominal, sem deriva por jitter.
       const prevReady = c.attackReadyAt || 0;
       c.attackReadyAt = (prevReady > now - 100 ? Math.max(now, prevReady) : now) + d.rate * 1000;
-      c.attackAnimUntil = now + 340;
+      c.attackAnimUntil = now + 340; c.player.attacking = true;
       send(c, { type: 'attackAck', seq: msg.seq ?? null, accepted: true, attackReadyAt: c.attackReadyAt });
     }
     c.lastAttackAt = now;
@@ -10373,7 +10402,9 @@ export function createGameServer(options = {}) {
       }
       const tx = boltTarget ? boltTarget.x : origin.x + Math.cos(aim) * CLASSES.priest.range;
       const ty = boltTarget ? boltTarget.y : origin.y + Math.sin(aim) * CLASSES.priest.range;
-      for (const o of clients.values()) if (o.player && clientMapId(o) === clientMapId(c)) send(o, { type: 'priestBolt', casterId: c.id, x: Math.round(origin.x), y: Math.round(origin.y), tx: Math.round(tx), ty: Math.round(ty), hit: !!boltTarget });
+      emitBasicAttackFx(c, char, msg, internalAuto, 'bolt', c.player, aim,
+        { tx: Math.round(tx), ty: Math.round(ty), targetNetId: boltTarget?.netId || null, hit: !!boltTarget });
+      for (const o of clients.values()) if (o.player && clientMapId(o) === clientMapId(c)) send(o, { type: 'priestBolt', casterId: c.id, auto: !!internalAuto, x: Math.round(origin.x), y: Math.round(origin.y), tx: Math.round(tx), ty: Math.round(ty), hit: !!boltTarget });
       if (boltTarget) applyMonsterDamage(c, boltTarget, { mult, pet });
       return;
     }
@@ -10395,6 +10426,15 @@ export function createGameServer(options = {}) {
         vx: Math.cos(aim) * cls.projectile, vy: Math.sin(aim) * cls.projectile,
         life: (cls.range + PROJECTILE_RANGE_BONUS) / cls.projectile,
       });
+      const rangedTarget = netId ? monsters.get(netId) : null;
+      emitBasicAttackFx(c, char, msg, internalAuto, 'projectile', c.player, aim, {
+        x: Math.round(origin.x + Math.cos(aim) * PROJECTILE_SPAWN_OFFSET),
+        y: Math.round(origin.y + Math.sin(aim) * PROJECTILE_SPAWN_OFFSET),
+        tx: rangedTarget ? Math.round(rangedTarget.x) : Math.round(origin.x + Math.cos(aim) * cls.range),
+        ty: rangedTarget ? Math.round(rangedTarget.y) : Math.round(origin.y + Math.sin(aim) * cls.range),
+        targetNetId: rangedTarget?.netId || null,
+        vx: Math.round(Math.cos(aim) * cls.projectile), vy: Math.round(Math.sin(aim) * cls.projectile),
+        r: cls.projectileR, lifeMs: Math.round((cls.range + PROJECTILE_RANGE_BONUS) / cls.projectile * 1000) });
       return;
     }
     if (!pet && skillIndex < 0 && inCity(c.player)) return send(c, { type: 'error', message: 'Cidade segura.' });
@@ -10417,24 +10457,26 @@ export function createGameServer(options = {}) {
       }
       if (!m) return; // golpe no ar: sem erro, sem dano
     }
-    if (!m) return send(c, { type: 'error', message: 'Monstro não encontrado.' });
+    if (!m) return internalAuto ? undefined : send(c, { type: 'error', message: 'Monstro não encontrado.' });
     const meleeBasic = !pet && skillIndex < 0 && (char.classId === 'warrior' || char.classId === 'dualblade'); // basico melee: Guerreiro e Espadachim; Sacerdote e raio ranged
     if (Date.now() < m.deadUntil && !meleeBasic) { send(c, { type: 'monsterDead', netId: m.netId, killerId: m.killerId, alreadyDead: true, xp: m.xp, x: Math.round(m.x), y: Math.round(m.y) }); return; }
     if (Date.now() >= m.deadUntil) {
       const gate = domeGate(c, m);
-      if (gate) return send(c, { type: 'error', message: gate });
-      if (inDome(c.player) && !m.boss) return send(c, { type: 'error', message: 'Dentro do domo, lute com o chefe do mapa.' });
+      if (gate) return internalAuto ? undefined : send(c, { type: 'error', message: gate });
+      if (inDome(c.player) && !m.boss) return internalAuto ? undefined : send(c, { type: 'error', message: 'Dentro do domo, lute com o chefe do mapa.' });
       const dist = Math.hypot(m.x - origin.x, m.y - origin.y);
       const range = pet ? 460 : (skillIndex >= 0 ? SKILLS[char.classId][skillIndex].range : CLASSES[char.classId].range) + m.radius + ((char.classId === 'warrior' || char.classId === 'dualblade') && skillIndex < 0 ? 25 : char.classId === 'priest' && skillIndex < 0 ? 0 : 140);
       if (!pet && Number.isFinite(+msg.aimAngle) && dist > 50) {
         const cone = skillIndex >= 0 ? (SKILLS[char.classId][skillIndex].cone || 0.8) : ((char.classId === 'warrior' || char.classId === 'dualblade') ? MELEE_CONE : char.classId === 'priest' && skillIndex < 0 ? 0.55 : 0.65);
-        if (angleDiff(+msg.aimAngle, Math.atan2(m.y - origin.y, m.x - origin.x)) > cone && !meleeBasic) return send(c, { type: 'error', message: 'Mira fora do alvo: ataque pode errar.' });
+        if (angleDiff(+msg.aimAngle, Math.atan2(m.y - origin.y, m.x - origin.x)) > cone && !meleeBasic) return internalAuto ? undefined : send(c, { type: 'error', message: 'Mira fora do alvo: ataque pode errar.' });
       }
-      if (dist > range && !meleeBasic) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
+      if (dist > range && !meleeBasic) return internalAuto ? undefined : send(c, { type: 'error', message: 'Monstro fora de alcance.' });
       if (skillIndex >= 0) applySkillEffects(c, skillIndex);
     }
     if (meleeBasic) {
       const aim = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle : c.player.aimAngle;
+      emitBasicAttackFx(c, char, msg, internalAuto, 'melee', c.player, aim,
+        { tx: Math.round(m.x), ty: Math.round(m.y), targetNetId: m.netId });
       const playerInDome = inDome(c.player);
       const arcTargets = [];
       for (const o of monsters.values()) {
@@ -10448,7 +10490,12 @@ export function createGameServer(options = {}) {
         if (d <= CLASSES[char.classId].range + o.radius + 25 && (d <= 50 || angleDiff(aim, Math.atan2(dy, dx)) <= MELEE_CONE))
           arcTargets.push(o); // posicao do alvo e do servidor, sem excecao do cliente
       }
-      if (!arcTargets.length) return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
+      if (!arcTargets.length) {
+        // Automatico: swing ja animou pelo evento; sem toast repetido de
+        // fora de alcance e alvo limpo para a proxima busca do tick.
+        if (internalAuto) { if (c.autoAttack) c.autoAttack.targetNetId = null; return; }
+        return send(c, { type: 'error', message: 'Monstro fora de alcance.' });
+      }
       for (const target of arcTargets) applyMonsterDamage(c, target, { mult, pet });
       return;
     }
@@ -15580,7 +15627,7 @@ export function createGameServer(options = {}) {
     };
     const outdatedJson = () => { outdatedRefusals.httpEconomic++;
       return json(426, { ok: false, code: 'client_outdated', reason: CLIENT_OUTDATED_MESSAGE }); };
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), outdatedRefusals: { ...outdatedRefusals }, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, autoAttackMinLevel: AUTO_ATTACK_MIN_LEVEL, autoAttackProPriceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, autoAttackBasicRadius: AUTO_ATTACK_BASIC_RADIUS, returnScrollPriceGlorys: RETURN_SCROLL_PRICE_GLORYS, returnScrollSystemStock: RETURN_SCROLL_SYSTEM_STOCK, returnScrollStackCap: RETURN_SCROLL_STACK_CAP, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), outdatedRefusals: { ...outdatedRefusals }, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, autoAttackMinLevel: AUTO_ATTACK_MIN_LEVEL, autoAttackPanel: true, autoAttackProPriceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, autoAttackBasicRadius: AUTO_ATTACK_BASIC_RADIUS, returnScrollPriceGlorys: RETURN_SCROLL_PRICE_GLORYS, returnScrollSystemStock: RETURN_SCROLL_SYSTEM_STOCK, returnScrollStackCap: RETURN_SCROLL_STACK_CAP, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda

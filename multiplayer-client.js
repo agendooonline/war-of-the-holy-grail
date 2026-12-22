@@ -395,7 +395,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.10-20261221-hotbar-auto-esquerda';
+  const BUILD_ID = 'v4.11-20261221-tela-automatico';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -2613,6 +2613,11 @@
     serverGlorys = glorys;
     if (game && game.market) game.market.glorys = glorys;
     if (game && game.account) game.account.glorys = glorys;
+    // Saldo mudou com a tela do Automatico aberta: preco/falta do
+    // Pro acompanham sem fechar e reabrir.
+    if (typeof renderAutoAttackPanel === 'function'
+        && !document.getElementById('autoAttackPanel')?.classList.contains('hidden'))
+      renderAutoAttackPanel();
   }
   function applyMarketState(rawListings, glorys) {
     // Reconciliacao de anuncio: confirmacao perdida + reload nao duplica
@@ -3700,10 +3705,62 @@
     }
     if (m.boss && game.dome) { game.dome.active = false; game.dome.inside = false; }
   }
+  // Golpe basico aceito pelo servidor (manual ou automatico): anima
+  // dono e remoto pelo evento, sem chamar basicAttack() local (miraria
+  // no cursor, texto FORA DE ALCANCE e desligaria o automatico).
+  // Manual proprio ja previu na tela: dedupe por auto=false.
+  function applyBasicAttackFx(msg) {
+    if (!game || !game.player) return;
+    const mine = msg.casterId === myId;
+    if (mine && !msg.auto) return;
+    const angle = Number.isFinite(+msg.aimAngle) ? +msg.aimAngle
+      : Math.atan2((msg.ty ?? msg.y) - msg.y, (msg.tx ?? msg.x) - msg.x);
+    const animMs = Math.max(120, Math.min(600, +msg.animMs || 340));
+    if (mine) {
+      const p = game.player;
+      p.facing = angle; p.aimAngle = angle;
+      game.attackAnim = animMs / 1000; game.attackKind = 'basic';
+      game.autoAttackFxAim = { angle, until: Date.now() + animMs };
+      if (typeof markCombat === 'function') markCombat();
+      if (typeof spawnAttackFx === 'function') spawnAttackFx(angle);
+      if (typeof sfx === 'function') sfx('attack_' + p.classId);
+    } else {
+      const remote = remotes.get(msg.casterId);
+      if (remote) {
+        remote.facing = angle; remote.aimAngle = angle; remote.attacking = true;
+        remote._attackFxStartedAt = Date.now();
+        remote._attackFxUntil = Date.now() + animMs;
+        if (typeof spawnAttackFx === 'function')
+          spawnAttackFx(angle, { x: msg.cx ?? msg.x, y: msg.cy ?? msg.y, classId: msg.classId });
+      }
+      if (typeof sfx === 'function') sfx('attack_' + (msg.classId || 'warrior'),
+        Math.max(-1, Math.min(1, (msg.x - game.player.x) / 650)), .55);
+    }
+    if (msg.kind === 'melee') {
+      const arc = { x: mine ? game.player.x : (msg.cx ?? msg.x), y: mine ? game.player.y : (msg.cy ?? msg.y),
+        angle, r: +msg.range || 168, until: Date.now() + 170 };
+      if (typeof pushMeleeArcFx === 'function') pushMeleeArcFx(arc); else game.meleeArcFx = arc;
+      if (typeof burst === 'function')
+        burst(msg.x + Math.cos(angle) * 55, msg.y + Math.sin(angle) * 55,
+          msg.classId === 'dualblade' ? '#fca5a5' : '#f59e0b', 8);
+    } else if (msg.kind === 'projectile' && Array.isArray(game.projectiles)) {
+      game.projectiles.push({ x: msg.x, y: msg.y, vx: +msg.vx || 0, vy: +msg.vy || 0,
+        damage: 0, crit: false, r: +msg.r || 7, life: (+msg.lifeMs || 1100) / 1000,
+        explode: 0, slow: 0, color: msg.classId === 'archer' ? '#d9f99d' : '#c084fc',
+        kind: msg.classId || 'mage', visualOnly: true, casterId: msg.casterId,
+        ownerIsMe: mine, hit: new Set() });
+    }
+    // Sacerdote: o raio vem no priestBolt (auto fura o dedupe proprio).
+  }
   function applyMonsterDead(msg) {
     const m = monsterByNetId(msg.netId);
     if (!m || !game) return;
     const alreadyDead = m.dead || msg.alreadyDead;
+    // Numero do golpe final: monsterHp nao sai quando o mob morre.
+    if (!alreadyDead && +msg.damage > 0 && typeof addText === 'function')
+      addText(m.x + (Math.random() * 24 - 12), m.y - m.radius - 14,
+        (msg.pet ? '🐾 ' : '') + (msg.crit ? 'CRÍTICO ' : '') + Math.round(+msg.damage),
+        msg.pet ? '#bef264' : msg.crit ? '#fde047' : '#ffffff', msg.crit ? 21 : 15, msg.crit ? 1.35 : 1.05);
     markMonsterDeadVisual(m, msg);
     if (msg.contribution) applyContribution(msg.contribution);
     if (msg.bossChest) applyBossChest(msg.bossChest);
@@ -3870,6 +3927,9 @@
       if (old && p.petAttacking && !old.petAttacking) merged._petAttackAnimUntil = Date.now() + 360;
     }
     if (!p.ghost) delete merged.ghost;
+    if (old?._attackFxUntil) merged._attackFxUntil = old._attackFxUntil;
+    if (old?._attackFxStartedAt) merged._attackFxStartedAt = old._attackFxStartedAt;
+    if (Date.now() < (merged._attackFxUntil || 0)) merged.attacking = true;
     remotes.set(p.id, merged);
   }
   function applyPetState(msg) {
@@ -3970,6 +4030,9 @@
     autoAttackState = defaultAutoAttackState();
     if (typeof window !== 'undefined') window.__WOHG_AUTOATTACK_STATE__ = autoAttackState;
     if (typeof buildSkills === 'function') buildSkills();
+    if (typeof renderAutoAttackPanel === 'function'
+        && !document.getElementById('autoAttackPanel')?.classList.contains('hidden'))
+      renderAutoAttackPanel();
   }
   function finishAutoAttackBuy() {
     autoAttackBuyInFlight = false;
@@ -3991,6 +4054,11 @@
     if (typeof renderSettings === 'function'
         && !document.getElementById('settingsPanel')?.classList.contains('hidden'))
       renderSettings();
+    // Beta 4.11: tela propria do Automatico aberta acompanha o
+    // estado do servidor (toggle, ligar/desligar, compra do Pro).
+    if (typeof renderAutoAttackPanel === 'function'
+        && !document.getElementById('autoAttackPanel')?.classList.contains('hidden'))
+      renderAutoAttackPanel();
   }
   if (typeof window !== 'undefined') window.__WOHG_AUTOATTACK__ = {
     state: () => autoAttackState,
@@ -4277,7 +4345,8 @@
       toastSafe(msg.message || 'Escolha um personagem salvo da conta.', 7000);
       renderPanel(true);
     }
-    else if (msg.type === 'priestBolt') { if (typeof spawnPriestBolt === 'function' && msg.casterId !== myId) spawnPriestBolt(msg.x, msg.y - 18, msg.tx, msg.ty - 10, msg.hit); } // dedupe por autor/id: proprio ja previu (PvE e duelo), outro Sacerdote perto aparece
+    else if (msg.type === 'basicAttackFx') applyBasicAttackFx(msg);
+    else if (msg.type === 'priestBolt') { if (typeof spawnPriestBolt === 'function' && (msg.casterId !== myId || msg.auto)) spawnPriestBolt(msg.x, msg.y - 18, msg.tx, msg.ty - 10, msg.hit); } // dedupe por autor/id: proprio ja previu (PvE e duelo), outro Sacerdote perto aparece
     else if (msg.type === 'priestBuff') {
       if (game && game.player) {
         if (msg.buffs) applyBuffSync(msg);
@@ -5436,7 +5505,8 @@
       fake.attrs = p.attrs || game.player.attrs; fake.equipment = game.player.equipment;
       fake.inventory = game.player.inventory;
       fake.buffUntil = game.player.buffUntil; fake.elixirUntil = game.player.elixirUntil;
-      fake.remoteAnim.attacking = !!p.attacking;
+      fake.remoteAnim.attacking = !!p.attacking || Date.now() < (p._attackFxUntil || 0);
+      fake.remoteAnim.attackStartedAt = p._attackFxStartedAt || 0;
       fake.remoteAnim.dashing = !!p.dashing;
       fake.remoteAnim.moving = !!p.moving;
       if (p.petType && typeof drawPet === 'function') {
