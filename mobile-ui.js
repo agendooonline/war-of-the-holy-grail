@@ -112,3 +112,33 @@ if(window.MutationObserver){
   }).observe(document.body, {childList:true, subtree:true});
 }
 })();
+
+/* Beta 4.19: menu recolhivel. O arquivo ja retornou em PC sem toque;
+   o botao so aparece no CSS de celular deitado. Abrir um item fecha a
+   grade para nao cobrir o painel nem o centro do jogo. */
+(function(){
+  var topInfo = document.getElementById('topInfo');
+  if(!topInfo || document.getElementById('muiMenuToggle')) return;
+  var btn = document.createElement('button');
+  btn.id = 'muiMenuToggle';
+  btn.className = 'muiMenuToggle';
+  btn.type = 'button';
+  btn.textContent = '☰';
+  btn.setAttribute('aria-label', 'Abrir menu');
+  btn.setAttribute('aria-expanded', 'false');
+  topInfo.insertBefore(btn, topInfo.firstChild);
+  function setOpen(open){
+    document.body.classList.toggle('mui-menu-open', open);
+    btn.textContent = open ? '×' : '☰';
+    btn.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+    btn.setAttribute('aria-expanded', String(open));
+  }
+  btn.addEventListener('click', function(e){
+    e.preventDefault(); e.stopPropagation();
+    setOpen(!document.body.classList.contains('mui-menu-open'));
+  });
+  topInfo.addEventListener('click', function(e){
+    if(e.target.closest && e.target.closest('.topActions button')) setOpen(false);
+  });
+  window.__WOHG_MOBILE_MENU__ = { setOpen: setOpen };
+})();

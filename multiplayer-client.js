@@ -265,7 +265,15 @@
   }
   (function initChatTypingGate() {
     const input = chatInputEl(); if (!input) return;
-    input.addEventListener('pointerdown', e => { if (!chatTyping) e.preventDefault(); });
+    // Beta 4.19: no celular nao existe Enter fisico para abrir; o toque
+    // no campo pequeno abre a digitacao. No PC a regra antiga fica.
+    const coarseTouch = () => !!(window.matchMedia && window.matchMedia('(pointer:coarse)').matches);
+    if (coarseTouch()) input.placeholder = 'Conversar';
+    input.addEventListener('pointerdown', e => {
+      if (chatTyping) return;
+      e.preventDefault();
+      if (coarseTouch() && e.pointerType !== 'mouse') openChatTyping();
+    });
     input.addEventListener('focus', () => { if (!chatTyping) { input.readOnly = true; input.blur(); } });
     input.addEventListener('blur', () => { chatTyping = false; input.readOnly = true; });
   })();
@@ -395,7 +403,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.18-20261222-mobile-pwa';
+  const BUILD_ID = 'v4.19-20261222-mobile-layout';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
