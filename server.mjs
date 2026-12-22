@@ -642,7 +642,9 @@ const CLASSES = {
 };
 // Beta 4.9 (Marcelo, 2026-12-21): autoataque automatico so do nivel 20
 // em diante, gratis para todos. Pro e desbloqueio vitalicio da CONTA por
-// 10.000 Glorys (queima como receita do sistema, igual pocao do NPC):
+// 5.000 Glorys (queima como receita do sistema, igual pocao do NPC):
+// Beta 4.22 (Marcelo 2026-12-22): preco baixou de 10.000 para 5.000;
+// quem ja comprou mantem o Pro vitalicio, sem cobranca nova nem perda.
 // Item 4: 6 toggles individuais do Pro (pocao HP <50%, limitador de
 // nivel, coleta, bioma inteiro, pergaminho <20%, nao atacar incomuns).
 // Defaults: pocao/limitador/coleta/bioma/nao-incomum ligados;
@@ -650,7 +652,7 @@ const CLASSES = {
 // com alcance limitado: raio fixo de 900 a partir do ponto onde ligou;
 // nao encadeia pelo mapa inteiro andando de mob em mob.
 const AUTO_ATTACK_MIN_LEVEL = 20;
-const AUTO_ATTACK_PRO_PRICE_GLORYS = 10000;
+const AUTO_ATTACK_PRO_PRICE_GLORYS = 5000;
 const POTION_HP_COOLDOWN_MS = 5000; // Marcelo 2026-12-22: recarga HP 5s
 const POTION_MP_COOLDOWN_MS = 10000; // mana mantem 10s
 const POTION_COOLDOWN_MS = { potHp: POTION_HP_COOLDOWN_MS, potMp: POTION_MP_COOLDOWN_MS };
@@ -3674,7 +3676,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real';
+  const COMPILED_BUILD_ID = 'v4.22-20261222-automatico-pro-5000-selo-travado';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -8332,7 +8334,8 @@ export function createGameServer(options = {}) {
   }
 
   // Autoataque Pro (Beta 4.9): desbloqueio vitalicio da CONTA por
-  // 10.000 Glorys. Atomico e idempotente: ja tem Pro (qualquer retry,
+  // 5.000 Glorys (Beta 4.22; antes 10.000). Atomico e idempotente: ja
+  // tem Pro (qualquer retry,
   // duplo clique ou requestId novo) responde ok sem debitar de novo;
   // saldo insuficiente nao libera nem debita. Glorys queima como
   // receita do sistema (ninguem e creditado), com movimento no livro.
@@ -8363,7 +8366,7 @@ export function createGameServer(options = {}) {
         profile: publicProfile(accountKey), revision: account.revision || 0 };
     }
     if (gloryBalanceOf(account) < AUTO_ATTACK_PRO_PRICE_GLORYS)
-      return { ok: false, reason: 'Saldo de Glorys insuficiente para o Autoataque Pro (10.000 Glorys).',
+      return { ok: false, reason: 'Saldo de Glorys insuficiente para o Autoataque Pro (5.000 Glorys).',
         autoAttackPro: false, priceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, glorys: gloryBalanceOf(account) };
     ensureGlorysLedger(store);
     const before = gloryBalanceOf(account);
@@ -12467,7 +12470,7 @@ export function createGameServer(options = {}) {
         // liga vantagem nenhuma nem em silencio. Desligar opcao
         // (tudo false) junto do basico continua aceito.
         if (wanted)
-          return reply(false, 'Opções do Autoataque Pro (bioma inteiro, poção de HP automática, limitador de nível, coleta, fuga com pergaminho e não atacar incomuns) são do Pro: 10.000 Glorys, vitalício na conta. Nada foi ligado.');
+          return reply(false, 'Opções do Autoataque Pro (bioma inteiro, poção de HP automática, limitador de nível, coleta, fuga com pergaminho e não atacar incomuns) são do Pro: 5.000 Glorys, vitalício na conta. Nada foi ligado.');
       } else {
         const account = store.accounts[c.accountKey];
         const current = autoAttackOptionsOf(c);

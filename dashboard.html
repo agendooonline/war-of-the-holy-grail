@@ -227,7 +227,7 @@ pre{white-space:pre-wrap;background:#120c07;border-radius:12px;padding:14px;over
 </section>
 
 <section class="panel"><h2>Automático Pró da conta</h2>
-<p class="small">Concede ou revoga o <b>Automático Pró vitalício</b> da conta sem debitar nem creditar Glorys. É o mesmo Pró da compra por 10.000 Glorys e o uso continua exigindo <b>nível 20</b>. Confira <b>conta, email, personagens e níveis</b> antes, porque pode existir homônimo em outra conta. Confirme em dois cliques.</p>
+<p class="small">Concede ou revoga o <b>Automático Pró vitalício</b> da conta sem debitar nem creditar Glorys. É o mesmo Pró da compra por 5.000 Glorys e o uso continua exigindo <b>nível 20</b>. Confira <b>conta, email, personagens e níveis</b> antes, porque pode existir homônimo em outra conta. Confirme em dois cliques.</p>
 <label for="proAccount">Conta, personagem ou email</label><input id="proAccount" autocomplete="off" placeholder="Ex.: Akihiko Kayaba">
 <button id="proSearchBtn" type="button">Buscar conta</button>
 <div id="proResult" hidden>
@@ -577,7 +577,7 @@ function render(d) {
 
   $('systemRevenue').innerHTML = '<p>Receita do sistema separada da taxa entre jogadores: <strong>' +
     fmt(d.systemRevenue ? d.systemRevenue.total : 0) + ' Glorys</strong> em ' +
-    fmt(d.systemRevenue ? d.systemRevenue.count : 0) + ' vendas do sistema (poção HP 3 G, Mana 4 G, itens do sistema e Autoataque Pro 10.000 G)</p>' +
+    fmt(d.systemRevenue ? d.systemRevenue.count : 0) + ' vendas do sistema (poção HP 3 G, Mana 4 G, itens do sistema e Autoataque Pro 5.000 G)</p>' +
     '<h3>Por dia</h3>' + table(['Dia', 'Receita do sistema', 'Vendas'],
       ((d.systemRevenue && d.systemRevenue.byDay) || []).slice().reverse().map(x => [esc(x.day), fmt(x.glorys), fmt(x.sales)])) +
     '<h3>Por transação</h3>' + table(['Quando', 'Comprador', 'Item', 'Preço'],
@@ -1737,7 +1737,7 @@ function renderProAccount(account) {
     ' - ' + ((account.characters || []).map(x => x.name + ' nível ' + x.level + ' slot ' + ((x.slotIndex ?? 0) + 1)).join(', ') || 'sem personagem');
   const pro = account.autoAttackPro || { enabled: false };
   $('proStateLabel').textContent = pro.enabled
-    ? 'Automático Pró: ATIVO nesta conta' + (pro.source === 'purchase' ? ' (comprado por 10.000 Glorys)' : pro.source === 'admin-grant' ? ' (concedido pelo dashboard)' : '') + '.'
+    ? 'Automático Pró: ATIVO nesta conta' + (pro.source === 'purchase' ? ' (compra vitalícia)' : pro.source === 'admin-grant' ? ' (concedido pelo dashboard)' : '') + '.'
     : 'Automático Pró: inativo nesta conta.';
   $('proActions').innerHTML =
     '<button type="button" data-pro-enabled="true"' + (pro.enabled ? ' disabled' : '') + '>Conceder Pró para ' + esc(account.login) + '</button> ' +

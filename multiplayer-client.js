@@ -427,7 +427,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.21-20261222-compra-glorys-valor-real-mercado-tempo-real';
+  const BUILD_ID = 'v4.22-20261222-automatico-pro-5000-selo-travado';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4196,7 +4196,7 @@
   // estado do servidor. Destino vem do servidor para a previsao de
   // movimento local nao brigar com a correcao autoritativa.
   const defaultAutoAttackState = () => ({ enabled: false, pro: false, minLevel: 20, level: 1,
-    basicRadius: 900, priceGlorys: 10000, potionWarning: false, buyingPro: false,
+    basicRadius: 900, priceGlorys: 5000, potionWarning: false, buyingPro: false,
     options: { autoPotionHp: true, levelLimiter: true, collectItems: true,
       wholeMap: true, autoReturnScroll: false, noUncommon: true },
     targetNetId: null, dest: null, anchor: null, reason: null });
