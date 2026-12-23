@@ -60,6 +60,7 @@
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
   let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0, socketOpenedAt = 0, welcomeAt = 0;
+  let lastServerMessageAt = 0, fastReconnectNext = false; const WS_WATCHDOG_MS = 8000;
   // Posicao prevista por seq enviado: a correcao compara o servidor com a
   // previsao NO MESMO instante (ackSeq), nao com a posicao atual. Sem isso
   // a latencia vira erro falso e soltar o WASD colapsava a faixa morta
@@ -427,7 +428,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.30-20261223-ws-telemetria';
+  const BUILD_ID = 'v4.31-20261223-ws-stale-vigia';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4954,7 +4955,7 @@
     if (!game || authFailed || intentionalClose) return;
     clearTimeout(reconnectTimer);
     reconnectAttempts++;
-    const delay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempts - 1)) + Math.random() * 1000;
+    const delay = fastReconnectNext ? 250 + Math.random() * 1000 : Math.min(30000, 2000 * Math.pow(2, reconnectAttempts - 1)) + Math.random() * 1000; fastReconnectNext = false;
     connectionStatus = 'reconectando em ' + Math.ceil(delay / 1000) + 's';
     renderPanel(true);
     reconnectTimer = setTimeout(() => { joinedFor = null; connect(); }, delay);
@@ -4980,7 +4981,7 @@
       if (ws === socket && !myId) { try { socket.close(); } catch {} }
     }, 15000);
     socket.addEventListener('close', () => clearTimeout(connectTimeout), { once: true });
-    socket.onopen = () => { socketOpenedAt = Date.now();
+    socket.onopen = () => { socketOpenedAt = Date.now(); lastServerMessageAt = Date.now();
       if (!game) return;
       const p = game.player, user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
@@ -4992,7 +4993,7 @@
         petFacing: pet?.facing || 0, petMoving: !!pet?.moving,
         petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
     };
-    socket.onmessage = e => { if (ws !== socket) return; try { onMessage(JSON.parse(e.data), socketScope); } catch {} };
+    socket.onmessage = e => { if (ws !== socket) return; lastServerMessageAt = Date.now(); try { onMessage(JSON.parse(e.data), socketScope); } catch {} };
     socket.onerror = () => { if (ws !== socket) return; connectionStatus = 'erro de conexão'; renderPanel(true); };
     socket.onclose = event => { if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(null);
       if (ws !== socket) return; // socket substituido: nao mexe na sessao nova
@@ -5772,6 +5773,21 @@
     ctx.restore();
   };
 
+  // Beta 4.31 vigia: rede morta/aba congelada pode deixar WS meio-aberto
+  // sem close e sem mensagem. Servidor manda estado/onlineCount com
+  // frequencia; 8s de silencio fecha e reconecta rapido, retomando sessao.
+  function watchdogReconnect() {
+    if (!game || !ws || ws.readyState !== 1 || !myId || !lastServerMessageAt) return;
+    if (Date.now() - lastServerMessageAt <= WS_WATCHDOG_MS) return;
+    const staleSocket = ws; fastReconnectNext = true; lastServerMessageAt = 0;
+    try { staleSocket.close(4000, 'watchdog-silence'); } catch {}
+    setTimeout(() => { if (ws === staleSocket) { ws = null; myId = null; joinedFor = null; connect(); } }, 2500);
+  }
+  setInterval(watchdogReconnect, 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(watchdogReconnect, 2000); });
+  document.addEventListener('resume', () => setTimeout(watchdogReconnect, 2000));
+  window.addEventListener('pageshow', () => setTimeout(watchdogReconnect, 2000));
+  window.addEventListener('online', () => { if (game && !ws && !intentionalClose && !authFailed) { clearTimeout(reconnectTimer); joinedFor = null; connect(); } });
   setInterval(() => {
     if (game && correction) {
       // Aplica o deslocamento restante aos poucos, acompanhando o jogador
