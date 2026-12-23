@@ -3676,7 +3676,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.23-20261222-titulo-beta';
+  const COMPILED_BUILD_ID = 'v4.24-20261223-mercado-anunciar-rapido';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -8031,7 +8031,7 @@ export function createGameServer(options = {}) {
     } else found.list.splice(found.index, 1);
     return item;
   }
-  function marketCreateListing(accountKey, { slotIndex = null, sourceType = 'item', itemId = null, quantity = 1, priceGlorys = null, requestId = null } = {}) {
+  function marketCreateListing(accountKey, { slotIndex = null, sourceType = 'item', itemId = null, itemKind = null, quantity = 1, priceGlorys = null, requestId = null } = {}) {
     const account = store.accounts[accountKey];
     if (!account) return { ok: false, reason: 'Conta não encontrada.' };
     if (!['item', 'potHp', 'potMp', 'character'].includes(sourceType)) return { ok: false, reason: 'Tipo de anúncio inválido.' };
@@ -8075,6 +8075,19 @@ export function createGameServer(options = {}) {
       return created;
     }
     let item;
+    // Beta 4.24: pocao anuncia por TIPO. Cliente velho manda item com
+    // id sintetico de pilha fundida que nao existe no perfil; se o id
+    // nao achar (ou a pilha nao tiver a quantidade), debita por tipo
+    // das pilhas destravadas, igual ao caminho potHp/potMp.
+    const potionSource = sourceType === 'potHp' || sourceType === 'potMp' ? sourceType
+      : itemKind === 'potion_hp' ? 'potHp' : itemKind === 'potion_mp' ? 'potMp' : null;
+    let foundPotion = null;
+    if (sourceType === 'item' && potionSource) {
+      foundPotion = findOwnedItem(accountKey, itemId ? sanitizedItemId(itemId) : '', slotIndex);
+      if (foundPotion && !foundPotion.item.locked && (foundPotion.item.count || 1) >= quantity) { /* id real: caminho item abaixo */ }
+      else if (foundPotion && foundPotion.item.locked) return { ok: false, reason: 'Item travado não pode ser anunciado. Destrave antes.' };
+      else sourceType = potionSource;
+    }
     if (sourceType === 'potHp' || sourceType === 'potMp') {
       // Cliente velho anunciando pelo contador: debita pilha destravada
       // da mochila (depois bau), nunca contador. Anuncio nasce item.
@@ -12180,7 +12193,7 @@ export function createGameServer(options = {}) {
         if (!rateAllow(c, 'market', 30, 60000)) return sendSpecificError('marketError', 'Operações de mercado demais. Espere um pouco.');
         const result = await commit(() => {
           if (c.superseded || !sessionStillValid(c.sessionHash, accountKey)) return { ok: false, reason: sessionReplacedMessage('session-ended') };
-          if (msg.type === 'marketCreate') return marketCreateListing(accountKey, { slotIndex: msg.sourceType === 'character' ? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null) : (c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null)), sourceType: msg.sourceType, itemId: msg.itemId || msg.item?.id, quantity: msg.quantity, priceGlorys: msg.priceGlorys, requestId: msg.requestId || null });
+          if (msg.type === 'marketCreate') return marketCreateListing(accountKey, { slotIndex: msg.sourceType === 'character' ? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null) : (c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null)), sourceType: msg.sourceType, itemId: msg.itemId || msg.item?.id, itemKind: msg.item?.kind || null, quantity: msg.quantity, priceGlorys: msg.priceGlorys, requestId: msg.requestId || null });
           if (msg.type === 'marketCancel') return marketCancelListing(accountKey, clean(msg.listingId, 80));
           return marketBuyListing(accountKey, { listingId: clean(msg.listingId, 80), slotIndex: c.slotIndex ?? (Number.isInteger(msg.slotIndex) ? msg.slotIndex : null), requestId: msg.requestId || null });
         }, { marketTransaction: true, accountKey });
@@ -17628,7 +17641,7 @@ export function createGameServer(options = {}) {
           const result = await commit(() => {
             if (sessionGone()) return { ok: false, status: 401, sessionGone: true, reason: sessionReplacedMessage('session-expired') };
             if (req.method === 'POST' && url.pathname === '/api/market/listings')
-              return marketCreateListing(accountKey, { slotIndex: Number.isInteger(body.slotIndex) ? body.slotIndex : null, sourceType: body.sourceType, itemId: body.itemId, quantity: body.quantity, priceGlorys: body.priceGlorys, requestId: body.requestId || null });
+              return marketCreateListing(accountKey, { slotIndex: Number.isInteger(body.slotIndex) ? body.slotIndex : null, sourceType: body.sourceType, itemId: body.itemId, itemKind: body.itemKind || body.item?.kind || null, quantity: body.quantity, priceGlorys: body.priceGlorys, requestId: body.requestId || null });
             if (parts[2] === 'listings' && parts[3] && (req.method === 'DELETE' || parts[4] === 'cancel'))
               return marketCancelListing(accountKey, clean(parts[3], 80));
             if (req.method === 'POST' && parts[2] === 'listings' && parts[3] && parts[4] === 'buy')

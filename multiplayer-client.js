@@ -427,7 +427,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.23-20261222-titulo-beta';
+  const BUILD_ID = 'v4.24-20261223-mercado-anunciar-rapido';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -2438,7 +2438,7 @@
     if (!consumeBagPotion(kind, qty)) return null;
     if (typeof saveGame === 'function') saveGame();
     const item = typeof potionListingItem === 'function' ? potionListingItem(kind, qty) : null;
-    return { items: item ? [item] : [], payloadItem: item, potHp: 0, potMp: 0, sourceType: 'item', quantity: qty };
+    return { items: item ? [item] : [], payloadItem: item, potHp: 0, potMp: 0, sourceType: kind, quantity: qty };
   }
   function takePaymentEscrow(payment) {
     if (!game || !payment) return null;
@@ -2842,71 +2842,52 @@
   function createServerListing(escrow, priceGlorys) {
     if (!escrow) { toastSafe('Item ou poções insuficientes, ou item travado.'); return false; }
     if (!Number.isInteger(priceGlorys) || priceGlorys <= 0) { toastSafe('Preço em Glorys inválido. Use número inteiro maior que zero.'); return false; }
-    // Sync ANTES de anunciar: item que so existe no cache local (ex.: manto
-    // recem-entregue) precisa estar no perfil do servidor, senao o anuncio
-    // falha ou duplica. Devolve o escrow, sincroniza, retoma o mesmo item
-    // e so entao anuncia. Sem sync confirmado, nao anuncia.
+    // Beta 4.24: anuncia DIRETO, sem PUT do perfil inteiro antes.
+    // O escrow ja saiu da mochila local e o servidor debita a copia
+    // dele pelo id (equipamento) ou pelo tipo (pocao: pilha fundida
+    // troca de id na normalizacao, id inventado nunca existia la e
+    // voltava "Item nao encontrado"). So se o servidor nao achar
+    // (item que so existe no cache local) sincroniza e tenta UMA vez
+    // com o mesmo requestId, sem duplicar anuncio nem perder item.
+    if ([...pendingOps.values()].some(o => o.kind === 'marketCreate')) { restoreEscrow(escrow); toastSafe('Anúncio anterior ainda confirmando. Espera um instante.'); return false; }
     const wanted = escrow.payloadItem || escrow.items[0] || null;
     const sourceType = escrow.sourceType, quantity = escrow.quantity;
-    if (!restoreEscrow(escrow)) { toastSafe('Não consegui preparar o anúncio. Nada foi anunciado.'); return false; }
-    // Escrow devolvido precisa estar no snapshot: saveGame tem throttle e
-    // o save do debito pode ter gravado contador/count ja reduzido; sem
-    // forcar, o sync debita o servidor e o anuncio de stack e recusado.
-    if (game && typeof saveGame === 'function') saveGame(true);
-    if (typeof saveChest === 'function') saveChest();
-    toastSafe('Sincronizando com o servidor antes de anunciar...');
-    (async () => {
-      let synced = false;
-      try { synced = await syncProfileNow(); } catch { synced = false; }
-      if (!synced) { toastSafe('Sem confirmação do servidor. Anúncio não enviado, item continua com você.', 5200); renderPanel(true); return; }
-      let fresh = null;
-      if (sourceType === 'potHp' || sourceType === 'potMp') fresh = takePotionEscrow(sourceType, quantity);
-      else {
-        const idx = game?.player?.inventory?.findIndex(i => i && wanted && i.id === wanted.id && !i.locked);
-        if (idx >= 0) fresh = takeInventoryEscrow(idx, quantity);
-        else if (wanted && (wanted.kind === 'potion_hp' || wanted.kind === 'potion_mp'))
-          fresh = takePotionEscrow(wanted.kind === 'potion_hp' ? 'potHp' : 'potMp', quantity);
-      }
-      if (!fresh) { toastSafe('Item não está mais disponível para anunciar. Nada foi anunciado.', 5200); renderPanel(true); return; }
-      const req = requestId('market');
-      const sendCreate = (escrowNow, retried) => {
-        const item = escrowNow.payloadItem || escrowNow.items[0] || null;
-        startPendingOp({ requestId: req, kind: 'marketCreate', escrow: escrowNow, timeoutMs: 14000,
-          onReject: message => {
-            // Servidor nao achou o item no perfil dele: escrow ja foi
-            // devolvido pelo reject. Sincroniza de verdade e tenta UMA
-            // vez com o MESMO requestId (idempotente: nunca duplica).
-            if (retried || !/Item não encontrado/.test(message || '')) return false;
-            (async () => {
-              if (game && typeof saveGame === 'function') saveGame(true);
-              if (typeof saveChest === 'function') saveChest();
-              let resynced = false;
-              try { resynced = await syncProfileNow(); } catch { resynced = false; }
-              if (!resynced) { toastSafe('Sem confirmação do servidor. Anúncio não enviado, item continua com você.', 5200); renderPanel(true); return; }
-              let again = null;
-              if (sourceType === 'potHp' || sourceType === 'potMp') again = takePotionEscrow(sourceType, quantity);
-              else {
-                const idx2 = game?.player?.inventory?.findIndex(i => i && wanted && i.id === wanted.id && !i.locked);
-                if (idx2 >= 0) again = takeInventoryEscrow(idx2, quantity);
-                else if (wanted && (wanted.kind === 'potion_hp' || wanted.kind === 'potion_mp'))
-                  again = takePotionEscrow(wanted.kind === 'potion_hp' ? 'potHp' : 'potMp', quantity);
-              }
-              if (!again) { toastSafe('Item não está mais disponível para anunciar. Nada foi anunciado.', 5200); renderPanel(true); return; }
-              sendCreate(again, true);
-            })();
-            return true; // tratado: sem toast de recusa da primeira tentativa
-          } });
-        const sent = sendGuarded({ type: 'marketCreate', requestId: req, sourceType: escrowNow.sourceType,
-          quantity: escrowNow.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, priceGlorys }, 'Anúncio não enviado.');
-        if (!sent) { finishPendingOp(req); restoreEscrow(escrowNow); renderPanel(true); return false; }
-        toastSafe('Anúncio enviado por ' + priceGlorys + ' Glorys. Item reservado até o servidor confirmar.');
-        if (game && typeof updateHud === 'function') updateHud();
-        renderPanel(true);
-        return true;
-      };
-      sendCreate(fresh, false);
-    })();
-    return true;
+    const req = requestId('market');
+    const retake = () => {
+      if (sourceType === 'potHp' || sourceType === 'potMp') return takePotionEscrow(sourceType, quantity);
+      const idx = game?.player?.inventory?.findIndex(i => i && wanted && i.id === wanted.id && !i.locked);
+      if (idx >= 0) return takeInventoryEscrow(idx, quantity);
+      if (wanted && (wanted.kind === 'potion_hp' || wanted.kind === 'potion_mp'))
+        return takePotionEscrow(wanted.kind === 'potion_hp' ? 'potHp' : 'potMp', quantity);
+      return null;
+    };
+    const sendCreate = (escrowNow, retried) => {
+      const item = escrowNow.payloadItem || escrowNow.items[0] || null;
+      startPendingOp({ requestId: req, kind: 'marketCreate', escrow: escrowNow, timeoutMs: 14000,
+        onReject: message => {
+          if (retried || !/Item não encontrado|Poções insuficientes/.test(message || '')) return false;
+          (async () => {
+            toastSafe('Sincronizando com o servidor e tentando de novo...');
+            if (game && typeof saveGame === 'function') saveGame(true);
+            if (typeof saveChest === 'function') saveChest();
+            let resynced = false;
+            try { resynced = await syncProfileNow(); } catch { resynced = false; }
+            if (!resynced) { toastSafe('Sem confirmação do servidor. Anúncio não enviado, item continua com você.', 5200); renderPanel(true); return; }
+            const again = retake();
+            if (!again) { toastSafe('Item não está mais disponível para anunciar. Nada foi anunciado.', 5200); renderPanel(true); return; }
+            sendCreate(again, true);
+          })();
+          return true;
+        } });
+      const sent = sendGuarded({ type: 'marketCreate', requestId: req, sourceType: escrowNow.sourceType,
+        quantity: escrowNow.quantity, item, itemId: item?.id || null, slotIndex: game?.player.slotIndex ?? null, priceGlorys }, 'Anúncio não enviado.');
+      if (!sent) { finishPendingOp(req); restoreEscrow(escrowNow); renderPanel(true); return false; }
+      toastSafe('Anúncio enviado por ' + priceGlorys + ' Glorys. Item reservado até o servidor confirmar.');
+      if (game && typeof updateHud === 'function') updateHud();
+      renderPanel(true);
+      return true;
+    };
+    return sendCreate(escrow, false);
   }
   window.__WOHG_SELL_CHARACTER__ = function (slotIndex, priceGlorys) {
     if (!isOnline()) { toastSafe('Entre online para anunciar personagem.'); return false; }
