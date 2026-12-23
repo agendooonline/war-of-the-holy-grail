@@ -3676,7 +3676,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.29-20261223-pt-xp-bioma';
+  const COMPILED_BUILD_ID = 'v4.30-20261223-ws-telemetria';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -6257,6 +6257,38 @@ export function createGameServer(options = {}) {
   // Clone substituido: flag gateia handle/tick/projetil/persist mesmo se
   // comando ja estava na fila; aviso sai e o socket e destruido logo
   // depois da escrita (nao fica meio-aberto recebendo comando).
+  // Beta 4.30 telemetria de conexao: toda queda forcada pelo servidor
+  // registra motivo e fecha com frame WS limpo (codigo+motivo), destroy
+  // so como teto. Sem token, email ou login no log.
+  function wsCloseLog(reason, c, extra = {}) {
+    try { console.log('[ws-close] ' + JSON.stringify({ reason, clientId: c?.id || null,
+      hasPlayer: !!c?.player, level: c?.player?.level || null,
+      durationMs: c?.joinedAt ? Date.now() - c.joinedAt : null,
+      silenceMs: c?.lastSeenAt ? Date.now() - c.lastSeenAt : null,
+      writableLength: c?.socket?.writableLength ?? null, ...extra })); } catch {}
+  }
+  function encodeCloseFrame(code, reason) {
+    const text = Buffer.from(String(reason || '').slice(0, 100), 'utf8');
+    const payload = Buffer.alloc(2 + text.length);
+    payload.writeUInt16BE(code, 0); text.copy(payload, 2);
+    return encodeControl(8, payload);
+  }
+  function closeClientClean(c, code, reason, logReason, prefixFrame = null) {
+    wsCloseLog(logReason || reason, c, { code });
+    const socket = c?.socket || c;
+    if (!socket || socket.destroyed) return;
+    let destroyed = false;
+    const destroy = () => { if (!destroyed) { destroyed = true; try { socket.destroy(); } catch {} } };
+    try {
+      const frames = prefixFrame ? Buffer.concat([prefixFrame, encodeCloseFrame(code, reason)]) : encodeCloseFrame(code, reason);
+      socket.write(frames, () => { try { socket.end(); } catch {} });
+    } catch { destroy(); return; }
+    const timer = setTimeout(destroy, 1000); if (timer.unref) timer.unref();
+  }
+  function destroyClientLogged(c, reason, extra = {}) {
+    wsCloseLog(reason, c, extra);
+    try { (c?.socket || c).destroy(); } catch {}
+  }
   function supersedeClient(c, reason, { notify = true, remove = true, suppressLeft = false, persist = true } = {}) {
     if (!c || c.superseded) return false;
     const wasGhost = !!c.ghostUntil;
@@ -6274,13 +6306,9 @@ export function createGameServer(options = {}) {
     if (notify) {
       const notice = sessionNotice(reason);
       const frame = encodeFrame(JSON.stringify({ type: 'sessionReplaced', ...notice }));
-      let destroyed = false;
-      const destroy = () => { if (!destroyed) { destroyed = true; try { c.socket.destroy(); } catch { /* ja fechado */ } } };
-      try { c.socket.write(frame, destroy); } catch { destroy(); }
-      const timer = setTimeout(destroy, 300);
-      if (timer.unref) timer.unref();
+      closeClientClean(c, 4001, 'sessionReplaced', 'supersede:' + sessionReasonCode(reason), frame);
     } else {
-      try { c.socket.destroy(); } catch { /* ja fechado */ }
+      closeClientClean(c, 4001, 'sessionReplaced', 'supersede-sem-aviso:' + sessionReasonCode(reason));
     }
     if (hadPlayer && !suppressLeft) {
       broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'sessionReplaced', onlineCount: onlineCount() });
@@ -6619,7 +6647,7 @@ export function createGameServer(options = {}) {
   function sendFrame(c, frame, droppable = false) {
     if (!c || !c.socket || c.socket.destroyed) return;
     if (droppable && c.socket.writableLength > 65536) return; // estado velho nao enfileira
-    if (c.socket.writableLength > 1048576) { try { c.socket.destroy(); } catch {} return; }
+    if (c.socket.writableLength > 1048576) { destroyClientLogged(c, 'backpressure'); return; }
     try { c.socket.write(frame); } catch { /* socket morto */ }
   }
   function send(c, msg) { sendFrame(c, encodeFrame(JSON.stringify(msg))); }
@@ -6662,7 +6690,7 @@ export function createGameServer(options = {}) {
       console.log('Instancia substituida por ' + (epoch?.instanceId || 'nova') + '; fechando canal antigo.');
       broadcast({ type: 'serverRestart', reason: 'canal-unico', instanceId: epoch?.instanceId || null });
     }
-    for (const c of [...clients.values()]) { try { c.socket.destroy(); } catch {} }
+    for (const c of [...clients.values()]) closeClientClean(c, 1012, 'serverRestart', 'supersede-instance');
     clients.clear();
   }
   async function claimInstanceEpoch() {
@@ -11459,7 +11487,7 @@ export function createGameServer(options = {}) {
 
   // ---------- Join e despacho de mensagens WS ----------
   function handleJoin(c, msg) {
-    if (instanceSuperseded) { send(c, { type: 'serverRestart', reason: 'canal-unico' }); try { c.socket.destroy(); } catch {} return; }
+    if (instanceSuperseded) { const frame = encodeFrame(JSON.stringify({ type: 'serverRestart', reason: 'canal-unico' })); closeClientClean(c, 1012, 'serverRestart', 'join-instance-superseded', frame); return; }
     if (c.superseded) return;
     if (c.player) return; // join repetido no mesmo socket nao reseta nem duplica
     c.clientBuildId = typeof msg.buildId === 'string' ? msg.buildId.slice(0, 80) : null;
@@ -11487,9 +11515,10 @@ export function createGameServer(options = {}) {
       : accountKeyFromTokenForWs(msg.token, c);
     if (!accountKey) {
       const revoked = revokedSessionForToken(msg.token);
-      if (revoked) send(c, { type: 'sessionReplaced', reason: revoked.reason, reasonCode: revoked.reasonCode || sessionReasonCode(revoked.reason), message: sessionReplacedMessage(revoked.reason) });
-      else send(c, { type: 'authError', ...sessionNotice('auth-required') });
-      try { c.socket.destroy(); } catch { /* ja fechado */ }
+      const frame = encodeFrame(JSON.stringify(revoked
+        ? { type: 'sessionReplaced', reason: revoked.reason, reasonCode: revoked.reasonCode || sessionReasonCode(revoked.reason), message: sessionReplacedMessage(revoked.reason) }
+        : { type: 'authError', ...sessionNotice('auth-required') }));
+      closeClientClean(c, revoked ? 4001 : 4003, revoked ? 'sessionReplaced' : 'authError', revoked ? 'join-revoked' : 'join-auth-error', frame);
       return;
     }
     const account = store.accounts[accountKey];
@@ -12832,12 +12861,12 @@ export function createGameServer(options = {}) {
         if (c.ghostUntil) continue;
         if (c.socket?.destroyed) { const hadPlayer = !!c.player; if (hadPlayer) persistLiveChar(c); leaveParty(c); clients.delete(c.id); if (hadPlayer) { broadcastMap(clientMapId(c), { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); onlineChanged = true; } continue; }
         if (c.sessionHash && !sessionStillValid(c.sessionHash, c.accountKey)) { const revoked = revokedSessions.get(c.sessionHash); if (c.player) onlineChanged = true; supersedeClient(c, revoked ? revoked.reason : 'session-ended'); continue; } // logout/revogacao/expiracao derruba o clone
-        if (!c.player && now - (c.joinedAt || now) > 15000) { try { c.socket.destroy(); } catch {} continue; }
+        if (!c.player && now - (c.joinedAt || now) > 15000) { closeClientClean(c, 4002, 'prejoin-timeout', 'prejoin-timeout'); clients.delete(c.id); continue; }
         if (now - (c.lastSeenAt || 0) > ONLINE_STALE_MS) {
           const hadPlayer = !!c.player, mapId = clientMapId(c);
           if (hadPlayer) { persistLiveChar(c); leaveParty(c); }
           clients.delete(c.id);
-          try { c.socket.destroy(); } catch {}
+          closeClientClean(c, 4002, 'stale-timeout', 'stale-timeout');
           if (hadPlayer) { broadcastMap(mapId, { type: 'playerLeft', id: c.id, reason: 'disconnect', onlineCount: onlineCount() }); onlineChanged = true; }
           continue;
         }
@@ -15987,7 +16016,7 @@ export function createGameServer(options = {}) {
     };
     const outdatedJson = () => { outdatedRefusals.httpEconomic++;
       return json(426, { ok: false, code: 'client_outdated', reason: CLIENT_OUTDATED_MESSAGE }); };
-    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), outdatedRefusals: { ...outdatedRefusals }, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, autoAttackMinLevel: AUTO_ATTACK_MIN_LEVEL, autoAttackPanel: true, autoAttackSwitchV2: true, autoAttackDefaults: { ...AUTO_ATTACK_DEFAULT_OPTIONS }, autoAttackProPriceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, autoAttackBasicRadius: AUTO_ATTACK_BASIC_RADIUS, returnScrollPriceGlorys: RETURN_SCROLL_PRICE_GLORYS, returnScrollSystemStock: RETURN_SCROLL_SYSTEM_STOCK, returnScrollStackCap: RETURN_SCROLL_STACK_CAP, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, potionInventoryOnly: true, potionHpCooldownMs: POTION_HP_COOLDOWN_MS, potionMpCooldownMs: POTION_MP_COOLDOWN_MS, potionHpHealPct: 20, potionMpHealPct: 40, dropNormalAllBiomes: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpActivityMs: PARTY_XP_ACTIVITY_MS, partyXpSameBiome: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, partyXpBonusMult: 1.1, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
+    if (url.pathname === '/health') { const healthy = readyState && !storageError && !sessionsLoadError && !instanceSuperseded; return json(healthy ? 200 : 503, { ok: healthy, ready: readyState, buildId: BUILD_ID, buildSeq: BUILD_SEQ, clientUpdate: clientUpdateInfo(), outdatedRefusals: { ...outdatedRefusals }, version: GAME_VERSION, update: UPDATE_NUMBER, updateNumber: UPDATE_NUMBER, ...instanceDiag(), channelCount: 1, dailyXpBonusEqualForAll: true, protocol: 2, players: onlineCount(), savedAccounts: Object.keys(store.accounts).length, guilds: Object.keys(store.guilds).length, marketListings: Object.values(store.market.listings).filter(l => l.status === 'open').length, marketSeedListings: Object.values(store.market.listings).filter(l => l.status === 'open' && l.systemSeed === true).length, marketSeedAt: normalizeMarketSeed(store.world?.marketSeedV1)?.at || null, autoAttackMinLevel: AUTO_ATTACK_MIN_LEVEL, autoAttackPanel: true, autoAttackSwitchV2: true, autoAttackDefaults: { ...AUTO_ATTACK_DEFAULT_OPTIONS }, autoAttackProPriceGlorys: AUTO_ATTACK_PRO_PRICE_GLORYS, autoAttackBasicRadius: AUTO_ATTACK_BASIC_RADIUS, returnScrollPriceGlorys: RETURN_SCROLL_PRICE_GLORYS, returnScrollSystemStock: RETURN_SCROLL_SYSTEM_STOCK, returnScrollStackCap: RETURN_SCROLL_STACK_CAP, alphaOrbsTotal: ALPHA_ORBS.length, alphaOrbsGiven: Object.keys(normalizeAlphaOrbs(store.world?.alphaOrbs).given).length, monsters: monsters.size, bossArenaRadius: BOSS_DOME.r, bossMapMonsters: [...monsters.values()].filter(m => m.biome === 'bosslands').length, unlockedMap: effectiveUnlockedMap(), earnedUnlockedMap: earnedUnlockedMap(), releasedMapCap: releasedMapCap(), map2Locked: effectiveUnlockedMap() < 2, guardianMantleRemovedMarcelo: !!normalizeGuardianMantleRemoval(store.world?.guardianMantleRemoval), guardianMantleMarceloItems: guardianMantleMarceloCount(), attackSpeedCap: attackSpeedCapForMap(effectiveUnlockedMap()), permadeathEnabled: PERMADEATH_ENABLED, ...levelCapState(), kaitoRespawnSeconds: bossRespawnMs / 1000, kaitoDeadUntil: bossMonster?.deadUntil || 0, seraphinaDeadUntil: boss2Monster?.deadUntil || 0, seraphinaHp: boss2Monster?.maxHp || 0, map2City: 'Vila Alta de Aurum', profitDailyLogDays: Object.keys(store.world?.profitDailyLog || {}).length, kaitoXp: bossMonster?.xp || 0, kaitoDefense: bossMonster ? Math.round(bossMonster.defense * 10) / 10 : 0, kaitoHp: bossMonster?.maxHp || 0, kaitoDamage: bossMonster ? Math.round(bossMonster.baseDamage || bossMonster.damage) : 0, wipeId: store.world?.wipeId || null, worldScale: WORLD_SCALE, worldScaleVersion: 170, xpCurveVersion: XP_CURVE_VERSION, xpDifficulty: XP_DIFFICULTY, xpCoeffEarly: XP_COEFF_EARLY, xpCoeffLate: XP_COEFF_LATE, xpNeedLevel1: xpForLevel(1), xpNeedLevel20: xpForLevel(20), xpNeedLevel21: xpForLevel(21), xpNeedLevel49: xpForLevel(49), attackSpeedVersion: ATTACK_SPEED_VERSION, attackSpeedCapPerMap: ATTACK_SPEED_CAP_PER_MAP, attackSpeedDexForCap: ATTACK_SPEED_DEX_FOR_CAP, attackSpeedDexCaps: ATTACK_SPEED_DEX_CAPS, attackSpeedMax: ATTACK_SPEED_MAX, attackSpeedMaxMap: ATTACK_SPEED_MAX_MAP, attackSpeedProgression200400600: true, materialPackCap: 50, maxLevelXpAccumulates: true, deathScreen: true, petHud: true, petHudClonePlayer: true, petIdleStill: true, petNoRollback: true, adminPetGrant: true, adminPetLevel50: true, characterSlotBypassFixed: true, onlineCounterFixed: true, onlineCounterGlobal: true, onlinePeakPersistent: true, onlineStaleMs: ONLINE_STALE_MS, petModes: PET_MODES, petSkillDamageRatio: PET_SKILL_DAMAGE_RATIO, petBaseHp: PET_BASE_HP, petBaseMana: PET_BASE_MANA, petHpPerVitality: PET_HP_PER_VITALITY, petLevelUpVitals: true, petHpPerLevel: PET_HP_PER_LEVEL, petManaPerLevelBonus: PET_MANA_PER_LEVEL, petManaPerLevelTotal: PET_MANA_GROWTH_PER_LEVEL + PET_MANA_PER_LEVEL, petLevelVitalsRetroactive: true, petVitalityDefense: true, petDefensePerVitality: PET_DEFENSE_PER_VITALITY, petDefenseMaxReduction: PET_DEFENSE_MAX_REDUCTION, playerDefenseMaxReduction: PLAYER_DEFENSE_MAX_REDUCTION, warriorDefenseMaxReduction: WARRIOR_DEFENSE_MAX_REDUCTION, defenseReductionCap50Warrior70: true, defenseReductionPerPoint: DEFENSE_REDUCTION_PER_POINT, playerDefenseForCap: PLAYER_DEFENSE_FOR_CAP, warriorDefenseForCap: WARRIOR_DEFENSE_FOR_CAP, petVitalityForCap: PET_VITALITY_FOR_CAP, petDefenseForCap: PET_DEFENSE_FOR_CAP, petDefenseReductionPerPoint: PET_DEFENSE_REDUCTION_PER_POINT, petVitality90Cap50: true, petVitalityTextVidaDefesa: true, ptItemBadgeRemoved: true, itemTransferNoPtRule: true, petDefense90Cap50: true, defense500Cap50: true, defenseUiCacheFixed: true, marketPotionStackFixed: true, potionInventoryOnly: true, potionHpCooldownMs: POTION_HP_COOLDOWN_MS, potionMpCooldownMs: POTION_MP_COOLDOWN_MS, potionHpHealPct: 20, potionMpHealPct: 40, dropNormalAllBiomes: true, marketFilters: true, marketStackGrouping: true, marketGrid18: true, marketVendorPotionsSmall: true, marketLayoutFixed: true, attributeTilesNoSubinfo: true, chestGridAligned: true, petPassiveMode: true, petUniqueSkills: true, petAllAutoAttack: true, petApprovedSkills: true, petAllSkillsApproved: true, petSkillStiFixed: true, petSkillCooldownGlobal: true, petVitalsPersistOnSwap: true, petCleanseAutoWhenSlowed: true, petCritInDuel: true, petFreeSkillInDuelClient: true, petSwampShamanHpPct: PET_SKILLS.swamp_shaman.value, petSwampShamanCooldownMs: PET_SKILLS.swamp_shaman.cooldownMs, petSnowShamanManaPct: PET_SKILLS.snow_shaman.value, petSnowShamanCooldownMs: PET_SKILLS.snow_shaman.cooldownMs, petMarkNonStacking: true, petBruteShieldPct: PET_SKILLS.desert_brute.value, inspectEquipmentOnly: true, petCollectionTooltip: true, itemTooltipFixed: true, petNamesNoDiminutive: true, petCollectionCardClean: true, petPointsReset: true, petPointsResetFree: true, petPointsResetActiveOnly: true, petSkillCatalog: PET_SKILLS, petSpeedBonusAboveCap: PET_SKILLS.forest_wolf.value, petWolfSpeedPermanent: true, petWolfBuffAnyMode: true, petWolfBuffAuthoritativeClient: true, petGoblinSkillCooldownMs: PET_SKILLS.forest_goblin.cooldownMs, petGoblinSkillManaCost: petSkillManaCost(PET_SKILLS.forest_goblin), petDropSkillBonus: PET_SKILLS.desert_goblin.value, petDropSkillDurationMs: PET_SKILLS.desert_goblin.durationMs, dualbladeStrengthDamagePerPoint: DUALBLADE_STRENGTH_DAMAGE_PER_POINT, petAttackSpeedCapPerMap: PET_ATTACK_SPEED_CAP_PER_MAP, petAgilityForCap: PET_AGILITY_FOR_CAP, petAttacksPerSecondShown: true, weatherRemoved: true, landingLoginSameScreen: true, landingSignupVisible: true, landingHeroButtonsRemoved: true, landingEverythingSellable: true, landingCardsAligned: true, playSecondsServerAuthoritative: true, passwordEyeFixed: true, vendorPixelArt: true, dailyXpBonusBannerActiveOnly: true, dailyXpBonus: dailyXpBonusPublicState(store.world?.dailyXpBonus, Date.now()), dailyXpBonusMult: DAILY_XP_BONUS_MULT, dailyXpBonusDurationMs: DAILY_XP_BONUS_DURATION_MS, projectilePierce: false, projectilesStopAtFirstBody: true, enemyProjectileVisualFixed: true, petDownSeconds: PET_DOWN_MS / 1000, petDownCitySeconds: PET_DOWN_CITY_MS / 1000, petFirstHitAggro: true, petXpCurveDouble: true, petXpGainRatio: PET_XP_GAIN_RATIO, petXpIndependentOwnerCap: true, petDeadNoXp: true, partyXpActivityMs: PARTY_XP_ACTIVITY_MS, partyXpSameBiome: true, wsCloseTelemetry: true, wsCleanClose: true, partyXpLevelRange: PARTY_XP_LEVEL_RANGE, partyXpEqualSplit: true, partyXpBonusMult: 1.1, lowMobXpMult: LOW_MOB_XP_MULT, lowMobDropUnchanged: true, petVisibleToAll: true, petProtectSticky: true, itemLevelRestriction: false, weaponClassRestriction: true, itemTooltipEssentialOnly: true, skillDescriptionsFull: true, bestiarySimple: true, biomeRarityCaps: BIOME_RARITY_CAPS, kaitoRarityFloor: 'rare', visualSlot: true, cosmeticsTab: true, mantleWaterRings: true, priestRanged: true, priestRange: 420, archerRange: CLASSES.archer.range, archerRangePlus20: true, magePurpleVivid: true, mageFrontPurpleMatchesSide: true, mageIceMeteorCursor: true, mageIceMeteorHits: 7, mageIceMeteorIntervalMs: 1000, mageIceMeteorDurationMs: 7000, mageIceMeteorRadius: 220, duelRain: true, duelSlow: true, rainRange: 800, rainTelegraphMs: 450, priestBranches: ['healer', 'buffer'], priestSkills: ['Manto da Graça', 'Louvor Divino', 'Bênção de Dano', 'Coração Sagrado'], priestHeartBaseMult: 1.15, priestHeartPerFe: 0.0005, priestBranchMain: { healer: 'fe', buffer: 'devocao' }, dropDifficulty: DROP_DIFFICULTY, dropRateMultEarly: DROP_RATE_MULT_EARLY, dropRateMultLate: DROP_RATE_MULT_LATE, dropRateMultForest: dropRateMultForBiome('forest'), dropRateMultDesert: dropRateMultForBiome('desert'), dropRateMultSwamp: dropRateMultForBiome('swamp'), dropRateMultBosslands: dropRateMultForBiome('bosslands'), potionDropRate: POTION_DROP_RATE, equipmentDropRate: EQUIPMENT_DROP_RATE, potionDropCommonForest: dropRates(0,false,false,'forest').potHp + dropRates(0,false,false,'forest').potMp, potionDropCommonSwamp: dropRates(0,false,false,'swamp').potHp + dropRates(0,false,false,'swamp').potMp, marketFeePercent: MARKET_FEE_PERCENT, mercadoPagoPixConfigured: mercadoPagoPixEnabled, appmaxPixConfigured: appmaxPixEnabled, storage: storageMode, persistent: storageMode === 'external', storageOk: !storageError, sessionsOk: !sessionsLoadError, schemaVersion: STORE_SCHEMA_VERSION, storeRevision, lastBackupAt: lastBackupAt || null, recovered: storageRecovered, migrated: storageMigrated }); }
     if ((url.pathname === '/admin' || url.pathname === '/dashboard' || url.pathname === '/dashboard.html') &&
         (req.method === 'GET' || req.method === 'HEAD')) {
       // Pagina do dashboard servida pelo proprio servidor. Ela nao guarda
@@ -17734,23 +17763,22 @@ export function createGameServer(options = {}) {
     if (instanceSuperseded) {
       // Instancia antiga nao aceita rejoin durante o drain: cliente
       // reconecta e cai na nova, sem ficar preso no contador parcial.
-      try { socket.write(encodeFrame(JSON.stringify({ type: 'serverRestart', reason: 'canal-unico' }))); } catch {}
-      try { socket.end(); } catch {}
-      const t = setTimeout(() => { try { socket.destroy(); } catch {} }, 300); if (t.unref) t.unref();
+      closeClientClean({ socket, joinedAt: Date.now() }, 1012, 'serverRestart', 'upgrade-instance-superseded',
+        encodeFrame(JSON.stringify({ type: 'serverRestart', reason: 'canal-unico' })));
       return;
     }
     const client = { id: 'p' + (nextId++), socket, superseded: false, lastSeenAt: Date.now(), joinedAt: Date.now(), player: null, partyId: null, accountKey: null, slotIndex: null, buffer: Buffer.alloc(0), fragments: [], fragmentBytes: 0 };
     clients.set(client.id, client);
     socket.on('data', chunk => { client.lastSeenAt = Date.now();
       client.buffer = Buffer.concat([client.buffer, chunk]);
-      if (client.buffer.length > 262144) { socket.destroy(); return; }
+      if (client.buffer.length > 262144) { destroyClientLogged(client, 'buffer-oversize'); return; }
       for (;;) {
         const buf = client.buffer; if (buf.length < 2) break;
         const fin = !!(buf[0] & 0x80), opcode = buf[0] & 0x0f, masked = !!(buf[1] & 0x80);
         let len = buf[1] & 0x7f, offset = 2;
         if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); offset = 4; }
         else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); offset = 10; }
-        if (len > 65536) { socket.destroy(); return; }
+        if (len > 65536) { destroyClientLogged(client, 'frame-oversize', { len }); return; }
         const maskLen = masked ? 4 : 0;
         if (buf.length < offset + maskLen + len) break;
         let payload = buf.subarray(offset + maskLen, offset + maskLen + len);
@@ -17761,7 +17789,7 @@ export function createGameServer(options = {}) {
         if (opcode === 10) continue;
         client.fragments.push(payload);
         client.fragmentBytes += payload.length;
-        if (client.fragmentBytes > 65536) { socket.destroy(); return; }
+        if (client.fragmentBytes > 65536) { destroyClientLogged(client, 'fragment-oversize'); return; }
         if (!fin) continue;
         const text = Buffer.concat(client.fragments).toString('utf8');
         client.fragments = []; client.fragmentBytes = 0;

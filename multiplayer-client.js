@@ -59,7 +59,7 @@
   let joinedFor = null, panelOpen = false, chatFadeTimer = null, lastSend = 0, lastMonsterSync = 0;
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
-  let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0;
+  let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0, socketOpenedAt = 0, welcomeAt = 0;
   // Posicao prevista por seq enviado: a correcao compara o servidor com a
   // previsao NO MESMO instante (ackSeq), nao com a posicao atual. Sem isso
   // a latencia vira erro falso e soltar o WASD colapsava a faixa morta
@@ -427,7 +427,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.29-20261223-pt-xp-bioma';
+  const BUILD_ID = 'v4.30-20261223-ws-telemetria';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4276,7 +4276,7 @@
     if (msg.type === 'clientUpdatePrepared') { updatePrepareAcked = true; return; }
     if (msg.type === 'welcome') {
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
-      connectionStatus = 'conectado'; reconnectAttempts = 0; authFailed = false; sessionReplacedFlag = false;
+      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; // backoff so zera apos conexao estavel, nao no welcome sessionReplacedFlag = false;
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
@@ -4333,7 +4333,7 @@
       requestSystemSync();
       renderPanel(true);
     } else if (msg.type === 'serverRestart') {
-      reconnectAttempts = 0; try { ws && ws.close(); } catch {}
+      reconnectAttempts = Math.min(reconnectAttempts, 1); try { ws && ws.close(1012, 'serverRestart'); } catch {}
     } else if (msg.type === 'dailyXpBonus') {
       if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(msg.dailyXpBonus, msg.serverTime);
     } else if (msg.type === 'mapChanged') {
@@ -4954,7 +4954,7 @@
     if (!game || authFailed || intentionalClose) return;
     clearTimeout(reconnectTimer);
     reconnectAttempts++;
-    const delay = Math.min(15000, 1200 * Math.pow(1.7, reconnectAttempts - 1)) + Math.random() * 1500;
+    const delay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempts - 1)) + Math.random() * 1000;
     connectionStatus = 'reconectando em ' + Math.ceil(delay / 1000) + 's';
     renderPanel(true);
     reconnectTimer = setTimeout(() => { joinedFor = null; connect(); }, delay);
@@ -4980,7 +4980,7 @@
       if (ws === socket && !myId) { try { socket.close(); } catch {} }
     }, 15000);
     socket.addEventListener('close', () => clearTimeout(connectTimeout), { once: true });
-    socket.onopen = () => {
+    socket.onopen = () => { socketOpenedAt = Date.now();
       if (!game) return;
       const p = game.player, user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
@@ -4994,7 +4994,7 @@
     };
     socket.onmessage = e => { if (ws !== socket) return; try { onMessage(JSON.parse(e.data), socketScope); } catch {} };
     socket.onerror = () => { if (ws !== socket) return; connectionStatus = 'erro de conexão'; renderPanel(true); };
-    socket.onclose = () => { if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(null);
+    socket.onclose = event => { if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(null);
       if (ws !== socket) return; // socket substituido: nao mexe na sessao nova
       ws = null;
       if (game) game.petServerAuthoritative = false;
@@ -5004,7 +5004,12 @@
       resetAutoAttackState(); // Pro nao vaza entre contas/sessoes
       // Guild/mercado/duelo nao sao apagados no disconnect. Duelo ativo fica aguardando servidor.
       connectionStatus = authFailed ? 'conta não autenticada' : 'desconectado';
-      if (wasOnline && game && !authFailed) { toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200); logSystem('Conexão caiu. Reconectando...'); }
+      const durationMs = welcomeAt ? Date.now() - welcomeAt : (socketOpenedAt ? Date.now() - socketOpenedAt : 0);
+      if (durationMs >= 60000) reconnectAttempts = 0; // conexao estavel zera backoff; queda rapida mantem e cresce
+      welcomeAt = 0; socketOpenedAt = 0;
+      if (wasOnline && game && !authFailed) { const code = event?.code || 1006; const reason = String(event?.reason || '').slice(0, 60); const secs = Math.max(0, Math.round(durationMs / 1000));
+        toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200);
+        logSystem('Conexão caiu (código ' + code + (reason ? ', ' + reason : '') + ', durou ' + secs + 's). Reconectando...'); }
       renderPanel(true);
       scheduleReconnect();
     };
