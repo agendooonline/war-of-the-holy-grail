@@ -60,7 +60,7 @@
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
   let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0, socketOpenedAt = 0, welcomeAt = 0;
-  let lastServerMessageAt = 0, fastReconnectNext = false; const WS_WATCHDOG_MS = 8000;
+  let lastServerMessageAt = 0, fastReconnectNext = false, connectInFlight = false, watchdogGraceUntil = 0; const WS_WATCHDOG_MS = 30000;
   // Posicao prevista por seq enviado: a correcao compara o servidor com a
   // previsao NO MESMO instante (ackSeq), nao com a posicao atual. Sem isso
   // a latencia vira erro falso e soltar o WASD colapsava a faixa morta
@@ -428,7 +428,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.31-20261223-ws-stale-vigia';
+  const BUILD_ID = 'v4.32-20261223-ws-heartbeat';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4961,7 +4961,11 @@
     reconnectTimer = setTimeout(() => { joinedFor = null; connect(); }, delay);
   }
   async function connect() {
-    if (!game || joinedFor === game.player) return;
+    if (!game || connectInFlight || joinedFor === game.player) return;
+    connectInFlight = true;
+    try { return await connectInner(); } finally { connectInFlight = false; }
+  }
+  async function connectInner() {
     if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
     joinedFor = game.player;
     intentionalClose = false;
@@ -5773,20 +5777,21 @@
     ctx.restore();
   };
 
-  // Beta 4.31 vigia: rede morta/aba congelada pode deixar WS meio-aberto
+  // Beta 4.32 vigia: rede morta/aba congelada pode deixar WS meio-aberto
   // sem close e sem mensagem. Servidor manda estado/onlineCount com
   // frequencia; 8s de silencio fecha e reconecta rapido, retomando sessao.
   function watchdogReconnect() {
-    if (!game || !ws || ws.readyState !== 1 || !myId || !lastServerMessageAt) return;
+    if (!game || !ws || ws.readyState !== 1 || !myId || !lastServerMessageAt || intentionalClose || authFailed) return;
+    if (Date.now() < watchdogGraceUntil) return;
     if (Date.now() - lastServerMessageAt <= WS_WATCHDOG_MS) return;
     const staleSocket = ws; fastReconnectNext = true; lastServerMessageAt = 0;
     try { staleSocket.close(4000, 'watchdog-silence'); } catch {}
     setTimeout(() => { if (ws === staleSocket) { ws = null; myId = null; joinedFor = null; connect(); } }, 2500);
   }
   setInterval(watchdogReconnect, 1000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(watchdogReconnect, 2000); });
-  document.addEventListener('resume', () => setTimeout(watchdogReconnect, 2000));
-  window.addEventListener('pageshow', () => setTimeout(watchdogReconnect, 2000));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); } });
+  document.addEventListener('resume', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
+  window.addEventListener('pageshow', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
   window.addEventListener('online', () => { if (game && !ws && !intentionalClose && !authFailed) { clearTimeout(reconnectTimer); joinedFor = null; connect(); } });
   setInterval(() => {
     if (game && correction) {
