@@ -427,7 +427,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.24-20261223-mercado-anunciar-rapido';
+  const BUILD_ID = 'v4.25-20261223-defesa-item-soma';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -2842,7 +2842,7 @@
   function createServerListing(escrow, priceGlorys) {
     if (!escrow) { toastSafe('Item ou poções insuficientes, ou item travado.'); return false; }
     if (!Number.isInteger(priceGlorys) || priceGlorys <= 0) { toastSafe('Preço em Glorys inválido. Use número inteiro maior que zero.'); return false; }
-    // Beta 4.24: anuncia DIRETO, sem PUT do perfil inteiro antes.
+    // Beta 4.25: anuncia DIRETO, sem PUT do perfil inteiro antes.
     // O escrow ja saiu da mochila local e o servidor debita a copia
     // dele pelo id (equipamento) ou pelo tipo (pocao: pilha fundida
     // troca de id na normalizacao, id inventado nunca existia la e

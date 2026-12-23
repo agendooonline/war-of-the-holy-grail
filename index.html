@@ -3339,8 +3339,8 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
 @media(max-width:760px){.aaTile.locked .aaState{font-size:8px;padding:2px 5px;letter-spacing:.03em}.aaTile.locked .aaLock{width:18px;height:18px}.aaFoot{gap:5px;grid-column:1/3}.aaTile .aaArt{grid-row:1}}
 @media(max-height:480px){.aaFoot{grid-column:2}.aaTile .aaArt{grid-row:1/3}.aaTile.locked .aaState{font-size:7.5px;padding:2px 4px}}
 </style>
-<link rel="stylesheet" href="mobile-ui.css?v=v4.24-20261223-mercado-anunciar-rapido">
-<link rel="stylesheet" href="mobile-controls.css?v=v4.24-20261223-mercado-anunciar-rapido">
+<link rel="stylesheet" href="mobile-ui.css?v=v4.25-20261223-defesa-item-soma">
+<link rel="stylesheet" href="mobile-controls.css?v=v4.25-20261223-defesa-item-soma">
 <style>
 /* Beta 4.19: coluna lateral do PC nunca passa da altura da janela. */
 #topInfo .topActions{max-height:calc(100dvh - 224px);overflow-y:auto;scrollbar-width:thin;flex-wrap:nowrap}
@@ -3461,7 +3461,7 @@ body.petHudOn:has(#buffBar:not(:empty)) #topInfo{top:377px}
       <button id="deleteSaveBtn" class="action secondary hidden">Apagar</button>
     </main>
     <div id="accountFooter" class="accountFooter"></div>
-    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.24</div>
+    <div class="gameVersion" id="gameVersion" data-game-version>Versão Beta 4.25</div>
   </div>
 </section>
 
@@ -5573,7 +5573,7 @@ function derived(p){
  const maxHp=Math.round((125+a.vitalidade*13+a.defesa*2+e.hp)*(1+extra.hp/100)*(egideOn?1.15:1)*(heartOn?(p.heartMult||1):1)),maxMana=Math.round(62+a.inteligencia*4+a.fe*5+e.mana);
  const defenseDamageMult=defenseDamageMultFor(defense,p.classId),mitigation=(1-defenseDamageMult)*100,defenseReductionCap=defenseReductionCapForClass(p.classId)*100,attacksPerSecond=1/rate,critDamage=1.75;
  const power=Math.round(damage*attacksPerSecond*4+maxHp*.22+maxMana*.12+defense*3+crit*1.4);
- return{maxHp,maxMana,damage,defense,crit,rate,mainKey,priestBranch:priestBranchOf(p),extraStats:extra,attacksPerSecond,critDamage,mitigation,defenseDamageMult,defenseReductionCap,power,mainValue,healPct,healFlatBonus,buffMult,heartMult,louvorMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,dualbladePassive),dualbladePassive,unlockedMap,attackSpeedCapped:attackMult-petSpeedBonus>=attackSpeedCapForMap(unlockedMap,dualbladePassive),petSpeedBonus};
+ return{maxHp,maxMana,damage,defense,defenseBreakdown:{attr:a.defesa*.75,equipment:e.defense,extraPct:extra.defense},crit,rate,mainKey,priestBranch:priestBranchOf(p),extraStats:extra,attacksPerSecond,critDamage,mitigation,defenseDamageMult,defenseReductionCap,power,mainValue,healPct,healFlatBonus,buffMult,heartMult,louvorMult,moveSpeed:moveSpeedForDex(a.destreza),moveBonusPct:dexMoveBonus(a.destreza)*100,attackSpeedMult:attackMult,attackSpeedCap:attackSpeedCapForMap(unlockedMap,dualbladePassive),dualbladePassive,unlockedMap,attackSpeedCapped:attackMult-petSpeedBonus>=attackSpeedCapForMap(unlockedMap,dualbladePassive),petSpeedBonus};
 }
 function attributeHint(p,key){ // Marcelo 2026-12-21: linha de info fora da tela de Atributos (Beta 4.4); funcao fica p/ mecanica/testes, nao renderizar sem ordem dele
  const main=key===mainAttrFor(p),d0=derived(p);
@@ -6608,7 +6608,7 @@ function showDeathScreen(opts={}){
  const name=opts.name||game?.player?.name||'Personagem',classId=opts.classId||game?.player?.classId||'warrior';
  const level=opts.level??game?.player?.level??1,kills=opts.kills??game?.player?.kills??0,seconds=opts.seconds??game?.player?.playSeconds??0;
  const classLabel=opts.classLabel||(CLASSES[classId]?.name||classId);
- if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.24';
+ if($('deathMode'))$('deathMode').textContent=permadeath?'Permadeath'  :'Beta 4.25';
  if($('deathCause'))$('deathCause').textContent=cause;
  if($('deathSprite'))$('deathSprite').innerHTML=typeof classSpriteHtml==='function'?classSpriteHtml(classId,'death'):'';
  if($('deathText'))$('deathText').innerHTML=permadeath
@@ -10807,7 +10807,7 @@ function doSocketGem(index,expectedId){
  const p=game.player;index=resolveIndexById(p.inventory,index,expectedId);if(index<0)return;const gem=p.inventory[index],found=findPlayerItemById(uiState.socketItemId);
  if(!found||!gem||gem.kind!=='gem')return toast('Escolha um equipamento com socket vazio.');
  if(!socketGem(found.item,gem))return toast('Sem socket vazio neste item.');
- consumeFromInventory(p,i=>i.id===gem.id,1);unlockAchievement('first_socket');sfx('quest');toast('Gema encaixada. Bônus já entrou nos números.');saveGame();renderInventory();updateHud();
+ consumeFromInventory(p,i=>i.id===gem.id,1);unlockAchievement('first_socket');sfx('quest');toast('Gema encaixada. Bônus já entrou nos números.');saveGame(true);try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}renderInventory();updateHud();
 }
 function doRemoveGem(socketIndex){return uxConfirm('Remover gema com alicate?','40% de sucesso. Se falhar, a gema quebra e o alicate é gasto.','Remover',()=>doRemoveGemConfirmed(socketIndex))}
 function doRemoveGemConfirmed(socketIndex){
@@ -10820,7 +10820,7 @@ function doRemoveGemConfirmed(socketIndex){
  const result=removeGemWithPliers(found.item,socketIndex);
  if(result.ok){if(addToInventory(p,result.gem)){toast('Alicate funcionou: gema removida inteira.');sfx('quest')}else{found.item.sockets[socketIndex]=result.gem;toast('Mochila cheia: gema voltou para o socket, nada se perdeu.')}}
  else toast('Alicate falhou: a gema quebrou e foi perdida.');
- saveGame();renderInventory();updateHud();
+ saveGame(true);try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}renderInventory();updateHud();
 }
 function doSynthesize(index,expectedId){
  const p=game.player;index=resolveIndexById(p.inventory,index,expectedId);if(index<0)return;const item=p.inventory[index];if(!item||item.kind!=='gem')return;
@@ -10832,7 +10832,7 @@ function equipItem(index,expectedId){const p=game.player;canonicalizeEquipment(p
  if(item.locked)return toast('Item travado. Destrave para equipar.');
  if(!isVisualItem(item)&&!canEquipItem(p,item))return toast('Esta arma é de '+CLASSES[itemClassRequirement(item)].name+'.');
  const slot=isVisualItem(item)?VISUAL_SLOT:item.slot;
- const old=p.equipment[slot];p.equipment[slot]=item;p.inventory.splice(index,1);if(old&&old.id!==item.id)p.inventory.push(old);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);sfx('ui');saveGame(isVisualItem(item));if(isVisualItem(item))try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();if(!$('servicePanel').classList.contains('hidden'))renderService(game.serviceId||'chest');updateHud()}
+ const old=p.equipment[slot];p.equipment[slot]=item;p.inventory.splice(index,1);if(old&&old.id!==item.id)p.inventory.push(old);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);sfx('ui');saveGame(true);try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}if(!$('attributesPanel').classList.contains('hidden'))renderAttributes();if(!$('inventoryPanel').classList.contains('hidden'))renderInventory();if(!$('servicePanel').classList.contains('hidden'))renderService(game.serviceId||'chest');updateHud()}
 function equipVisualFromChest(index,expectedId){const p=game.player;canonicalizeEquipment(p);index=resolveIndexById(game.chest,index,expectedId);if(index<0)return;const item=normalizeItem(game.chest[index]);if(!isVisualItem(item))return;
  if(item.locked)return toast('Item travado. Destrave para equipar.');
  const old=p.equipment[VISUAL_SLOT];game.chest.splice(index,1);p.equipment[VISUAL_SLOT]=item;
@@ -10841,7 +10841,7 @@ function equipVisualFromChest(index,expectedId){const p=game.player;canonicalize
 function unequip(slot,expectedId){const p=game.player;canonicalizeEquipment(p);const item=p.equipment[slot];if(!item)return;if(expectedId&&item.id!==expectedId)return toast('A lista mudou e esse item não está mais aí. Nada foi feito, confira e clique de novo.');
  if(item.locked)return toast('Item travado. Destrave para desequipar.');
  if(slot!==VISUAL_SLOT&&visibleBagRows(p).length>=40)return toast('Mochila cheia. Libere um espaço para desequipar.');
- delete p.equipment[slot];p.inventory.push(item);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(slot===VISUAL_SLOT);if(slot===VISUAL_SLOT)try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}renderInventory();updateHud()}
+ delete p.equipment[slot];p.inventory.push(item);const d=derived(p);p.hp=clamp(p.hp,1,d.maxHp);p.mana=clamp(p.mana,0,d.maxMana);saveGame(true);try{globalThis.__MP_SYNC_PROFILE_NOW__?.()}catch{}if(!$('attributesPanel').classList.contains('hidden'))renderAttributes();renderInventory();updateHud()}
 function syncFreePoints(p){if(!p)return 0;p.attrs=p.attrs||{};ATTRS.forEach(([k])=>p.attrs[k]=Math.max(5,Math.floor(+p.attrs[k]||5)));p.points=Math.max(0,(5+(clamp(Math.floor(+p.level||1),1,MAX_LEVEL)-1)*5)-ATTRS.reduce((sum,[k])=>sum+(p.attrs[k]-5),0));return p.points} // livres sempre do orcamento do nivel menos o distribuido
 function fitAttributesPanel(){
  const panel=$('attributesPanel');if(!panel||panel.classList.contains('hidden'))return;
@@ -10859,7 +10859,7 @@ function renderAttributes(){
  <div><h3>Números atuais</h3><div class="statGrid">
  <div class="statTile"><span>HP máximo</span><b>${d.maxHp}</b></div><div class="statTile"><span>Mana máxima</span><b>${d.maxMana}</b></div>
  <div class="statTile"><span>Dano base</span><b>${d.damage.toFixed(1)}</b></div><div class="statTile"><span>DPS básico</span><b>${(d.damage/d.rate).toFixed(1)}</b></div>
- <div class="statTile"><span>Defesa</span><b>${d.defense.toFixed(1)}</b></div><div class="statTile"><span>Crítico</span><b>${d.crit.toFixed(1)}%</b></div>
+ <div class="statTile"><span>Defesa</span><b>${d.defense.toFixed(1).replace('.',',')}</b><small>equip. +${String(Math.round(d.defenseBreakdown.equipment*10)/10).replace('.',',')} • extra +${fmtPct(d.defenseBreakdown.extraPct)}%</small></div><div class="statTile"><span>Crítico</span><b>${d.crit.toFixed(1)}%</b></div>
  <div class="statTile"><span>Movimento</span><b>${Math.round(d.moveSpeed)} px/s</b></div>
  <div class="statTile"${d.attackSpeedCapped?' style="border-color:#facc15;box-shadow:0 0 0 2px rgba(250,204,21,.55)"':''}><span>Velocidade de ataque</span><b>${d.attackSpeedMult.toFixed(2).replace('.',',')}x${d.attackSpeedCapped?' 🔒':''}</b></div>
  <div class="statTile"><span>Dano crítico</span><b>${Math.round(d.critDamage*100)}%</b></div>
@@ -12802,7 +12802,7 @@ function renderHelp(){
  const menuKey=(k,label)=>`<div class="menuKey"><kbd>${k}</kbd>${label}</div>`;
  const bigNum=(v,label)=>`<div class="bigNum"><b>${v}</b><span>${label}</span></div>`;
  panel.innerHTML=`<button class="closeBtn" onclick="closePanels()" aria-label="Fechar painel">Fechar (Esc)</button>
- <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.24'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
+ <div class="helpHead"><span class="helpHeadIcon"><span class="sideMenuIcon" data-side-icon="help" aria-hidden="true"></span></span><div><h2>Ajuda</h2><p><b>Permadeath ligado:</b> morreu, o personagem é apagado e entra para o Memorial. Baú, anúncios, guild e pets da conta permanecem. <span data-game-version>${window.__WOHG_VERSION_LABEL||'Versão Beta 4.25'}</span>. <button type="button" class="termsLink" onclick="openTerms()">Termos de Uso e Privacidade</button></p></div></div>
  <div class="helpCols">
   <div class="helpCol">
    <article class="helpCard"><h3>Controles</h3><div class="keyRows">
@@ -15358,10 +15358,10 @@ window.__RPG_TEST__={PERMADEATH_ENABLED,PET_KILL_GOAL,PET_XP_BONUS_PER_PET,PET_D
  SAVE_KEY,MEMORIAL_KEY,CHARACTERS_KEY,ACCOUNT_KEY,SETTINGS_KEY,AUTH_KEY,loadAuthStore,currentAuthUser,profileKey,validateLogin,validatePersonName,validateEmail,validateCpf,validatePhone,formatPhoneInput,maskPhone,validateBirthDate,validateAdultDeclaration,accountMissingFieldsClient,accountCompleteClient,maskCpf,saveAccountDetails,hashPassword,legacyProfileExists,claimLegacyProfile,createLocalAccount,loginLocalAccount,logoutLocalAccount,deleteOwnAccount,renderAuth,loadAccount,saveAccount,loadSettings,saveSettings,ACHIEVEMENTS,unlockAchievement,loadMemorial,nameReservationStatus,loadCharacters,saveCharacters,saveCharacterSlot,deleteCharacterSlot,BASE_CHARACTER_SLOTS,MAX_NORMAL_CHARACTER_SLOTS,MAX_CHARACTER_SLOTS,normalCharacterCount,normalizeCharacterSlotsUnlocked,characterSlotsUnlocked,freeCharacterSlots,nextCharacterSlotIndex,useInventoryItem,
  BOSS_HOME,BOSS_DOME,BOSS_DOME_BASE_R,BOSS_ARENA_SCALE,pointInBossDome,domeTransition,registerBossFirstKill,formatPlayTime,TUTORIAL_STEPS,advanceTutorial,skipTutorial,itemCategory,filterItems,itemSearchText,normalizeSearchText,CHARACTER_SLOT_SPLASH_DATA,characterSlotSplashHtml,toggleItemLock,pixelIcon,npcPortraitSvg,CHARACTER_ART,NPC_SPRITE_IDS,NPC_SPRITE_DATA,drawNpcSprite,drawNpcBadge,SPRITE_SHEETS,SPRITE_IMAGES,SPRITE_FRAME,spriteReady,attackSpritePose,runSpritePose,dashSpritePose,playerMoveAngle,playerSpriteFrame,playerSpriteFlip,SPRITE_FRAMES,drawSpriteFrame,MOB_SPRITE_SHEETS,MOB_SPRITE_IMAGES,MOB_BIOME_FILTER,mobSpriteKey,mobSpriteReady,drawMobFrame,mobSpritePose,monsterMoveAngle,monsterSpritePose,monsterSpriteFrame,drawMonster,drawMobStars,mobStarCount,mobStarsLayout,characterClassId,classSpriteHtml,heroSpriteHtml,spritePreviewCss,buildClassChoices,PRIEST_BRANCHES,normalizePriestBranch,priestBranchOf,priestBranchLabel,mainAttrFor,classDisplayName,priestBranchCardsHtml,setSelectedPriestBranch,showPriestBranchChoice,choosePriestBranchExisting,priestBranchChoicePending,fitAttributesPanel,toggleCharacterSwitch,renderCharacterSwitch,switchCharacter,createCharacterFromSwitch,characterSwitchCurrentIndex,drawExpressiveSprite,drawDeathFx,getDeathFx:()=>deathFx,starsHtml,biomeCardsHtml,toggleBigMap,renderBigMap,updateMusic,musicZone,MUSIC_SCALES,ringFx,itemIconType,itemTooltipHtml,tabsHtml,panelHeader,DROP_RARITY_STYLES,dropRarityStyle,nearestDrop,dropMarkerVisible,drawDropMarker,dropMarkerSvg,drawDrops,loadingAssets,waitImageAsset,preloadGameAssets,showLoading,hideLoading,showZoneLoading,biomeLoadingAssets,loadBiomeAssets,enterBiomeLoading,drawBiomePortal,portalTouch,checkPortalTransition,minimapView,MINIMAP_ART_PANELS,minimapArtPanel,drawMinimapStatic,PORTAL_TOUCH_RX,PORTAL_TOUCH_RY,setLoadingProgress,getLoadingProgress:()=>loadingProgress,LOADING_TIPS,footprintStyleForBiome,particleBudget,trimFxArrays,updateFootprintsAndSteps,drawFootprints,triggerNpcAnim,npcAnimProgress,updatePositionalAudio,drawNpcs,attributeHint,itemPower,itemPowerDelta,socketPipsHtml,patternSoundFor,BESTIARY_NOTES,npcLine,aimTarget,VEGETATION_KINDS,vegetationImpulse,updateVegetation,monsterSpriteFrame,monsterAttack,drawCity,drawCityLive,drawGround,drawGroundDetail,getGroundDetailCacheSize:()=>groundDetailCache.size,getCityLayerCached:()=>!!cityLayerCache,drawDecor,ENVIRONMENT_ART,PLAYER_MOVE_SPEED,PLAYER_RUN_FRAME_MS,KAITO_BASE_SPEED,KAITO_FINAL_SPEED,DASH_SPEED,dexMoveBonus,moveSpeedForDex,attackSpeedCapForMap,rawAttackSpeedFromDex,attackSpeedMultiplier,dualbladePassiveActive,DUALBLADE_PASSIVE_ATTACK_SPEED_MULT,DUALBLADE_STRENGTH_DAMAGE_PER_POINT,ATTACK_SPEED_VERSION,ATTACK_SPEED_CAP_PER_MAP,ATTACK_SPEED_MAX_MAP,ATTACK_SPEED_MAX,ATTACK_SPEED_DEX_CAPS,ATTACK_SPEED_DEX_FOR_CAP,setUnlockedMap,getUnlockedMap:()=>unlockedMap,playerSpeedMultiplier,cameraTarget,updateCamera,CAMERA_ZOOM,VIEW_W,VIEW_H,onCityPath,CITY_PATH_END,CITY_PATH_WIDTH,spawnAttackFx,pushMeleeArcFx,spawnSkillFx,castIceMeteorSkill,spawnIceMeteorFx,drawIceMeteorGround,drawIceMeteorSky,BLADE_DANCE_LENGTH,BLADE_DANCE_WIDTH,bladeDanceHits,spawnBladeDanceFx,pressDash,pressSkill,pressBasic,queueInput,runBufferedInput,inputQueued,skillReady,deniedFeedback,addDamageText,fxScale,fxCount,SOUND_RECIPES,sfx,MONSTER_BEHAVIORS,ELITE_AFFIXES,eliteAffixFor,STATUS_DEFS,applyStatus,applyClassStatus,statusIconsFor,updateMonsterStatuses,BOSS_PHASE_DEFS,BOSS_HEAT_TIERS,BOSS_PATTERN_SETS,bossHeatTier,applyBossHeat,bossSpeedNow,drawBossSamurai,BOSS_SAMURAI_ATLAS,bossPhaseInfo,bossPhaseFor,kaitoSkillSpeedMult,KAITO_SKILL_SPEED_MULT_BELOW_HALF,KAITO_SKILL_SPEED_MULT_BELOW_TENTH,updateBossPhase,bossRageState,drawBossRage,drawBossRageFace,updateMonsterSpecial,recordBestiary,bestiaryHtml,updateAutoQuality,effectiveParticleBudget,effectiveQuality,getAutoQualityLevel:()=>autoQualityLevel,angleDiff,guardDamageInfo,startGuard,breakGuard,grantCounter,pointInTelegraph,elitePatternsFor,bossPatternsFor,patternLabel,startMonsterPattern,resolveMonsterTelegraph,summonHelpers,updateHazardZones,damageMonster,updateProjectiles,projectileSegmentHitT,projectileFirstBody,updateMonsters,monsterAttack,hudTarget,updateTargetHud,toggleTopMenu,VISUAL_LEAP,visualLeapNextFrame,visualLeapRotateDoll,visualLeapEnhanceDoll,ANIM24,anim24Position,anim24Angle,anim24QuantizeAngle,anim24SmoothAngle,anim24Timeline,anim24Resolve,anim24PlayerState,anim24MobState,itemTileHtml,emptyTileHtml,uniqueItemRows,visibleBagRows,filterItemRows,equipItem,unequip,equipVisualFromChest,setInventoryTab,cosmeticsHtml,cosmeticRows,canonicalizeEquipment,visualTypeOf,isVisualItem,DISPLAY_SLOTS,VISUAL_SLOT,transferToChest,transferFromChest,transferToChestResult,transferFromChestResult,canAddToInventory,addStackToList,physicalCount,normalizeStackList,normalizeItem,createMarketListing,drawEquippedVisual,drawCelestialMantle,drawWaterRings,waterRingPoints,waterRingsHtml,ALPHA_ORBS,alphaOrbOf,alphaOrbByVisualType,alphaOrbsHtml,drawAlphaOrbs,itemArtHtml,typeArtHtml,tilePrimary,tileKey,handleTileDrop,renderInventory,renderService,isOnlineMode,cleanItemName,filterBarHtml,dollSlotHtml,doDepositAll,doWithdrawAll,selectMarketCreate,doCreateSelectedListing,doBuyListing,doBuyListingConfirmed,listingTileHtml,marketFeePreviewText,updateMarketPricePreview,parseUsdCentsInput,formatUsdCents,formatBrlCents,glorysBuyPreviewText,glorysBuyTabHtml,glorysBuyOrderHtml,glorysWithdrawTabHtml,glorysWithdrawOrderHtml,confirmMarketCreate,isServerMarketListing,onclickArg,isSafeId,sanitizedItemId,ATTACK_BUFFER_MS,MELEE_CONE,TELEGRAPH_MIN_S,MONSTER_AUTO_ATTACK_COOLDOWN_S,SPECIAL_AUTO_ATTACK_COOLDOWN_S,monsterAutoAttackCooldownS,monsterAgilityDerived,MONSTER_AGILITY_CATEGORY_BONUS,monsterAutoAttackChargeS,monsterAutoAttackHitRange,cancelMonsterAutoAttack,basicAttack,spawnPriestBolt,drawPriestBolts};
 </script>
-<script src="multiplayer-client.js?v=v4.24-20261223-mercado-anunciar-rapido"></script>
-<script src="mobile-controls.js?v=v4.24-20261223-mercado-anunciar-rapido"></script>
+<script src="multiplayer-client.js?v=v4.25-20261223-defesa-item-soma"></script>
+<script src="mobile-controls.js?v=v4.25-20261223-defesa-item-soma"></script>
 <script>try{window.WOHG_MOBILE_CONTROLS?.init({canvasHook:true})}catch{}</script>
-<script src="mobile-ui.js?v=v4.24-20261223-mercado-anunciar-rapido" defer></script>
+<script src="mobile-ui.js?v=v4.25-20261223-defesa-item-soma" defer></script>
 
 <script>
 (function(){function sync(){document.querySelectorAll('#topInfo .topActions button[data-side-panel]').forEach(function(b){var p=document.getElementById(b.dataset.sidePanel);var on=!!(p&&!p.classList.contains('hidden'));b.classList.toggle('sideSelected',on);b.setAttribute('aria-pressed',String(on))});var social=document.getElementById('mpSocial');var title=social&&social.style.display!=='none'?(social.querySelector('h3')?.textContent||''):'';document.querySelectorAll('#topInfo .topActions button[data-side-social]').forEach(function(b){var on=b.dataset.sideSocial==='friends'?/^Amigos$/i.test(title.trim()):/^PT\b/i.test(title.trim());b.classList.toggle('sideSelected',!!on);b.setAttribute('aria-pressed',String(!!on))})}new MutationObserver(sync).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','style']});document.addEventListener('click',function(){setTimeout(sync,0)});sync()})();

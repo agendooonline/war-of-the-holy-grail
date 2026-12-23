@@ -1960,7 +1960,7 @@ function derived(char, unlockedMap = 1, petSpeedBonus = 0) {
     maxHp: Math.round((125 + a.vitalidade * 13 + a.defesa * 2 + e.hp) * (1 + extra.hp / 100)), extraStats: extra,
     maxMana: Math.round(62 + a.inteligencia * 4 + a.fe * 5 + e.mana),
     damage: cls.damage + mainValue * cls.eff + (char.classId === 'dualblade' ? a.forca * DUALBLADE_STRENGTH_DAMAGE_PER_POINT : 0) + e.damage, mainKey, priestBranch: priestBranchOf(char), healPct, healFlatBonus, buffMult, heartMult, louvorMult,
-    defense: (a.defesa * 0.75 + e.defense) * (1 + extra.defense / 100),
+    defense: (a.defesa * 0.75 + e.defense) * (1 + extra.defense / 100), defenseBreakdown: { attr: a.defesa * 0.75, equipment: e.defense, extraPct: extra.defense },
     crit: clamp(5 + a.destreza * 0.35 + e.crit, 5, 60),
     rate: cls.rate / (attackSpeedMultiplier(a.destreza, unlockedMap, dualbladePassive) + petSpeedBonus),
     attackSpeedMult: attackSpeedMultiplier(a.destreza, unlockedMap, dualbladePassive) + petSpeedBonus, petSpeedBonus, attackSpeedCap: attackSpeedCapForMap(unlockedMap, dualbladePassive), dualbladePassive, unlockedMap,
@@ -3676,7 +3676,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.24-20261223-mercado-anunciar-rapido';
+  const COMPILED_BUILD_ID = 'v4.25-20261223-defesa-item-soma';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -8075,7 +8075,7 @@ export function createGameServer(options = {}) {
       return created;
     }
     let item;
-    // Beta 4.24: pocao anuncia por TIPO. Cliente velho manda item com
+    // Beta 4.25: pocao anuncia por TIPO. Cliente velho manda item com
     // id sintetico de pilha fundida que nao existe no perfil; se o id
     // nao achar (ou a pilha nao tiver a quantidade), debita por tipo
     // das pilhas destravadas, igual ao caminho potHp/potMp.
