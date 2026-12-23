@@ -427,7 +427,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.26-20261223-pocao-hp-80';
+  const BUILD_ID = 'v4.27-20261223-pocao-hp-2s-20';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -3738,7 +3738,7 @@
     delete p.potHp; delete p.potMp;
     if (msg.potionKind === 'potHp' || msg.potionKind === 'potMp') {
       const cdKey = msg.potionKind === 'potHp' ? 'potHpCd' : 'potMpCd';
-      game[cdKey] = msg.potionRejected ? Math.max(0, (+msg.potionCdRemainingMs || 0) / 1000) : Math.max(game[cdKey] || 0, msg.potionKind === 'potHp' ? 5 : 10);
+      game[cdKey] = msg.potionRejected ? Math.max(0, (+msg.potionCdRemainingMs || 0) / 1000) : Math.max(game[cdKey] || 0, msg.potionKind === 'potHp' ? 2 : 10);
       if (typeof saveGame === 'function') saveGame(true);
       refreshInventoryPanels();
     }
@@ -5235,11 +5235,11 @@
     if (!game || game.paused) return;
     const key = kind === 'mp' || kind === 'potMp' ? 'potMp' : 'potHp';
     const cdKey = key === 'potHp' ? 'potHpCd' : 'potMpCd';
-    if ((game[cdKey] || 0) > 0) return toastSafe(key === 'potHp' ? 'Poção de HP em recarga (5s).' : 'Poção de Mana em recarga (10s).');
+    if ((game[cdKey] || 0) > 0) return toastSafe(key === 'potHp' ? 'Poção de HP em recarga (2s).' : 'Poção de Mana em recarga (10s).');
     // Previsao sobre a pilha destravada da mochila; vitals do servidor
     // reconcilia as pilhas exatas se o espelho local estiver velho.
     if (consumeBagPotion(key, 1)) {
-      game[cdKey] = key === 'potHp' ? 5 : 10;
+      game[cdKey] = key === 'potHp' ? 2 : 10;
       if (typeof saveGame === 'function') saveGame(true);
       if (typeof updateHud === 'function') updateHud();
       refreshInventoryPanels();
