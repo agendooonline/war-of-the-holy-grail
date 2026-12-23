@@ -1,4 +1,4 @@
-// War of the Holy Grail - service worker (Beta 4.27, PWA instalavel).
+// War of the Holy Grail - service worker (Beta 4.28, PWA instalavel).
 // Regra de ouro: quem manda no reload de versao nova e a atualizacao
 // automatica do cliente (multiplayer-client.js), NUNCA este SW.
 // Por isso aqui nao tem skipWaiting, nao tem clients.claim e a pagina
@@ -9,7 +9,7 @@
 // Navegacao, index, JS, CSS, manifest, este sw.js, /api/, /health,
 // /dashboard e /admin passam direto para a rede (sem respondWith),
 // igual a nao ter SW. WebSocket nao passa por SW.
-const BUILD_ID = 'v4.27-20261223-pocao-hp-2s-20';
+const BUILD_ID = 'v4.28-20261223-pt-xp-60s';
 const CACHE = 'wohg-assets-' + BUILD_ID;
 
 self.addEventListener('install', () => {
