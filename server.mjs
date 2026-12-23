@@ -3676,7 +3676,7 @@ export function createGameServer(options = {}) {
   // BUILD_ID e o compilado neste arquivo; WOHG_BUILD_ID divergente no
   // ambiente e IGNORADO (anunciaria build inalcançavel e prenderia todo
   // cliente em reload). options.buildId so existe para teste local.
-  const COMPILED_BUILD_ID = 'v4.25-20261223-defesa-item-soma';
+  const COMPILED_BUILD_ID = 'v4.26-20261223-pocao-hp-80';
   const BUILD_ID = String(options.buildId || COMPILED_BUILD_ID);
   const ENV_BUILD_IGNORED = !!(process.env.WOHG_BUILD_ID && process.env.WOHG_BUILD_ID !== COMPILED_BUILD_ID);
   // Versoes (Marcelo 2026-12-21): Beta 4.0 e assim por diante, derivada
@@ -12535,10 +12535,10 @@ export function createGameServer(options = {}) {
       : { autoPotionHp: false, levelLimiter: false, collectItems: false, wholeMap: false, autoReturnScroll: false, noUncommon: false };
     // Beta 4.14: painel aberto nao pausa nada. Caca, movimento,
     // coleta e PROTECAO (pocao/pergaminho abaixo) seguem valendo.
-    // Pocao HP automatica (Pro): so HP, abaixo de 50% (exatamente 50%
+    // Pocao HP automatica (Pro): so HP, abaixo de 80% (exatamente 80%
     // nao bebe), pilha destravada da mochila, mesma recarga de 5s do
     // Q manual (5s). Pre-checa para nao spammar vitals.
-    if (options.autoPotionHp && c.player.hp > 0 && c.player.hp < c.player.maxHp * 0.5) {
+    if (options.autoPotionHp && c.player.hp > 0 && c.player.hp < c.player.maxHp * 0.8) {
       if (potionBagQty(char, 'potHp') <= 0) {
         if (!aa.potionWarning) { aa.potionWarning = true;
           const travada = (char.inventory || []).some(i => i.kind === 'potion_hp' && i.locked);
@@ -12550,7 +12550,7 @@ export function createGameServer(options = {}) {
         aa.potionWarning = false;
         usePotionFor(c, 'potHp');
       }
-    } else if (aa.potionWarning && (potionBagQty(char, 'potHp') > 0 || c.player.hp >= c.player.maxHp * 0.5)) {
+    } else if (aa.potionWarning && (potionBagQty(char, 'potHp') > 0 || c.player.hp >= c.player.maxHp * 0.8)) {
       aa.potionWarning = false; // repôs ou curou: aviso e HUD limpam
       sendAutoAttackState(c, true);
     }
