@@ -60,7 +60,8 @@
   let serverMode = null, serverToken = null, serverRevision = 0, syncTimer = null, lastSyncAt = 0;
   let syncStatus = 'Conta salva no servidor', serverStorage = null;
   let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0, socketOpenedAt = 0, welcomeAt = 0;
-  let lastServerMessageAt = 0, fastReconnectNext = false, connectInFlight = false, watchdogGraceUntil = 0; const WS_WATCHDOG_MS = 30000;
+  let lastServerMessageAt = 0, fastReconnectNext = false, connectInFlight = false, watchdogGraceUntil = 0; const WS_WATCHDOG_MS = 90000; const WS_SILENT_RECONNECT_MS = 8000;
+  let lastHb = 0, lastHbAckSentAt = 0, pendingDisconnectNotice = null, pendingDisconnectTimer = null, silentReconnectRecovered = false; const watchdogClosedSockets = new WeakSet();
   // Posicao prevista por seq enviado: a correcao compara o servidor com a
   // previsao NO MESMO instante (ackSeq), nao com a posicao atual. Sem isso
   // a latencia vira erro falso e soltar o WASD colapsava a faixa morta
@@ -428,7 +429,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.32-20261223-ws-heartbeat';
+  const BUILD_ID = 'v4.33-20261223-ws-stall-90s';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4277,7 +4278,7 @@
     if (msg.type === 'clientUpdatePrepared') { updatePrepareAcked = true; return; }
     if (msg.type === 'welcome') {
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
-      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; // backoff so zera apos conexao estavel, nao no welcome sessionReplacedFlag = false;
+      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; sessionReplacedFlag = false; // backoff so zera apos conexao estavel, nao no welcome
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
@@ -4330,7 +4331,12 @@
         else scrollChatToBottom();
         chatLogEl()?.classList.add('show'); scheduleChatFade();
       } // welcome vazio (restart) nao apaga o historico local
-      if (!chatReplayed) logSystem('Conectado.');
+      const disconnectWasAnnounced = !!pendingDisconnectNotice?.announced;
+      if (pendingDisconnectTimer) clearTimeout(pendingDisconnectTimer);
+      pendingDisconnectTimer = null; pendingDisconnectNotice = null;
+      if (!chatReplayed && !silentReconnectRecovered) logSystem('Conectado.');
+      else if (disconnectWasAnnounced) logSystem('Conectado.');
+      silentReconnectRecovered = false;
       requestSystemSync();
       renderPanel(true);
     } else if (msg.type === 'serverRestart') {
@@ -4977,7 +4983,7 @@
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socketScope = captureAuthScope();
     const socket = new WebSocket(proto + '//' + location.host + '/ws');
-    ws = socket;
+    ws = socket; lastHb = 0; lastHbAckSentAt = 0; // sequencia heartbeat reinicia por conexao/servidor
     // Sem timeout, socket preso em CONNECTING (servidor acordando/rede
     // morta) nunca dispara close, nunca reconecta e isConnecting bloqueia
     // dano/coleta/guild para sempre. 15s cobre wake do plano gratuito.
@@ -4997,7 +5003,11 @@
         petFacing: pet?.facing || 0, petMoving: !!pet?.moving,
         petAttacking: !!pet && Date.now() < pet.attackAnimUntil });
     };
-    socket.onmessage = e => { if (ws !== socket) return; lastServerMessageAt = Date.now(); try { onMessage(JSON.parse(e.data), socketScope); } catch {} };
+    socket.onmessage = e => { if (ws !== socket) return; lastServerMessageAt = Date.now(); try { const msg = JSON.parse(e.data);
+      if (msg?.type === 'heartbeat') { if (Number.isInteger(msg.hb) && msg.hb > lastHb) lastHb = msg.hb;
+        if (lastHb > 0 && Date.now() - lastSend > 1000 && Date.now() - lastHbAckSentAt >= 1000) { lastHbAckSentAt = Date.now(); send({ type: 'hbAck', hb: lastHb }); } return; }
+      if (msg?.type === 'sessionReplaced' && watchdogClosedSockets.has(socket)) return;
+      onMessage(msg, socketScope); } catch {} };
     socket.onerror = () => { if (ws !== socket) return; connectionStatus = 'erro de conexão'; renderPanel(true); };
     socket.onclose = event => { if (typeof setDailyXpBonusServerState === 'function') setDailyXpBonusServerState(null);
       if (ws !== socket) return; // socket substituido: nao mexe na sessao nova
@@ -5012,9 +5022,15 @@
       const durationMs = welcomeAt ? Date.now() - welcomeAt : (socketOpenedAt ? Date.now() - socketOpenedAt : 0);
       if (durationMs >= 60000) reconnectAttempts = 0; // conexao estavel zera backoff; queda rapida mantem e cresce
       welcomeAt = 0; socketOpenedAt = 0;
-      if (wasOnline && game && !authFailed) { const code = event?.code || 1006; const reason = String(event?.reason || '').slice(0, 60); const secs = Math.max(0, Math.round(durationMs / 1000));
-        toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200);
-        logSystem('Conexão caiu (código ' + code + (reason ? ', ' + reason : '') + ', durou ' + secs + 's). Reconectando...'); }
+      const closeCode = event?.code || 1006;
+      if ((closeCode === 4001 || closeCode === 4003) && !watchdogClosedSockets.has(socket) && !authFailed) showSessionReplaced('', closeCode === 4003 ? 'auth-required' : 'same-account');
+      else if (wasOnline && game && !authFailed && !intentionalClose && closeCode !== 1012) { const reason = String(event?.reason || '').slice(0, 60); const secs = Math.max(0, Math.round(durationMs / 1000));
+        silentReconnectRecovered = true;
+        pendingDisconnectNotice = { code: closeCode, reason, secs, at: Date.now(), announced: false };
+        clearTimeout(pendingDisconnectTimer);
+        pendingDisconnectTimer = setTimeout(() => { if (!myId && pendingDisconnectNotice && !pendingDisconnectNotice.announced) { pendingDisconnectNotice.announced = true; silentReconnectRecovered = false;
+          toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200);
+          logSystem('Conexão caiu (código ' + pendingDisconnectNotice.code + (pendingDisconnectNotice.reason ? ', ' + pendingDisconnectNotice.reason : '') + ', durou ' + pendingDisconnectNotice.secs + 's). Reconectando...'); } }, WS_SILENT_RECONNECT_MS); }
       renderPanel(true);
       scheduleReconnect();
     };
@@ -5777,14 +5793,14 @@
     ctx.restore();
   };
 
-  // Beta 4.32 vigia: rede morta/aba congelada pode deixar WS meio-aberto
-  // sem close e sem mensagem. Servidor manda estado/onlineCount com
-  // frequencia; 8s de silencio fecha e reconecta rapido, retomando sessao.
+  // Beta 4.33 vigia: stall de rede/cliente de 36-43s nao pode virar
+  // auto-supersede. So reconecta apos 90s sem heartbeat/mensagem; ack
+  // prova JS vivo e reconexao rapida volta sem toast/chat.
   function watchdogReconnect() {
     if (!game || !ws || ws.readyState !== 1 || !myId || !lastServerMessageAt || intentionalClose || authFailed) return;
     if (Date.now() < watchdogGraceUntil) return;
     if (Date.now() - lastServerMessageAt <= WS_WATCHDOG_MS) return;
-    const staleSocket = ws; fastReconnectNext = true; lastServerMessageAt = 0;
+    const staleSocket = ws; watchdogClosedSockets.add(staleSocket); fastReconnectNext = true; lastServerMessageAt = 0;
     try { staleSocket.close(4000, 'watchdog-silence'); } catch {}
     setTimeout(() => { if (ws === staleSocket) { ws = null; myId = null; joinedFor = null; connect(); } }, 2500);
   }
@@ -5792,7 +5808,9 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); } });
   document.addEventListener('resume', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
   window.addEventListener('pageshow', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
-  window.addEventListener('online', () => { if (game && !ws && !intentionalClose && !authFailed) { clearTimeout(reconnectTimer); joinedFor = null; connect(); } });
+  window.addEventListener('online', () => { if (!game || intentionalClose || authFailed) return;
+    if (!ws) { clearTimeout(reconnectTimer); reconnectAttempts = 0; joinedFor = null; connect(); }
+    else if (ws.readyState === 1) { if (lastHb > 0) { lastHbAckSentAt = Date.now(); send({ type: 'hbAck', hb: lastHb }); } watchdogReconnect(); } });
   setInterval(() => {
     if (game && correction) {
       // Aplica o deslocamento restante aos poucos, acompanhando o jogador
@@ -5833,7 +5851,7 @@
     predictedBySeq.set(seq + 1, { x: p.x, y: p.y, at: now });
     if (predictedBySeq.size > 160) for (const k of predictedBySeq.keys()) { if (predictedBySeq.size <= 120) break; predictedBySeq.delete(k); }
     const payload = {
-      seq: ++seq, clientTime: now,
+      seq: ++seq, clientTime: now, hbAck: lastHb,
       move, speed, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(Math.atan2(move.y, move.x) || p.moveAngle || p.facing || 0):Math.atan2(move.y, move.x) || p.moveAngle || p.facing || 0,
       aimAngle: aimAngleNow(), facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing || 0):p.facing || 0,
       dash: { active: game.dashTime > 0, angle: game.dashDir || 0 },
