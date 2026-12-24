@@ -68,7 +68,12 @@
   // duplicada copiava o id e parecia a mesma aba retomando.
   const TAB_ID = 'tab-' + Math.random().toString(16).slice(2, 12) + Date.now().toString(16).slice(-6);
   let ownerEpoch = 0, ownerBootId = null, nextReconnectReason = 'initial', silentSuperseded = false;
-  let silentRetryCount = 0; const SILENT_RETRY_MAX = 6;
+  // Beta 4.36: lease secreto do dono, so em memoria e so p/ o token
+  // que o recebeu no welcome. Prova retomada da mesma aba sem
+  // depender de tabId declarado. Retry silencioso nao tem teto que
+  // queima: atravessa a janela de 90s do servidor e segue devagar.
+  let ownerLease = null, ownerLeaseToken = null, takeoverConfirmedNext = false;
+  let silentRetryCount = 0, silentRetryStartedAt = 0, lastCloseIntent = null;
   // Epoca so vale dentro do boot que a emitiu: boot novo substitui,
   // mesmo boot so avanca. Frame silencioso/deferred ensina a epoca.
   function learnOwnerEpoch(msg) {
@@ -399,7 +404,7 @@
     // Beta 4.35: move/state com buffer cheio e descartado e o proximo
     // tick manda posicao fresca, em vez de enfileirar atraso na frente
     // do hbAck. Comando economico nunca cai aqui.
-    if (msg && (msg.type === 'move' || msg.type === 'state') && ws.bufferedAmount > 65536) return false;
+    if (msg && (msg.type === 'move' || msg.type === 'state') && ws.bufferedAmount > 16384) return false; // Beta 4.36: fila de estado menor
     try { ws.send(JSON.stringify(msg)); return true; } catch { return false; }
   }
   function sendGuarded(msg, label) {
@@ -451,7 +456,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.35-20261223-ws-vida-frame-sem-roubo';
+  const BUILD_ID = 'v4.36-20261224-ws-lease-sem-roubo';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -3597,12 +3602,39 @@
     'session-ended': 'Sessão encerrada. Entre de novo para continuar.',
     'auth-required': 'Conta não autenticada no servidor. Entre de novo para continuar.',
   };
+  // Beta 4.36: sessao unica manual explicita. O botao e a unica via
+  // que manda takeoverConfirmed; nenhum caminho automatico
+  // (foreground, online, watchdog, retry, start-game) o arma.
+  function showTakeoverButton() {
+    if (!game || authFailed || document.getElementById('mpTakeover')) return;
+    const box = document.createElement('div');
+    box.id = 'mpTakeover'; box.setAttribute('role', 'status');
+    box.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9997;width:min(420px,92vw);color:#fff7d6;background:rgba(42,25,11,.97);border:2px solid #c9a45c;border-radius:14px;padding:14px 16px;font-family:Georgia,serif;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.55)';
+    box.innerHTML = '<b>Esta conta já está em jogo</b><br><span style="font-size:13px;line-height:1.4;display:block;margin-top:6px">Outra aba ou aparelho está jogando agora. Esta tela volta sozinha se lá fechar.</span>'
+      + '<button id="mpTakeoverBtn" style="margin-top:12px;background:linear-gradient(180deg,#b97f35,#7c4d1c);color:#fff7d6;border:1px solid #ffd978;border-radius:10px;padding:11px 22px;min-height:46px;cursor:pointer;font-family:Georgia,serif;font-weight:700">Jogar aqui</button>'
+      + '<button id="mpTakeoverClose" style="margin:12px 0 0 8px;background:transparent;color:#fff7d6;border:1px solid #c9a45c;border-radius:10px;padding:11px 16px;min-height:46px;cursor:pointer;font-family:Georgia,serif">Esperar</button>';
+    document.body.appendChild(box);
+    box.querySelector('#mpTakeoverClose').onclick = () => box.remove();
+    box.querySelector('#mpTakeoverBtn').onclick = () => {
+      box.remove();
+      takeoverConfirmedNext = true; silentSuperseded = false; silentRetryCount = 0; silentRetryStartedAt = 0;
+      clearTimeout(reconnectTimer); joinedFor = null;
+      if (ws && (ws.readyState === 0 || ws.readyState === 1)) {
+        const old = ws; lastCloseIntent = { code: 4000, reason: 'manual-takeover', at: Date.now(), socket: old };
+        try { old.close(4000, 'manual-takeover'); } catch {}
+        ws = null;
+      }
+      setTimeout(() => connect('manual-takeover'), 120);
+    };
+  }
   function showSessionReplaced(message, reasonCode) {
     if (deletingOwnAccount) return; // exclusao pedida pela pessoa: sem modal de sessao
     // Texto do servidor antigo com jargao nao vaza p/ tela: vale o
     // texto por reasonCode (rede/conta, sem termo tecnico).
     const text = SESSION_TEXTS[reasonCode] || (message && !/\bIP\b/.test(message) ? message : SESSION_TEXTS['same-account']);
     intentionalClose = true; authFailed = true; sessionReplacedFlag = true; activeDuel = null; pendingDuelOut = null;
+    ownerLease = null; ownerLeaseToken = null; takeoverConfirmedNext = false;
+    document.getElementById('mpTakeover')?.remove();
     clearTimeout(reconnectTimer);
     clearRememberedSessionIfMatches(serverToken);
     serverToken = null;
@@ -4311,7 +4343,9 @@
     if (msg.type === 'clientUpdatePrepared') { updatePrepareAcked = true; return; }
     if (msg.type === 'welcome') {
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
-      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; sessionReplacedFlag = false; silentSuperseded = false; silentRetryCount = 0; learnOwnerEpoch(msg); // backoff so zera apos conexao estavel, nao no welcome
+      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; sessionReplacedFlag = false; silentSuperseded = false; silentRetryCount = 0; silentRetryStartedAt = 0; learnOwnerEpoch(msg); // backoff so zera apos conexao estavel, nao no welcome
+      if (typeof msg.ownerLease === 'string' && msg.ownerLease) { ownerLease = msg.ownerLease; ownerLeaseToken = serverToken; }
+      document.getElementById('mpTakeover')?.remove();
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
@@ -4736,7 +4770,8 @@
     else if (msg.type === 'joinDeferred') {
       silentSuperseded = true; intentionalClose = false; authFailed = false; sessionReplacedFlag = false;
       learnOwnerEpoch(msg);
-      connectionStatus = 'reconectando'; renderPanel(true);
+      connectionStatus = 'outra aba está jogando nesta conta'; renderPanel(true);
+      showTakeoverButton(); // Beta 4.36: manual so pelo clique Jogar aqui
     }
     else if (msg.type === 'sessionReplaced') {
       showSessionReplaced(msg.message, msg.reasonCode || msg.reason);
@@ -5007,22 +5042,23 @@
     if (!game || authFailed || intentionalClose) return;
     if (reason) nextReconnectReason = reason;
     clearTimeout(reconnectTimer);
-    // Beta 4.35: fantasma substituido nao reconecta oculto nem para
-    // sempre. Teto de tentativas; esgotou, para e avisa uma vez.
-    // Dono vivo continua jogando, ninguem rouba de ninguem.
+    // Beta 4.36: retry silencioso atravessa os 90s sem queimar
+    // agendamento. Oculto nao consome tentativa: pausa e o
+    // visibilitychange reagenda. Sem teto de tentativas; o ritmo
+    // afrouxa ate 15s e o botao Jogar aqui fica disponivel.
     if (silentSuperseded) {
+      if (!silentRetryStartedAt) silentRetryStartedAt = Date.now();
       if (document.hidden) { connectionStatus = 'outra aba está jogando nesta conta'; renderPanel(true); return; }
-      if (silentRetryCount >= SILENT_RETRY_MAX) {
-        connectionStatus = 'outra aba está jogando nesta conta';
-        toastSafe('Esta conta já está em jogo em outra aba. Feche a outra aba e recarregue esta página para jogar aqui.', 8000);
-        renderPanel(true); return;
-      }
       silentRetryCount++;
-      const delay = Math.min(15000, 3000 + silentRetryCount * 2000) + Math.random() * 500;
-      connectionStatus = 'reconectando em ' + Math.ceil(delay / 1000) + 's';
+      const delay = Math.min(15000, 4000 + silentRetryCount * 1500) + Math.random() * 500;
+      connectionStatus = 'outra aba está jogando nesta conta';
       renderPanel(true);
       const genSilent = connectGeneration;
-      reconnectTimer = setTimeout(() => { if (genSilent !== connectGeneration || document.hidden) return; joinedFor = null; connect('silent-retry'); }, delay);
+      reconnectTimer = setTimeout(() => {
+        if (genSilent !== connectGeneration) return;
+        if (document.hidden) { scheduleReconnect('silent-retry'); return; } // oculto nao queima: reagenda ao voltar
+        joinedFor = null; connect('silent-retry');
+      }, delay);
       return;
     }
     reconnectAttempts++;
@@ -5070,7 +5106,11 @@
       const p = game.player, user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
       // HP/nivel nao vao como verdade. Servidor deve carregar personagem pela conta e slot.
-      send({ type: 'join', token: serverToken, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch, ownerBootId, buildId: BUILD_ID, buildSeq: BUILD_SEQ, updateRejoinToken: pendingUpdateRejoinToken || undefined, account: user ? user.login : '', slotIndex: p.slotIndex,
+      const takeoverConfirmed = takeoverConfirmedNext === true && nextReconnectReason === 'manual-takeover';
+      takeoverConfirmedNext = false; // uso unico, so o clique arma
+      send({ type: 'join', token: serverToken, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch, ownerBootId,
+        ownerLease: ownerLease && ownerLeaseToken === serverToken ? ownerLease : undefined,
+        takeoverConfirmed: takeoverConfirmed || undefined, buildId: BUILD_ID, buildSeq: BUILD_SEQ, updateRejoinToken: pendingUpdateRejoinToken || undefined, account: user ? user.login : '', slotIndex: p.slotIndex,
         name: p.name, classId: p.classId, createdAt: p.createdAt || null, predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
         facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing||0):p.facing||0, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.moveAngle ?? p.facing ?? 0):p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0,
         petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y,
@@ -5099,7 +5139,7 @@
       const closeCode = event?.code || 1006;
       if (closeCode === 4004 || silentSuperseded) { silentSuperseded = true; intentionalClose = false; authFailed = false; sessionReplacedFlag = false; connectionStatus = 'reconectando'; }
       else if ((closeCode === 4001 || closeCode === 4003) && !watchdogClosedSockets.has(socket) && !authFailed) showSessionReplaced('', closeCode === 4003 ? 'auth-required' : 'same-account');
-      else if (wasOnline && game && !authFailed && !intentionalClose && closeCode !== 1012) { const reason = String(event?.reason || '').slice(0, 60); const secs = Math.max(0, Math.round(durationMs / 1000));
+      else if (wasOnline && game && !authFailed && !intentionalClose && closeCode !== 1012) { const intent = lastCloseIntent && lastCloseIntent.socket === socket ? lastCloseIntent : null; const reason = String(event?.reason || intent?.reason || '').slice(0, 60); const secs = Math.max(0, Math.round(durationMs / 1000)); // Beta 4.36: motivo do vigia nao e sobrescrito
         silentReconnectRecovered = true;
         pendingDisconnectNotice = { code: closeCode, reason, secs, at: Date.now(), announced: false };
         clearTimeout(pendingDisconnectTimer);
@@ -5114,7 +5154,7 @@
   const originalStartGame = startGame;
   startGame = function (player) {
     resetAutoAttackState(); // conta/personagem novo: welcome restaura
-    connectGeneration++; clearTimeout(reconnectTimer); silentSuperseded = false; silentRetryCount = 0; nextReconnectReason = 'start-game';
+    connectGeneration++; clearTimeout(reconnectTimer); silentSuperseded = false; silentRetryCount = 0; silentRetryStartedAt = 0; takeoverConfirmedNext = false; nextReconnectReason = 'start-game';
     if (ws) { intentionalClose = true; try { ws.close(); } catch {} ws = null; }
     joinedFor = null; myId = null; remotes.clear(); serverOnlineCount = null;
     originalStartGame(player);
@@ -5877,6 +5917,7 @@
     if (Date.now() < watchdogGraceUntil) return;
     if (Date.now() - lastServerMessageAt <= WS_WATCHDOG_MS) return;
     const staleSocket = ws; watchdogClosedSockets.add(staleSocket); fastReconnectNext = true; lastServerMessageAt = 0; nextReconnectReason = 'watchdog';
+    lastCloseIntent = { code: 4000, reason: 'watchdog-silence', at: Date.now(), socket: staleSocket };
     try { staleSocket.close(4000, 'watchdog-silence'); } catch {}
     const gen = connectGeneration; setTimeout(() => { if (gen === connectGeneration && ws === staleSocket) { ws = null; myId = null; joinedFor = null; connect('watchdog'); } }, 2500);
   }
