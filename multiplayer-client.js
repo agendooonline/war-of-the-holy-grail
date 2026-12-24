@@ -64,11 +64,19 @@
   let lastHb = 0, lastHbAckSentAt = 0, pendingDisconnectNotice = null, pendingDisconnectTimer = null, silentReconnectRecovered = false; const watchdogClosedSockets = new WeakSet();
   // Beta 4.34: identidade da aba + epoca de posse + motivo da reconexao
   // vao no join/pre-join p/ telemetria e fencing no servidor.
-  const TAB_ID = (() => { try { let t = sessionStorage.getItem('wohg-tab-id-v1');
-    if (!t) { t = 'tab-' + Math.random().toString(16).slice(2, 10) + Date.now().toString(16).slice(-4);
-      sessionStorage.setItem('wohg-tab-id-v1', t); } return t;
-  } catch { return 'tab-' + Math.random().toString(16).slice(2, 10); } })();
-  let ownerEpoch = 0, nextReconnectReason = 'initial', silentSuperseded = false;
+  // Beta 4.35: TAB_ID por carregamento, nunca sessionStorage: aba
+  // duplicada copiava o id e parecia a mesma aba retomando.
+  const TAB_ID = 'tab-' + Math.random().toString(16).slice(2, 12) + Date.now().toString(16).slice(-6);
+  let ownerEpoch = 0, ownerBootId = null, nextReconnectReason = 'initial', silentSuperseded = false;
+  let silentRetryCount = 0; const SILENT_RETRY_MAX = 6;
+  // Epoca so vale dentro do boot que a emitiu: boot novo substitui,
+  // mesmo boot so avanca. Frame silencioso/deferred ensina a epoca.
+  function learnOwnerEpoch(msg) {
+    if (!msg || !Number.isInteger(msg.ownerEpoch)) return;
+    const boot = typeof msg.ownerBootId === 'string' ? msg.ownerBootId : null;
+    if (boot && boot !== ownerBootId) { ownerBootId = boot; ownerEpoch = msg.ownerEpoch; }
+    else ownerEpoch = Math.max(ownerEpoch, msg.ownerEpoch);
+  }
   let connectGeneration = 0, connectQueued = false;
   // Posicao prevista por seq enviado: a correcao compara o servidor com a
   // previsao NO MESMO instante (ackSeq), nao com a posicao atual. Sem isso
@@ -387,7 +395,11 @@
         msg.buildId === undefined)
       msg = { ...msg, buildId: BUILD_ID, buildSeq: BUILD_SEQ };
     if (msg && ['join', 'marketSync', 'guildSync', 'syncRequest'].includes(msg.type) && msg.tabId === undefined)
-      msg = { ...msg, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch };
+      msg = { ...msg, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch, ownerBootId };
+    // Beta 4.35: move/state com buffer cheio e descartado e o proximo
+    // tick manda posicao fresca, em vez de enfileirar atraso na frente
+    // do hbAck. Comando economico nunca cai aqui.
+    if (msg && (msg.type === 'move' || msg.type === 'state') && ws.bufferedAmount > 65536) return false;
     try { ws.send(JSON.stringify(msg)); return true; } catch { return false; }
   }
   function sendGuarded(msg, label) {
@@ -439,7 +451,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.34-20261223-ws-prejoin-silencioso';
+  const BUILD_ID = 'v4.35-20261223-ws-vida-frame-sem-roubo';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -4299,7 +4311,7 @@
     if (msg.type === 'clientUpdatePrepared') { updatePrepareAcked = true; return; }
     if (msg.type === 'welcome') {
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
-      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; sessionReplacedFlag = false; silentSuperseded = false; if (Number.isInteger(msg.ownerEpoch)) ownerEpoch = msg.ownerEpoch; // backoff so zera apos conexao estavel, nao no welcome
+      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; sessionReplacedFlag = false; silentSuperseded = false; silentRetryCount = 0; learnOwnerEpoch(msg); // backoff so zera apos conexao estavel, nao no welcome
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
@@ -4718,11 +4730,12 @@
       // Fila silenciosa: fencing do servidor segura ate o dono calar
       // ou esta aba voltar ao primeiro plano (foreground).
       silentSuperseded = true; intentionalClose = false; authFailed = false; sessionReplacedFlag = false;
-      if (Number.isInteger(msg.ownerEpoch)) ownerEpoch = Math.max(ownerEpoch, msg.ownerEpoch);
+      learnOwnerEpoch(msg);
       connectionStatus = 'reconectando'; renderPanel(true);
     }
     else if (msg.type === 'joinDeferred') {
       silentSuperseded = true; intentionalClose = false; authFailed = false; sessionReplacedFlag = false;
+      learnOwnerEpoch(msg);
       connectionStatus = 'reconectando'; renderPanel(true);
     }
     else if (msg.type === 'sessionReplaced') {
@@ -4994,8 +5007,26 @@
     if (!game || authFailed || intentionalClose) return;
     if (reason) nextReconnectReason = reason;
     clearTimeout(reconnectTimer);
+    // Beta 4.35: fantasma substituido nao reconecta oculto nem para
+    // sempre. Teto de tentativas; esgotou, para e avisa uma vez.
+    // Dono vivo continua jogando, ninguem rouba de ninguem.
+    if (silentSuperseded) {
+      if (document.hidden) { connectionStatus = 'outra aba está jogando nesta conta'; renderPanel(true); return; }
+      if (silentRetryCount >= SILENT_RETRY_MAX) {
+        connectionStatus = 'outra aba está jogando nesta conta';
+        toastSafe('Esta conta já está em jogo em outra aba. Feche a outra aba e recarregue esta página para jogar aqui.', 8000);
+        renderPanel(true); return;
+      }
+      silentRetryCount++;
+      const delay = Math.min(15000, 3000 + silentRetryCount * 2000) + Math.random() * 500;
+      connectionStatus = 'reconectando em ' + Math.ceil(delay / 1000) + 's';
+      renderPanel(true);
+      const genSilent = connectGeneration;
+      reconnectTimer = setTimeout(() => { if (genSilent !== connectGeneration || document.hidden) return; joinedFor = null; connect('silent-retry'); }, delay);
+      return;
+    }
     reconnectAttempts++;
-    const delay = fastReconnectNext ? 250 + Math.random() * 1000 : Math.min(30000, 2000 * Math.pow(2, reconnectAttempts - 1)) + Math.random() * 1000; fastReconnectNext = false;
+    const delay = fastReconnectNext ? 250 + Math.random() * 1000 : Math.min(5000, 2000 * Math.pow(2, reconnectAttempts - 1)) + Math.random() * 1000; fastReconnectNext = false;
     connectionStatus = 'reconectando em ' + Math.ceil(delay / 1000) + 's';
     renderPanel(true);
     const gen = connectGeneration;
@@ -5017,7 +5048,10 @@
     intentionalClose = false;
     connectionStatus = 'conectando';
     renderPanel(true);
-    await syncProfileNow();
+    // Beta 4.35: reconexao nao espera PUT de perfil. PUT lento/409 em
+    // loop atrasava o join 36-53s e ele chegava como clone roubando a
+    // sessao. Sync segue em paralelo, merge do servidor protege.
+    syncProfileNow().catch(() => false);
     if (!game || gen !== connectGeneration || joinedFor !== game.player || game.player !== playerAtStart) return; // pedido novo entra pela fila
     game.monsters.forEach((m, i) => { if (!m.netId) m.netId = 'm' + i; });
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -5036,7 +5070,7 @@
       const p = game.player, user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
       // HP/nivel nao vao como verdade. Servidor deve carregar personagem pela conta e slot.
-      send({ type: 'join', token: serverToken, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch, buildId: BUILD_ID, buildSeq: BUILD_SEQ, updateRejoinToken: pendingUpdateRejoinToken || undefined, account: user ? user.login : '', slotIndex: p.slotIndex,
+      send({ type: 'join', token: serverToken, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch, ownerBootId, buildId: BUILD_ID, buildSeq: BUILD_SEQ, updateRejoinToken: pendingUpdateRejoinToken || undefined, account: user ? user.login : '', slotIndex: p.slotIndex,
         name: p.name, classId: p.classId, createdAt: p.createdAt || null, predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
         facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing||0):p.facing||0, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.moveAngle ?? p.facing ?? 0):p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0,
         petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y,
@@ -5045,7 +5079,7 @@
     };
     socket.onmessage = e => { if (ws !== socket) return; lastServerMessageAt = Date.now(); try { const msg = JSON.parse(e.data);
       if (msg?.type === 'heartbeat') { if (Number.isInteger(msg.hb) && msg.hb > lastHb) lastHb = msg.hb;
-        if (lastHb > 0 && Date.now() - lastSend > 1000 && Date.now() - lastHbAckSentAt >= 1000) { lastHbAckSentAt = Date.now(); send({ type: 'hbAck', hb: lastHb }); } return; }
+        if (lastHb > 0 && Date.now() - lastHbAckSentAt >= 1000) { lastHbAckSentAt = Date.now(); send({ type: 'hbAck', hb: lastHb }); } return; } // Beta 4.35: ack dedicado sempre, jogando ativo tambem
       if (msg?.type === 'sessionReplaced' && watchdogClosedSockets.has(socket)) return;
       onMessage(msg, socketScope); } catch {} };
     socket.onerror = () => { if (ws !== socket) return; connectionStatus = 'erro de conexão'; renderPanel(true); };
@@ -5080,7 +5114,7 @@
   const originalStartGame = startGame;
   startGame = function (player) {
     resetAutoAttackState(); // conta/personagem novo: welcome restaura
-    connectGeneration++; clearTimeout(reconnectTimer); silentSuperseded = false; nextReconnectReason = 'start-game';
+    connectGeneration++; clearTimeout(reconnectTimer); silentSuperseded = false; silentRetryCount = 0; nextReconnectReason = 'start-game';
     if (ws) { intentionalClose = true; try { ws.close(); } catch {} ws = null; }
     joinedFor = null; myId = null; remotes.clear(); serverOnlineCount = null;
     originalStartGame(player);
@@ -5851,11 +5885,13 @@
   document.addEventListener('resume', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
   window.addEventListener('pageshow', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
   window.addEventListener('online', () => { if (!game || intentionalClose || authFailed) return;
+    if (silentSuperseded) { scheduleReconnect('silent-retry'); return; } // Beta 4.35: rede voltando nao e intencao de roubar
     if (!ws || ws.readyState === 2 || ws.readyState === 3) { clearTimeout(reconnectTimer); reconnectAttempts = 0; ws = null; myId = null; joinedFor = null; connect('online'); }
     else if (ws.readyState === 1) { if (lastHb > 0) { lastHbAckSentAt = Date.now(); send({ type: 'hbAck', hb: lastHb }); } watchdogReconnect(); } });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && silentSuperseded && game && !authFailed) {
-      clearTimeout(reconnectTimer); reconnectAttempts = 0; joinedFor = null; connect('foreground'); } });
+    // Beta 4.35: voltar ao primeiro plano nao rouba sessao. So agenda
+    // o retry silencioso limitado que estava pausado oculto.
+    if (!document.hidden && silentSuperseded && game && !authFailed) scheduleReconnect('silent-retry'); });
   setInterval(() => {
     if (game && correction) {
       // Aplica o deslocamento restante aos poucos, acompanhando o jogador
