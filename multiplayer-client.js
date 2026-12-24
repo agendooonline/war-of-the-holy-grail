@@ -62,6 +62,14 @@
   let seq = 0, lastAckSeq = 0, correction = null, reconnectTimer = null, reconnectAttempts = 0, socketOpenedAt = 0, welcomeAt = 0;
   let lastServerMessageAt = 0, fastReconnectNext = false, connectInFlight = false, watchdogGraceUntil = 0; const WS_WATCHDOG_MS = 90000; const WS_SILENT_RECONNECT_MS = 8000;
   let lastHb = 0, lastHbAckSentAt = 0, pendingDisconnectNotice = null, pendingDisconnectTimer = null, silentReconnectRecovered = false; const watchdogClosedSockets = new WeakSet();
+  // Beta 4.34: identidade da aba + epoca de posse + motivo da reconexao
+  // vao no join/pre-join p/ telemetria e fencing no servidor.
+  const TAB_ID = (() => { try { let t = sessionStorage.getItem('wohg-tab-id-v1');
+    if (!t) { t = 'tab-' + Math.random().toString(16).slice(2, 10) + Date.now().toString(16).slice(-4);
+      sessionStorage.setItem('wohg-tab-id-v1', t); } return t;
+  } catch { return 'tab-' + Math.random().toString(16).slice(2, 10); } })();
+  let ownerEpoch = 0, nextReconnectReason = 'initial', silentSuperseded = false;
+  let connectGeneration = 0, connectQueued = false;
   // Posicao prevista por seq enviado: a correcao compara o servidor com a
   // previsao NO MESMO instante (ackSeq), nao com a posicao atual. Sem isso
   // a latencia vira erro falso e soltar o WASD colapsava a faixa morta
@@ -378,6 +386,8 @@
         ['join', 'marketCancel', 'marketSync', 'prepareClientUpdate', 'autoAttack'].includes(msg.type)) &&
         msg.buildId === undefined)
       msg = { ...msg, buildId: BUILD_ID, buildSeq: BUILD_SEQ };
+    if (msg && ['join', 'marketSync', 'guildSync', 'syncRequest'].includes(msg.type) && msg.tabId === undefined)
+      msg = { ...msg, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch };
     try { ws.send(JSON.stringify(msg)); return true; } catch { return false; }
   }
   function sendGuarded(msg, label) {
@@ -429,7 +439,7 @@
     clearInterval(wakeTimer); wakeTimer = null;
     document.getElementById('mpWake')?.remove();
   }
-  const BUILD_ID = 'v4.33-20261223-ws-stall-90s';
+  const BUILD_ID = 'v4.34-20261223-ws-prejoin-silencioso';
   const VERSION_MATCH = BUILD_ID.match(/^v(\d+)\.(\d+)-/);
   const UPDATE_NUMBER = VERSION_MATCH ? Number(VERSION_MATCH[1]) : null;
   const GAME_VERSION = VERSION_MATCH ? 'Beta ' + VERSION_MATCH[1] + '.' + VERSION_MATCH[2] : 'Beta';
@@ -475,6 +485,7 @@
     const KEY = 'wohg-build-update-v1';
     let target = null, targetSeq = null, detectedAt = 0;
     let reloading = false, blocked = false, attempts = 0, serverOlder = false, serverBuildSeen = null;
+    let refundedTo = null, lastAttempt = null; // Beta 4.34: abort nao consome tentativa
     function readRecord() {
       try { const r = JSON.parse(storage && storage.getItem(KEY) || 'null');
         return r && typeof r === 'object' ? r : null; } catch { return null; }
@@ -497,6 +508,7 @@
           && Number(urlRecord.attempts || 0) > rec.attempts)
         rec = { target, attempts: Number(urlRecord.attempts) || 0,
           firstAt: Number(urlRecord.firstAt) || t, lastAt: rec.lastAt || 0 };
+      if (refundedTo !== null && rec.target === target) rec.attempts = Math.min(rec.attempts, refundedTo);
       return rec;
     }
     function state() {
@@ -517,7 +529,7 @@
         if (!manual) { blocked = true; attempts = rec.attempts; writeRecord(rec); emit(); return false; }
         rec = { target, attempts: 0, firstAt: t, lastAt: 0 }; // clique explicito reinicia a janela
       }
-      rec.attempts += 1; rec.lastAt = t; attempts = rec.attempts; blocked = false;
+      rec.attempts += 1; rec.lastAt = t; attempts = rec.attempts; blocked = false; refundedTo = null; lastAttempt = { target, attempts: rec.attempts, firstAt: rec.firstAt };
       writeRecord(rec); // persistente por build alvo, antes de sair da pagina
       reloading = true; emit();
       reload(target, rec.attempts, rec.firstAt, !!manual);
@@ -555,7 +567,16 @@
     }
     function tick() { return target && !reloading && !blocked ? tryReload(false) : false; }
     function manualReload() { return tryReload(true); }
-    function abortReload() { if (reloading) { reloading = false; emit(); } }
+    function abortReload() { if (!reloading) return; reloading = false;
+      // Reload abortado por perigo nao gastou tentativa: devolve 1.
+      if (lastAttempt && lastAttempt.target === target) {
+        const rec = freshRecord(now());
+        if (rec.attempts === lastAttempt.attempts && rec.attempts > 0) {
+          rec.attempts -= 1; attempts = rec.attempts; refundedTo = rec.attempts; writeRecord(rec);
+        }
+        lastAttempt = null;
+      }
+      emit(); }
     return { check, tick, manualReload, abortReload, state, isPending: () => !!target,
       isEconomyPaused: () => !!target || serverOlder };
   }
@@ -4278,7 +4299,7 @@
     if (msg.type === 'clientUpdatePrepared') { updatePrepareAcked = true; return; }
     if (msg.type === 'welcome') {
       myId = msg.id; myAccountId = msg.accountId || msg.userId || currentAuthUser()?.id || null;
-      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; sessionReplacedFlag = false; // backoff so zera apos conexao estavel, nao no welcome
+      connectionStatus = 'conectado'; welcomeAt = Date.now(); authFailed = false; sessionReplacedFlag = false; silentSuperseded = false; if (Number.isInteger(msg.ownerEpoch)) ownerEpoch = msg.ownerEpoch; // backoff so zera apos conexao estavel, nao no welcome
       applyCapabilities(msg.capabilities || msg.features || msg.systems);
       if (typeof msg.permadeathEnabled === 'boolean') serverPermadeathEnabled = msg.permadeathEnabled;
       if (msg.unlockedMap && typeof setUnlockedMap === 'function') setUnlockedMap(msg.unlockedMap);
@@ -4692,6 +4713,18 @@
       toastSafe('Complete seu cadastro para jogar.', 6000);
       renderPanel(true);
     }
+    else if (msg.type === 'sessionReplaced' && msg.silent) {
+      // Clone silencioso mesmo token: sem modal, sem apagar token.
+      // Fila silenciosa: fencing do servidor segura ate o dono calar
+      // ou esta aba voltar ao primeiro plano (foreground).
+      silentSuperseded = true; intentionalClose = false; authFailed = false; sessionReplacedFlag = false;
+      if (Number.isInteger(msg.ownerEpoch)) ownerEpoch = Math.max(ownerEpoch, msg.ownerEpoch);
+      connectionStatus = 'reconectando'; renderPanel(true);
+    }
+    else if (msg.type === 'joinDeferred') {
+      silentSuperseded = true; intentionalClose = false; authFailed = false; sessionReplacedFlag = false;
+      connectionStatus = 'reconectando'; renderPanel(true);
+    }
     else if (msg.type === 'sessionReplaced') {
       showSessionReplaced(msg.message, msg.reasonCode || msg.reason);
     }
@@ -4957,28 +4990,35 @@
       else { toastSafe(msg.message || 'Erro do servidor.'); logSystem(msg.message || 'Erro do servidor.'); }
     }
   }
-  function scheduleReconnect() {
+  function scheduleReconnect(reason) {
     if (!game || authFailed || intentionalClose) return;
+    if (reason) nextReconnectReason = reason;
     clearTimeout(reconnectTimer);
     reconnectAttempts++;
     const delay = fastReconnectNext ? 250 + Math.random() * 1000 : Math.min(30000, 2000 * Math.pow(2, reconnectAttempts - 1)) + Math.random() * 1000; fastReconnectNext = false;
     connectionStatus = 'reconectando em ' + Math.ceil(delay / 1000) + 's';
     renderPanel(true);
-    reconnectTimer = setTimeout(() => { joinedFor = null; connect(); }, delay);
+    const gen = connectGeneration;
+    reconnectTimer = setTimeout(() => { if (gen !== connectGeneration) return; joinedFor = null; connect(); }, delay);
   }
-  async function connect() {
-    if (!game || connectInFlight || joinedFor === game.player) return;
+  async function connect(reason) {
+    if (reason) nextReconnectReason = reason;
+    if (!game || joinedFor === game.player) return;
+    if (connectInFlight) { connectQueued = true; return; } // corrida startGame/online nao perde o pedido
     connectInFlight = true;
-    try { return await connectInner(); } finally { connectInFlight = false; }
+    try { return await connectInner(); }
+    finally { connectInFlight = false;
+      if (connectQueued) { connectQueued = false; joinedFor = null; connect(); } }
   }
   async function connectInner() {
     if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    const gen = connectGeneration, playerAtStart = game.player;
     joinedFor = game.player;
     intentionalClose = false;
     connectionStatus = 'conectando';
     renderPanel(true);
     await syncProfileNow();
-    if (!game || joinedFor !== game.player) return;
+    if (!game || gen !== connectGeneration || joinedFor !== game.player || game.player !== playerAtStart) return; // pedido novo entra pela fila
     game.monsters.forEach((m, i) => { if (!m.netId) m.netId = 'm' + i; });
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socketScope = captureAuthScope();
@@ -4991,12 +5031,12 @@
       if (ws === socket && !myId) { try { socket.close(); } catch {} }
     }, 15000);
     socket.addEventListener('close', () => clearTimeout(connectTimeout), { once: true });
-    socket.onopen = () => { socketOpenedAt = Date.now(); lastServerMessageAt = Date.now();
+    socket.onopen = () => { if (ws !== socket) return; socketOpenedAt = Date.now(); lastServerMessageAt = Date.now();
       if (!game) return;
       const p = game.player, user = typeof currentAuthUser === 'function' ? currentAuthUser() : null;
       const pet = typeof ensurePetState === 'function' ? ensurePetState() : null;
       // HP/nivel nao vao como verdade. Servidor deve carregar personagem pela conta e slot.
-      send({ type: 'join', token: serverToken, buildId: BUILD_ID, buildSeq: BUILD_SEQ, updateRejoinToken: pendingUpdateRejoinToken || undefined, account: user ? user.login : '', slotIndex: p.slotIndex,
+      send({ type: 'join', token: serverToken, tabId: TAB_ID, reconnectReason: nextReconnectReason, ownerEpoch, buildId: BUILD_ID, buildSeq: BUILD_SEQ, updateRejoinToken: pendingUpdateRejoinToken || undefined, account: user ? user.login : '', slotIndex: p.slotIndex,
         name: p.name, classId: p.classId, createdAt: p.createdAt || null, predicted: { x: p.x, y: p.y }, x: p.x, y: p.y,
         facing: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.facing||0):p.facing||0, moveAngle: typeof anim24QuantizeAngle==='function'?anim24QuantizeAngle(p.moveAngle ?? p.facing ?? 0):p.moveAngle ?? p.facing ?? 0, aimAngle: p.aimAngle ?? p.facing ?? 0,
         petType: pet?.type || null, petX: pet?.x || p.x, petY: pet?.y || p.y,
@@ -5023,7 +5063,8 @@
       if (durationMs >= 60000) reconnectAttempts = 0; // conexao estavel zera backoff; queda rapida mantem e cresce
       welcomeAt = 0; socketOpenedAt = 0;
       const closeCode = event?.code || 1006;
-      if ((closeCode === 4001 || closeCode === 4003) && !watchdogClosedSockets.has(socket) && !authFailed) showSessionReplaced('', closeCode === 4003 ? 'auth-required' : 'same-account');
+      if (closeCode === 4004 || silentSuperseded) { silentSuperseded = true; intentionalClose = false; authFailed = false; sessionReplacedFlag = false; connectionStatus = 'reconectando'; }
+      else if ((closeCode === 4001 || closeCode === 4003) && !watchdogClosedSockets.has(socket) && !authFailed) showSessionReplaced('', closeCode === 4003 ? 'auth-required' : 'same-account');
       else if (wasOnline && game && !authFailed && !intentionalClose && closeCode !== 1012) { const reason = String(event?.reason || '').slice(0, 60); const secs = Math.max(0, Math.round(durationMs / 1000));
         silentReconnectRecovered = true;
         pendingDisconnectNotice = { code: closeCode, reason, secs, at: Date.now(), announced: false };
@@ -5032,13 +5073,14 @@
           toastSafe('Conexão caiu. Reconectando sem apagar guild, anúncios ou baú.', 5200);
           logSystem('Conexão caiu (código ' + pendingDisconnectNotice.code + (pendingDisconnectNotice.reason ? ', ' + pendingDisconnectNotice.reason : '') + ', durou ' + pendingDisconnectNotice.secs + 's). Reconectando...'); } }, WS_SILENT_RECONNECT_MS); }
       renderPanel(true);
-      scheduleReconnect();
+      scheduleReconnect(silentSuperseded ? 'silent-retry' : 'socket-close');
     };
   }
 
   const originalStartGame = startGame;
   startGame = function (player) {
     resetAutoAttackState(); // conta/personagem novo: welcome restaura
+    connectGeneration++; clearTimeout(reconnectTimer); silentSuperseded = false; nextReconnectReason = 'start-game';
     if (ws) { intentionalClose = true; try { ws.close(); } catch {} ws = null; }
     joinedFor = null; myId = null; remotes.clear(); serverOnlineCount = null;
     originalStartGame(player);
@@ -5047,7 +5089,7 @@
     bossChest = null; bossContribution = null; correction = null; pendingDeath = null; predictedBySeq.clear();
     guildState = game.guild && game.guild.server ? game.guild : null;
     recoverPendingOps();
-    setTimeout(connect, 50);
+    const gen = connectGeneration; setTimeout(() => { if (gen === connectGeneration) connect('start-game'); }, 50);
     renderPanel(true);
   };
   const originalKillMonster = killMonster;
@@ -5793,24 +5835,27 @@
     ctx.restore();
   };
 
-  // Beta 4.33 vigia: stall de rede/cliente de 36-43s nao pode virar
+  // Beta 4.34 vigia: stall de rede/cliente de 36-43s nao pode virar
   // auto-supersede. So reconecta apos 90s sem heartbeat/mensagem; ack
   // prova JS vivo e reconexao rapida volta sem toast/chat.
   function watchdogReconnect() {
     if (!game || !ws || ws.readyState !== 1 || !myId || !lastServerMessageAt || intentionalClose || authFailed) return;
     if (Date.now() < watchdogGraceUntil) return;
     if (Date.now() - lastServerMessageAt <= WS_WATCHDOG_MS) return;
-    const staleSocket = ws; watchdogClosedSockets.add(staleSocket); fastReconnectNext = true; lastServerMessageAt = 0;
+    const staleSocket = ws; watchdogClosedSockets.add(staleSocket); fastReconnectNext = true; lastServerMessageAt = 0; nextReconnectReason = 'watchdog';
     try { staleSocket.close(4000, 'watchdog-silence'); } catch {}
-    setTimeout(() => { if (ws === staleSocket) { ws = null; myId = null; joinedFor = null; connect(); } }, 2500);
+    const gen = connectGeneration; setTimeout(() => { if (gen === connectGeneration && ws === staleSocket) { ws = null; myId = null; joinedFor = null; connect('watchdog'); } }, 2500);
   }
   setInterval(watchdogReconnect, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); } });
   document.addEventListener('resume', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
   window.addEventListener('pageshow', () => { watchdogGraceUntil = Date.now() + 10000; setTimeout(watchdogReconnect, 10000); });
   window.addEventListener('online', () => { if (!game || intentionalClose || authFailed) return;
-    if (!ws) { clearTimeout(reconnectTimer); reconnectAttempts = 0; joinedFor = null; connect(); }
+    if (!ws || ws.readyState === 2 || ws.readyState === 3) { clearTimeout(reconnectTimer); reconnectAttempts = 0; ws = null; myId = null; joinedFor = null; connect('online'); }
     else if (ws.readyState === 1) { if (lastHb > 0) { lastHbAckSentAt = Date.now(); send({ type: 'hbAck', hb: lastHb }); } watchdogReconnect(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && silentSuperseded && game && !authFailed) {
+      clearTimeout(reconnectTimer); reconnectAttempts = 0; joinedFor = null; connect('foreground'); } });
   setInterval(() => {
     if (game && correction) {
       // Aplica o deslocamento restante aos poucos, acompanhando o jogador
